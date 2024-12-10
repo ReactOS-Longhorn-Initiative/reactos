@@ -147,9 +147,16 @@ KiIdleLoop(VOID)
             /* Do the swap at SYNCH_LEVEL */
             KfRaiseIrql(SYNCH_LEVEL);
 #endif
-
-            /* Switch away from the idle thread */
-            KiSwapContext(APC_LEVEL, OldThread);
+            /* Check if we're actually running a different thread */
+            if (NewThread != OldThread)
+            {
+                /* Switch away from the idle thread */
+                KiSwapContext(APC_LEVEL, OldThread);
+            }
+            else
+            {
+                NewThread->SwapBusy = FALSE;
+            }
 
 #ifdef CONFIG_SMP
             /* Go back to DISPATCH_LEVEL */
