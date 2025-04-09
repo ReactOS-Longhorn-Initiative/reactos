@@ -114,23 +114,6 @@ NTAPI
 MiFillSystemPageDirectory(IN PVOID Base,
                           IN SIZE_T NumberOfBytes);
 
-/* Other processors may cache the translation too */
-static
-VOID
-MiInvalidateTranslation(
-    _In_ PVOID Address)
-{
-#ifdef CONFIG_SMP
-    if (KeNumberProcessors > 1)
-    {
-        KeFlushEntireTb(TRUE, TRUE);
-        return;
-    }
-#endif
-
-    KeInvalidateTlbEntry(Address);
-}
-
 static
 BOOLEAN
 MiIsPageTablePresent(PVOID Address)
@@ -310,7 +293,8 @@ MmDeleteVirtualMappingEx(
         PointerPte = MiAddressToPte(Address);
         OldPte.u.Long = InterlockedExchangePte(PointerPte, 0);
 
-        MiInvalidateTranslation(Address);
+        /* Flush the TLB entry for this process */
+        KeFlushSingleTb(Address, FALSE);
 
         if (OldPte.u.Long != 0)
         {
@@ -897,7 +881,7 @@ MmSetPageProtect(PEPROCESS Process, PVOID Address, ULONG flProtect)
     }
 
     if (OldPte.u.Long != TempPte.u.Long)
-        MiInvalidateTranslation(Address);
+        KeFlushSingleTb(Address, FALSE);
 
     MiUnlockProcessWorkingSetUnsafe(Process, PsGetCurrentThread());
 }
@@ -931,7 +915,7 @@ MmSetDirtyBit(PEPROCESS Process, PVOID Address, BOOLEAN Bit)
     PointerPte->u.Hard.Dirty = !!Bit;
 
     if (!Bit)
-        MiInvalidateTranslation(Address);
+        KeFlushSingleTb(Address, FALSE);
 
     MiUnlockProcessWorkingSetUnsafe(Process, PsGetCurrentThread());
 }

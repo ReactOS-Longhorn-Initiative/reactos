@@ -835,7 +835,7 @@ KiI386PentiumLockErrataFixup(VOID)
     PointerPte = MiAddressToPte(NewIdt);
     ASSERT(PointerPte->u.Hard.Write == 1);
     PointerPte->u.Hard.Write = 0;
-    KeInvalidateTlbEntry(NewIdt);
+    KxFlushSingleCurrentTb(NewIdt);
 }
 
 BOOLEAN
@@ -1289,93 +1289,6 @@ KeGetRecommendedSharedDataAlignment(VOID)
 {
     /* Return the global variable */
     return KeLargestCacheLine;
-}
-
-VOID
-NTAPI
-KiFlushTargetEntireTb(IN PKIPI_CONTEXT PacketContext,
-                      IN PVOID Ignored1,
-                      IN PVOID Ignored2,
-                      IN PVOID Ignored3)
-{
-    /* Signal this packet as done */
-    KiIpiSignalPacketDone(PacketContext);
-
-    /* Flush the TB for the Current CPU */
-    KeFlushCurrentTb();
-}
-
-/*
- * @implemented
- */
-VOID
-NTAPI
-KeFlushEntireTb(IN BOOLEAN Invalid,
-                IN BOOLEAN AllProcessors)
-{
-    KIRQL OldIrql;
-#ifdef CONFIG_SMP
-    KAFFINITY TargetAffinity;
-    PKPRCB Prcb;
-#endif
-
-    /* Raise the IRQL for the TB Flush */
-    OldIrql = KeRaiseIrqlToSynchLevel();
-
-#ifdef CONFIG_SMP
-    /* The thread can no longer migrate, so the PRCB is stable now */
-    Prcb = KeGetCurrentPrcb();
-
-    /* All IPI packets are serialized by the same lock */
-    KeAcquireSpinLockAtDpcLevel(&KiReverseStallIpiLock);
-
-    /* An odd flush stamp means a flush is in progress */
-    InterlockedIncrement(&KiTbFlushTimeStamp);
-
-    /* Get the current processor affinity, and exclude ourselves */
-    TargetAffinity = KeActiveProcessors;
-    TargetAffinity &= ~Prcb->SetMember;
-
-    /* Make sure this is MP */
-    if (TargetAffinity)
-    {
-        /* Send an IPI TB flush to the other processors */
-        KiIpiSendPacket(TargetAffinity,
-                        KiFlushTargetEntireTb,
-                        NULL,
-                        0,
-                        NULL);
-    }
-#endif
-
-    /* Flush the TB for the Current CPU, and update the flush stamp */
-    KeFlushCurrentTb();
-
-#ifdef CONFIG_SMP
-    /* If this is MP, wait for the other processors to finish */
-    if (TargetAffinity)
-    {
-        /* Sanity check */
-        ASSERT(Prcb == KeGetCurrentPrcb());
-
-        /* Targets clear their bit once they have taken the packet */
-        while (Prcb->TargetSet != 0)
-        {
-            YieldProcessor();
-            KeMemoryBarrier();
-        }
-    }
-#endif
-
-    /* Update the flush stamp */
-    InterlockedExchangeAdd(&KiTbFlushTimeStamp, 1);
-
-#ifdef CONFIG_SMP
-    KeReleaseSpinLockFromDpcLevel(&KiReverseStallIpiLock);
-#endif
-
-    /* Return to original IRQL */
-    KeLowerIrql(OldIrql);
 }
 
 /*

@@ -1908,11 +1908,7 @@ MiFlushTbAndCapture(IN PMMVAD FoundVad,
     // Flush the TLB
     //
     ASSERT(PreviousPte.u.Hard.Valid == 1);
-#ifdef CONFIG_SMP
     KeFlushEntireTb(TRUE, TRUE);
-#else
-    KeFlushCurrentTb();
-#endif
     ASSERT(PreviousPte.u.Hard.Valid == 1);
 
     //
@@ -2026,7 +2022,7 @@ MiRemoveMappedPtes(IN PVOID BaseAddress,
     }
 
     /* Flush the TLB */
-    KeFlushCurrentTb();
+    KeFlushEntireTb(TRUE, TRUE);
 
     /* Acquire the PFN lock */
     OldIrql = MiAcquirePfnLock();
