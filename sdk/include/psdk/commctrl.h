@@ -361,6 +361,8 @@ extern "C" {
 #define ILC_PALETTE 0x800
 #define ILC_MIRROR 0x2000
 #define ILC_PERITEMMIRROR 0x8000
+#define ILC_ORIGINALSIZE 0x10000
+#define ILC_HIGHQUALITYSCALE 0x20000
 
   WINCOMMCTRLAPI HIMAGELIST WINAPI ImageList_Create(int cx,int cy,UINT flags,int cInitial,int cGrow);
   WINCOMMCTRLAPI BOOL WINAPI ImageList_Destroy(_In_opt_ HIMAGELIST himl);
@@ -2941,6 +2943,12 @@ typedef struct tagNMBCDROPDOWN {
 #define ListView_RemoveAllGroups(hwnd) SNDMSG((hwnd),LVM_REMOVEALLGROUPS,0,0)
 #define LVM_HASGROUP (LVM_FIRST+161)
 #define ListView_HasGroup(hwnd,dwGroupId) SNDMSG((hwnd),LVM_HASGROUP,dwGroupId,0)
+#define LVM_GETGROUPRECT (LVM_FIRST+98)
+#define ListView_GetGroupRect(hwnd,iGroupId,type,prc) SNDMSG((hwnd),LVM_GETGROUPRECT,(WPARAM)(iGroupId),((prc) ? (((RECT *)(prc))->top = (type)),(LPARAM)(RECT *)(prc) : (LPARAM)(RECT *)NULL))
+#define LVM_GETGROUPCOUNT (LVM_FIRST+152)
+#define ListView_GetGroupCount(hwnd) SNDMSG((hwnd),LVM_GETGROUPCOUNT,0,0)
+#define LVM_GETGROUPINFOBYINDEX (LVM_FIRST+153)
+#define ListView_GetGroupInfoByIndex(hwnd,iIndex,pgrp) SNDMSG((hwnd),LVM_GETGROUPINFOBYINDEX,(WPARAM)(iIndex),(LPARAM)(pgrp))
 
 #define LVTVIF_AUTOSIZE 0x0
 #define LVTVIF_FIXEDWIDTH 0x1
