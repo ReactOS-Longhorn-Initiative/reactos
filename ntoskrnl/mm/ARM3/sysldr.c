@@ -972,6 +972,17 @@ MiSnapThunk(IN PVOID DllBase,
     return Status;
 }
 
+#ifdef KDBG
+VOID
+MmReferenceSystemImage(
+    _Inout_ PLDR_DATA_TABLE_ENTRY LdrEntry)
+{
+    /* MmUnloadSystemImage doesn't dereference boot loaded images */
+    if (LdrEntry->LoadedImports != MM_SYSLDR_BOOT_LOADED)
+        LdrEntry->LoadCount++;
+}
+#endif
+
 NTSTATUS
 NTAPI
 MmUnloadSystemImage(IN PVOID ImageHandle)
@@ -999,6 +1010,9 @@ MmUnloadSystemImage(IN PVOID ImageHandle)
 
     /* Check if we're still loaded */
     if (LdrEntry->LoadCount) goto Done;
+
+    /* Notify KD before unmapping the image or removing the loader entry */
+    KdNotifySystemImageUnload(LdrEntry);
 
     /* We should cleanup... are symbols loaded */
     if (LdrEntry->Flags & LDRP_DEBUG_SYMBOLS_LOADED)
@@ -3499,6 +3513,9 @@ LoaderScan:
         /* Send the notification */
         PspRunLoadImageNotifyRoutines(FileName, NULL, &ImageInfo);
     }
+
+    /* Notify KD before entering the debugger or paging the image */
+    KdNotifySystemImageLoad(LdrEntry);
 
 #ifdef __ROS_ROSSYM__
     /* MiCacheImageSymbols doesn't detect rossym */
