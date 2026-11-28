@@ -9,7 +9,7 @@
 
 #include "../UxThemeP.hpp"
 #include "../model/ThemeFile.hpp"
-#include "Decode.hpp"
+#include "CImageCache.hpp"
 
 struct UXDRAWINFO
 {
