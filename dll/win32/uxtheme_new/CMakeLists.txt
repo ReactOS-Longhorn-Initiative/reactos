@@ -22,8 +22,9 @@ list(APPEND SOURCE
     src/load/Primitives.cpp
     src/load/VSUnpack.cpp
     src/load/ThemeLoader.cpp
-    src/image/Decode.cpp
-    src/image/Atlas.cpp
+    src/image/CUxImage.cpp
+    src/image/CImageCache.cpp
+    src/image/DrawInfo.cpp
     src/render/DrawBackground.cpp
     src/render/DrawText.cpp
     src/nc/NcSupport.cpp

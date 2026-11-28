@@ -5,7 +5,7 @@
  * COPYRIGHT:   Copyright 2026 Justin Miller <justinmiller100@gmail.com>
  */
 
-#include "Atlas.hpp"
+#include "DrawInfo.hpp"
 #include "../load/Primitives.hpp"
 #include "../load/VSRecord.hpp"
 #include "../model/Tmt.hpp"

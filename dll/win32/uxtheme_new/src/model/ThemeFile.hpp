@@ -9,7 +9,7 @@
 
 #include "../UxThemeP.hpp"
 #include "../load/PeModule.hpp"
-#include "../image/Decode.hpp"
+#include "../image/CImageCache.hpp"
 #include "Value.hpp"
 
 class CThemeProperty

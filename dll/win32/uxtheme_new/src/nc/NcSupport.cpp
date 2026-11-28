@@ -7,7 +7,7 @@
 
 #include "../UxThemeP.hpp"
 #include "../api/ThemeApi.hpp"
-#include "../image/Atlas.hpp"
+#include "../image/DrawInfo.hpp"
 
 extern "C" {
 #include "UxNc.h"
