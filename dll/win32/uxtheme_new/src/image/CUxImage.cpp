@@ -5,7 +5,7 @@
  * COPYRIGHT:   Copyright 2026 Justin Miller <justinmiller100@gmail.com>
  */
 
-#include "Decode.hpp"
+#include "CUxImage.hpp"
 
 HRESULT CUxImage::Create(int cx, int cy)
 {
@@ -123,15 +123,15 @@ struct GDIPLUSFNS
     HMODULE hShlwapi;
     ULONG_PTR ulToken;
 
-    PFN_GdiplusStartup             pfnStartup;
-    PFN_GdiplusShutdown            pfnShutdown;
-    PFN_GdipCreateBitmapFromStream pfnFromStream;
-    PFN_GdipGetImageWidth          pfnGetWidth;
-    PFN_GdipGetImageHeight         pfnGetHeight;
-    PFN_GdipBitmapLockBits         pfnLockBits;
-    PFN_GdipBitmapUnlockBits       pfnUnlockBits;
-    PFN_GdipDisposeImage           pfnDispose;
-    PFN_SHCreateMemStream          pfnCreateMemStream;
+    PFN_GdiplusStartup             pfnGdiplusStartup;
+    PFN_GdiplusShutdown            pfnGdiplusShutdown;
+    PFN_GdipCreateBitmapFromStream pfnGdipCreateBitmapFromStream;
+    PFN_GdipGetImageWidth          pfnGdipGetImageWidth;
+    PFN_GdipGetImageHeight         pfnGdipGetImageHeight;
+    PFN_GdipBitmapLockBits         pfnGdipBitmapLockBits;
+    PFN_GdipBitmapUnlockBits       pfnGdipBitmapUnlockBits;
+    PFN_GdipDisposeImage           pfnGdipDisposeImage;
+    PFN_SHCreateMemStream          pfnSHCreateMemStream;
 };
 
 static GDIPLUSFNS g_gp;
@@ -161,27 +161,27 @@ static bool EnsureGdiPlus(void)
     if (!g_gp.hShlwapi)
         g_gp.hShlwapi = LoadLibraryW(L"shlwapi.dll");
 
-    g_gp.pfnStartup      = (PFN_GdiplusStartup)GetProcAddress(g_gp.hGdiPlus, "GdiplusStartup");
-    g_gp.pfnShutdown     = (PFN_GdiplusShutdown)GetProcAddress(g_gp.hGdiPlus, "GdiplusShutdown");
-    g_gp.pfnFromStream   = (PFN_GdipCreateBitmapFromStream)GetProcAddress(g_gp.hGdiPlus, "GdipCreateBitmapFromStream");
-    g_gp.pfnGetWidth     = (PFN_GdipGetImageWidth)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageWidth");
-    g_gp.pfnGetHeight    = (PFN_GdipGetImageHeight)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageHeight");
-    g_gp.pfnLockBits     = (PFN_GdipBitmapLockBits)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapLockBits");
-    g_gp.pfnUnlockBits   = (PFN_GdipBitmapUnlockBits)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapUnlockBits");
-    g_gp.pfnDispose      = (PFN_GdipDisposeImage)GetProcAddress(g_gp.hGdiPlus, "GdipDisposeImage");
+    g_gp.pfnGdiplusStartup              = (PFN_GdiplusStartup)GetProcAddress(g_gp.hGdiPlus, "GdiplusStartup");
+    g_gp.pfnGdiplusShutdown             = (PFN_GdiplusShutdown)GetProcAddress(g_gp.hGdiPlus, "GdiplusShutdown");
+    g_gp.pfnGdipCreateBitmapFromStream  = (PFN_GdipCreateBitmapFromStream)GetProcAddress(g_gp.hGdiPlus, "GdipCreateBitmapFromStream");
+    g_gp.pfnGdipGetImageWidth           = (PFN_GdipGetImageWidth)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageWidth");
+    g_gp.pfnGdipGetImageHeight          = (PFN_GdipGetImageHeight)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageHeight");
+    g_gp.pfnGdipBitmapLockBits          = (PFN_GdipBitmapLockBits)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapLockBits");
+    g_gp.pfnGdipBitmapUnlockBits        = (PFN_GdipBitmapUnlockBits)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapUnlockBits");
+    g_gp.pfnGdipDisposeImage            = (PFN_GdipDisposeImage)GetProcAddress(g_gp.hGdiPlus, "GdipDisposeImage");
 
     if (g_gp.hShlwapi)
     {
-        g_gp.pfnCreateMemStream =
+        g_gp.pfnSHCreateMemStream =
             (PFN_SHCreateMemStream)GetProcAddress(g_gp.hShlwapi, "SHCreateMemStream");
-        if (!g_gp.pfnCreateMemStream)
-            g_gp.pfnCreateMemStream =
+        if (!g_gp.pfnSHCreateMemStream)
+            g_gp.pfnSHCreateMemStream =
                 (PFN_SHCreateMemStream)GetProcAddress(g_gp.hShlwapi, MAKEINTRESOURCEA(12));
     }
 
-    if (!g_gp.pfnStartup || !g_gp.pfnFromStream || !g_gp.pfnGetWidth ||
-        !g_gp.pfnGetHeight || !g_gp.pfnLockBits || !g_gp.pfnUnlockBits ||
-        !g_gp.pfnDispose || !g_gp.pfnCreateMemStream)
+    if (!g_gp.pfnGdiplusStartup || !g_gp.pfnGdipCreateBitmapFromStream || !g_gp.pfnGdipGetImageWidth ||
+        !g_gp.pfnGdipGetImageHeight || !g_gp.pfnGdipBitmapLockBits || !g_gp.pfnGdipBitmapUnlockBits ||
+        !g_gp.pfnGdipDisposeImage || !g_gp.pfnSHCreateMemStream)
     {
         UXTRACE(("uxtheme_new: gdiplus/shlwapi entry points missing\n"));
         return false;
@@ -190,7 +190,7 @@ static bool EnsureGdiPlus(void)
     memset(&si, 0, sizeof(si));
     si.GdiplusVersion = 1;
 
-    if (g_gp.pfnStartup(&g_gp.ulToken, &si, NULL) != 0)
+    if (g_gp.pfnGdiplusStartup(&g_gp.ulToken, &si, NULL) != 0)
     {
         UXTRACE(("uxtheme_new: GdiplusStartup failed\n"));
         g_gp.ulToken = 0;
@@ -202,8 +202,8 @@ static bool EnsureGdiPlus(void)
 
 void UxDecodeTerm(void)
 {
-    if (g_gp.ulToken && g_gp.pfnShutdown)
-        g_gp.pfnShutdown(g_gp.ulToken);
+    if (g_gp.ulToken && g_gp.pfnGdiplusShutdown)
+        g_gp.pfnGdiplusShutdown(g_gp.ulToken);
     g_gp.ulToken = 0;
 }
 
@@ -220,22 +220,22 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
     if (!EnsureGdiPlus())
         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
 
-    pStream = g_gp.pfnCreateMemStream((const BYTE*)pvBits, cbBits);
+    pStream = g_gp.pfnSHCreateMemStream((const BYTE*)pvBits, cbBits);
     if (!pStream)
         return E_OUTOFMEMORY;
 
-    if (g_gp.pfnFromStream(pStream, &pBitmap) != 0 || !pBitmap)
+    if (g_gp.pfnGdipCreateBitmapFromStream(pStream, &pBitmap) != 0 || !pBitmap)
     {
         pStream->Release();
         return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
     }
 
-    g_gp.pfnGetWidth(pBitmap, &cx);
-    g_gp.pfnGetHeight(pBitmap, &cy);
+    g_gp.pfnGdipGetImageWidth(pBitmap, &cx);
+    g_gp.pfnGdipGetImageHeight(pBitmap, &cy);
 
     if (cx == 0 || cy == 0)
     {
-        g_gp.pfnDispose(pBitmap);
+        g_gp.pfnGdipDisposeImage(pBitmap);
         pStream->Release();
         return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
     }
@@ -249,7 +249,7 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
         rc.Height = (INT)cy;
         memset(&bd, 0, sizeof(bd));
 
-        if (g_gp.pfnLockBits(pBitmap, &rc, GP_IMGLOCK_READ,
+        if (g_gp.pfnGdipBitmapLockBits(pBitmap, &rc, GP_IMGLOCK_READ,
                              GP_PF_32BPP_PARGB, &bd) == 0)
         {
             for (y = 0; y < (int)cy; y++)
@@ -258,7 +258,7 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
                        (const BYTE*)bd.Scan0 + (SIZE_T)y * bd.Stride,
                        (SIZE_T)cx * 4);
             }
-            g_gp.pfnUnlockBits(pBitmap, &bd);
+            g_gp.pfnGdipBitmapUnlockBits(pBitmap, &bd);
             hr = S_OK;
         }
         else
@@ -268,7 +268,7 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
         }
     }
 
-    g_gp.pfnDispose(pBitmap);
+    g_gp.pfnGdipDisposeImage(pBitmap);
     pStream->Release();
     return hr;
 }
@@ -282,30 +282,4 @@ HRESULT UxDecodeImage(const void* pvBits, DWORD cbBits, CUxImage* pOut)
         return DecodePackedDib(pvBits, pOut);
 
     return DecodeWithGdiPlus(pvBits, cbBits, pOut);
-}
-
-CUxImage* CImageCache::GetOrDecode(UINT uResId, const void* pvBits, DWORD cbBits)
-{
-    CCachedImage* p;
-    int i;
-
-    for (i = 0; i < m_images.GetCount(); i++)
-        if (m_images[i].uResId == uResId)
-            return m_images[i].image.IsValid() ? &m_images[i].image : NULL;
-
-    p = m_images.Add();
-    if (!p)
-        return NULL;
-
-    p->uResId = uResId;
-
-    if (FAILED(UxDecodeImage(pvBits, cbBits, &p->image)))
-    {
-        UXTRACE(("uxtheme_new: image resource %u failed to decode\n", uResId));
-        return NULL;
-    }
-
-    UXTRACE(("uxtheme_new: decoded image %u -> %dx%d\n",
-             uResId, p->image.Width(), p->image.Height()));
-    return &p->image;
 }

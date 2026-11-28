@@ -6,7 +6,7 @@
  */
 
 #include "../api/ThemeApi.hpp"
-#include "../image/Atlas.hpp"
+#include "../image/DrawInfo.hpp"
 #include "../model/Tmt.hpp"
 
 typedef BOOL (WINAPI *PFN_AlphaBlend)(HDC, int, int, int, int,
