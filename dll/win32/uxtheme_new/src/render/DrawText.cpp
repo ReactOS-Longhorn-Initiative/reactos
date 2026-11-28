@@ -6,7 +6,7 @@
  */
 
 #include "../api/ThemeApi.hpp"
-#include "../image/Atlas.hpp"
+#include "../image/DrawInfo.hpp"
 #include "../model/Tmt.hpp"
 
 static HFONT CreatePartFont(CThemeFile* pFile, int iClass, int iPartId,

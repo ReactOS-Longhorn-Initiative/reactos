@@ -50,27 +50,4 @@ private:
 };
 
 HRESULT UxDecodeImage(const void* pvBits, DWORD cbBits, CUxImage* pOut);
-
-class CCachedImage
-{
-public:
-    CCachedImage() : uResId(0) { }
-
-    UINT     uResId;
-    CUxImage image;
-
-private:
-    CCachedImage(const CCachedImage&);
-    CCachedImage& operator=(const CCachedImage&);
-};
-
-class CImageCache
-{
-public:
-    CUxImage* GetOrDecode(UINT uResId, const void* pvBits, DWORD cbBits);
-
-private:
-    CArray<CCachedImage> m_images;
-};
-
 void UxDecodeTerm(void);
