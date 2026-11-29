@@ -110,10 +110,90 @@ private:
     HBITMAP m_hbmOld;
 };
 
-static BOOL BlendCell(HDC hdcDst, const RECT* prcDst,
-                      HDC hdcSrc, const RECT* prcSrc)
+
+
+
+static void AlignRect_AlignAxis(
+    _In_ int alignment,
+    _In_ int srcNear,
+    _In_ int srcFar,
+    _In_ int boundSrcNear,
+    _In_ int boundSrcFar,
+    _Out_ long int* dstNear,
+    _Out_ long int* dstFar
+)
 {
-    PFN_AlphaBlend pfn = GetAlphaBlend();
+    int srcExtent = srcFar - srcNear;
+
+    if (alignment == 0) //HA_LEFT, VA_TOP
+    {
+        *dstNear = boundSrcNear;
+        *dstFar = boundSrcNear + srcExtent;
+    }
+    else if (alignment == 1) //HA_CENTER, VA_CENTER)
+    {
+        int boundSrcCenter = boundSrcNear + ((boundSrcFar - boundSrcNear) / 2);
+        int srcExtentHalfFar = srcExtent / 2;
+        int srcExtentHalfNear = -srcExtentHalfFar;
+
+        if ((srcExtentHalfFar * 2) < srcExtent)
+            srcExtentHalfFar = srcExtentHalfFar + 1;
+
+        *dstNear = boundSrcCenter + srcExtentHalfNear;
+        *dstFar = boundSrcCenter + srcExtentHalfFar;
+    }
+    else if (alignment == 2) //HA_RIGHT, VA_BOTTOM
+    {
+        *dstNear = boundSrcFar - srcExtent;
+        *dstFar = boundSrcFar;
+    }
+}
+static HRESULT AlignRect(
+    _In_ const RECT* prcInitial,
+    _In_ const RECT* prcBound,
+    _In_ HALIGN eAlignHorizontal,
+    _In_ VALIGN eAlignVertical,
+    _Out_ RECT* aligned
+)
+{
+    AlignRect_AlignAxis((int)eAlignHorizontal,
+        prcInitial->left,
+        prcInitial->right,
+
+        prcBound->left,
+        prcBound->right,
+
+        &aligned->left,
+        &aligned->right
+    );
+
+    AlignRect_AlignAxis((int)eAlignVertical,
+        prcInitial->top,
+        prcInitial->bottom,
+
+        prcBound->top,
+        prcBound->bottom,
+
+        &aligned->top,
+        &aligned->bottom
+    );
+
+    return S_OK;
+}
+
+
+
+
+static BOOL s_fSaid = FALSE;
+static HRESULT DrawImageRegion(
+    _In_ BOOL tile,
+    _In_ HDC hdcDst,
+    _In_ const RECT* prcDst,
+    _In_ HDC hdcSrc,
+    _In_ const RECT* prcSrc
+)
+{
+    PFN_AlphaBlend pfnAlphaBlend = GetAlphaBlend();
     BLENDFUNCTION bf;
     int cxDst = prcDst->right - prcDst->left;
     int cyDst = prcDst->bottom - prcDst->top;
@@ -121,37 +201,82 @@ static BOOL BlendCell(HDC hdcDst, const RECT* prcDst,
     int cySrc = prcSrc->bottom - prcSrc->top;
 
     if (cxDst <= 0 || cyDst <= 0 || cxSrc <= 0 || cySrc <= 0)
-        return TRUE;
+        return S_OK;
 
-    if (!pfn)
-        return FALSE;
+    if (!pfnAlphaBlend)
+        return E_POINTER;
 
     bf.BlendOp = AC_SRC_OVER;
     bf.BlendFlags = 0;
     bf.SourceConstantAlpha = 255;
     bf.AlphaFormat = AC_SRC_ALPHA;
 
-    if (!pfn(hdcDst, prcDst->left, prcDst->top, cxDst, cyDst,
-             hdcSrc, prcSrc->left, prcSrc->top, cxSrc, cySrc, bf))
+    if (tile)
     {
-        static LONG s_fSaid = 0;
-        if (!s_fSaid)
+        for (int yDst = prcDst->top; yDst < cyDst; yDst += cySrc)
+        for (int xDst = prcDst->left; xDst < cxDst; xDst += cxSrc)
         {
-            s_fSaid = 1;
-            UxTrace("uxtheme_new: AlphaBlend FAILED (err %lu) dst %dx%d src %dx%d\n",
-                    GetLastError(), cxDst, cyDst, cxSrc, cySrc);
+            if (!pfnAlphaBlend(hdcDst, xDst, yDst, cxSrc, cySrc,
+                    hdcSrc, prcSrc->left, prcSrc->top, cxSrc, cySrc, bf))
+            {
+                if (!s_fSaid)
+                {
+                    s_fSaid = TRUE;
+                    UxTrace("uxtheme_new: AlphaBlend FAILED (err %lu) dst %dx%d src %dx%d\n",
+                            GetLastError(), cxDst, cyDst, cxSrc, cySrc);
+                }
+                return E_FAIL;
+            }
         }
-        return FALSE;
+    }
+    else
+    {
+        if (!pfnAlphaBlend(hdcDst, prcDst->left, prcDst->top, cxDst, cyDst,
+                hdcSrc, prcSrc->left, prcSrc->top, cxSrc, cySrc, bf))
+        {
+            if (!s_fSaid)
+            {
+                s_fSaid = TRUE;
+                UxTrace("uxtheme_new: AlphaBlend FAILED (err %lu) dst %dx%d src %dx%d\n",
+                        GetLastError(), cxDst, cyDst, cxSrc, cySrc);
+            }
+            return E_FAIL;
+        }
     }
 
-    return TRUE;
+    return S_OK;
 }
 
-static HRESULT DrawNineGrid(HDC hdcDst, const RECT* prcDst,
-                            HDC hdcSrc, const RECT* prcSrc,
-                            const MARGINS* pmar)
+
+static HRESULT DrawImageTrueSize(
+    _In_ TRUESIZESCALINGTYPE eScalingType,
+    _In_ int iStretchMark,
+    _In_ HDC hdcDst,
+    _In_ const RECT* prcDst,
+    _In_ HDC hdcSrc,
+    _In_ const RECT* prcSrc
+)
 {
-    MARGINS mSrc = *pmar;
+    RECT rcAligned = { 0, 0, 0, 0 };
+    HRESULT hr = AlignRect(prcSrc, prcDst, HA_CENTER, VA_CENTER, &rcAligned);
+    if (FAILED(hr))
+        return hr;
+
+    return DrawImageRegion(FALSE, hdcDst, &rcAligned, hdcSrc, prcSrc);
+}
+
+
+static HRESULT DrawImageNineGrid(
+    _In_ BOOL tile,
+    _In_ const MARGINS* pmSizingMargins,
+    _In_ HDC hdcDst,
+    _In_ const RECT* prcDst,
+    _In_ HDC hdcSrc,
+    _In_ const RECT* prcSrc
+)
+{
+    HRESULT hr;
+    MARGINS mSrc = *pmSizingMargins;
     MARGINS mDst;
     int cxDst = prcDst->right - prcDst->left;
     int cyDst = prcDst->bottom - prcDst->top;
@@ -228,12 +353,15 @@ static HRESULT DrawNineGrid(HDC hdcDst, const RECT* prcDst,
             rcS.top = rgySrc[iy];
             rcS.bottom = rgySrc[iy + 1];
 
-            BlendCell(hdcDst, &rcD, hdcSrc, &rcS);
+            hr = DrawImageRegion(tile, hdcDst, &rcD, hdcSrc, &rcS);
+            if (FAILED(hr))
+                return hr;
         }
     }
 
     return S_OK;
 }
+
 
 static HRESULT DrawBorderFill(HDC hdc, const RECT* prc, const UXDRAWINFO* pInfo)
 {
@@ -277,48 +405,127 @@ static HRESULT DrawBorderFill(HDC hdc, const RECT* prc, const UXDRAWINFO* pInfo)
     return S_OK;
 }
 
-static void AlignGlyphRectAxis(
-    _In_ int alignment,
-    //_In_ int glyphExtent,
-    _In_ int glyphSrcNear,
-    _In_ int glyphSrcFar,
-    _In_ int boundSrcNear,
-    _In_ int boundSrcFar,
-    _Out_ long int* glyphDstNear,
-    _Out_ long int* glyphDstFar
+
+
+static HRESULT DrawBackgroundInternal(
+    _In_ UXDRAWINFO* pInfo,
+    _In_ CUxImage* pImage,
+    _In_ const RECT* prcDst,
+    _In_ HDC hdc
 )
 {
-    int glyphSrcExtent = glyphSrcFar - glyphSrcNear;
+    CImageDC srcDC;
+    HRESULT hr;
+    RECT rcDst = *prcDst;
+    UXDRAWINFO info = *pInfo;
 
-    if (alignment == 0) //HA_LEFT, VA_TOP
+    if (info.eBgType != BT_IMAGEFILE || !pImage)
+        return DrawBorderFill(hdc, &rcDst, &info);
+
+    hr = srcDC.Create(hdc, pImage);
+    if (FAILED(hr))
+        return hr;
+
+    BOOL tile = info.eSizingType == ST_TILE;
+
+    if (info.eSizingType == ST_TRUESIZE)
     {
-        *glyphDstNear = boundSrcNear;
-        *glyphDstFar = boundSrcNear + glyphSrcExtent;
+        hr = DrawImageTrueSize(info.eTrueSizeScalingType, info.iTrueSizeStretchMark
+            , hdc, &rcDst
+            , srcDC.Get(), &info.rcBackgroundSrc
+        );
     }
-    else if (alignment == 2) //HA_RIGHT, VA_BOTTOM
+    else if (info.fSizingMargins)
     {
-        *glyphDstNear = boundSrcFar - glyphSrcExtent;
-        *glyphDstFar = boundSrcFar;
+        hr = DrawImageNineGrid(tile, &info.mSizingMargins
+            , hdc, &rcDst
+            , srcDC.Get(), &info.rcBackgroundSrc
+        );
     }
     else
     {
-        int boundSrcCenter = boundSrcNear + ((boundSrcFar - boundSrcNear) / 2);
-        int glyphSrcExtentHalfNear = glyphSrcExtent / 2;
-        int glyphSrcExtentHalfFar = glyphSrcExtentHalfNear;
-
-        if ((glyphSrcExtentHalfFar * 2) < glyphSrcExtent)
-            glyphSrcExtentHalfFar = glyphSrcExtentHalfFar + 1;
-
-        *glyphDstNear = boundSrcCenter - glyphSrcExtentHalfFar;
-        *glyphDstFar = boundSrcCenter + glyphSrcExtentHalfFar;
+        hr = DrawImageRegion(tile
+            , hdc, &rcDst
+            , srcDC.Get(), &info.rcBackgroundSrc
+        );
     }
+    return hr;
 }
+
+
+static HRESULT DrawGlyphInternal(
+    _In_ UXDRAWINFO* pInfo,
+    _In_ CUxImage* pImage,
+    _In_ const RECT* prcDst,
+    _In_ HDC hdc
+)
+{
+    CImageDC srcDC;
+    HRESULT hr;
+    RECT rcDst = *prcDst;
+    UXDRAWINFO info = *pInfo;
+    RECT rcAligned = { 0, 0, 0, 0 };
+
+    switch (info.eGlyphType)
+    {
+        case GT_IMAGEGLYPH:
+        {
+            if (!pImage)
+                return E_FAIL;
+
+            hr = srcDC.Create(hdc, pImage);
+            if (FAILED(hr))
+                break;
+
+            if (info.eSizingType == ST_TRUESIZE)
+            {
+                hr = DrawImageTrueSize(info.eTrueSizeScalingType, info.iTrueSizeStretchMark
+                    , hdc, &rcDst
+                    , srcDC.Get(), &info.rcGlyphSrc
+                );
+            }
+            else
+            {
+                hr = AlignRect(&info.rcGlyphSrc, prcDst
+                    , info.eGlyphAlignHorizontal, info.eGlyphAlignVertical
+                    , &rcAligned
+                );
+
+                if (SUCCEEDED(hr))
+                    hr = DrawImageRegion(FALSE, hdc, &rcAligned, srcDC.Get(), &info.rcGlyphSrc);
+            }
+            break;
+        }
+
+        case GT_FONTGLYPH:
+        {
+            hr = S_OK;
+            UXGAP("GT_FONTGLYPH unimplemented");
+            break;
+        }
+
+        default:
+        {
+            hr = E_FAIL;
+            break;
+        }
+    }
+    return hr;
+}
+
+
 
 
 extern "C" {
 
-HRESULT WINAPI DrawThemeBackgroundEx(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
-                                     const RECT* pRect, const DTBGOPTS* pOptions)
+HRESULT WINAPI DrawThemeBackgroundEx(
+    _In_ HTHEME hTheme,
+    _In_ HDC hdc,
+    _In_ int iPartId,
+    _In_ int iStateId,
+    _In_ const RECT* pRect,
+    _In_ const DTBGOPTS* pOptions
+)
 {
     const DTBGOPTS defaultOpts = {sizeof(DTBGOPTS), 0, {0,0,0,0}};
     const DTBGOPTS opts = pOptions != nullptr
@@ -333,12 +540,8 @@ HRESULT WINAPI DrawThemeBackgroundEx(HTHEME hTheme, HDC hdc, int iPartId, int iS
     UXDRAWINFO info;
     CUxImage* pBackground = NULL;
     CUxImage* pGlyph = NULL;
-    CImageDC srcDC;
-    CImageDC srcGlyphDC;
     HRESULT hr;
     int iSaved = 0;
-
-    RECT glyphRect = { 0, 0, 0, 0 };
 
     if (!pRect)
         return E_POINTER;
@@ -364,17 +567,18 @@ HRESULT WINAPI DrawThemeBackgroundEx(HTHEME hTheme, HDC hdc, int iPartId, int iS
                 pszClass, iPartId, iStateId,
                 pRect->left, pRect->top,
                 pRect->right - pRect->left, pRect->bottom - pRect->top,
-                info.rcSrc.left, info.rcSrc.top,
-                info.rcSrc.right - info.rcSrc.left,
-                info.rcSrc.bottom - info.rcSrc.top,
+                info.rcBackgroundSrc.left, info.rcBackgroundSrc.top,
+                info.rcBackgroundSrc.right - info.rcBackgroundSrc.left,
+                info.rcBackgroundSrc.bottom - info.rcBackgroundSrc.top,
                 pBackground ? 1u : 0u,
                 info.eBgType, info.iImageCount, info.eImageLayout,
-                info.marSizing.cxLeftWidth, info.marSizing.cxRightWidth,
-                info.marSizing.cyTopHeight, info.marSizing.cyBottomHeight,
+                info.mSizingMargins.cxLeftWidth, info.mSizingMargins.cxRightWidth,
+                info.mSizingMargins.cyTopHeight, info.mSizingMargins.cyBottomHeight,
                 FAILED(hr) ? "  <- RESOLVE FAILED" : "");
     }
 
-    if (FAILED(hr))
+    BOOL bResolved = SUCCEEDED(hr);
+    if (!bResolved)
         return hr;
 
     if (opts.dwFlags & DTBG_CLIPRECT)
@@ -384,78 +588,10 @@ HRESULT WINAPI DrawThemeBackgroundEx(HTHEME hTheme, HDC hdc, int iPartId, int iS
                           opts.rcClip.right, opts.rcClip.bottom);
     }
 
-    if (info.eBgType != BT_IMAGEFILE || !pBackground)
+    if (bResolved)
     {
-        hr = DrawBorderFill(hdc, pRect, &info);
-    }
-    else
-    {
-        hr = srcDC.Create(hdc, pBackground);
-        if (SUCCEEDED(hr))
-        {
-            if (info.fSizingMargins)
-            {
-                hr = DrawNineGrid(hdc, pRect, srcDC.Get(), &info.rcSrc,
-                                  &info.marSizing);
-            }
-            else
-            {
-                if (info.eSizingType == ST_TILE)
-                    UXGAP("SIZINGTYPE TILE - stretched instead of tiled");
-                RECT rcD = *pRect;
-                if (!BlendCell(hdc, &rcD, srcDC.Get(), &info.rcSrc))
-                    hr = E_FAIL;
-            }
-        }
-    }
-
-    if (pGlyph)
-    {
-        switch (info.eGlyphType)
-        {
-            case GT_IMAGEGLYPH:
-                if (pGlyph == NULL)
-                    break;
-
-                AlignGlyphRectAxis((int)info.eGlyphHAlignment,
-                    info.rcGlyphSrc.left,
-                    info.rcGlyphSrc.right,
-
-                    pRect->left,
-                    pRect->right,
-
-                    &glyphRect.left,
-                    &glyphRect.right
-                );
-
-                AlignGlyphRectAxis((int)info.eGlyphVAlignment,
-                    info.rcGlyphSrc.top,
-                    info.rcGlyphSrc.bottom,
-
-                    pRect->top,
-                    pRect->bottom,
-
-                    &glyphRect.top,
-                    &glyphRect.bottom
-                );
-                
-
-                hr = srcGlyphDC.Create(hdc, pGlyph);
-                if (SUCCEEDED(hr))
-                {
-                    if (!BlendCell(hdc, &glyphRect, srcGlyphDC.Get(), &info.rcGlyphSrc))
-                        hr = E_FAIL;
-                }
-
-                break;
-
-            case GT_FONTGLYPH:
-                UXGAP("GT_FONTGLYPH unimplemented");
-                break;
-
-            default:
-                break;
-        }
+        hr = DrawBackgroundInternal(&info, pBackground, pRect, hdc);
+        hr = DrawGlyphInternal(&info, pGlyph, pRect, hdc);
     }
 
     if (iSaved)
@@ -463,8 +599,14 @@ HRESULT WINAPI DrawThemeBackgroundEx(HTHEME hTheme, HDC hdc, int iPartId, int iS
 
     return hr;
 }
-HRESULT WINAPI DrawThemeBackground(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
-                                   const RECT* pRect, const RECT* pClipRect)
+HRESULT WINAPI DrawThemeBackground(
+    _In_ HTHEME hTheme,
+    _In_ HDC hdc,
+    _In_ int iPartId,
+    _In_ int iStateId,
+    _In_ const RECT* pRect,
+    _In_ const RECT* pClipRect
+)
 {
     DTBGOPTS opts;
     opts.dwSize = sizeof(DTBGOPTS);
@@ -624,12 +766,39 @@ HRESULT WINAPI GetThemeBackgroundRegion(HTHEME hTheme, HDC hdc, int iPartId,
     return *pRegion ? S_OK : E_OUTOFMEMORY;
 }
 
+
+static HRESULT GetThemePartSizeForImageInternal(
+    _In_ CUxImage* pImage,
+    _In_ RECT* prc,
+    _In_ RECT rcSrc,
+    _Out_ int* pcx,
+    _Out_ int* pcy
+)
+{
+    if (pImage)
+    {
+        *pcx = rcSrc.right - rcSrc.left;
+        *pcy = rcSrc.bottom - rcSrc.top;
+        return S_OK;
+    }
+    else if (prc)
+    {
+        *pcx = prc->right - prc->left;
+        *pcy = prc->bottom - prc->top;
+        return S_OK;
+    }
+    else
+    {
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    }
+}
 HRESULT WINAPI GetThemePartSize(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
                                 RECT* prc, THEMESIZE eSize, SIZE* psz)
 {
     THEMEHANDLE* p;
     UXDRAWINFO info;
     CUxImage* pBackground = NULL;
+    CUxImage* pGlyph = NULL;
     HRESULT hr;
 
     (void)hdc;
@@ -641,7 +810,7 @@ HRESULT WINAPI GetThemePartSize(HTHEME hTheme, HDC hdc, int iPartId, int iStateI
     if (!p || !p->pFile)
         return E_HANDLE;
 
-    hr = UxResolveDrawInfo(p->pFile, p->iClass, iPartId, iStateId, &info, &pBackground, NULL);
+    hr = UxResolveDrawInfo(p->pFile, p->iClass, iPartId, iStateId, &info, &pBackground, &pGlyph);
     if (FAILED(hr))
         return hr;
 
@@ -658,20 +827,43 @@ HRESULT WINAPI GetThemePartSize(HTHEME hTheme, HDC hdc, int iPartId, int iStateI
         }
     }
 
-    if (!pBackground)
-    {
-        if (prc)
-        {
-            psz->cx = prc->right - prc->left;
-            psz->cy = prc->bottom - prc->top;
-            return S_OK;
-        }
-        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    }
+    int cxBackground = 0;
+    int cyBackground = 0;
+    hr = GetThemePartSizeForImageInternal(pBackground, prc, info.rcBackgroundSrc, &cxBackground, &cyBackground);
+    BOOL bHasBackgroundSize = SUCCEEDED(hr);
 
-    psz->cx = info.rcSrc.right - info.rcSrc.left;
-    psz->cy = info.rcSrc.bottom - info.rcSrc.top;
-    return S_OK;
+    int cxGlyph = 0;
+    int cyGlyph = 0;
+    BOOL bHasGlyphSize = SUCCEEDED(GetThemePartSizeForImageInternal(pGlyph, prc, info.rcGlyphSrc, &cxGlyph, &cyGlyph));
+
+    if (bHasBackgroundSize && bHasGlyphSize)
+    {
+        psz->cx = cxGlyph > cxBackground
+            ? cxGlyph
+            : cxBackground
+        ;
+        psz->cy = cyGlyph > cyBackground
+            ? cyGlyph
+            : cyBackground
+        ;
+        return S_OK;
+    }
+    else if (bHasBackgroundSize)
+    {
+        psz->cx = cxBackground;
+        psz->cy = cyBackground;
+        return S_OK;
+    }
+    else if (bHasGlyphSize)
+    {
+        psz->cx = cxGlyph;
+        psz->cy = cyGlyph;
+        return S_OK;
+    }
+    else
+    {
+        return hr;
+    }
 }
 
 HRESULT WINAPI GetThemeBackgroundContentRect(HTHEME hTheme, HDC hdc, int iPartId,

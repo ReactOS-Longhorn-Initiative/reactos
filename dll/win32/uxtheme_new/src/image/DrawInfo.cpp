@@ -261,7 +261,6 @@ static void UxAdjustRect(
             prc->bottom = prc->top + cySingle;
         }
     }
-    //return S_OK;
 }
 HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iStateId,
                           UXDRAWINFO* pInfo, CUxImage** ppBackground, CUxImage** ppGlyph)
@@ -284,8 +283,8 @@ HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iState
     pInfo->eSizingType = (SIZINGTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_SIZINGTYPE, ST_STRETCH);
     pInfo->eImageLayout = (IMAGELAYOUT)GetInt(pFile, iClass, iPartId, iStateId, TMT_IMAGELAYOUT, IL_HORIZONTAL);
     pInfo->eGlyphType = (GLYPHTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_GLYPHTYPE, GT_NONE);
-    pInfo->eGlyphHAlignment = (HALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_HALIGN, HA_CENTER);
-    pInfo->eGlyphVAlignment = (VALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_VALIGN, VA_CENTER);
+    pInfo->eGlyphAlignHorizontal = (HALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_HALIGN, HA_CENTER);
+    pInfo->eGlyphAlignVertical = (VALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_VALIGN, VA_CENTER);
     pInfo->iImageCount = GetInt(pFile, iClass, iPartId, iStateId, TMT_IMAGECOUNT, 1);
 
     pInfo->fUniformSizing = GetBool(pFile, iClass, iPartId, iStateId, TMT_UNIFORMSIZING, FALSE);
@@ -294,16 +293,24 @@ HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iState
     pInfo->crTransparent = GetColor(pFile, iClass, iPartId, iStateId,
                                     TMT_TRANSPARENTCOLOR, RGB(255, 0, 255));
 
+    pInfo->eTrueSizeScalingType = (TRUESIZESCALINGTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_TRUESIZESCALINGTYPE, TSST_NONE);
+    pInfo->iTrueSizeStretchMark = GetInt(pFile, iClass, iPartId, iStateId, TMT_TRUESIZESTRETCHMARK, 100);
+
     pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_SIZINGMARGINS);
     if (pProp)
     {
-        pInfo->marSizing = pProp->value.GetMargins();
         pInfo->fSizingMargins = TRUE;
+        pInfo->mSizingMargins = pProp->value.GetMargins();
+    }
+    else
+    {
+        pInfo->fSizingMargins = FALSE;
+        pInfo->mSizingMargins = { 0, 0, 0, 0 };
     }
 
     pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_CONTENTMARGINS);
     if (pProp)
-        pInfo->marContent = pProp->value.GetMargins();
+        pInfo->mContentMargins = pProp->value.GetMargins();
 
     if (pInfo->eBgType == BT_BORDERFILL)
     {
@@ -337,9 +344,9 @@ HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iState
     if (!pBackground)
         return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 
-    UxAdjustRect(&pInfo->rcSrc, fHaveAtlasRect, pInfo->eImageLayout, pInfo->iImageCount, iStateId, pBackground, &rcAtlas);
+    UxAdjustRect(&pInfo->rcBackgroundSrc, fHaveAtlasRect, pInfo->eImageLayout, pInfo->iImageCount, iStateId, pBackground, &rcAtlas);
 
-    if (IsRectEmpty(&pInfo->rcSrc))
+    if (IsRectEmpty(&pInfo->rcBackgroundSrc))
         return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 
     *ppBackground = pBackground;
