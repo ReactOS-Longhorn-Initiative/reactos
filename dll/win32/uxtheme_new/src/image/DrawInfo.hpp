@@ -13,21 +13,24 @@
 
 struct UXDRAWINFO
 {
-    BGTYPE eBgType;
-    SIZINGTYPE eSizingType;
+    BGTYPE      eBgType;
+    SIZINGTYPE  eSizingType;
     IMAGELAYOUT eImageLayout;
-    GLYPHTYPE eGlyphType;
-    HALIGN eGlyphHAlignment;
-    VALIGN eGlyphVAlignment;
-    int iImageCount;
+    GLYPHTYPE   eGlyphType;
+    HALIGN      eGlyphAlignHorizontal;
+    VALIGN      eGlyphAlignVertical;
+    int         iImageCount;
 
-    MARGINS     marSizing;
-    MARGINS     marContent;
+    TRUESIZESCALINGTYPE eTrueSizeScalingType;
+    int         iTrueSizeStretchMark;
+
     BOOL        fSizingMargins;
+    MARGINS     mSizingMargins;
+    MARGINS     mContentMargins;
     BOOL        fUniformSizing;
     BOOL        fMirrorImage;
 
-    RECT        rcSrc;
+    RECT        rcBackgroundSrc;
     RECT        rcGlyphSrc;
 
     BOOL        fTransparent;
