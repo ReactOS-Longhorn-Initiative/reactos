@@ -129,8 +129,8 @@ HRESULT UXTHEME_LoadImage(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
     if (!pImage)
         return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 
-    cx = info.rcSrc.right - info.rcSrc.left;
-    cy = info.rcSrc.bottom - info.rcSrc.top;
+    cx = info.rcBackgroundSrc.right - info.rcBackgroundSrc.left;
+    cy = info.rcBackgroundSrc.bottom - info.rcBackgroundSrc.top;
     if (cx <= 0 || cy <= 0)
         return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 
@@ -155,8 +155,8 @@ HRESULT UXTHEME_LoadImage(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
         for (y = 0; y < cy; y++)
         {
             const BYTE* pSrc = pImage->Bits() +
-                               (SIZE_T)(info.rcSrc.top + y) * pImage->Stride() +
-                               (SIZE_T)info.rcSrc.left * 4;
+                               (SIZE_T)(info.rcBackgroundSrc.top + y) * pImage->Stride() +
+                               (SIZE_T)info.rcBackgroundSrc.left * 4;
             BYTE* pDst = (BYTE*)pvBits + (SIZE_T)y * cx * 4;
             int x;
 
