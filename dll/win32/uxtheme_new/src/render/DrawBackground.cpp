@@ -9,40 +9,6 @@
 #include "../image/DrawInfo.hpp"
 #include "../model/Tmt.hpp"
 
-typedef BOOL (WINAPI *PFN_AlphaBlend)(HDC, int, int, int, int,
-                                      HDC, int, int, int, int, BLENDFUNCTION);
-
-static PFN_AlphaBlend g_pfnAlphaBlend = NULL;
-static BOOL           g_fAlphaBlendTried = FALSE;
-
-static PFN_AlphaBlend GetAlphaBlend(void)
-{
-    if (g_fAlphaBlendTried)
-        return g_pfnAlphaBlend;
-
-    g_fAlphaBlendTried = TRUE;
-
-    {
-        HMODULE h = GetModuleHandleW(L"gdi32.dll");
-        if (h)
-            g_pfnAlphaBlend = (PFN_AlphaBlend)GetProcAddress(h, "GdiAlphaBlend");
-    }
-
-    if (!g_pfnAlphaBlend)
-    {
-        HMODULE h = GetModuleHandleW(L"msimg32.dll");
-        if (!h)
-            h = LoadLibraryW(L"msimg32.dll");
-        if (h)
-            g_pfnAlphaBlend = (PFN_AlphaBlend)GetProcAddress(h, "AlphaBlend");
-    }
-
-    if (!g_pfnAlphaBlend)
-        UXTRACE(("uxtheme_new: no AlphaBlend - images cannot be drawn\n"));
-
-    return g_pfnAlphaBlend;
-}
-
 class CImageDC
 {
 public:
@@ -193,7 +159,6 @@ static HRESULT DrawImageRegion(
     _In_ const RECT* prcSrc
 )
 {
-    PFN_AlphaBlend pfnAlphaBlend = GetAlphaBlend();
     BLENDFUNCTION bf;
     int cxDst = prcDst->right - prcDst->left;
     int cyDst = prcDst->bottom - prcDst->top;
@@ -202,9 +167,6 @@ static HRESULT DrawImageRegion(
 
     if (cxDst <= 0 || cyDst <= 0 || cxSrc <= 0 || cySrc <= 0)
         return S_OK;
-
-    if (!pfnAlphaBlend)
-        return E_POINTER;
 
     bf.BlendOp = AC_SRC_OVER;
     bf.BlendFlags = 0;
@@ -216,7 +178,7 @@ static HRESULT DrawImageRegion(
         for (int yDst = prcDst->top; yDst < cyDst; yDst += cySrc)
         for (int xDst = prcDst->left; xDst < cxDst; xDst += cxSrc)
         {
-            if (!pfnAlphaBlend(hdcDst, xDst, yDst, cxSrc, cySrc,
+            if (!GdiAlphaBlend(hdcDst, xDst, yDst, cxSrc, cySrc,
                     hdcSrc, prcSrc->left, prcSrc->top, cxSrc, cySrc, bf))
             {
                 if (!s_fSaid)
@@ -231,7 +193,7 @@ static HRESULT DrawImageRegion(
     }
     else
     {
-        if (!pfnAlphaBlend(hdcDst, prcDst->left, prcDst->top, cxDst, cyDst,
+        if (!GdiAlphaBlend(hdcDst, prcDst->left, prcDst->top, cxDst, cyDst,
                 hdcSrc, prcSrc->left, prcSrc->top, cxSrc, cySrc, bf))
         {
             if (!s_fSaid)
