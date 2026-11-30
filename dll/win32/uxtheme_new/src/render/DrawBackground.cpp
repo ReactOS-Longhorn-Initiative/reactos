@@ -468,14 +468,16 @@ static HRESULT DrawGlyphInternal(
 
     switch (info.eGlyphType)
     {
+        case GT_NONE:
+            return S_OK;
+
         case GT_IMAGEGLYPH:
-        {
             if (!pImage)
                 return E_FAIL;
 
             hr = srcDC.Create(hdc, pImage);
             if (FAILED(hr))
-                break;
+                return hr;
 
             if (info.eSizingType == ST_TRUESIZE)
             {
@@ -494,23 +496,15 @@ static HRESULT DrawGlyphInternal(
                 if (SUCCEEDED(hr))
                     hr = DrawImageRegion(FALSE, hdc, &rcAligned, srcDC.Get(), &info.rcGlyphSrc);
             }
-            break;
-        }
+            return hr;
 
         case GT_FONTGLYPH:
-        {
-            hr = S_OK;
             UXGAP("GT_FONTGLYPH unimplemented");
-            break;
-        }
+            return S_OK;
 
         default:
-        {
-            hr = E_FAIL;
-            break;
-        }
+            return E_FAIL;
     }
-    return hr;
 }
 
 
@@ -551,6 +545,7 @@ HRESULT WINAPI DrawThemeBackgroundEx(
         return E_HANDLE;
 
     hr = UxResolveDrawInfo(p->pFile, p->iClass, iPartId, iStateId, &info, &pBackground, &pGlyph);
+    BOOL bResolveFailed = FAILED(hr);
 
     static LONG s_cDraws = 0;
     LONG n = InterlockedIncrement(&s_cDraws);
@@ -574,11 +569,13 @@ HRESULT WINAPI DrawThemeBackgroundEx(
                 info.eBgType, info.iImageCount, info.eImageLayout,
                 info.mSizingMargins.cxLeftWidth, info.mSizingMargins.cxRightWidth,
                 info.mSizingMargins.cyTopHeight, info.mSizingMargins.cyBottomHeight,
-                FAILED(hr) ? "  <- RESOLVE FAILED" : "");
+                bResolveFailed
+                    ? "  <- RESOLVE FAILED"
+                    : ""
+        );
     }
 
-    BOOL bResolved = SUCCEEDED(hr);
-    if (!bResolved)
+    if (bResolveFailed)
         return hr;
 
     if (opts.dwFlags & DTBG_CLIPRECT)
@@ -588,11 +585,8 @@ HRESULT WINAPI DrawThemeBackgroundEx(
                           opts.rcClip.right, opts.rcClip.bottom);
     }
 
-    if (bResolved)
-    {
-        hr = DrawBackgroundInternal(&info, pBackground, pRect, hdc);
-        hr = DrawGlyphInternal(&info, pGlyph, pRect, hdc);
-    }
+    hr = DrawBackgroundInternal(&info, pBackground, pRect, hdc);
+    hr = DrawGlyphInternal(&info, pGlyph, pRect, hdc);
 
     if (iSaved)
         RestoreDC(hdc, iSaved);
