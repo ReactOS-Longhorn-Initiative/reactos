@@ -146,6 +146,7 @@ list(APPEND SOURCE
     RtlReAllocateHeap.c
     RtlRemovePrivileges.c
     RtlRetrieveNtUserPfn.c
+    RtlSrwLock.c
     RtlUnhandledExceptionFilter.c
     RtlUnicodeStringToAnsiString.c
     RtlUnicodeStringToCountedOemString.c
@@ -190,6 +191,8 @@ add_executable(ntdll_apitest
 add_pch(ntdll_apitest precomp.h "${PCH_SKIP_SOURCE}")
 
 target_include_directories(ntdll_apitest PRIVATE ${REACTOS_SOURCE_DIR}/ntoskrnl/include)
+set_property(SOURCE RtlSrwLock.c APPEND PROPERTY INCLUDE_DIRECTORIES
+    ${REACTOS_SOURCE_DIR}/sdk/lib/rtl)
 
 if(NOT MSVC)
     set_source_files_properties(
