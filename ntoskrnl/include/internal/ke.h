@@ -571,6 +571,14 @@ KiSetPriorityThread(
     IN KPRIORITY Priority
 );
 
+#ifdef CONFIG_SMP
+_Requires_lock_held_(Thread->ThreadLock)
+#endif
+VOID
+KiRemoveForegroundBoostThread(
+    _Inout_ PKTHREAD Thread
+);
+
 VOID
 FASTCALL
 KiUnlinkThread(
@@ -616,7 +624,8 @@ NTAPI
 KeSetPriorityAndQuantumProcess(
     IN PKPROCESS Process,
     IN KPRIORITY Priority,
-    IN UCHAR Quantum OPTIONAL
+    IN UCHAR Quantum OPTIONAL,
+    IN BOOLEAN RemoveForegroundBoost
 );
 
 ULONG
