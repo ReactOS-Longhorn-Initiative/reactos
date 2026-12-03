@@ -911,6 +911,7 @@ ExpQuerySystemProcessInformation(
 {
     const ULONG ThreadInfoSize = Extended ? sizeof(SYSTEM_EXTENDED_THREAD_INFORMATION) : sizeof(SYSTEM_THREAD_INFORMATION);
     PSYSTEM_PROCESS_INFORMATION SpiCurrent;
+    PSYSTEM_PROCESS_INFORMATION SpiLast = NULL;
     PSYSTEM_THREAD_INFORMATION ThreadInfo;
     PSYSTEM_EXTENDED_THREAD_INFORMATION ThreadInfoEx;
     PEPROCESS Process = NULL, SystemProcess;
@@ -1030,6 +1031,7 @@ ExpQuerySystemProcessInformation(
             /* Fill system information */
             if (!Overflow)
             {
+                SpiLast = SpiCurrent;
                 SpiCurrent->NextEntryOffset = CurrentSize + ImageNameMaximumLength; // relative offset to the beginning of the next structure
                 SpiCurrent->NumberOfThreads = ThreadsCount;
                 SpiCurrent->CreateTime = Process->CreateTime;
@@ -1137,8 +1139,9 @@ Skip:
             ThreadsCount = 0;
             if ((Process == SystemProcess) || (Process == NULL))
             {
-                if (!Overflow)
-                    SpiCurrent->NextEntryOffset = 0;
+                /* Zombie processes at the end of the list have no output entry */
+                if (!Overflow && SpiLast)
+                    SpiLast->NextEntryOffset = 0;
                 break;
             }
             else
