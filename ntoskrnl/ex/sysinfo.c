@@ -914,7 +914,7 @@ ExpQuerySystemProcessInformation(
     PSYSTEM_PROCESS_INFORMATION SpiLast = NULL;
     PSYSTEM_THREAD_INFORMATION ThreadInfo;
     PSYSTEM_EXTENDED_THREAD_INFORMATION ThreadInfoEx;
-    PEPROCESS Process = NULL, SystemProcess;
+    _SEH2_VOLATILE PEPROCESS Process = NULL;
     PETHREAD CurrentThread;
     ANSI_STRING ImageName;
     ULONG CurrentSize;
@@ -929,6 +929,7 @@ ExpQuerySystemProcessInformation(
     _SEH2_VOLATILE PUNICODE_STRING ProcessImageName = NULL;
     PWCHAR szSrc;
     BOOLEAN Overflow = FALSE;
+    _SEH2_VOLATILE BOOLEAN ProcessLocked = FALSE;
 
     _SEH2_TRY
     {
@@ -948,8 +949,7 @@ ExpQuerySystemProcessInformation(
         /* Zero user's buffer */
         if (!Overflow) RtlZeroMemory(Spi, Size);
 
-        SystemProcess = PsIdleProcess;
-        Process = SystemProcess;
+        Process = PsIdleProcess;
         Current = (PUCHAR) Spi;
 
         do
@@ -959,6 +959,7 @@ ExpQuerySystemProcessInformation(
             /* Lock the Process */
             KeEnterCriticalRegion();
             ExAcquirePushLockShared(&Process->ProcessLock);
+            ProcessLocked = TRUE;
 
             if ((Process->ProcessExiting) &&
                 (Process->Pcb.Header.SignalState) &&
@@ -971,6 +972,7 @@ ExpQuerySystemProcessInformation(
                 ImageNameMaximumLength = 0;
 
                 /* Unlock the Process */
+                ProcessLocked = FALSE;
                 ExReleasePushLockShared(&Process->ProcessLock);
                 KeLeaveCriticalRegion();
                 goto Skip;
@@ -1128,6 +1130,7 @@ ExpQuerySystemProcessInformation(
             }
 
             /* Unlock the Process */
+            ProcessLocked = FALSE;
             ExReleasePushLockShared(&Process->ProcessLock);
             KeLeaveCriticalRegion();
 
@@ -1137,7 +1140,7 @@ Skip:
 
             Process = PsGetNextProcess(Process);
             ThreadsCount = 0;
-            if ((Process == SystemProcess) || (Process == NULL))
+            if ((Process == PsIdleProcess) || (Process == NULL))
             {
                 /* Zombie processes at the end of the list have no output entry */
                 if (!Overflow && SpiLast)
@@ -1146,7 +1149,7 @@ Skip:
             }
             else
                 Current += CurrentSize + ImageNameMaximumLength;
-          }  while ((Process != SystemProcess) && (Process != NULL));
+          }  while ((Process != PsIdleProcess) && (Process != NULL));
 
           if(Process != NULL)
             ObDereferenceObject(Process);
@@ -1154,7 +1157,13 @@ Skip:
     }
     _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
     {
-        if(Process != NULL)
+        /* Release the lock before dropping the process reference */
+        if (ProcessLocked)
+        {
+            ExReleasePushLockShared(&Process->ProcessLock);
+            KeLeaveCriticalRegion();
+        }
+        if (Process != NULL && Process != PsIdleProcess)
             ObDereferenceObject(Process);
         if (ProcessImageName)
         {
