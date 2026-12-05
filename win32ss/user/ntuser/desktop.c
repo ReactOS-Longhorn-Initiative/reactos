@@ -1611,7 +1611,7 @@ IntHideDesktop(PDESKTOP Desktop)
     {
         return ERROR_INVALID_WINDOW_HANDLE;
     }
-    DesktopWnd->style &= ~WS_VISIBLE;
+    IntSetWindowStyle(DesktopWnd, DesktopWnd->style & ~WS_VISIBLE);
 
     return STATUS_SUCCESS;
 }
