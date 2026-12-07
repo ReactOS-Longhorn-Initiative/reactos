@@ -3491,9 +3491,12 @@ IntSetThreadDesktop(IN HDESK hDesktop,
     /* Clear the old desktop's foreground thread before changing pti->rpdesk */
     if (pti->rpdesk != pdesk)
     {
-        if (pti->MessageQueue == UserForegroundQueue)
+        UserDetachAllThreadInput(pti);
+        if (pti->rpdesk &&
+            pti->rpdesk->ActiveMessageQueue &&
+            pti->rpdesk->ActiveMessageQueue == pti->MessageQueue)
         {
-            UserFgSetForegroundThread(NULL);
+            UserFgClearQueue(pti->MessageQueue);
         }
         UserFgClearThread(pti);
     }
