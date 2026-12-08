@@ -2602,6 +2602,7 @@ MsqTransferInputState(_Inout_ PUSER_MESSAGE_QUEUE Source,
             InsertTailList(&Target->HardwareMessagesListHead, &Message->ListEntry);
         }
     }
+    UserReassignRawInput(Source);
 
     /* Pending mouse movement is recorded in QF_MOUSEMOVED */
     if (MoveMouse && (Source->QF_flags & QF_MOUSEMOVED))
