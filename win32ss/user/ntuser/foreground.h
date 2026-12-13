@@ -34,6 +34,14 @@ UserFgSetFocusThread(
 );
 
 _Requires_exclusive_lock_held_(UserLock)
+NTSTATUS
+FASTCALL
+UserFgSetConsoleProcess(
+    _In_ PEPROCESS Process,
+    _In_ BOOLEAN Foreground
+);
+
+_Requires_exclusive_lock_held_(UserLock)
 VOID
 FASTCALL
 UserFgSetPreviousQueue(
