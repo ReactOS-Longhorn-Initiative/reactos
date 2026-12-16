@@ -192,10 +192,6 @@ UserFgpSetQueue(_In_opt_ PDESKTOP Desktop,
         if (InputDesktop)
         {
             UserForegroundQueue = Queue;
-            if (!Queue)
-            {
-                ptiLastInput = NULL;
-            }
         }
         return TRUE;
     }
@@ -230,11 +226,6 @@ UserFgpSetQueue(_In_opt_ PDESKTOP Desktop,
             UserFgSetPreviousQueue(PreviousQueue);
         }
         IntDereferenceMessageQueue(PreviousQueue);
-    }
-
-    if (InputDesktop && !Queue)
-    {
-        ptiLastInput = NULL;
     }
 
     return TRUE;
@@ -579,7 +570,6 @@ UserFgSelectInputQueue(_Inout_ PDESKTOP Desktop,
 
     if (Desktop == IntGetActiveDesktop())
     {
-        ptiLastInput = NULL;
         UserFgpSetInputThread(Thread);
     }
     else
@@ -611,7 +601,6 @@ UserFgClearQueue(_In_ PUSER_MESSAGE_QUEUE Queue)
     {
         UserForegroundActivationSequence += 1;
         UserForegroundQueue = NULL;
-        ptiLastInput = NULL;
     }
 
     if (UserPreviousForegroundQueue == Queue)
@@ -641,6 +630,13 @@ FASTCALL
 UserFgClearThread(_In_ PTHREADINFO Thread)
 {
     ASSERT(UserIsEnteredExclusive());
+
+    /* Clear the last-input thread before it leaves its desktop */
+    if (ptiLastInput == Thread)
+    {
+        ptiLastInput = NULL;
+    }
+
     if (Thread->rpdesk && Thread->rpdesk->ForegroundThread == Thread)
     {
         Thread->rpdesk->ForegroundThread = NULL;
@@ -669,6 +665,11 @@ UserFgSwitchDesktop(_In_ PDESKTOP Desktop)
 
     ASSERT(UserIsEnteredExclusive());
     ASSERT(Desktop == IntGetActiveDesktop());
+
+    if (ptiLastInput && ptiLastInput->rpdesk != Desktop)
+    {
+        ptiLastInput = NULL;
+    }
 
     /* The desktop thread shares one input queue across all desktops */
     if (UserForegroundThread &&
