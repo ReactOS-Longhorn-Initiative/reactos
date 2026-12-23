@@ -7,6 +7,7 @@
 
 #include <windows.h>
 #include <objidl.h>
+#include <uxtheme.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <strsafe.h>
@@ -26,7 +27,6 @@ typedef HRESULT (WINAPI *PFNGETTHEMEPARTSIZE)(HTHEME_, HDC, int, int, RECT*, int
 #define TMT_IMAGECOUNT  2401
 #define TMT_ATLASRECT   8002
 #define TMT_DISKSTREAM  213
-#define TS_TRUE         2
 
 static int g_cPass, g_cFail;
 
@@ -34,6 +34,63 @@ static void Check(bool ok, const char* what, const char* got)
 {
     if (ok) { g_cPass++; printf("  ok    %-50s %s\n", what, got); }
     else    { g_cFail++; printf("  FAIL  %-50s %s\n", what, got); }
+}
+
+static VOID
+TestBufferedPaint(
+    _In_ HMODULE module)
+{
+    auto begin = (decltype(&BeginBufferedPaint))GetProcAddress(module, "BeginBufferedPaint");
+    auto end = (decltype(&EndBufferedPaint))GetProcAddress(module, "EndBufferedPaint");
+    auto bits = (decltype(&GetBufferedPaintBits))GetProcAddress(module, "GetBufferedPaintBits");
+    auto alpha = (decltype(&BufferedPaintSetAlpha))GetProcAddress(module, "BufferedPaintSetAlpha");
+    auto clear = (decltype(&BufferedPaintClear))GetProcAddress(module, "BufferedPaintClear");
+    auto target = (decltype(&GetBufferedPaintTargetDC))GetProcAddress(module, "GetBufferedPaintTargetDC");
+
+    if (!begin || !end || !bits || !alpha || !clear || !target)
+    {
+        Check(false, "buffered paint exports", "missing");
+        return;
+    }
+
+    RECT area = {3, 4, 9, 8};
+    RECT pixel = {4, 5, 5, 6};
+    HDC dc = CreateCompatibleDC(NULL);
+    HBITMAP bitmap = CreateBitmap(12, 12, 1, 32, NULL);
+    HGDIOBJ old = SelectObject(dc, bitmap);
+    HDC paint = NULL;
+    HPAINTBUFFER buffer = begin(dc, &area, BPBF_TOPDOWNDIB, NULL, &paint);
+    Check(buffer && paint && target(buffer) == dc, "begin paint on an offset rectangle", "");
+    if (buffer)
+    {
+        RGBQUAD* data = NULL;
+        int stride = 0;
+        HRESULT hr = bits(buffer, &data, &stride);
+        Check(SUCCEEDED(hr) && data && stride == 6, "buffer stride in pixels", "");
+        if (SUCCEEDED(hr) && data && stride == 6)
+        {
+            clear(buffer, NULL);
+            data[stride + 1].rgbRed = 255;
+            hr = alpha(buffer, &pixel, 127);
+            Check(SUCCEEDED(hr) && data[stride + 1].rgbReserved == 127 && !data[0].rgbReserved,
+                  "alpha applies only inside the target coordinates", "");
+            hr = clear(buffer, &pixel);
+            Check(SUCCEEDED(hr) && !data[stride + 1].rgbRed && !data[stride + 1].rgbReserved,
+                  "clear removes color and alpha", "");
+            data[0].rgbGreen = 255;
+        }
+        hr = end(buffer, TRUE);
+        Check(SUCCEEDED(hr) && GetPixel(dc, area.left, area.top) == RGB(0, 255, 0),
+              "end paint copies the buffer to the target", "");
+        Check(FAILED(end(buffer, TRUE)), "a finished buffer cannot be reused", "");
+    }
+
+    buffer = begin(dc, &area, BPBF_DIB, NULL, &paint);
+    Check(buffer && SUCCEEDED(end(buffer, FALSE)) && GetPixel(dc, area.left, area.top) == RGB(0, 255, 0),
+          "discard leaves the target untouched", "");
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
 }
 
 typedef struct { UINT32 v; void* cb; BOOL bg; BOOL ec; } GPSI;
@@ -97,12 +154,11 @@ static BYTE* DecodePng(const void* pv, DWORD cb, int* pcx, int* pcy)
 
 int wmain(int argc, wchar_t** argv)
 {
-    const WCHAR* pszDll = (argc > 1) ? argv[1]
-        : L"C:\\Users\\darkfire\\Desktop\\ReactOSDev\\DwmReversingEnvironment"
-          L"\\build-msvc-amd64\\DarkFiresReactOSModules\\uxtheme_new\\uxtheme.dll";
-    const WCHAR* pszStyle = (argc > 2) ? argv[2]
-        : L"C:\\Users\\darkfire\\Desktop\\ReactOSDev\\DwmReversingEnvironment"
-          L"\\build-msvc-amd64\\media\\themes\\Aero\\aero.msstyles";
+    if (argc < 3)
+        return 1;
+
+    const WCHAR* pszDll = argv[1];
+    const WCHAR* pszStyle = argv[2];
 
     HMODULE hMod, hStyle;
     void* hThemeFile = NULL;
@@ -119,6 +175,8 @@ int wmain(int argc, wchar_t** argv)
 
     hMod = LoadLibraryW(pszDll);
     if (!hMod) { printf("LoadLibrary failed\n"); return 1; }
+
+    TestBufferedPaint(hMod);
 
     PFNOPENTHEMEFILE         pOpenFile = (PFNOPENTHEMEFILE)GetProcAddress(hMod, MAKEINTRESOURCEA(2));
     PFNCLOSETHEMEFILE        pCloseFile = (PFNCLOSETHEMEFILE)GetProcAddress(hMod, MAKEINTRESOURCEA(3));
