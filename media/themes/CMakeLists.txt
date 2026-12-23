@@ -15,6 +15,9 @@ function(add_vtheme name)
     add_cd_file(TARGET vtheme_${name} FILE "${style}" DESTINATION reactos/Resources/Themes/${name} FOR all)
 endfunction()
 
+add_vtheme(Orbit)
+add_subdirectory(Orbit)
+
 # Legacy styles use resource scripts and INI files.
 # Blackshade is just a placeholder for now.
 # add_subdirectory(Blackshade)

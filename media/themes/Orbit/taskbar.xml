@@ -1,0 +1,2047 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Taskbar, task buttons and notification area. -->
+<fragment>
+    <class name="BasicMenuMode::TaskbandExtendedUI" base="TaskbandExtendedUI">
+        <Composited>false</Composited>
+        <part id="1">
+            <ImageFile>images/taskbar/basic-menu-mode-taskband-extended-ui-1.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>4, 4, 9, 9</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="2">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/basic-menu-mode-taskband-extended-ui-2.png</ImageFile>
+            <SizingMargins>20, 24, 20, 24</SizingMargins>
+            <ContentMargins>9, 9, 9, 9</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="ShowDesktop::Button">
+        <Transparent>true</Transparent>
+        <MirrorImage>true</MirrorImage>
+        <ImageCount>3</ImageCount>
+        <ImageFile>images/taskbar/show-desktop-button.png</ImageFile>
+        <SizingMargins>2, 2, 15, 2</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+
+    <class name="TaskBand">
+        <part name="GroupCount">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+        <part name="FlashButton">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/task-band-flash-button.png</ImageFile>
+            <SizingMargins>5, 5, 14, 14</SizingMargins>
+            <ContentMargins>0, 0, 4, 4</ContentMargins>
+            <FillColorHint>#DADBE5</FillColorHint>
+            <AccentColorHint>#80FFFF</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FlashButtonGroupMenu">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/task-band-flash-button-group-menu.png</ImageFile>
+            <SizingMargins>1, 1, 14, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <FillColorHint>#DADBE5</FillColorHint>
+            <AccentColorHint>#FFC05B</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <!-- Parts 1 and 2 are for a horizontal taskbar, 3 and 4 for a vertical one -->
+    <class name="TaskBand2">
+        <Font>$(UiFont)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part id="1">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="3">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="4">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="5">
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+            <Transparent>true</Transparent>
+            <ImageCount>10</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-5.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>10, 10, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="6">
+            <Transparent>true</Transparent>
+            <ImageCount>7</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-6.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>10, 0, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="7">
+            <Transparent>true</Transparent>
+            <ImageCount>7</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-7.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>10, 0, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="8">
+            <Transparent>true</Transparent>
+            <ImageCount>7</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-8.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>10, 2, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+            <SizingMargins>2, 3, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+            <SizingMargins>2, 3, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="13">
+            <ImageCount>3</ImageCount>
+            <Width>9</Width>
+            <ImageFile>images/taskbar/task-band2-13.png</ImageFile>
+            <SizingMargins>7, 0, 4, 35</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state id="1">
+                <ContentMargins>0, 8, 0, 0</ContentMargins>
+            </state>
+            <state id="2">
+                <ContentMargins>0, 3, 0, 0</ContentMargins>
+            </state>
+            <state id="3">
+                <ContentMargins>0, 0, 0, 0</ContentMargins>
+            </state>
+        </part>
+        <part id="14">
+            <ImageCount>3</ImageCount>
+            <Width>9</Width>
+            <ImageFile>images/taskbar/task-band2-14.png</ImageFile>
+            <SizingMargins>7, 0, 4, 35</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBand2::ScrollBar">
+        <MirrorImage>false</MirrorImage>
+        <part name="ArrowBtn">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>24</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-arrow-btn.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-band2-scroll-bar-arrow-btn-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ThumbBtnHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-thumb-btn-horz.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>4, 4, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBtnVert">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-thumb-btn-horz.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#1942CD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackVert">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-lower-track-vert.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-upper-track-vert.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperHorz">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-gripper-horz.png</ImageFile>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-gripper-horz.png</ImageFile>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBand2Composited::ScrollBar" base="TaskBand2::ScrollBar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part name="ArrowBtn">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>24</ImageCount>
+            <ImageFile>images/taskbar/task-band2-composited-scroll-bar-arrow-btn.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-band2-composited-scroll-bar-arrow-btn-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ThumbBtnHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-thumb-btn-horz.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>4, 4, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBtnVert">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-thumb-btn-horz.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#1942CD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackVert">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band2-scroll-bar-upper-track-vert.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBand2Composited::TaskBand2" base="TaskBand2">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedSmallIcons::TaskBand2" base="TaskBand2SmallIcons::Taskband2">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedSmallIconsVertical::TaskBand2" base="TaskBand2SmallIconsVertical::Taskband2">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedVertical::TaskBand2" base="TaskBand2Vertical::Taskband2">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBand2SmallIcons::Taskband2" base="TaskBand2">
+        <part id="5">
+            <ContentMargins>10, 10, 7, 7</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBand2SmallIconsVertical::Taskband2" base="TaskBand2Vertical::Taskband2">
+        <part id="3">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="4">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="TaskBand2Vertical::Taskband2" base="TaskBand2">
+        <part id="5">
+            <Transparent>true</Transparent>
+            <ImageCount>10</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-vertical-taskband2-5.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>10, 10, 7, 7</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="6">
+            <Transparent>true</Transparent>
+            <ImageCount>7</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-vertical-taskband2-6.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>12, 0, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="7">
+            <Transparent>true</Transparent>
+            <ImageCount>7</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-vertical-taskband2-7.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>12, 0, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="8">
+            <Transparent>true</Transparent>
+            <ImageCount>7</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/taskbar/task-band2-vertical-taskband2-8.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>12, 2, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBand::ScrollBar">
+        <part name="ArrowBtn">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>24</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-arrow-btn.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-band-scroll-bar-arrow-btn-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ThumbBtnHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-thumb-btn-horz.png</ImageFile>
+            <SizingMargins>2, 2, 3, 3</SizingMargins>
+            <ContentMargins>4, 4, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBtnVert">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-thumb-btn-vert.png</ImageFile>
+            <SizingMargins>3, 3, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#1942CD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackHorz">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackVert">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-lower-track-vert.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-lower-track-vert.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperHorz">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-gripper-horz.png</ImageFile>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-scroll-bar-gripper-horz.png</ImageFile>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBand::Toolbar">
+        <Font>$(UiFont)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-toolbar-button.png</ImageFile>
+            <SizingMargins>5, 5, 15, 13</SizingMargins>
+            <ContentMargins>0, 4, 4, 4</ContentMargins>
+            <FillColorHint>#2E303F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-toolbar-button.png</ImageFile>
+            <SizingMargins>5, 5, 15, 13</SizingMargins>
+            <ContentMargins>0, 4, 4, 4</ContentMargins>
+            <FillColorHint>#2E303F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBandComposited::ScrollBar" base="TaskBand::ScrollBar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TaskBandComposited::TaskBand" base="TaskBand">
+        <Composited>true</Composited>
+        <part name="GroupCount">
+            <TextGlowSize>0</TextGlowSize>
+        </part>
+        <part name="FlashButtonGroupMenu">
+            <TextGlowSize>0</TextGlowSize>
+        </part>
+    </class>
+
+    <class name="TaskBandComposited::Toolbar" base="TaskBand::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TaskBandGroupMenu::Toolbar">
+        <Font>$(UiFont)</Font>
+        <ImageFile>images/taskbar/task-band-group-menu-toolbar.png</ImageFile>
+        <SizingMargins>2, 3, 2, 3</SizingMargins>
+        <ContentMargins>9, 9, 1, 1</ContentMargins>
+        <TextColor>#FFFFFF</TextColor>
+        <FillColorHint>#B1B7BB</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <state name="Hot">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Pressed">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/taskbar/task-band-group-menu-toolbar-button.png</ImageFile>
+            <SizingMargins>1, 2, 1, 1</SizingMargins>
+            <ContentMargins>9, 0, 3, 3</ContentMargins>
+            <AccentColorHint>#E2EDFB</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBandGroupMenuComposited::Toolbar" base="TaskBandGroupMenu::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <ImageFile>images/taskbar/task-band-group-menu-composited-toolbar.png</ImageFile>
+        <BgType>ImageFile</BgType>
+        <part name="Button">
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/taskbar/task-band-group-menu-toolbar-button.png</ImageFile>
+            <SizingMargins>1, 2, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBandVert::Toolbar">
+        <Font>$(UiFont)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-toolbar-button.png</ImageFile>
+            <SizingMargins>5, 5, 15, 13</SizingMargins>
+            <ContentMargins>0, 6, 4, 4</ContentMargins>
+            <FillColorHint>#DADBE5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-band-toolbar-button.png</ImageFile>
+            <SizingMargins>5, 5, 15, 13</SizingMargins>
+            <ContentMargins>0, 4, 4, 4</ContentMargins>
+            <FillColorHint>#DADBE5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBandVertComposited::Toolbar" base="TaskBandVert::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TaskBar">
+        <Height>4</Height>
+        <part name="BackgroundBottom">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 15, 14</SizingMargins>
+            <FillColorHint>#303342</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BackgroundRight">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>15, 14, 0, 0</SizingMargins>
+            <FillColorHint>#E6E7E9</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BackgroundTop">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 15, 14</SizingMargins>
+            <FillColorHint>#303342</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BackgroundLeft">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>15, 14, 0, 0</SizingMargins>
+            <FillColorHint>#E5E6E8</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SizingBarBottom">
+            <ImageFile>images/taskbar/task-bar-sizing-bar-bottom.png</ImageFile>
+            <FillColorHint>#585E6F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="SizingBarRight">
+            <ImageFile>images/taskbar/task-bar-sizing-bar-right.png</ImageFile>
+            <FillColorHint>#585E6F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SizingBarTop">
+            <ImageFile>images/taskbar/task-bar-sizing-bar-bottom.png</ImageFile>
+            <FillColorHint>#585E6F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="SizingBarLeft">
+            <ImageFile>images/taskbar/task-bar-sizing-bar-right.png</ImageFile>
+            <FillColorHint>#585E6F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+    </class>
+
+    <class name="TaskBar2::TaskBar" base="TaskBar">
+        <TextGlowSize>0</TextGlowSize>
+        <part name="BackgroundBottom">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundRight">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>2, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundTop">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundLeft">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <SizingMargins>0, 2, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBar2Composited::TaskBar" base="TaskBar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part name="BackgroundBottom">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundRight">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <SizingMargins>2, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundTop">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundLeft">
+            <MirrorImage>false</MirrorImage>
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <SizingMargins>0, 2, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBar::Rebar">
+        <Font>$(UiFont)</Font>
+        <TextColor>#E1E1E1</TextColor>
+        <BgType>None</BgType>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/taskbar/task-bar-rebar-gripper-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-rebar-gripper-120.png</ImageFile2>
+            <SizingMargins>2, 2, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 8, 8</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/taskbar/task-bar-rebar-gripper-vert-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-rebar-gripper-vert-120.png</ImageFile2>
+            <SizingMargins>4, 4, 2, 2</SizingMargins>
+            <ContentMargins>8, 8, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="Band">
+            <BgType>None</BgType>
+        </part>
+        <part name="Chevron">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-bar-rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-bar-rebar-chevron-glyph.png</GlyphImageFile>
+            <SizingMargins>6, 6, 15, 13</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ChevronVert">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-bar-rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-bar-rebar-chevron-vert-glyph.png</GlyphImageFile>
+            <SizingMargins>6, 6, 15, 13</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="TaskBar::Toolbar">
+        <Font>$(UiFont)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-bar-rebar-chevron.png</ImageFile>
+            <SizingMargins>6, 6, 15, 13</SizingMargins>
+            <ContentMargins>0, 0, 4, 4</ContentMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-bar-rebar-chevron.png</ImageFile>
+            <SizingMargins>6, 6, 15, 13</SizingMargins>
+            <ContentMargins>2, 0, 4, 4</ContentMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBarComposited::Edit" base="Edit">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="TaskBarComposited::Rebar" base="TaskBar::Rebar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#FFFFFF</TextColor>
+    </class>
+
+    <class name="TaskBarComposited::TaskBar" base="TaskBar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part name="BackgroundBottom">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 15, 14</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundRight">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <SizingMargins>15, 14, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundTop">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <SizingMargins>0, 0, 15, 14</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="BackgroundLeft">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <SizingMargins>15, 14, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="TaskBarComposited::Toolbar" base="TaskBar::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TaskBarVert::Toolbar">
+        <Font>$(UiFont)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-bar-rebar-chevron.png</ImageFile>
+            <SizingMargins>6, 6, 15, 13</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/taskbar/task-bar-rebar-chevron.png</ImageFile>
+            <SizingMargins>6, 6, 15, 13</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TaskBarVertComposited::Toolbar" base="TaskBarVert::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TaskbandExtendedUI">
+        <Font>$(UiFont)</Font>
+        <Composited>true</Composited>
+        <TextColor>#FFFFFF</TextColor>
+        <part id="1">
+            <Transparent>true</Transparent>
+            <AlphaThreshold>1</AlphaThreshold>
+            <ImageFile>images/taskbar/taskband-extended-ui-1.png</ImageFile>
+            <SizingMargins>6, 6, 39, 6</SizingMargins>
+            <ContentMargins>1, 2, 2, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="2">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/basic-menu-mode-taskband-extended-ui-2.png</ImageFile>
+            <SizingMargins>20, 24, 20, 24</SizingMargins>
+            <ContentMargins>13, 18, 12, 18</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="3">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/taskbar/taskband-extended-ui-3.png</ImageFile>
+            <SizingMargins>3, 3, 3, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="4">
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+        <part id="5">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/taskbar/taskband-extended-ui-5.png</ImageFile>
+            <SizingMargins>2, 3, 2, 3</SizingMargins>
+            <ContentMargins>1, 2, 1, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="8">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/taskbar/taskband-extended-ui-8.png</ImageFile>
+            <SizingMargins>12, 11, 12, 11</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="9">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/taskbar/taskband-extended-ui-8.png</ImageFile>
+            <SizingMargins>12, 11, 12, 11</SizingMargins>
+            <ContentMargins>2, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="10">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/taskbar/taskband-extended-ui-8.png</ImageFile>
+            <SizingMargins>12, 11, 12, 11</SizingMargins>
+            <ContentMargins>1, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="11">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/taskbar/taskband-extended-ui-8.png</ImageFile>
+            <SizingMargins>12, 11, 12, 11</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="12">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <Width>14</Width>
+            <Height>14</Height>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <MinDpi4>192</MinDpi4>
+            <ImageFile>images/taskbar/taskband-extended-ui-12.png</ImageFile>
+            <ImageFile1>images/taskbar/taskband-extended-ui-12-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/taskband-extended-ui-12-120.png</ImageFile2>
+            <ImageFile3>images/taskbar/taskband-extended-ui-12-144.png</ImageFile3>
+            <ImageFile4>images/taskbar/taskband-extended-ui-12-192.png</ImageFile4>
+            <SizingMargins>2, 2, 5, 7</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part id="13">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>24</ImageCount>
+            <ImageFile>images/taskbar/task-band2-composited-scroll-bar-arrow-btn.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-band2-composited-scroll-bar-arrow-btn-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#77775C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="TaskbarComposited::ComboBox" base="Address::ComboBox">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="Touch::TaskbandExtendedUI" base="TaskbandExtendedUI">
+        <part id="12">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <Width>18</Width>
+            <Height>18</Height>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile>images/taskbar/taskband-extended-ui-12.png</ImageFile>
+            <ImageFile1>images/taskbar/taskband-extended-ui-12-120.png</ImageFile1>
+            <ImageFile2>images/taskbar/taskband-extended-ui-12-144.png</ImageFile2>
+            <ImageFile3>images/taskbar/taskband-extended-ui-12-192.png</ImageFile3>
+            <SizingMargins>2, 2, 5, 7</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="TrayNotify::Clock">
+        <Font>$(UiFont)</Font>
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile>images/taskbar/tray-notify-clock.png</ImageFile>
+        <SizingMargins>2, 2, 14, 14</SizingMargins>
+        <ContentMargins>5, 4, 0, 0</ContentMargins>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+
+    <class name="TrayNotify::Toolbar" base="Toolbar">
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/taskbar/tray-notify-toolbar-button.png</ImageFile>
+            <SizingMargins>2, 2, 14, 14</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="TrayNotifyComposited::Clock" base="TrayNotify::Clock">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyComposited::Toolbar" base="TrayNotify::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyHoriz::Button">
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <ImageFile1>images/taskbar/tray-notify-horiz-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-horiz-button-120.png</ImageFile2>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+    </class>
+
+    <class name="TrayNotifyHoriz::TrayNotify">
+        <part name="Background">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/tray-horizontal.png</ImageFile>
+            <SizingMargins>1, 1, 14, 15</SizingMargins>
+            <ContentMargins>19, 7, 0, 0</ContentMargins>
+            <FillColorHint>#CBCCDA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="TrayNotifyHorizComposited::Button" base="TrayNotifyHoriz::Button">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyHorizComposited::TrayNotify" base="TrayNotifyHoriz::TrayNotify">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyHorizOpen::Button">
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <ImageFile1>images/taskbar/tray-notify-horiz-open-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-horiz-open-button-120.png</ImageFile2>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+    </class>
+
+    <class name="TrayNotifyHorizOpenComposited::Button" base="TrayNotifyHorizOpen::Button">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyVert::Button">
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <ImageFile1>images/taskbar/tray-notify-vert-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-vert-button-120.png</ImageFile2>
+        <FillColorHint>#CBCCDA</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+    </class>
+
+    <class name="TrayNotifyVert::TrayNotify">
+        <part name="Background">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/tray-vertical.png</ImageFile>
+            <SizingMargins>8, 8, 1, 1</SizingMargins>
+            <ContentMargins>0, 0, 19, 7</ContentMargins>
+            <FillColorHint>#CBCCDA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="TrayNotifyVertComposited::Button" base="TrayNotifyVert::Button">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyVertComposited::TrayNotify" base="TrayNotifyVert::TrayNotify">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="TrayNotifyVertOpen::Button">
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <ImageFile1>images/taskbar/tray-notify-vert-open-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-vert-open-button-120.png</ImageFile2>
+        <FillColorHint>#CBCCDA</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+    </class>
+
+    <class name="TrayNotifyVertOpenComposited::Button" base="TrayNotifyVertOpen::Button">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="Vertical::TaskbandExtendedUI" base="TaskbandExtendedUI">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <AlphaThreshold>1</AlphaThreshold>
+            <ImageFile>images/taskbar/vertical-taskband-extended-ui-1.png</ImageFile>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>2, 3, 1, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="VerticalShowDesktop::Button">
+        <Transparent>true</Transparent>
+        <MirrorImage>true</MirrorImage>
+        <ImageCount>3</ImageCount>
+        <ImageFile>images/taskbar/vertical-show-desktop-button.png</ImageFile>
+        <SizingMargins>2, 2, 2, 2</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+
+    <class name="TaskBarVert::Rebar" base="TaskBar::Rebar">
+        <part name="GripperVert">
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/taskbar/task-bar-rebar-gripper-vert-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-rebar-gripper-vert-120.png</ImageFile2>
+            <SizingMargins>4, 4, 2, 2</SizingMargins>
+            <ContentMargins>8, 8, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="TaskBarVertComposited::Rebar" base="TaskBarVert::Rebar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#FFFFFF</TextColor>
+    </class>
+
+    <!-- Clear, so the notification area shows the taskbar -->
+    <class name="TrayNotify">
+        <part name="Background">
+            <Transparent>true</Transparent>
+            <ImageFile>images/taskbar/tray-horizontal.png</ImageFile>
+            <SizingMargins>1, 1, 14, 15</SizingMargins>
+            <ContentMargins>19, 7, 0, 0</ContentMargins>
+            <FillColorHint>#CBCCDA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="Clock">
+        <Font>$(UiFont)</Font>
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile>images/taskbar/tray-notify-clock.png</ImageFile>
+        <SizingMargins>2, 2, 14, 14</SizingMargins>
+        <ContentMargins>5, 4, 0, 0</ContentMargins>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+
+    <class name="TaskBar2Light::TaskBar" base="TaskBar2::TaskBar">
+        <part name="BackgroundBottom">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <FillColorHint>#EFF3FF</FillColorHint>
+        </part>
+        <part name="BackgroundRight">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <FillColorHint>#242527</FillColorHint>
+        </part>
+        <part name="BackgroundTop">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+            <FillColorHint>#EFF3FF</FillColorHint>
+        </part>
+        <part name="BackgroundLeft">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+            <FillColorHint>#232426</FillColorHint>
+        </part>
+        <part name="SizingBarBottom">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-bottom.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+        <part name="SizingBarRight">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-right.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+        <part name="SizingBarTop">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-bottom.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+        <part name="SizingBarLeft">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-right.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskBar2CompositedLight::TaskBar" base="TaskBar2Composited::TaskBar">
+        <part name="BackgroundBottom">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <FillColorHint>#EFF3FF</FillColorHint>
+        </part>
+        <part name="BackgroundRight">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <FillColorHint>#242527</FillColorHint>
+        </part>
+        <part name="BackgroundTop">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+            <FillColorHint>#EFF3FF</FillColorHint>
+        </part>
+        <part name="BackgroundLeft">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+            <FillColorHint>#232426</FillColorHint>
+        </part>
+        <part name="SizingBarBottom">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-bottom.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+        <part name="SizingBarRight">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-right.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+        <part name="SizingBarTop">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-bottom.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+        <part name="SizingBarLeft">
+            <ImageFile>images/taskbar/task-bar2-light-task-bar-sizing-bar-right.png</ImageFile>
+            <FillColorHint>#9096A7</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskBand2Light::TaskBand2" base="TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+            <ImageFile>images/taskbar/task-band2-light-task-band2-5.png</ImageFile>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2SmallIconsLight::TaskBand2" base="TaskBand2SmallIcons::Taskband2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+            <ImageFile>images/taskbar/task-band2-light-task-band2-5.png</ImageFile>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2VerticalLight::TaskBand2" base="TaskBand2Vertical::Taskband2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-5.png</ImageFile>
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2SmallIconsVerticalLight::TaskBand2" base="TaskBand2SmallIconsVertical::Taskband2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/basic-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/basic-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-5.png</ImageFile>
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedLight::TaskBand2" base="TaskBand2Composited::TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+            <ImageFile>images/taskbar/task-band2-light-task-band2-5.png</ImageFile>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedSmallIconsLight::TaskBand2" base="TaskBand2CompositedSmallIcons::TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+            <ImageFile>images/taskbar/task-band2-light-task-band2-5.png</ImageFile>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedVerticalLight::TaskBand2" base="TaskBand2CompositedVertical::TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-5.png</ImageFile>
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedVertical8Light::TaskBand2" base="TaskBand2CompositedVertical::TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-5.png</ImageFile>
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedSmallIconsVerticalLight::TaskBand2" base="TaskBand2CompositedSmallIconsVertical::TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-5.png</ImageFile>
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBand2CompositedSmallIconsVertical8Light::TaskBand2" base="TaskBand2CompositedSmallIconsVertical::TaskBand2">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/glass-horizontal.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="4">
+            <ImageFile>images/taskbar/glass-vertical.png</ImageFile>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-5.png</ImageFile>
+            <Highlight>#FF7E00</Highlight>
+            <HotTracking>#33C2FF</HotTracking>
+        </part>
+        <part id="6">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-6.png</ImageFile>
+        </part>
+        <part id="7">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-7.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/task-band2-vertical-light-task-band2-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/task-band2-9.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/task-band2-10.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/task-band2-11.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/task-band2-12.png</ImageFile>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-13.png</ImageFile>
+        </part>
+        <part id="14">
+            <ImageFile>images/taskbar/task-band2-light-task-band2-14.png</ImageFile>
+        </part>
+    </class>
+
+    <class name="TaskBarLight::Rebar" base="TaskBar::Rebar">
+        <TextColor>#1F1F1F</TextColor>
+        <part name="Gripper">
+            <ImageFile1>images/taskbar/task-bar-light-rebar-gripper-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-light-rebar-gripper-120.png</ImageFile2>
+            <FillColorHint>#A5A58A</FillColorHint>
+        </part>
+        <part name="GripperVert">
+            <ImageFile1>images/taskbar/task-bar-light-rebar-gripper-vert-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-light-rebar-gripper-vert-120.png</ImageFile2>
+            <FillColorHint>#A5A58A</FillColorHint>
+        </part>
+        <part name="Chevron">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-bar-light-rebar-chevron-glyph.png</GlyphImageFile>
+            <FillColorHint>#212121</FillColorHint>
+        </part>
+        <part name="ChevronVert">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-bar-light-rebar-chevron-vert-glyph.png</GlyphImageFile>
+            <FillColorHint>#212121</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskBarVertLight::Rebar" base="TaskBarVert::Rebar">
+        <TextColor>#1F1F1F</TextColor>
+        <part name="Gripper">
+            <ImageFile1>images/taskbar/task-bar-light-rebar-gripper-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-light-rebar-gripper-120.png</ImageFile2>
+            <FillColorHint>#A5A58A</FillColorHint>
+        </part>
+        <part name="GripperVert">
+            <ImageFile1>images/taskbar/task-bar-light-rebar-gripper-vert-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/task-bar-light-rebar-gripper-vert-120.png</ImageFile2>
+            <FillColorHint>#A5A58A</FillColorHint>
+        </part>
+        <part name="Chevron">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-bar-light-rebar-chevron-glyph.png</GlyphImageFile>
+            <FillColorHint>#212121</FillColorHint>
+        </part>
+        <part name="ChevronVert">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/taskbar/task-bar-light-rebar-chevron-vert-glyph.png</GlyphImageFile>
+            <FillColorHint>#212121</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskBarLight::Toolbar" base="TaskBar::Toolbar">
+        <TextColor>#212121</TextColor>
+        <part name="Button">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <FillColorHint>#565C60</FillColorHint>
+        </part>
+        <part name="DropDownButton">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <FillColorHint>#565C60</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskBarVertLight::Toolbar" base="TaskBarVert::Toolbar">
+        <TextColor>#212121</TextColor>
+        <part name="Button">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <FillColorHint>#565C60</FillColorHint>
+        </part>
+        <part name="DropDownButton">
+            <ImageFile>images/taskbar/task-bar-light-rebar-chevron.png</ImageFile>
+            <FillColorHint>#565C60</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskbandExtendedUILight::TaskbandExtendedUI" base="TaskbandExtendedUI">
+        <TextColor>#212121</TextColor>
+        <part id="1">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-1.png</ImageFile>
+        </part>
+        <part id="2">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-2.png</ImageFile>
+        </part>
+        <part id="3">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-3.png</ImageFile>
+        </part>
+        <part id="4">
+            <TextColor>#212121</TextColor>
+        </part>
+        <part id="5">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-5.png</ImageFile>
+        </part>
+        <part id="8">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-8.png</ImageFile>
+        </part>
+        <part id="9">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-8.png</ImageFile>
+        </part>
+        <part id="10">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-8.png</ImageFile>
+        </part>
+        <part id="11">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-8.png</ImageFile>
+        </part>
+        <part id="12">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-12.png</ImageFile>
+            <ImageFile1>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-12-96.png</ImageFile1>
+            <ImageFile2>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-12-120.png</ImageFile2>
+            <ImageFile3>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-12-144.png</ImageFile3>
+            <ImageFile4>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-12-192.png</ImageFile4>
+        </part>
+        <part id="13">
+            <ImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-13.png</ImageFile>
+            <GlyphImageFile>images/taskbar/taskband-extended-ui-light-taskband-extended-ui-13-glyph.png</GlyphImageFile>
+            <FillColorHint>#A5A58A</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TrayNotifyLight::Clock" base="TrayNotify::Clock">
+        <ImageFile>images/taskbar/tray-notify-light-clock.png</ImageFile>
+        <TextColor>#212121</TextColor>
+    </class>
+
+    <class name="TrayNotifyLight::Toolbar" base="TrayNotify::Toolbar">
+        <FillColor>#2D2D2D</FillColor>
+        <TextColor>#EBEBEB</TextColor>
+        <part name="Button">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-button.png</ImageFile>
+            <FillColorHint>#2A2A2A</FillColorHint>
+            <BorderColorHint>#777C85</BorderColorHint>
+        </part>
+        <part name="DropDownButton">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-drop-down-button.png</ImageFile>
+            <FillColorHint>#2A2A2A</FillColorHint>
+            <BorderColorHint>#777C85</BorderColorHint>
+        </part>
+        <part name="SplitButton">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-split-button.png</ImageFile>
+            <FillColorHint>#292A2E</FillColorHint>
+            <BorderColorHint>#A5A58A</BorderColorHint>
+        </part>
+        <part name="SplitButtonDropdown">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-split-button-dropdown.png</ImageFile>
+            <GlyphImageFile>images/taskbar/tray-notify-light-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <FillColorHint>#292A2E</FillColorHint>
+            <BorderColorHint>#A5A58A</BorderColorHint>
+        </part>
+        <part name="Separator">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-separator.png</ImageFile>
+            <FillColorHint>#777C85</FillColorHint>
+        </part>
+        <part name="SeparatorVert">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-separator-vert.png</ImageFile>
+        </part>
+        <part name="DropdownButtonGlyph">
+            <ImageFile>images/taskbar/tray-notify-light-toolbar-split-button-dropdown-glyph.png</ImageFile>
+            <ImageFile1>images/taskbar/tray-notify-light-toolbar-split-button-dropdown-glyph.png</ImageFile1>
+            <ImageFile2>images/taskbar/tray-notify-light-toolbar-dropdown-button-glyph-120.png</ImageFile2>
+            <ImageFile3>images/taskbar/tray-notify-light-toolbar-dropdown-button-glyph-144.png</ImageFile3>
+        </part>
+    </class>
+
+    <class name="TrayNotifyHorizLight::Button" base="TrayNotifyHoriz::Button">
+        <ImageFile1>images/taskbar/tray-notify-horiz-light-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-horiz-light-button-120.png</ImageFile2>
+    </class>
+
+    <class name="TrayNotifyHorizOpenLight::Button" base="TrayNotifyHorizOpen::Button">
+        <ImageFile1>images/taskbar/tray-notify-horiz-open-light-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-horiz-open-light-button-120.png</ImageFile2>
+    </class>
+
+    <class name="TrayNotifyVertLight::Button" base="TrayNotifyVert::Button">
+        <ImageFile1>images/taskbar/tray-notify-vert-light-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-vert-light-button-120.png</ImageFile2>
+        <FillColorHint>#3D3E4C</FillColorHint>
+    </class>
+
+    <class name="TrayNotifyVertOpenLight::Button" base="TrayNotifyVertOpen::Button">
+        <ImageFile1>images/taskbar/tray-notify-vert-open-light-button-96.png</ImageFile1>
+        <ImageFile2>images/taskbar/tray-notify-vert-open-light-button-120.png</ImageFile2>
+        <FillColorHint>#3D3E4C</FillColorHint>
+    </class>
+
+    <class name="ShowDesktopLight::Button" base="ShowDesktop::Button">
+        <ImageFile>images/taskbar/show-desktop-light-button.png</ImageFile>
+    </class>
+
+    <class name="VerticalShowDesktopLight::Button" base="VerticalShowDesktop::Button">
+        <ImageFile>images/taskbar/vertical-show-desktop-light-button.png</ImageFile>
+    </class>
+</fragment>
