@@ -795,6 +795,9 @@ RefreshImmersiveColorPolicyState(VOID)
     UxRefreshSystemAppMode();
     UxFlushDarkDialogBrushes();
 
+    if (IsDarkModeAllowedForApp())
+        FlushMenuThemes();
+
     /* Another process changed the colors; read them again on next use */
     InterlockedExchange(&g_fUserPrefValid, FALSE);
 }

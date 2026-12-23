@@ -349,6 +349,17 @@ ThemeDefWindowProcW(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
     PWND_DATA pwndData;
 
+    if (Msg == WM_UAHINITMENU)
+        return UxInitPopupMenu((HMENU)wParam, (HWND)lParam);
+
+    if (Msg == WM_UAHDRAWMENU || Msg == WM_UAHDRAWITEM || Msg == WM_UAHDRAWMENUNC)
+    {
+        if (UxMenuPaintRequest(hWnd, Msg, lParam))
+            return TRUE;
+
+        return g_user32ApiHook.DefWindowProcW(hWnd, Msg, wParam, lParam);
+    }
+
     if (Msg >= WM_CTLCOLORMSGBOX && Msg <= WM_CTLCOLORSTATIC)
     {
         HBRUSH hbrDark = ThemeDarkDialogCtlColor(hWnd, Msg, wParam, lParam);
@@ -383,6 +394,17 @@ static LRESULT CALLBACK
 ThemeDefWindowProcA(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
     PWND_DATA pwndData;
+
+    if (Msg == WM_UAHINITMENU)
+        return UxInitPopupMenu((HMENU)wParam, (HWND)lParam);
+
+    if (Msg == WM_UAHDRAWMENU || Msg == WM_UAHDRAWITEM || Msg == WM_UAHDRAWMENUNC)
+    {
+        if (UxMenuPaintRequest(hWnd, Msg, lParam))
+            return TRUE;
+
+        return g_user32ApiHook.DefWindowProcA(hWnd, Msg, wParam, lParam);
+    }
 
     if (Msg >= WM_CTLCOLORMSGBOX && Msg <= WM_CTLCOLORSTATIC)
     {
@@ -433,7 +455,10 @@ ThemePreWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_PTR 
             PWND_DATA pwndData = ThemeGetWndData(hWnd);
 
             if (GetAncestor(hWnd, GA_PARENT) == GetDesktopWindow())
+            {
                 UXTHEME_LoadTheme(TRUE);
+                UxFlushMenuThemes();
+            }
 
             if (pwndData == NULL)
                 return 0;
@@ -831,6 +856,10 @@ ThemeInitApiHook(UAPIHK State, PUSERAPIHOOK puah)
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_SETTEXT);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_WINDOWPOSCHANGED);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CONTEXTMENU);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_UAHDRAWMENU);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_UAHDRAWITEM);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_UAHINITMENU);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_UAHDRAWMENUNC);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_STYLECHANGED);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_SETICON);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_NCDESTROY);
