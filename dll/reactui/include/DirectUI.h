@@ -15,7 +15,11 @@
 #include <commctrl.h>
 #include <uiautomationcore.h>
 #include <uiautomationcoreapi.h>
+#pragma push_macro("__in")
+#pragma push_macro("__out")
 #include <dbghelp.h>
+#pragma pop_macro("__out")
+#pragma pop_macro("__in")
 #include <xmllite.h>
 
 #ifdef _MSC_VER
