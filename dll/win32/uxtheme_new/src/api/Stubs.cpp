@@ -84,26 +84,4 @@ HRESULT WINAPI GetThemeParseErrorInfo(PPARSE_ERROR_INFO pInfo)
     return E_NOTIMPL;
 }
 
-BOOL WINAPI BeginPanningFeedback(HWND hwnd)
-{
-    UXSTUB();
-    (void)hwnd;
-    return FALSE;
-}
-
-BOOL WINAPI UpdatePanningFeedback(HWND hwnd, LONG lTotalOverpanOffsetX,
-                                  LONG lTotalOverpanOffsetY, BOOL fInInertia)
-{
-    UXSTUB();
-    (void)hwnd; (void)lTotalOverpanOffsetX; (void)lTotalOverpanOffsetY; (void)fInInertia;
-    return FALSE;
-}
-
-BOOL WINAPI EndPanningFeedback(HWND hwnd, BOOL fAnimateBack)
-{
-    UXSTUB();
-    (void)hwnd; (void)fAnimateBack;
-    return FALSE;
-}
-
 }
