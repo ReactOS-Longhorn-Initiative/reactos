@@ -280,17 +280,18 @@ Button::OnInput(
     if (IsClicked)
     {
         POINT Point = { -1, -1 };
-        Value* ContentValue = NULL;
-        LPCWSTR Label;
 
         if (Input->nDevice == GINPUT_MOUSE)
             Point = ((MouseEvent*)Input)->ptClientPxl;
         FireClick(this, Input->uModifiers, Point);
 
-        Label = GetContentString(&ContentValue);
+#ifndef NDEBUG
+        Value* ContentValue = NULL;
+        LPCWSTR Label = GetContentString(&ContentValue);
         DPRINT("Button clicked: %ws\n", Label ? Label : L"(no content)");
         if (ContentValue)
             ContentValue->Release();
+#endif
     }
 
     if (!Input->fHandled)
