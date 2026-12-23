@@ -2635,6 +2635,20 @@ static inline LRESULT TAB_Paint (TAB_INFO *infoPtr, HDC hdcPaint)
     TRACE("erase %d, rect=(%s)\n", ps.fErase, wine_dbgstr_rect(&ps.rcPaint));
   }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  /* A themed tab control shows its parent around the tabs, or the button face when the parent draws nothing */
+  if (infoPtr->DoRedraw && GetWindowTheme(infoPtr->hwnd))
+  {
+      if (FAILED(DrawThemeParentBackground(infoPtr->hwnd, hdc, NULL)))
+      {
+          RECT rcClient;
+
+          GetClientRect(infoPtr->hwnd, &rcClient);
+          FillRect(hdc, &rcClient, GetSysColorBrush(COLOR_BTNFACE));
+      }
+  }
+#endif
+
   TAB_Refresh (infoPtr, hdc);
 
   if (!hdcPaint)
@@ -3469,7 +3483,17 @@ TAB_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
       return 0;
 
     case WM_THEMECHANGED:
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    {
+      LRESULT ret = COMCTL32_ThemeChanged (infoPtr->hwnd, L"Tab", TRUE, TRUE);
+
+      /* The new theme can change the tab metrics */
+      TAB_SetItemBounds (infoPtr);
+      return ret;
+    }
+#else
       return COMCTL32_ThemeChanged (infoPtr->hwnd, L"Tab", TRUE, TRUE);
+#endif
 
     case WM_KILLFOCUS:
       TAB_KillFocus(infoPtr);
