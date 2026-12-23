@@ -387,6 +387,18 @@ static HBRUSH STATIC_SendWmCtlColorStatic(HWND hwnd, HDC hdc)
 {
     HBRUSH hBrush;
     HWND parent = GetParent(hwnd);
+#ifdef __REACTOS__
+    HTHEME theme = GetWindowTheme(hwnd);
+    COLORREF clr;
+
+    /* Theme colors go in first; the parent may still replace them */
+    if (theme && SUCCEEDED(GetThemeColor(theme, 0, 0, TMT_TEXTCOLOR, &clr)))
+    {
+        SetTextColor(hdc, clr);
+        if (SUCCEEDED(GetThemeColor(theme, 0, 0, TMT_FILLCOLOR, &clr)))
+            SetBkColor(hdc, clr);
+    }
+#endif
 
     if (!parent) parent = hwnd;
     hBrush = (HBRUSH) SendMessageW( parent, WM_CTLCOLORSTATIC, (WPARAM)hdc, (LPARAM)hwnd );
@@ -471,10 +483,16 @@ static LRESULT CALLBACK STATIC_WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, 
         parent = GetParent( hwnd );
         if (parent)
             EnableThemeDialogTexture( parent, ETDT_ENABLE );
+#ifdef __REACTOS__
+        COMCTL32_OpenThemeForWindow( hwnd, L"Static" );
+#endif
         break;
     }
 
     case WM_NCDESTROY:
+#ifdef __REACTOS__
+        COMCTL32_CloseThemeForWindow( hwnd );
+#endif
         if (style == SS_ICON)
         {
             struct static_extra_info *extra = get_extra_ptr( hwnd, FALSE );
@@ -540,7 +558,11 @@ static LRESULT CALLBACK STATIC_WindowProc( HWND hwnd, UINT uMsg, WPARAM wParam, 
         break;
 
     case WM_THEMECHANGED:
+#ifdef __REACTOS__
+        return COMCTL32_ThemeChanged( hwnd, L"Static", TRUE, TRUE );
+#else
         return COMCTL32_ThemeChanged( hwnd, NULL, TRUE, TRUE );
+#endif
 
     case WM_NCCREATE:
         {
