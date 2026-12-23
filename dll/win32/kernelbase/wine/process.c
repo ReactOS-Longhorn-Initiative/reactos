@@ -1068,10 +1068,55 @@ BOOL WINAPI DECLSPEC_HOTPATCH IsWow64Process( HANDLE process, PBOOL wow64 )
     return set_ntstatus( status );
 }
 
-#ifndef __REACTOS__
 /*********************************************************************
  *           GetProcessInformation   (kernelbase.@)
  */
+#ifdef __REACTOS__
+BOOL
+WINAPI
+GetProcessInformation(
+    _In_ HANDLE Process,
+    _In_ PROCESS_INFORMATION_CLASS InformationClass,
+    _Out_writes_bytes_(Size) PVOID Information,
+    _In_ DWORD Size)
+{
+    PROCESSINFOCLASS NativeClass;
+
+    switch (InformationClass)
+    {
+        case ProcessMemoryPriority:
+            NativeClass = ProcessPagePriority;
+            break;
+
+        case ProcessInPrivateInfo:
+            if (Size != sizeof(BOOLEAN))
+                return set_ntstatus(STATUS_INFO_LENGTH_MISMATCH);
+            NativeClass = ProcessInPrivate;
+            break;
+
+        case ProcessPowerThrottling:
+            if (Size != 3 * sizeof(ULONG))
+                return set_ntstatus(STATUS_INFO_LENGTH_MISMATCH);
+            if (!Information || *(PULONG)Information != 1)
+                return set_ntstatus(STATUS_INVALID_PARAMETER);
+            NativeClass = ProcessPowerThrottlingState;
+            break;
+
+        case ProcessLeapSecondInfo:
+            if (!Information)
+                return set_ntstatus(STATUS_INVALID_PARAMETER);
+            if (Size != 2 * sizeof(ULONG))
+                return set_ntstatus(STATUS_INFO_LENGTH_MISMATCH);
+            NativeClass = ProcessLeapSecondInformation;
+            break;
+
+        default:
+            return set_ntstatus(STATUS_INVALID_INFO_CLASS);
+    }
+
+    return set_ntstatus(NtQueryInformationProcess(Process, NativeClass, Information, Size, NULL));
+}
+#else
 BOOL WINAPI GetProcessInformation( HANDLE process, PROCESS_INFORMATION_CLASS info_class, void *data, DWORD size )
 {
     switch (info_class)
@@ -1119,8 +1164,9 @@ BOOL WINAPI GetProcessInformation( HANDLE process, PROCESS_INFORMATION_CLASS inf
 
     return FALSE;
 }
+#endif
 
-
+#ifndef __REACTOS__
 /*********************************************************************
  *           OpenProcess   (kernelbase.@)
  */
