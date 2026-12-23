@@ -110,7 +110,7 @@ HTHEME GetNCCaptionTheme(HWND hWnd, DWORD style)
 
     /* If the theme data was not cached, open it now */
     if (!pwndData->hthemeWindow)
-        pwndData->hthemeWindow = OpenThemeDataEx(hWnd, L"WINDOW", OTD_NONCLIENT);
+        pwndData->hthemeWindow = UxOpenFrameTheme(hWnd, L"WINDOW");
 
     return pwndData->hthemeWindow;
 }
@@ -140,7 +140,7 @@ HTHEME GetNCScrollbarTheme(HWND hWnd, DWORD style)
 
     /* If the theme data was not cached, open it now */
     if (!pwndData->hthemeScrollbar)
-        pwndData->hthemeScrollbar = OpenThemeDataEx(hWnd, L"SCROLLBAR", OTD_NONCLIENT);
+        pwndData->hthemeScrollbar = UxOpenFrameTheme(hWnd, L"SCROLLBAR");
 
     return pwndData->hthemeScrollbar;
 }
