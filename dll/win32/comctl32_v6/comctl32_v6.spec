@@ -100,6 +100,7 @@
 388 stdcall -ordinal DSA_DestroyCallback(ptr ptr ptr)
 389 stdcall -noname SHGetProcessDword(long long)
 390 stdcall -noname ImageList_SetColorTable(ptr long long ptr)
+392 stdcall -ordinal PremultiplyAlphaChannel(ptr long)
 400 stdcall -ordinal CreateMRUListW(ptr)
 401 stdcall -ordinal AddMRUStringW(long wstr)
 402 stdcall -noname FindMRUStringW(long wstr ptr)
