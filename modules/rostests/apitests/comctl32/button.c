@@ -923,9 +923,29 @@ void Test_MessagesThemed(void)
     DestroyWindow(hWnd2);
 }
 
+static VOID
+Test_ClassInfo(VOID)
+{
+    WNDCLASSEXW Button = {sizeof(Button)};
+    WNDCLASSEXA Static = {sizeof(Static)};
+    BOOL Result;
+
+    /* Query different classes so each call can trigger registration. */
+    Result = GetClassInfoExW(NULL, WC_BUTTONW, &Button);
+    ok(Result, "GetClassInfoExW(Button) failed with %lu\n", GetLastError());
+    if (Result)
+        ok(Button.lpfnWndProc != NULL, "Missing Button window procedure\n");
+
+    Result = GetClassInfoExA(NULL, WC_STATICA, &Static);
+    ok(Result, "GetClassInfoExA(Static) failed with %lu\n", GetLastError());
+    if (Result)
+        ok(Static.lpfnWndProc != NULL, "Missing Static window procedure\n");
+}
+
 START_TEST(buttonv6)
 {
     LoadLibraryW(L"comctl32.dll"); /* same as statically linking to comctl32 and doing InitCommonControls */
+    Test_ClassInfo();
     Test_TextMargin();
     Test_Imagelist();
     Test_GetIdealSizeNoThemes();
