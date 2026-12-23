@@ -259,6 +259,9 @@ extern "C" {
 #define BCN_FIRST (0U-1250U)
 #define BCN_LAST (0U-1350U)
 
+#define TRBN_FIRST (0U-1501U)
+#define TRBN_LAST (0U-1519U)
+
 #define BCN_HOTITEMCHANGE (BCN_FIRST + 1)
 #define BCN_DROPDOWN (BCN_FIRST + 2)
 
@@ -2050,6 +2053,9 @@ typedef struct tagNMBCDROPDOWN {
 #define TBS_TOOLTIPS 0x100
 #define TBS_REVERSED 0x200
 #define TBS_DOWNISLEFT 0x400
+#if (_WIN32_WINNT >= 0x0600)
+#define TBS_NOTIFYBEFOREMOVE 0x800
+#endif
 
 #define TBM_GETPOS (WM_USER)
 #define TBM_GETRANGEMIN (WM_USER+1)
@@ -2106,6 +2112,16 @@ typedef struct tagNMBCDROPDOWN {
 #define TBCD_TICS 0x1
 #define TBCD_THUMB 0x2
 #define TBCD_CHANNEL 0x3
+
+#if (_WIN32_WINNT >= 0x0600)
+#define TRBN_THUMBPOSCHANGING (TRBN_FIRST-1)
+
+  typedef struct tagTRBTHUMBPOSCHANGING {
+    NMHDR hdr;
+    DWORD dwPos;
+    int nReason;
+  } NMTRBTHUMBPOSCHANGING;
+#endif
 
 #endif /* !NOTRACKBAR */
 
