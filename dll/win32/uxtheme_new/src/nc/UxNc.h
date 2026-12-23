@@ -152,6 +152,7 @@ void ThemeInitDrawContext(PDRAW_CONTEXT pcontext, HWND hWnd, HRGN hRgn);
 void ThemeCleanupDrawContext(PDRAW_CONTEXT pcontext);
 PWND_DATA ThemeGetWndData(HWND hWnd);
 void ThemeDestroyWndData(HWND hWnd);
+HTHEME WINAPI UxOpenFrameTheme(_In_ HWND hwnd, _In_ PCWSTR ClassList);
 HTHEME GetNCCaptionTheme(HWND hWnd, DWORD style);
 HTHEME GetNCScrollbarTheme(HWND hWnd, DWORD style);
 
