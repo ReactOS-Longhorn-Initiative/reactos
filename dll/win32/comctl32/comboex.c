@@ -29,6 +29,10 @@
 #include "winnls.h"
 #include "commctrl.h"
 #include "comctl32.h"
+#ifdef __REACTOS__
+#include "uxtheme.h"
+#include "vssym32.h"
+#endif
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(comboex);
@@ -66,6 +70,9 @@ typedef struct
     BOOL         NtfUnicode;       /* TRUE if parent wants notify in Unicode */
     CBE_ITEMDATA edit;             /* item data for edit item */
     CBE_ITEMDATA *items;           /* Array of items */
+#ifdef __REACTOS__
+    INT          cyExtra;          /* padding added to the font height of an item */
+#endif
 } COMBOEX_INFO;
 
 /* internal flags in the COMBOEX_INFO structure */
@@ -98,6 +105,19 @@ typedef struct
 
 /* Height in pixels of control over the amount of the selected font */
 #define CBE_EXTRA		3
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Private message that replaces the item padding, lParam is the new value */
+#define COMBOEX_SETEXTRAHEIGHT	(WM_USER + 15)
+
+/* Undocumented extended style: item colors come from the combo box theme */
+#define COMBOEX_EXSTYLE_THEMECOLORS	0x00000040
+
+/* Combo box drop down item part and its states */
+#define COMBOEX_PART_DROPDOWNITEM	9
+#define COMBOEX_STATE_ITEMNORMAL	1
+#define COMBOEX_STATE_ITEMHIGHLIGHTED	2
+#endif
 
 /* Indent amount per MS documentation */
 #define CBE_INDENT		10
@@ -410,7 +430,11 @@ static void COMBOEX_ReSize (const COMBOEX_INFO *infoPtr)
     IMAGEINFO iinfo;
 
     COMBOEX_GetComboFontSize (infoPtr, &mysize);
+#ifdef __REACTOS__
+    cy = mysize.cy + infoPtr->cyExtra;
+#else
     cy = mysize.cy + CBE_EXTRA;
+#endif
     if (infoPtr->himl && ImageList_GetImageInfo(infoPtr->himl, 0, &iinfo)) {
 	cy = max (iinfo.rcImage.bottom - iinfo.rcImage.top, cy);
 	TRACE("upgraded height due to image: height %ld\n", cy);
@@ -712,6 +736,9 @@ COMBOEX_SetExtendedStyle (COMBOEX_INFO *infoPtr, DWORD mask, DWORD style)
 
     /* test if the control's appearance has changed */
     mask = CBES_EX_NOEDITIMAGE | CBES_EX_NOEDITIMAGEINDENT;
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    mask |= COMBOEX_EXSTYLE_THEMECOLORS;
+#endif
     if ((infoPtr->dwExtStyle & mask) != (dwTemp & mask)) {
 	/* if state of EX_NOEDITIMAGE changes, invalidate all */
 	TRACE("EX_NOEDITIMAGE state changed to %#lx\n", infoPtr->dwExtStyle & CBES_EX_NOEDITIMAGE);
@@ -960,6 +987,9 @@ static LRESULT COMBOEX_Create (HWND hwnd, CREATESTRUCTA const *cs)
 
     infoPtr->hwndSelf = hwnd;
     infoPtr->selected = -1;
+#ifdef __REACTOS__
+    infoPtr->cyExtra = CBE_EXTRA;
+#endif
 
     infoPtr->unicode = IsWindowUnicode (hwnd);
     infoPtr->hwndNotify = cs->hwndParent;
@@ -1252,6 +1282,33 @@ static BOOL COMBOEX_WM_DeleteItem (COMBOEX_INFO *infoPtr, DELETEITEMSTRUCT const
 }
 
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/**
+ * @brief Replaces the item colors with the drop down item colors of the combo box theme, when it has them.
+ */
+static VOID
+COMBOEX_GetThemeItemColors(
+    _In_ const COMBOEX_INFO *infoPtr,
+    _In_ UINT itemState,
+    _Inout_ COLORREF *pclrBk,
+    _Inout_ COLORREF *pclrText)
+{
+    HTHEME theme = GetWindowTheme(infoPtr->hwndCombo);
+    INT state;
+    COLORREF clr;
+
+    if (!theme)
+        return;
+
+    state = (itemState & ODS_SELECTED) ? COMBOEX_STATE_ITEMHIGHLIGHTED : COMBOEX_STATE_ITEMNORMAL;
+
+    if (SUCCEEDED(GetThemeColor(theme, COMBOEX_PART_DROPDOWNITEM, state, TMT_FILLCOLOR, &clr)))
+        *pclrBk = clr;
+    if (SUCCEEDED(GetThemeColor(theme, COMBOEX_PART_DROPDOWNITEM, state, TMT_TEXTCOLOR, &clr)))
+        *pclrText = clr;
+}
+#endif
+
 static LRESULT COMBOEX_DrawItem (COMBOEX_INFO *infoPtr, DRAWITEMSTRUCT const *dis)
 {
     CBE_ITEMDATA *item = NULL;
@@ -1431,6 +1488,28 @@ static LRESULT COMBOEX_DrawItem (COMBOEX_INFO *infoPtr, DRAWITEMSTRUCT const *di
 	    overlay = nmce.ceItem.iOverlay;
 	}
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+	/* Themed colors fill the whole row, not only the text cell */
+	if ((infoPtr->dwExtStyle & COMBOEX_EXSTYLE_THEMECOLORS) && !IsWindowVisible(infoPtr->hwndEdit))
+	{
+	    COLORREF clrFill, clrText;
+	    HBRUSH hbrFill;
+
+	    clrFill = (dis->itemState & ODS_SELECTED) ? comctl32_color.clrHighlight : comctl32_color.clrWindow;
+	    clrText = comctl32_color.clrWindowText;
+	    COMBOEX_GetThemeItemColors(infoPtr, dis->itemState, &clrFill, &clrText);
+
+	    hbrFill = CreateSolidBrush(clrFill);
+	    if (hbrFill)
+	    {
+	        rect = dis->rcItem;
+	        rect.left++;
+	        FillRect(dis->hDC, &rect, hbrFill);
+	        DeleteObject(hbrFill);
+	    }
+	}
+#endif
+
 	if (drawimage >= 0 &&
 	    !(infoPtr->dwExtStyle & (CBES_EX_NOEDITIMAGE | CBES_EX_NOEDITIMAGEINDENT))) {
 	    if (overlay > 0) ImageList_SetOverlayImage (infoPtr->himl, overlay, 1);
@@ -1445,6 +1524,11 @@ static LRESULT COMBOEX_DrawItem (COMBOEX_INFO *infoPtr, DRAWITEMSTRUCT const *di
 	    bkc = SetBkColor (dis->hDC, nbkc);
 	    ntxc = (dis->itemState & ODS_SELECTED) ?
 	            comctl32_color.clrHighlightText : comctl32_color.clrWindowText;
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+	    if (infoPtr->dwExtStyle & COMBOEX_EXSTYLE_THEMECOLORS)
+	        COMBOEX_GetThemeItemColors(infoPtr, dis->itemState, &nbkc, &ntxc);
+	    SetBkColor (dis->hDC, nbkc);
+#endif
 	    txc = SetTextColor (dis->hDC, ntxc);
 	    x = xbase + xioff;
 	    y = dis->rcItem.top +
@@ -1539,7 +1623,11 @@ static LRESULT COMBOEX_MeasureItem (COMBOEX_INFO const *infoPtr, MEASUREITEMSTRU
     hdc = GetDC (0);
     GetTextExtentPointW (hdc, L"W", 1, &mysize);
     ReleaseDC (0, hdc);
+#ifdef __REACTOS__
+    mis->itemHeight = mysize.cy + infoPtr->cyExtra;
+#else
     mis->itemHeight = mysize.cy + CBE_EXTRA;
+#endif
 
     TRACE("adjusted height hwnd=%p, height=%d\n",
 	  infoPtr->hwndSelf, mis->itemHeight);
@@ -2044,8 +2132,25 @@ COMBOEX_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	case CBEM_SETUNICODEFORMAT:
 	    return COMBOEX_SetUnicodeFormat (infoPtr, wParam);
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+	case CBEM_SETWINDOWTHEME:
+	    if (lParam)
+	    {
+	        SetWindowTheme(hwnd, (LPCWSTR)lParam, NULL);
+	        if (infoPtr->hwndCombo)
+	            SetWindowTheme(infoPtr->hwndCombo, (LPCWSTR)lParam, NULL);
+	        if (infoPtr->hwndEdit)
+	            SetWindowTheme(infoPtr->hwndEdit, (LPCWSTR)lParam, NULL);
+	    }
+	    return 0;
+
+	case COMBOEX_SETEXTRAHEIGHT:
+	    infoPtr->cyExtra = (INT)lParam;
+	    return 0;
+#else
 	/*case CBEM_SETWINDOWTHEME:
 	    FIXME("CBEM_SETWINDOWTHEME: stub\n");*/
+#endif
 
 	case WM_SETTEXT:
 	case WM_GETTEXT:

@@ -206,6 +206,18 @@ void COMCTL32_GetFontMetrics(HFONT hFont, TEXTMETRICW *ptm);
 BOOL COMCTL32_IsReflectedMessage(UINT uMsg);
 BOOL COMCTL32_IsThemed(HWND hwnd);
 LRESULT COMCTL32_NCPaint(HWND hwnd, WPARAM wp, LPARAM lp, const WCHAR *theme_class);
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+BOOL
+COMCTL32_PaintThemedClientEdge(
+    _In_ HTHEME hTheme,
+    _In_ HWND hwnd,
+    _In_opt_ HRGN hUpdateRgn,
+    _In_opt_ HBRUSH hbrFill,
+    _In_ INT iPartId,
+    _In_ INT iStateId,
+    _In_ INT cxEdge,
+    _In_ INT cyEdge);
+#endif
 LRESULT COMCTL32_SetVersion(INT *current_version, INT new_version);
 LRESULT COMCTL32_ThemeChanged(HWND hwnd, const WCHAR *theme_class, BOOL invalidate, BOOL erase);
 INT  Str_GetPtrWtoA(LPCWSTR lpSrc, LPSTR lpDest, INT nMaxLen);
@@ -263,6 +275,12 @@ extern void ANIMATE_Register(void);
 extern void COMBOEX_Register(void);
 extern void DATETIME_Register(void);
 extern void HEADER_Register(void);
+#ifdef __REACTOS__
+VOID
+HEADER_SetOwnerBkColor(
+    _In_ HWND hwnd,
+    _In_ COLORREF clrBk);
+#endif
 extern void HOTKEY_Register(void);
 extern void IPADDRESS_Register(void);
 extern void LISTVIEW_Register(void);

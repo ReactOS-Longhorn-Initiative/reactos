@@ -145,6 +145,15 @@ typedef struct
     SIZE     szBound;         /* TB_SETBOUNDINGSIZE */
     SIZE     szSpacing;       /* spacing values between buttons */
     MARGINS  themeMargins;
+    BOOL     bComposited;     /* the theme draws composited and DWM is on */
+    BOOL     bThemeBuffered;  /* painted through a buffer since creation or a composited theme */
+    BOOL     bBufferedPaint;  /* BufferedPaintInit was called */
+    BOOL     bMouseInside;    /* mouse leave tracking is armed */
+    BOOL     bOtherSideHot;   /* the mouse is over the drop down part of the hot split button */
+    LPARAM   lLastMousePos;   /* position of the last WM_MOUSEMOVE */
+    INT      nAnimHotItem;    /* hot item of the last animated frame */
+    INT      nAnimHotState;   /* theme state of that hot item */
+    INT      nPaintHotState;  /* theme state the hot button is painted with */
 #endif
     INT      iTopMargin;      /* the top margin */
     INT      iListGap;        /* default gap between text and image for toolbar with list style */
@@ -217,7 +226,12 @@ typedef enum
 #define SEPARATOR_WIDTH    8
 #define TOP_BORDER         2
 #define BOTTOM_BORDER      2
+#ifdef __REACTOS__
+/* The drop down part is as wide as a menu check mark. */
+#define DDARROW_WIDTH      GetSystemMetrics(SM_CYMENUCHECK)
+#else
 #define DDARROW_WIDTH      11
+#endif
 #define ARROW_HEIGHT       3
 #define INSERTMARK_WIDTH   2
 
@@ -302,12 +316,82 @@ static inline BOOL button_has_ddarrow(const TOOLBAR_INFO *infoPtr, const TBUTTON
         (btnPtr->fsStyle & BTNS_WHOLEDROPDOWN);
 }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Undocumented extended style of the explorer breadcrumb bar. */
+#define TOOLBAR_EX_BREADCRUMB 0x00000400
+
+static inline BOOL
+TOOLBAR_IsBreadcrumb(
+    _In_ const TOOLBAR_INFO *infoPtr)
+{
+    return (infoPtr->dwExStyle & TOOLBAR_EX_BREADCRUMB) != 0;
+}
+
+static inline BOOL
+TOOLBAR_IsButtonIndex(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ INT nIndex)
+{
+    return nIndex >= 0 && nIndex < infoPtr->nNumButtons;
+}
+
+/* A drop down button whose arrow is a separate part. */
+static inline BOOL
+TOOLBAR_HasSplitDropDown(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr)
+{
+    return TOOLBAR_HasDropDownArrows(infoPtr->dwExStyle) &&
+           (btnPtr->fsStyle & (BTNS_DROPDOWN | BTNS_WHOLEDROPDOWN)) == BTNS_DROPDOWN;
+}
+
+/* Mixed buttons only take effect on list style toolbars. */
+static inline BOOL
+TOOLBAR_UsesMixedButtons(
+    _In_ const TOOLBAR_INFO *infoPtr)
+{
+    return (infoPtr->dwExStyle & TBSTYLE_EX_MIXEDBUTTONS) && (infoPtr->dwStyle & TBSTYLE_LIST);
+}
+
+/* Autosized and mixed buttons are measured from their content unless a width was set. */
+static inline BOOL
+TOOLBAR_IsMeasured(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr)
+{
+    if (btnPtr->fsStyle & BTNS_AUTOSIZE)
+        return TRUE;
+    return TOOLBAR_UsesMixedButtons(infoPtr) && !(btnPtr->fsStyle & BTNS_SEP);
+}
+
+/* Width set with TBIF_SIZE; a measured button keeps it only while it shows its label. */
+static inline INT
+TOOLBAR_GetFixedWidth(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr)
+{
+    BOOL bNoLabel;
+
+    if (!TOOLBAR_IsMeasured(infoPtr, btnPtr))
+        return btnPtr->cx;
+
+    bNoLabel = infoPtr->nMaxTextRows <= 0 ||
+               (TOOLBAR_UsesMixedButtons(infoPtr) && !(btnPtr->fsStyle & BTNS_SHOWTEXT));
+    return bNoLabel ? 0 : btnPtr->cx;
+}
+#endif
+
 #ifdef __REACTOS__
 static inline DWORD TOOLBAR_GetButtonDTFlags(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr)
 {
     DWORD dwDTFlags = infoPtr->dwDTFlags;
     if (btnPtr->fsStyle & BTNS_NOPREFIX)
         dwDTFlags |= DT_NOPREFIX;
+#if __WINE_COMCTL32_VERSION == 6
+    /* A list button without an image centers its label. */
+    if ((infoPtr->dwStyle & TBSTYLE_LIST) && btnPtr->iBitmap == I_IMAGENONE)
+        dwDTFlags |= DT_CENTER;
+#endif
     return dwDTFlags;
 }
 #endif
@@ -334,6 +418,341 @@ TOOLBAR_GetText(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr)
 
     return lpText;
 }
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Theme part a button is drawn with. */
+static INT
+TOOLBAR_GetThemePart(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_opt_ const TBUTTON_INFO *btnPtr)
+{
+    if (!btnPtr)
+        return TP_BUTTON;
+    if (btnPtr->fsStyle & BTNS_WHOLEDROPDOWN)
+        return TP_DROPDOWNBUTTON;
+    if ((btnPtr->fsStyle & BTNS_DROPDOWN) && TOOLBAR_HasDropDownArrows(infoPtr->dwExStyle))
+        return TP_SPLITBUTTON;
+    return TP_BUTTON;
+}
+
+/* Theme state a button is measured with, from its own state. */
+static INT
+TOOLBAR_GetThemeSizeState(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_opt_ const TBUTTON_INFO *btnPtr)
+{
+    if (!btnPtr)
+        return TS_NORMAL;
+    if (btnPtr->fsState & TBSTATE_PRESSED)
+        return TS_PRESSED;
+    if (!(btnPtr->fsState & TBSTATE_ENABLED))
+        return TS_DISABLED;
+    if (btnPtr->fsState & TBSTATE_CHECKED)
+        return TS_CHECKED;
+    if (TOOLBAR_IsBreadcrumb(infoPtr) && infoPtr->bMouseInside)
+        return TS_NEARHOT;
+    return TS_NORMAL;
+}
+
+/* Theme state of the main part and the label of a button. */
+static INT
+TOOLBAR_GetThemeButtonState(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ UINT uItemState)
+{
+    INT iState;
+
+    if (uItemState & CDIS_SELECTED)
+        iState = TS_PRESSED;
+    else if ((uItemState & CDIS_DISABLED) || (infoPtr->dwStyle & WS_DISABLED))
+        iState = TS_DISABLED;
+    else if ((uItemState & CDIS_HOT) && (uItemState & CDIS_CHECKED))
+        iState = TS_HOTCHECKED;
+    else if (uItemState & CDIS_HOT)
+        iState = infoPtr->nPaintHotState;
+    else if (uItemState & CDIS_CHECKED)
+        iState = TS_CHECKED;
+    else
+        iState = TS_NORMAL;
+
+    if (!TOOLBAR_IsBreadcrumb(infoPtr))
+        return iState;
+
+    if (uItemState & CDIS_OTHERSIDEHOT)
+        return TS_OTHERSIDEHOT;
+    if ((uItemState & CDIS_NEARHOT) && iState == TS_NORMAL)
+        return TS_NEARHOT;
+    return iState;
+}
+
+/* Theme state of the drop down part of a split button. */
+static INT
+TOOLBAR_GetThemeDropDownState(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr,
+    _In_ UINT uItemState)
+{
+    INT iState = TS_NORMAL;
+
+    if ((uItemState & CDIS_DISABLED) || (infoPtr->dwStyle & WS_DISABLED))
+        return TS_DISABLED;
+
+    if (btnPtr->bDropDownPressed || (uItemState & (CDIS_SELECTED | CDIS_CHECKED)))
+        iState = TS_PRESSED;
+    else if ((uItemState & CDIS_HOT) || !(infoPtr->dwStyle & TBSTYLE_FLAT))
+        iState = infoPtr->nPaintHotState;
+
+    /* A hovered crumb shows its chevron in the other side state until the chevron is hovered. */
+    if (iState == TS_HOT && TOOLBAR_IsBreadcrumb(infoPtr) && !infoPtr->bOtherSideHot)
+        iState = TS_OTHERSIDEHOT;
+    return iState;
+}
+
+/* Grows a content size to what the theme background around it needs. */
+static VOID
+TOOLBAR_GrowToThemeExtent(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_opt_ const TBUTTON_INFO *btnPtr,
+    _Inout_ SIZE *pSize)
+{
+    RECT rcContent, rcExtent;
+
+    SetRect(&rcContent, 0, 0, pSize->cx, pSize->cy);
+    if (FAILED(GetThemeBackgroundExtent(infoPtr->hTheme, NULL,
+                                        TOOLBAR_GetThemePart(infoPtr, btnPtr),
+                                        TOOLBAR_GetThemeSizeState(infoPtr, btnPtr),
+                                        &rcContent, &rcExtent)))
+    {
+        return;
+    }
+    pSize->cx = max(pSize->cx, rcExtent.right - rcExtent.left);
+    pSize->cy = max(pSize->cy, rcExtent.bottom - rcExtent.top);
+}
+
+/* Width of a button label as the layout measures it. */
+static INT
+TOOLBAR_GetLabelWidth(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr,
+    _In_ HDC hdc)
+{
+    LPWSTR lpText = TOOLBAR_GetText(infoPtr, btnPtr);
+    RECT rc = {0, 0, 1000, 10};
+    UINT uFormat;
+
+    if (!lpText)
+        return 0;
+
+    if (infoPtr->nMaxTextRows > 1)
+        uFormat = DT_CALCRECT | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS;
+    else
+        uFormat = DT_CALCRECT | DT_VCENTER | DT_SINGLELINE;
+    uFormat |= TOOLBAR_GetButtonDTFlags(infoPtr, btnPtr);
+
+    DrawTextW(hdc, lpText, -1, &rc, uFormat);
+    return rc.right - rc.left;
+}
+
+/* Room the drop down part adds to a measured button. */
+static INT
+TOOLBAR_GetDropDownExtra(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr,
+    _In_ HDC hdc)
+{
+    BOOL bWhole = (btnPtr->fsStyle & BTNS_WHOLEDROPDOWN) != 0;
+    BOOL bArrowBelowLabel;
+    INT cxExtra;
+
+    if (!button_has_ddarrow(infoPtr, btnPtr))
+        return 0;
+
+    /* A whole drop down under the label of a non list button needs no extra width. */
+    bArrowBelowLabel = bWhole && !(infoPtr->dwStyle & TBSTYLE_LIST) &&
+                       infoPtr->nMaxTextRows > 0 && TOOLBAR_GetText(infoPtr, btnPtr);
+    if (bArrowBelowLabel && !(btnPtr->fsStyle & BTNS_AUTOSIZE))
+        return 0;
+
+    cxExtra = DDARROW_WIDTH;
+    if (bWhole)
+    {
+        cxExtra -= 2 * GetSystemMetrics(SM_CXEDGE);
+        if (btnPtr->iBitmap != I_IMAGENONE)
+            cxExtra -= GetSystemMetrics(SM_CXEDGE);
+    }
+
+    if (bArrowBelowLabel && TOOLBAR_GetLabelWidth(infoPtr, btnPtr, hdc) >= cxExtra + infoPtr->nBitmapWidth)
+        return 0;
+    return max(cxExtra, 0);
+}
+
+/* Width of an autosized or mixed button, measured from its content. */
+static INT
+TOOLBAR_GetMeasuredWidth(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr)
+{
+    BOOL bMixed = TOOLBAR_UsesMixedButtons(infoPtr);
+    BOOL bShowsLabel = infoPtr->nMaxTextRows > 0 && (!bMixed || (btnPtr->fsStyle & BTNS_SHOWTEXT));
+    INT cxEdge = GetSystemMetrics(SM_CXEDGE);
+    HDC hdc = GetDC(infoPtr->hwndSelf);
+    HFONT hOldFont = SelectObject(hdc, infoPtr->hFont);
+    INT cx = 0;
+
+    if (bShowsLabel)
+    {
+        INT cxLabel = TOOLBAR_GetLabelWidth(infoPtr, btnPtr, hdc);
+
+        cx = infoPtr->szPadding.cx + cxLabel;
+        if (cxLabel)
+            cx += 2 * cxEdge;
+    }
+
+    if (btnPtr->iBitmap != I_IMAGENONE)
+    {
+        if (!(infoPtr->dwStyle & TBSTYLE_LIST))
+        {
+            cx = max(cx, infoPtr->nBitmapWidth + infoPtr->szPadding.cx);
+        }
+        else
+        {
+            cx += infoPtr->nBitmapWidth + infoPtr->iListGap;
+            if (!bShowsLabel)
+                cx += 2 * cxEdge;
+        }
+    }
+
+    cx += TOOLBAR_GetDropDownExtra(infoPtr, btnPtr, hdc);
+
+    if (infoPtr->hTheme)
+    {
+        SIZE size;
+
+        size.cx = cx;
+        size.cy = infoPtr->nButtonHeight;
+        TOOLBAR_GrowToThemeExtent(infoPtr, btnPtr, &size);
+        cx = size.cx;
+    }
+
+    SelectObject(hdc, hOldFont);
+    ReleaseDC(infoPtr->hwndSelf, hdc);
+    return cx;
+}
+
+/* Width of a visible button that is not a separator. */
+static INT
+TOOLBAR_GetButtonWidth(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ const TBUTTON_INFO *btnPtr)
+{
+    INT cx = TOOLBAR_GetFixedWidth(infoPtr, btnPtr);
+    HDC hdc;
+
+    if (cx)
+        return cx;
+    if ((btnPtr->fsStyle & BTNS_AUTOSIZE) || TOOLBAR_UsesMixedButtons(infoPtr))
+        return TOOLBAR_GetMeasuredWidth(infoPtr, btnPtr);
+
+    hdc = GetDC(infoPtr->hwndSelf);
+    cx = infoPtr->nButtonWidth + TOOLBAR_GetDropDownExtra(infoPtr, btnPtr, hdc);
+    ReleaseDC(infoPtr->hwndSelf, hdc);
+    return cx;
+}
+
+/* Common button size from the bitmap, the labels, the padding and the theme. */
+static VOID
+TOOLBAR_ComputeButtonSize(
+    _Inout_ TOOLBAR_INFO *infoPtr)
+{
+    BOOL bList = (infoPtr->dwStyle & TBSTYLE_LIST) != 0;
+    BOOL bHasLabels = infoPtr->nNumStrings > 0;
+    INT cyLabel = 0, cxLabel, cyFace, cxLead, i;
+    SIZE size;
+
+    for (i = 0; i < infoPtr->nNumButtons && !bHasLabels; i++)
+        bHasLabels = TOOLBAR_GetText(infoPtr, &infoPtr->buttons[i]) != NULL;
+
+    cxLead = infoPtr->szPadding.cx;
+    if (bList)
+        cxLead += infoPtr->nBitmapWidth + infoPtr->iListGap;
+    cxLabel = infoPtr->nBitmapWidth;
+
+    if (bHasLabels && infoPtr->nMaxTextRows > 0)
+    {
+        HDC hdc = GetDC(infoPtr->hwndSelf);
+        HFONT hOldFont = SelectObject(hdc, infoPtr->hFont);
+        TEXTMETRICW tm;
+
+        if (!infoPtr->hTheme || FAILED(GetThemeTextMetrics(infoPtr->hTheme, hdc, 0, 0, &tm)))
+            GetTextMetricsW(hdc, &tm);
+        cyLabel = tm.tmHeight * infoPtr->nMaxTextRows + tm.tmExternalLeading * (infoPtr->nMaxTextRows - 1);
+
+        for (i = 0; i < infoPtr->nNumButtons; i++)
+        {
+            const TBUTTON_INFO *btnPtr = &infoPtr->buttons[i];
+            INT cx;
+
+            if (btnPtr->fsState & TBSTATE_HIDDEN)
+                continue;
+            cx = TOOLBAR_GetLabelWidth(infoPtr, btnPtr, hdc);
+
+            /* A non list whole drop down keeps its arrow beside the bitmap. */
+            if (!bList && (btnPtr->fsStyle & BTNS_WHOLEDROPDOWN) && TOOLBAR_GetText(infoPtr, btnPtr))
+                cx = max(cx, infoPtr->nBitmapWidth + DDARROW_WIDTH + 2 * GetSystemMetrics(SM_CXEDGE));
+            cxLabel = max(cxLabel, cx);
+        }
+
+        SelectObject(hdc, hOldFont);
+        ReleaseDC(infoPtr->hwndSelf, hdc);
+    }
+
+    if (infoPtr->cxMin > 0 && cxLead + cxLabel < infoPtr->cxMin)
+        cxLabel = infoPtr->cxMin - cxLead;
+    if (infoPtr->cxMax > 0 && cxLead + cxLabel > infoPtr->cxMax)
+        cxLabel = max(infoPtr->cxMax - cxLead, 1);
+
+    if (TOOLBAR_UsesMixedButtons(infoPtr))
+    {
+        cyFace = infoPtr->nBitmapHeight;
+        for (i = 0; i < infoPtr->nNumButtons; i++)
+        {
+            if (infoPtr->buttons[i].fsStyle & BTNS_SHOWTEXT)
+                cyFace = max(cyFace, cyLabel);
+        }
+    }
+    else if (bList)
+    {
+        cyFace = max(cyLabel, infoPtr->nBitmapHeight);
+    }
+    else
+    {
+        cyFace = infoPtr->nBitmapHeight;
+        if (cyLabel)
+            cyFace += cyLabel + 1;
+    }
+
+    size.cx = (cxLabel ? cxLabel : 24) + cxLead;
+    size.cy = (cyFace ? cyFace : 22) + infoPtr->szPadding.cy;
+
+    if (infoPtr->hTheme)
+    {
+        SIZE sizeContent = size;
+
+        TOOLBAR_GrowToThemeExtent(infoPtr, NULL, &size);
+        for (i = 0; i < infoPtr->nNumButtons; i++)
+        {
+            SIZE sizeButton = sizeContent;
+
+            TOOLBAR_GrowToThemeExtent(infoPtr, &infoPtr->buttons[i], &sizeButton);
+            size.cx = max(size.cx, sizeButton.cx);
+            size.cy = max(size.cy, sizeButton.cy);
+        }
+    }
+
+    infoPtr->nButtonWidth = size.cx;
+    infoPtr->nButtonHeight = size.cy;
+}
+#endif
 
 static void
 TOOLBAR_DumpTBButton(const TBBUTTON *tbb, BOOL fUnicode)
@@ -678,26 +1097,23 @@ TOOLBAR_DrawString (const TOOLBAR_INFO *infoPtr, RECT *rcText, LPCWSTR lpText,
 
 	hOldFont = SelectObject (hdc, infoPtr->hFont);
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
-    if (infoPtr->hTheme)
+    /* Below the image a label only shows when the button is taller than the image. */
+    if (!(infoPtr->dwStyle & TBSTYLE_LIST) &&
+        GetSystemMetrics(SM_CYEDGE) + infoPtr->nBitmapHeight + infoPtr->szPadding.cy >= infoPtr->nButtonHeight)
     {
-        DWORD dwDTFlags2 = 0;
-        int partId = TP_BUTTON;
-        int stateId = TS_NORMAL;
+        SelectObject(hdc, hOldFont);
+        return;
+    }
 
-        if (state & CDIS_DISABLED)
+    if (infoPtr->hTheme && !(dwItemCDFlag & TBCDRF_USECDCOLORS))
+    {
+        /* The label uses the class text properties in the state of its button. */
+        if (FAILED(DrawThemeText(infoPtr->hTheme, hdc, 0, TOOLBAR_GetThemeButtonState(infoPtr, state),
+                                 lpText, -1, dwDTFlags, 0, rcText)))
         {
-            stateId = TS_DISABLED;
-            dwDTFlags2 = DTT_GRAYED;
+            DrawTextW(hdc, lpText, -1, rcText, dwDTFlags);
         }
-        else if (state & CDIS_SELECTED)
-            stateId = TS_PRESSED;
-        else if (state & CDIS_CHECKED)
-            stateId = (state & CDIS_HOT) ? TS_HOTCHECKED : TS_HOT;
-        else if (state & CDIS_HOT)
-            stateId = TS_HOT;
-
-        DrawThemeText(infoPtr->hTheme, hdc, partId, stateId, lpText, -1, dwDTFlags, dwDTFlags2, rcText);
-        SelectObject (hdc, hOldFont);
+        SelectObject(hdc, hOldFont);
         return;
     }
 #endif
@@ -1025,6 +1441,17 @@ static void TOOLBAR_DrawButtonFrame (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *
 #if __WINE_COMCTL32_VERSION == 6
     if (infoPtr->hTheme)
     {
+#ifdef __REACTOS__
+        if (!(dwItemCDFlag & TBCDRF_NOBACKGROUND))
+        {
+            RECT rcPart = btnPtr->rect;
+
+            if (drawSepDropDownArrow)
+                rcPart.right -= DDARROW_WIDTH;
+            DrawThemeBackground(infoPtr->hTheme, hdc, TOOLBAR_GetThemePart(infoPtr, btnPtr),
+                                TOOLBAR_GetThemeButtonState(infoPtr, tbcd->nmcd.uItemState), &rcPart, NULL);
+        }
+#else
         if (!(dwItemCDFlag & TBCDRF_NOBACKGROUND))
         {
             int partId = drawSepDropDownArrow ? TP_SPLITBUTTON : TP_BUTTON;
@@ -1042,6 +1469,7 @@ static void TOOLBAR_DrawButtonFrame (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *
 
             DrawThemeBackground(infoPtr->hTheme, hdc, partId, stateId, rect, NULL);
         }
+#endif
 
         return;
     }
@@ -1057,6 +1485,13 @@ static void TOOLBAR_DrawSepDropDownArrow (const TOOLBAR_INFO *infoPtr, TBUTTON_I
 #if __WINE_COMCTL32_VERSION == 6
     if (infoPtr->hTheme)
     {
+#ifdef __REACTOS__
+        RECT rcPart = btnPtr->rect;
+
+        rcPart.left = rcPart.right - DDARROW_WIDTH;
+        DrawThemeBackground(infoPtr->hTheme, hdc, TP_SPLITBUTTONDROPDOWN,
+                            TOOLBAR_GetThemeDropDownState(infoPtr, btnPtr, tbcd->nmcd.uItemState), &rcPart, NULL);
+#else
         int stateId = TS_NORMAL;
 
         if (tbcd->nmcd.uItemState & CDIS_DISABLED)
@@ -1070,6 +1505,7 @@ static void TOOLBAR_DrawSepDropDownArrow (const TOOLBAR_INFO *infoPtr, TBUTTON_I
 
         DrawThemeBackground(infoPtr->hTheme, hdc, TP_DROPDOWNBUTTON, stateId, rect, NULL);
         DrawThemeBackground(infoPtr->hTheme, hdc, TP_SPLITBUTTONDROPDOWN, stateId, rect, NULL);
+#endif
         return;
     }
 #endif
@@ -1129,6 +1565,40 @@ TOOLBAR_DrawButton (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *btnPtr, HDC hdc, 
     rcText = rc;
     rcBitmap = rc;
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if (dwStyle & TBSTYLE_LIST)
+    {
+        /* Lay the face out inside the theme content area, left of the drop down part. */
+        RECT rcFace = btnPtr->rect;
+        BOOL bShowsLabel = infoPtr->nMaxTextRows > 0 &&
+                           (!TOOLBAR_UsesMixedButtons(infoPtr) || (btnPtr->fsStyle & BTNS_SHOWTEXT));
+
+        if (infoPtr->hTheme)
+            GetThemeBackgroundContentRect(infoPtr->hTheme, hdc, TOOLBAR_GetThemePart(infoPtr, btnPtr),
+                                          TOOLBAR_GetThemeSizeState(infoPtr, btnPtr), &btnPtr->rect, &rcFace);
+        else
+            InflateRect(&rcFace, -GetSystemMetrics(SM_CXEDGE), -GetSystemMetrics(SM_CYEDGE));
+        rcFace.right -= TOOLBAR_GetDropDownExtra(infoPtr, btnPtr, hdc);
+
+        rcBitmap = rcFace;
+        if (bShowsLabel)
+            rcBitmap.left += infoPtr->szPadding.cx / 2;
+        else
+            rcBitmap.left += (rcFace.right - rcFace.left - infoPtr->nBitmapWidth) / 2;
+        rcBitmap.top += (rcFace.bottom - rcFace.top - infoPtr->nBitmapHeight) / 2;
+
+        /* The label spans the face height and leaves out the horizontal padding. */
+        rcText = rcFace;
+        rcText.right -= infoPtr->szPadding.cx;
+        if (btnPtr->iBitmap != I_IMAGENONE)
+        {
+            rcText.left += infoPtr->nBitmapWidth + infoPtr->iListGap + infoPtr->szPadding.cx / 2;
+            rcText.right += infoPtr->szPadding.cx / 2;
+        }
+    }
+    else
+    {
+#endif
     /* Center the bitmap horizontally and vertically */
     if (dwStyle & TBSTYLE_LIST)
     {
@@ -1169,6 +1639,9 @@ TOOLBAR_DrawButton (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *btnPtr, HDC hdc, 
                 rcText.top += infoPtr->szPadding.cy/2 + 2;
         }
     }
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    }
+#endif
 
     /* Initialize fields in all cases, because we use these later
      * NOTE: applications can and do alter these to customize their
@@ -1187,6 +1660,16 @@ TOOLBAR_DrawButton (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *btnPtr, HDC hdc, 
     tbcd.rcText.right = rcText.right - rc.left;
     tbcd.rcText.bottom = rcText.bottom - rc.top;
     tbcd.nmcd.uItemState = TOOLBAR_TranslateState(btnPtr, infoPtr->bCaptured);
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if (btnPtr->bDropDownPressed)
+        tbcd.nmcd.uItemState |= CDIS_HOT;
+    if (TOOLBAR_IsBreadcrumb(infoPtr) && infoPtr->bMouseInside)
+    {
+        tbcd.nmcd.uItemState |= CDIS_NEARHOT;
+        if ((tbcd.nmcd.uItemState & CDIS_HOT) && infoPtr->bOtherSideHot)
+            tbcd.nmcd.uItemState |= CDIS_OTHERSIDEHOT;
+    }
+#endif
     tbcd.nmcd.hdc = hdc;
     tbcd.nmcd.rc = btnPtr->rect;
     tbcd.hbrMonoDither = COMCTL32_hPattern55AABrush;
@@ -1271,6 +1754,40 @@ TOOLBAR_DrawButton (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *btnPtr, HDC hdc, 
         else
             TOOLBAR_DrawArrow(hdc, rcArrow.left, rcArrow.top + (rcArrow.bottom - rcArrow.top - ARROW_HEIGHT) / 2, comctl32_color.clrBtnText);
 #else
+#if __WINE_COMCTL32_VERSION == 6
+        else if (infoPtr->hTheme && IsThemePartDefined(infoPtr->hTheme, TP_DROPDOWNBUTTONGLYPH, 0))
+        {
+            RECT rcGlyph = btnPtr->rect;
+            INT stateId = TOOLBAR_GetThemeButtonState(infoPtr, tbcd.nmcd.uItemState);
+
+            if (!(dwStyle & TBSTYLE_LIST) && infoPtr->nMaxTextRows > 0 && lpText)
+            {
+                /* With a label below, the glyph follows the image instead of the right edge. */
+                RECT rcContent = btnPtr->rect;
+                INT dx, dy;
+
+                GetThemeBackgroundContentRect(infoPtr->hTheme, hdc, TOOLBAR_GetThemePart(infoPtr, btnPtr),
+                                              stateId, &btnPtr->rect, &rcContent);
+                dx = (rcContent.right - rcContent.left + 2 * GetSystemMetrics(SM_CXEDGE) -
+                      DDARROW_WIDTH - infoPtr->nBitmapWidth) / 2;
+                dy = max(0, (rcContent.top - btnPtr->rect.top + btnPtr->rect.bottom - rcContent.bottom) / 2);
+                if ((btnPtr->fsState & (TBSTATE_PRESSED | TBSTATE_CHECKED)) && !(dwItemCDFlag & TBCDRF_NOOFFSET))
+                {
+                    dx++;
+                    dy++;
+                }
+                rcGlyph.left = rcContent.left + infoPtr->nBitmapWidth + dx;
+                rcGlyph.top = rcContent.top + dy;
+                rcGlyph.right = rcGlyph.left + DDARROW_WIDTH;
+                rcGlyph.bottom = rcGlyph.top + infoPtr->nBitmapHeight;
+            }
+            else
+            {
+                rcGlyph.left = rcGlyph.right - DDARROW_WIDTH;
+            }
+            DrawThemeBackground(infoPtr->hTheme, hdc, TP_DROPDOWNBUTTONGLYPH, stateId, &rcGlyph, NULL);
+        }
+#endif
         else
         {
             COLORREF clr = comctl32_color.clrBtnText;
@@ -1299,6 +1816,126 @@ TOOLBAR_DrawButton (const TOOLBAR_INFO *infoPtr, TBUTTON_INFO *btnPtr, HDC hdc, 
 }
 
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Reads whether the theme draws composited, which only holds while DWM composes. */
+static VOID
+TOOLBAR_UpdateComposited(
+    _Inout_ TOOLBAR_INFO *infoPtr)
+{
+    BOOL bOpaque = FALSE;
+
+    infoPtr->bComposited = FALSE;
+    if (infoPtr->hTheme)
+    {
+        GetThemeBool(infoPtr->hTheme, 0, 0, TMT_COMPOSITED, &infoPtr->bComposited);
+        GetThemeBool(infoPtr->hTheme, 0, 0, TMT_COMPOSITEDOPAQUE, &bOpaque);
+        if (bOpaque)
+            infoPtr->bComposited = TRUE;
+    }
+    if (infoPtr->bComposited)
+        infoPtr->bComposited = IsCompositionActive();
+}
+
+static BOOL
+TOOLBAR_IsDoubleBuffer(
+    _In_ const TOOLBAR_INFO *infoPtr)
+{
+    if (GetWindowLongW(infoPtr->hwndSelf, GWL_EXSTYLE) & WS_EX_TRANSPARENT)
+        return FALSE;
+    return (infoPtr->dwExStyle & TBSTYLE_EX_DOUBLEBUFFER) || infoPtr->bThemeBuffered;
+}
+
+/* Has the parent erase under the toolbar. */
+static BOOL
+TOOLBAR_ForwardErase(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ HDC hdc)
+{
+    HWND hwndParent = GetParent(infoPtr->hwndSelf);
+    POINT ptOffset = {0, 0};
+    POINT ptOldOrg;
+    LRESULT lResult;
+
+    if (!hwndParent)
+        return FALSE;
+
+    MapWindowPoints(infoPtr->hwndSelf, hwndParent, &ptOffset, 1);
+    OffsetWindowOrgEx(hdc, ptOffset.x, ptOffset.y, &ptOldOrg);
+    lResult = SendMessageW(hwndParent, WM_ERASEBKGND, (WPARAM)hdc, 0);
+    SetWindowOrgEx(hdc, ptOldOrg.x, ptOldOrg.y, NULL);
+    return lResult != 0;
+}
+
+/* Paints what shows behind the buttons, from the erase or from a buffered paint. */
+static VOID
+TOOLBAR_DrawBackground(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_opt_ const RECT *prcPaint)
+{
+    NMTBCUSTOMDRAW tbcd;
+    DWORD dwEraseCustDraw = 0;
+    BOOL bDone = FALSE;
+    RECT rcWindow;
+
+    ZeroMemory(&tbcd, sizeof(tbcd));
+    tbcd.nmcd.hdc = hdc;
+    if (prcPaint)
+        tbcd.nmcd.rc = *prcPaint;
+
+    if (infoPtr->dwStyle & TBSTYLE_CUSTOMERASE)
+    {
+        tbcd.nmcd.dwDrawStage = CDDS_PREERASE;
+        dwEraseCustDraw = TOOLBAR_SendNotify(&tbcd.nmcd.hdr, infoPtr, NM_CUSTOMDRAW);
+
+        /* An answer with unknown flags counts as the default. */
+        if (dwEraseCustDraw & 0xFE01)
+            dwEraseCustDraw = 0;
+    }
+
+    if (!(dwEraseCustDraw & CDRF_SKIPDEFAULT))
+    {
+        if ((infoPtr->dwStyle & TBSTYLE_TRANSPARENT) &&
+            !(infoPtr->dwExStyle & TBSTYLE_EX_DOUBLEBUFFER) && !infoPtr->bComposited)
+        {
+            bDone = TOOLBAR_ForwardErase(infoPtr, hdc);
+        }
+        else if (infoPtr->dwStyle & TBSTYLE_TRANSPARENT)
+        {
+            /* A buffered paint gets the parent under it, unless the buttons cover everything. */
+            if (!infoPtr->hTheme ||
+                (!(GetWindowLongW(infoPtr->hwndSelf, GWL_EXSTYLE) & WS_EX_TRANSPARENT) &&
+                 IsThemeBackgroundPartiallyTransparent(infoPtr->hTheme, TP_BUTTON, TS_NORMAL)))
+            {
+                bDone = DrawThemeParentBackground(infoPtr->hwndSelf, hdc, prcPaint ? &tbcd.nmcd.rc : NULL) == S_OK;
+            }
+        }
+
+        if (!bDone && infoPtr->hTheme)
+        {
+            GetWindowRect(infoPtr->hwndSelf, &rcWindow);
+            OffsetRect(&rcWindow, -rcWindow.left, -rcWindow.top);
+
+            /* Composited drawing clears to transparent black. */
+            if (infoPtr->bComposited)
+                FillRect(hdc, &rcWindow, GetStockObject(BLACK_BRUSH));
+            else
+                DrawThemeBackground(infoPtr->hTheme, hdc, 0, 0, &rcWindow, NULL);
+        }
+        else if (!bDone)
+        {
+            DefWindowProcW(infoPtr->hwndSelf, WM_ERASEBKGND, (WPARAM)hdc, 0);
+        }
+    }
+
+    if (dwEraseCustDraw & CDRF_NOTIFYPOSTERASE)
+    {
+        tbcd.nmcd.dwDrawStage = CDDS_POSTERASE;
+        TOOLBAR_SendNotify(&tbcd.nmcd.hdr, infoPtr, NM_CUSTOMDRAW);
+    }
+}
+#endif
+
 static void
 TOOLBAR_Refresh (TOOLBAR_INFO *infoPtr, HDC hdc, const PAINTSTRUCT *ps)
 {
@@ -1313,9 +1950,13 @@ TOOLBAR_Refresh (TOOLBAR_INFO *infoPtr, HDC hdc, const PAINTSTRUCT *ps)
     if (!infoPtr->bDoRedraw)
         return;
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    /* A double buffered toolbar skips the erase and paints its background here. */
+    if (TOOLBAR_IsDoubleBuffer(infoPtr))
+        TOOLBAR_DrawBackground(infoPtr, hdc, &ps->rcPaint);
+#elif __WINE_COMCTL32_VERSION == 6
     /* Comctl32 v6 erases the background when TBSTYLE_TRANSPARENT is present when handling WM_PAINT,
      * not when handling WM_ERASEBKGND */
-#if __WINE_COMCTL32_VERSION == 6
     if (infoPtr->dwStyle & TBSTYLE_TRANSPARENT)
         TOOLBAR_DoEraseBackground(infoPtr, (WPARAM)hdc, 0);
 #endif
@@ -1537,6 +2178,16 @@ TOOLBAR_WrapToolbar(TOOLBAR_INFO *infoPtr)
 	if (btnPtr[i].fsState & TBSTATE_HIDDEN)
 	    continue;
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+        if (!(btnPtr[i].fsStyle & BTNS_SEP))
+            cx = TOOLBAR_GetButtonWidth(infoPtr, &btnPtr[i]);
+        else if (btnPtr[i].cx > 0)
+            cx = btnPtr[i].cx;
+        else if (!(infoPtr->dwStyle & CCS_VERT))
+            cx = (btnPtr[i].iBitmap > 0) ? btnPtr[i].iBitmap : SEPARATOR_WIDTH;
+        else
+            cx = infoPtr->nButtonWidth;
+#else
         if (btnPtr[i].cx > 0)
             cx = btnPtr[i].cx;
         /* horizontal separators are treated as buttons for width    */
@@ -1550,6 +2201,7 @@ TOOLBAR_WrapToolbar(TOOLBAR_INFO *infoPtr)
 
         if (!btnPtr[i].cx && button_has_ddarrow( infoPtr, btnPtr + i ))
             cx += DDARROW_WIDTH;
+#endif
 
 	/* Two or more adjacent separators form a separator group.   */
 	/* The first separator in a group should be wrapped to the   */
@@ -1862,13 +2514,20 @@ TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btn
 static void
 TOOLBAR_CalcToolbar (TOOLBAR_INFO *infoPtr)
 {
-    SIZE  sizeString, sizeButton;
+    SIZE  sizeString;
+#if !defined(__REACTOS__) || __WINE_COMCTL32_VERSION != 6
+    SIZE  sizeButton;
     BOOL validImageList = FALSE;
+#endif
 
     TOOLBAR_CalcStrings (infoPtr, &sizeString);
 
     TOOLBAR_DumpToolbar (infoPtr, __LINE__);
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    TOOLBAR_ComputeButtonSize(infoPtr);
+    infoPtr->iTopMargin = default_top_margin(infoPtr);
+#else
     if (TOOLBAR_IsValidImageList(infoPtr, 0))
         validImageList = TRUE;
     sizeButton = TOOLBAR_MeasureButton(infoPtr, sizeString, TRUE, validImageList);
@@ -1880,6 +2539,7 @@ TOOLBAR_CalcToolbar (TOOLBAR_INFO *infoPtr)
         infoPtr->nButtonWidth = infoPtr->cxMin;
     if ( infoPtr->cxMax > 0 && infoPtr->nButtonWidth > infoPtr->cxMax )
         infoPtr->nButtonWidth = infoPtr->cxMax;
+#endif
 
     TOOLBAR_LayoutToolbar(infoPtr);
 }
@@ -1933,6 +2593,9 @@ TOOLBAR_LayoutToolbar(TOOLBAR_INFO *infoPtr)
 	}
 	else
 	{
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+            cx = TOOLBAR_GetButtonWidth(infoPtr, btnPtr);
+#else
             if (btnPtr->cx)
               cx = btnPtr->cx;
 #ifdef __REACTOS__
@@ -1953,6 +2616,7 @@ TOOLBAR_LayoutToolbar(TOOLBAR_INFO *infoPtr)
              * for the drop down arrow */
             if (!btnPtr->cx && button_has_ddarrow( infoPtr, btnPtr ))
               cx += DDARROW_WIDTH;
+#endif
 	}
 	if (btnPtr->fsState & TBSTATE_WRAP)
 		    bWrap = TRUE;
@@ -4686,6 +5350,27 @@ TOOLBAR_SetButtonInfo (TOOLBAR_INFO *infoPtr, INT Id,
 	btnPtr->iBitmap = lptbbi->iImage;
     if (lptbbi->dwMask & TBIF_LPARAM)
 	btnPtr->dwData = lptbbi->lParam;
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if (lptbbi->dwMask & TBIF_STYLE)
+    {
+        /* A new drop down or autosize kind drops the set width. */
+        if ((btnPtr->fsStyle ^ lptbbi->fsStyle) & (BTNS_DROPDOWN | BTNS_WHOLEDROPDOWN | BTNS_AUTOSIZE))
+            btnPtr->cx = 0;
+        btnPtr->fsStyle = lptbbi->fsStyle;
+    }
+    if (lptbbi->dwMask & TBIF_STATE)
+        btnPtr->fsState = lptbbi->fsState;
+    if (lptbbi->dwMask & TBIF_SIZE)
+        btnPtr->cx = lptbbi->cx;
+
+    if (lptbbi->dwMask & TBIF_TEXT)
+    {
+        /* New text is measured again on a button sized from its content. */
+        if (TOOLBAR_IsMeasured(infoPtr, btnPtr))
+            btnPtr->cx = 0;
+        set_stringT( btnPtr, lptbbi->pszText, isW );
+    }
+#else
     if (lptbbi->dwMask & TBIF_SIZE)
 	btnPtr->cx = lptbbi->cx;
     if (lptbbi->dwMask & TBIF_STATE)
@@ -4695,6 +5380,7 @@ TOOLBAR_SetButtonInfo (TOOLBAR_INFO *infoPtr, INT Id,
 
     if (lptbbi->dwMask & TBIF_TEXT)
         set_stringT( btnPtr, lptbbi->pszText, isW );
+#endif
 
     /* save the button rect to see if we need to redraw the whole toolbar */
     oldBtnRect = btnPtr->rect;
@@ -4858,6 +5544,16 @@ TOOLBAR_SetExtendedStyle (TOOLBAR_INFO *infoPtr, DWORD mask, DWORD style)
     if (infoPtr->dwExStyle & ~TBSTYLE_EX_ALL)
         FIXME("Unknown Toolbar Extended Style %#lx. Please report.\n", (infoPtr->dwExStyle & ~TBSTYLE_EX_ALL));
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    /* Switching mixed buttons drops every set width. */
+    if ((old_style ^ infoPtr->dwExStyle) & TBSTYLE_EX_MIXEDBUTTONS)
+    {
+        INT i;
+
+        for (i = 0; i < infoPtr->nNumButtons; i++)
+            infoPtr->buttons[i].cx = 0;
+    }
+#endif
     if ((old_style ^ infoPtr->dwExStyle) & TBSTYLE_EX_MIXEDBUTTONS)
         TOOLBAR_CalcToolbar(infoPtr);
     else
@@ -5176,8 +5872,16 @@ TOOLBAR_SetPadding (TOOLBAR_INFO *infoPtr, LPARAM lParam)
     DWORD  oldPad;
 
     oldPad = MAKELONG(infoPtr->szPadding.cx, infoPtr->szPadding.cy);
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    /* Stored as given; -1 keeps the current value. */
+    if ((SHORT)LOWORD(lParam) != -1)
+        infoPtr->szPadding.cx = (SHORT)LOWORD(lParam);
+    if ((SHORT)HIWORD(lParam) != -1)
+        infoPtr->szPadding.cy = (SHORT)HIWORD(lParam);
+#else
     infoPtr->szPadding.cx = min(LOWORD((DWORD)lParam), GetSystemMetrics(SM_CXEDGE));
     infoPtr->szPadding.cy = min(HIWORD((DWORD)lParam), GetSystemMetrics(SM_CYEDGE));
+#endif
     TRACE("cx %ld, cy %ld\n", infoPtr->szPadding.cx, infoPtr->szPadding.cy);
     return (LRESULT) oldPad;
 }
@@ -5641,6 +6345,11 @@ TOOLBAR_Create (HWND hwnd, const CREATESTRUCTW *lpcs)
     infoPtr->hTheme = OpenThemeDataForDpi (infoPtr->hwndSelf, L"Toolbar", GetDpiForWindow (hwnd));
     if (infoPtr->hTheme)
         GetThemeMargins(infoPtr->hTheme, NULL, TP_BUTTON, TS_NORMAL, TMT_CONTENTMARGINS, NULL, &infoPtr->themeMargins);
+
+    /* Composited, flat and transparent toolbars paint through a buffer from the start. */
+    TOOLBAR_UpdateComposited(infoPtr);
+    if (infoPtr->bComposited || (infoPtr->dwStyle & (TBSTYLE_FLAT | TBSTYLE_TRANSPARENT)))
+        infoPtr->bThemeBuffered = TRUE;
 #else
     infoPtr->hTheme = OpenThemeDataForDpi (NULL, L"Toolbar", GetDpiForWindow (hwnd));
 #endif
@@ -5694,6 +6403,10 @@ TOOLBAR_Destroy (TOOLBAR_INFO *infoPtr)
 
 #if __WINE_COMCTL32_VERSION == 6
     CloseThemeData (infoPtr->hTheme);
+#ifdef __REACTOS__
+    if (infoPtr->bBufferedPaint)
+        BufferedPaintUnInit();
+#endif
 #endif
 
     /* free toolbar info data */
@@ -5784,6 +6497,12 @@ TOOLBAR_DoEraseBackground (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
 static LRESULT
 TOOLBAR_EraseBackground (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
 {
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    /* A double buffered toolbar paints its background with the buttons. */
+    if (!TOOLBAR_IsDoubleBuffer(infoPtr))
+        TOOLBAR_DrawBackground(infoPtr, (HDC)wParam, NULL);
+    return TRUE;
+#else
     /* In comctl32 v6, erasing the background when TBSTYLE_TRANSPARENT is present is done in the
      * WM_PAINT handler, not WM_ERASEBKGND */
 #if __WINE_COMCTL32_VERSION == 6
@@ -5792,6 +6511,7 @@ TOOLBAR_EraseBackground (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
 #endif
 
     return TOOLBAR_DoEraseBackground(infoPtr, wParam, lParam);
+#endif
 }
 
 static inline LRESULT
@@ -6259,6 +6979,12 @@ TOOLBAR_CaptureChanged(TOOLBAR_INFO *infoPtr)
 static LRESULT
 TOOLBAR_MouseLeave (TOOLBAR_INFO *infoPtr)
 {
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    infoPtr->bMouseInside = FALSE;
+    if (TOOLBAR_IsBreadcrumb(infoPtr))
+        InvalidateRect(infoPtr->hwndSelf, NULL, TRUE);
+
+#endif
     /* don't remove hot effects when in anchor highlighting mode or when a
      * drop-down button is pressed */
     if (infoPtr->nHotItem >= 0 && !infoPtr->bAnchor)
@@ -6309,10 +7035,16 @@ TOOLBAR_MouseMove (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
     INT   nHit;
     TBUTTON_INFO *btnPtr;
     BOOL button;
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    BOOL bMoved = infoPtr->lLastMousePos != lParam;
+
+    infoPtr->lLastMousePos = lParam;
+#endif
     
     if ((infoPtr->dwStyle & TBSTYLE_TOOLTIPS) && (infoPtr->hwndToolTip == NULL))
         TOOLBAR_TooltipCreateControl(infoPtr);
     
+#if !defined(__REACTOS__) || __WINE_COMCTL32_VERSION != 6
     if ((infoPtr->dwStyle & TBSTYLE_FLAT) || TOOLBAR_IsThemed(infoPtr)) {
         /* fill in the TRACKMOUSEEVENT struct */
         trackinfo.cbSize = sizeof(TRACKMOUSEEVENT);
@@ -6331,6 +7063,7 @@ TOOLBAR_MouseMove (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
             _TrackMouseEvent(&trackinfo);
         }
     }
+#endif
 
     if (infoPtr->hwndToolTip)
 	TOOLBAR_RelayEvent (infoPtr->hwndToolTip, infoPtr->hwndSelf,
@@ -6341,8 +7074,47 @@ TOOLBAR_MouseMove (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
 
     nHit = TOOLBAR_InternalHitTest (infoPtr, &pt, &button);
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    /* The breadcrumb bar repaints whole, so it only follows real moves. */
+    if (((infoPtr->dwStyle & TBSTYLE_FLAT) || TOOLBAR_IsThemed(infoPtr)) && (!infoPtr->bAnchor || button) &&
+        (!TOOLBAR_IsBreadcrumb(infoPtr) || bMoved))
+    {
+        TOOLBAR_SetHotItemEx(infoPtr, button ? nHit : TOOLBAR_NOWHERE, HICF_MOUSE);
+
+        if (TOOLBAR_IsBreadcrumb(infoPtr))
+        {
+            BOOL bOldOtherSide = infoPtr->bOtherSideHot;
+
+            infoPtr->bOtherSideHot = FALSE;
+            if (button && TOOLBAR_IsButtonIndex(infoPtr, nHit) &&
+                TOOLBAR_HasSplitDropDown(infoPtr, &infoPtr->buttons[nHit]))
+            {
+                RECT rcDropDown = infoPtr->buttons[nHit].rect;
+
+                rcDropDown.left = rcDropDown.right - DDARROW_WIDTH;
+                infoPtr->bOtherSideHot = PtInRect(&rcDropDown, pt);
+            }
+            if (infoPtr->bOtherSideHot != bOldOtherSide)
+                InvalidateRect(infoPtr->hwndSelf, NULL, TRUE);
+        }
+    }
+
+    /* Arm the leave notification once per visit. */
+    if (!infoPtr->bMouseInside)
+    {
+        trackinfo.cbSize = sizeof(trackinfo);
+        trackinfo.dwFlags = TME_LEAVE;
+        trackinfo.hwndTrack = infoPtr->hwndSelf;
+        trackinfo.dwHoverTime = 0;
+        infoPtr->bMouseInside = TRUE;
+        _TrackMouseEvent(&trackinfo);
+        if (TOOLBAR_IsBreadcrumb(infoPtr))
+            InvalidateRect(infoPtr->hwndSelf, NULL, TRUE);
+    }
+#else
     if (((infoPtr->dwStyle & TBSTYLE_FLAT) || TOOLBAR_IsThemed(infoPtr)) && (!infoPtr->bAnchor || button))
         TOOLBAR_SetHotItemEx(infoPtr, button ? nHit : TOOLBAR_NOWHERE, HICF_MOUSE);
+#endif
 
     if (infoPtr->nOldHit != nHit)
     {
@@ -6444,6 +7216,9 @@ TOOLBAR_NCCreate (HWND hwnd, WPARAM wParam, const CREATESTRUCTW *lpcs)
     infoPtr->szSpacing.cx = 0;
     infoPtr->szSpacing.cy = 0;
     memset(&infoPtr->themeMargins, 0 , sizeof(infoPtr->themeMargins));
+    infoPtr->nAnimHotItem = -1;
+    infoPtr->nAnimHotState = -1;
+    infoPtr->nPaintHotState = TS_HOT;
 #endif
     infoPtr->iListGap = DEFLISTGAP;
     infoPtr->iTopMargin = default_top_margin(infoPtr);
@@ -6775,6 +7550,150 @@ TOOLBAR_NotifyFormat(const TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
 }
 
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Paints the buttons as if nHot was the hot item, shown in iHotState. */
+static VOID
+TOOLBAR_RefreshWithHot(
+    _Inout_ TOOLBAR_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const PAINTSTRUCT *ps,
+    _In_ INT nHot,
+    _In_ INT iHotState)
+{
+    INT nRealHot = infoPtr->nHotItem;
+    BOOL bSwap = nHot != nRealHot;
+    BOOL bRealHot = FALSE, bPaintHot = FALSE;
+
+    if (bSwap && TOOLBAR_IsButtonIndex(infoPtr, nRealHot))
+    {
+        bRealHot = infoPtr->buttons[nRealHot].bHot;
+        infoPtr->buttons[nRealHot].bHot = FALSE;
+    }
+    if (bSwap && TOOLBAR_IsButtonIndex(infoPtr, nHot))
+    {
+        bPaintHot = infoPtr->buttons[nHot].bHot;
+        infoPtr->buttons[nHot].bHot = TRUE;
+    }
+
+    infoPtr->nPaintHotState = iHotState;
+    TOOLBAR_Refresh(infoPtr, hdc, ps);
+    infoPtr->nPaintHotState = TS_HOT;
+
+    if (bSwap && TOOLBAR_IsButtonIndex(infoPtr, nHot))
+        infoPtr->buttons[nHot].bHot = bPaintHot;
+    if (bSwap && TOOLBAR_IsButtonIndex(infoPtr, nRealHot))
+        infoPtr->buttons[nRealHot].bHot = bRealHot;
+}
+
+/* Theme state of the button that is hot or has its drop down pressed, or -1 for none. */
+static INT
+TOOLBAR_GetAnimatedItem(
+    _In_ const TOOLBAR_INFO *infoPtr,
+    _Out_ INT *piState)
+{
+    const TBUTTON_INFO *btnPtr;
+    INT nItem = infoPtr->nHotItem;
+    INT i;
+
+    for (i = 0; nItem == -1 && i < infoPtr->nNumButtons; i++)
+    {
+        if (infoPtr->buttons[i].bDropDownPressed)
+            nItem = i;
+    }
+
+    *piState = TS_NORMAL;
+    if (!TOOLBAR_IsButtonIndex(infoPtr, nItem))
+        return nItem;
+
+    btnPtr = &infoPtr->buttons[nItem];
+    if (btnPtr->fsState & TBSTATE_PRESSED)
+        *piState = TS_PRESSED;
+    else if (!(btnPtr->fsState & TBSTATE_ENABLED) || (infoPtr->dwStyle & WS_DISABLED))
+        *piState = TS_DISABLED;
+    else if (btnPtr->fsState & TBSTATE_CHECKED)
+        *piState = TS_HOTCHECKED;
+    else
+        *piState = TS_HOT;
+    return nItem;
+}
+
+/* Paints a double buffered toolbar through an animation buffer, fading the hot button between states. */
+static VOID
+TOOLBAR_PaintBuffered(
+    _Inout_ TOOLBAR_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const PAINTSTRUCT *ps)
+{
+    BP_BUFFERFORMAT dwFormat = BPBF_COMPATIBLEBITMAP;
+    BP_ANIMATIONPARAMS animParams;
+    HANIMATIONBUFFER hBuffer;
+    HDC hdcFrom = NULL, hdcTo = NULL;
+    INT iHotState = TS_NORMAL;
+    RECT rcClient;
+
+    GetClientRect(infoPtr->hwndSelf, &rcClient);
+    if (!hdc || IsRectEmpty(&rcClient))
+        return;
+
+    if (!TOOLBAR_IsDoubleBuffer(infoPtr))
+    {
+        TOOLBAR_RefreshWithHot(infoPtr, hdc, ps, infoPtr->nHotItem, TS_HOT);
+        return;
+    }
+
+    if (!infoPtr->bBufferedPaint)
+    {
+        BufferedPaintInit();
+        infoPtr->bBufferedPaint = TRUE;
+    }
+    if (BufferedPaintRenderAnimation(infoPtr->hwndSelf, hdc))
+        return;
+
+    ZeroMemory(&animParams, sizeof(animParams));
+    animParams.cbSize = sizeof(animParams);
+    if (infoPtr->hTheme)
+    {
+        INT iFromState = infoPtr->nAnimHotState;
+        BOOL bAnimate = FALSE;
+        DWORD dwDuration = 0;
+        INT nItem = TOOLBAR_GetAnimatedItem(infoPtr, &iHotState);
+
+        if (TOOLBAR_IsButtonIndex(infoPtr, nItem) && infoPtr->nAnimHotItem != nItem)
+            iFromState = TS_NORMAL;
+
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &bAnimate, 0);
+        if (bAnimate && iFromState != -1 && iFromState != iHotState)
+        {
+            /* The breadcrumb states have no transitions of their own. */
+            GetThemeTransitionDuration(infoPtr->hTheme, TP_BUTTON,
+                                       (iFromState > TS_OTHERSIDEHOT) ? TS_NORMAL : iFromState,
+                                       (iHotState > TS_OTHERSIDEHOT) ? TS_NORMAL : iHotState,
+                                       TMT_TRANSITIONDURATIONS, &dwDuration);
+        }
+        dwFormat = BPBF_TOPDOWNDIB;
+        animParams.style = BPAS_LINEAR;
+        animParams.dwDuration = dwDuration;
+    }
+
+    hBuffer = BeginBufferedAnimation(infoPtr->hwndSelf, hdc, &ps->rcPaint, dwFormat, NULL, &animParams,
+                                     &hdcFrom, &hdcTo);
+    if (!hBuffer)
+    {
+        TOOLBAR_RefreshWithHot(infoPtr, hdc, ps, infoPtr->nHotItem, TS_HOT);
+        return;
+    }
+
+    if (hdcFrom)
+        TOOLBAR_RefreshWithHot(infoPtr, hdcFrom, ps, infoPtr->nAnimHotItem, infoPtr->nAnimHotState);
+    if (hdcTo)
+        TOOLBAR_RefreshWithHot(infoPtr, hdcTo, ps, infoPtr->nHotItem, iHotState);
+    EndBufferedAnimation(hBuffer, TRUE);
+
+    infoPtr->nAnimHotItem = infoPtr->nHotItem;
+    infoPtr->nAnimHotState = iHotState;
+}
+#endif
+
 static LRESULT
 TOOLBAR_Paint (TOOLBAR_INFO *infoPtr, WPARAM wParam)
 {
@@ -6788,7 +7707,14 @@ TOOLBAR_Paint (TOOLBAR_INFO *infoPtr, WPARAM wParam)
 
     TRACE("psrect=(%s)\n", wine_dbgstr_rect(&ps.rcPaint));
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    /* A caller supplied DC gets the whole client area. */
+    if (wParam)
+        GetClientRect(infoPtr->hwndSelf, &ps.rcPaint);
+    TOOLBAR_PaintBuffered(infoPtr, hdc, &ps);
+#else
     TOOLBAR_Refresh (infoPtr, hdc, &ps);
+#endif
     if (!wParam) EndPaint (infoPtr->hwndSelf, &ps);
 
     return 0;
@@ -6932,6 +7858,29 @@ static LRESULT theme_changed (TOOLBAR_INFO *infoPtr)
         GetThemeMargins(infoPtr->hTheme, NULL, TP_BUTTON, TS_NORMAL, TMT_CONTENTMARGINS, NULL, &infoPtr->themeMargins);
     else
         memset(&infoPtr->themeMargins, 0 ,sizeof(infoPtr->themeMargins));
+
+    TOOLBAR_UpdateComposited(infoPtr);
+    if (infoPtr->bComposited)
+        infoPtr->bThemeBuffered = TRUE;
+
+    /* The label font goes back to the current icon title font. */
+    {
+        LOGFONTW logFont;
+        HFONT hFont;
+        NMHDR nmhdr;
+
+        SystemParametersInfoW(SPI_GETICONTITLELOGFONT, 0, &logFont, 0);
+        hFont = CreateFontIndirectW(&logFont);
+        if (hFont)
+        {
+            DeleteObject(infoPtr->hDefaultFont);
+            infoPtr->hDefaultFont = infoPtr->hFont = hFont;
+        }
+
+        TOOLBAR_CalcToolbar(infoPtr);
+        TOOLBAR_AutoSize(infoPtr);
+        TOOLBAR_SendNotify(&nmhdr, infoPtr, NM_THEMECHANGED);
+    }
 #else
     infoPtr->hTheme = OpenThemeDataForDpi (NULL, L"Toolbar", GetDpiForWindow (infoPtr->hwndSelf));
 #endif

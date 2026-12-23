@@ -126,6 +126,27 @@ typedef struct tagTREEVIEW_INFO
   WPARAM charCode;
   INT nSearchParamLength;
   WCHAR szSearchParam[ MAX_PATH ];
+#ifdef __REACTOS__
+  DWORD         dwExStyle;      /* TVS_EX_* styles */
+  HTREEITEM     hotGlyphItem;   /* item whose expando button is under the cursor */
+  BOOL          bMouseTracked;  /* a WM_MOUSELEAVE request is pending */
+  BOOL          bMouseInside;   /* cursor is over the client area */
+  INT           expandoAlpha;   /* expando button opacity, 0 to 255 */
+  INT           expandoFrom;    /* opacity when the running fade started */
+  INT           expandoTo;      /* opacity the running fade ends at */
+  DWORD         expandoStart;   /* tick count when the running fade started */
+  UINT          autoScrollSpeed;    /* TVM_SETAUTOSCROLLINFO pixels per second */
+  UINT          autoScrollInterval; /* TVM_SETAUTOSCROLLINFO update time */
+  HTREEITEM     autoScrollItem; /* item the delayed horizontal scroll is for */
+  POINT         autoScrollPt;   /* last cursor position checked for it */
+  LONG          autoScrollFrom;
+  LONG          autoScrollTo;
+  DWORD         autoScrollStart;
+  DWORD         autoScrollTime;
+  INT           xBorder;        /* TVM_SETBORDER space left of the root level */
+  INT           yBorder;        /* TVM_SETBORDER vertical value, stored only */
+  BOOL          bOwnBkColor;    /* the owner set the background, the theme fill no longer applies */
+#endif
 } TREEVIEW_INFO;
 
 typedef struct _TREEITEM    /* HTREEITEM is a _TREEINFO *. */
@@ -178,7 +199,20 @@ typedef struct _TREEITEM    /* HTREEITEM is a _TREEINFO *. */
 
 /* bitflags for infoPtr->timer */
 
+#ifdef __REACTOS__
+/* Timer ids match the ones Windows uses for the same jobs */
+#define TV_EDIT_TIMER    0x2A
+#define TV_AUTOSCROLL_DELAY_TIMER 0x2C
+#define TV_AUTOSCROLL_TIMER 0x2D
+#define TV_FADE_TIMER    0x2E
+#define TV_AUTOSCROLL_DELAY 200
+#define TV_FADE_INTERVAL 15
+#define TV_FADE_IN_TIME  250
+#define TV_FADE_OUT_TIME 1000
+#define TV_MIN_INDENT    5
+#else
 #define TV_EDIT_TIMER    2
+#endif
 #define TV_EDIT_TIMER_SET 2
 
 #define TEXT_CALLBACK_SIZE 260
@@ -202,6 +236,52 @@ typedef struct _TREEITEM    /* HTREEITEM is a _TREEINFO *. */
 #define GETBKCOLOR(x)   ((x) == CLR_NONE    ? comctl32_color.clrWindow     : (x))
 #define GETTXTCOLOR(x)  ((x) == CLR_NONE    ? comctl32_color.clrWindowText : (x))
 #define GETINSCOLOR(x)  ((x) == CLR_DEFAULT ? comctl32_color.clrBtnText    : (x))
+
+#ifdef __REACTOS__
+#ifndef TVM_SETEXTENDEDSTYLE
+#define TVM_SETEXTENDEDSTYLE    (TV_FIRST + 44)
+#define TVM_GETEXTENDEDSTYLE    (TV_FIRST + 45)
+#endif
+#ifndef TVM_SETAUTOSCROLLINFO
+#define TVM_SETHOT              (TV_FIRST + 58)
+#define TVM_SETAUTOSCROLLINFO   (TV_FIRST + 59)
+#define TVM_GETSELECTEDCOUNT    (TV_FIRST + 70)
+#define TVM_SHOWINFOTIP         (TV_FIRST + 71)
+#define TVM_GETITEMPARTRECT     (TV_FIRST + 72)
+#endif
+#ifndef TVM_SETBORDER
+#define TVM_SETBORDER           (TV_FIRST + 35)
+#define TVM_GETBORDER           (TV_FIRST + 36)
+#define TVSBF_XBORDER           0x00000001
+#define TVSBF_YBORDER           0x00000002
+#endif
+#ifndef TVS_EX_DOUBLEBUFFER
+#define TVS_EX_NOSINGLECOLLAPSE     0x0001
+#define TVS_EX_MULTISELECT          0x0002
+#define TVS_EX_DOUBLEBUFFER         0x0004
+#define TVS_EX_NOINDENTSTATE        0x0008
+#define TVS_EX_RICHTOOLTIP          0x0010
+#define TVS_EX_AUTOHSCROLL          0x0020
+#define TVS_EX_FADEINOUTEXPANDOS    0x0040
+#define TVS_EX_PARTIALCHECKBOXES    0x0080
+#define TVS_EX_EXCLUSIONCHECKBOXES  0x0100
+#define TVS_EX_DIMMEDCHECKBOXES     0x0200
+#define TVS_EX_DRAWIMAGEASYNC       0x0400
+#endif
+#ifndef I_CHILDRENAUTO
+#define I_CHILDRENAUTO (-2)
+#endif
+#ifndef TVGIPR_BUTTON
+#define TVGIPR_BUTTON 1
+typedef struct tagTVGETITEMPARTRECTINFO
+{
+    HTREEITEM hti;
+    RECT *prc;
+    int partID;
+} TVGETITEMPARTRECTINFO;
+#endif
+#endif
+
 
 typedef VOID (*TREEVIEW_ItemEnumFunc)(TREEVIEW_INFO *, TREEVIEW_ITEM *,LPVOID);
 
@@ -800,6 +880,10 @@ TREEVIEW_SendCustomDrawItemNotify(const TREEVIEW_INFO *infoPtr, HDC hdc,
 	uItemState |= CDIS_FOCUS;
     if (item == infoPtr->hotItem)
 	uItemState |= CDIS_HOT;
+#ifdef __REACTOS__
+    if (item->uStateEx & TVIS_EX_DISABLED)
+        uItemState |= CDIS_DISABLED;
+#endif
 
     nmcd = &nmcdhdr->nmcd;
     nmcd->dwDrawStage = dwDrawStage;
@@ -971,8 +1055,52 @@ TREEVIEW_HasChildren(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
     TREEVIEW_UpdateDispInfo(infoPtr, item, TVIF_CHILDREN);
     /* Protect for a case when callback field is not changed by a host,
        otherwise negative values trigger normal notifications. */
+#ifdef __REACTOS__
+    if (item->cChildren == I_CHILDRENAUTO)
+        return item->firstChild != NULL;
+#endif
     return item->cChildren != 0 && item->cChildren != I_CHILDRENCALLBACK;
 }
+
+#ifdef __REACTOS__
+/* Whether the item draws an expando button, without asking the owner again */
+static BOOL
+TREEVIEW_ShowsButton(
+    _In_ const TREEVIEW_ITEM *item)
+{
+    if (item->cChildren == I_CHILDRENAUTO)
+        return item->firstChild != NULL;
+    return item->cChildren != 0 && item->cChildren != I_CHILDRENCALLBACK;
+}
+
+/* Vertical center of the first row of an item */
+static LONG
+TREEVIEW_RowCenter(
+    _In_ const TREEVIEW_INFO *infoPtr,
+    _In_ const TREEVIEW_ITEM *item)
+{
+    return item->rect.top + ((LONG)infoPtr->uItemHeight - 1) / 2;
+}
+
+/* Width of the expando button slot */
+static LONG
+TREEVIEW_PlusSize(
+    _In_ const TREEVIEW_INFO *infoPtr)
+{
+    if (infoPtr->himlNormal)
+        return infoPtr->normalImageWidth;
+    return infoPtr->uIndent;
+}
+
+/* Horizontal center of the expando button and its line */
+static LONG
+TREEVIEW_ButtonCenter(
+    _In_ const TREEVIEW_INFO *infoPtr,
+    _In_ const TREEVIEW_ITEM *item)
+{
+    return item->linesOffset + TREEVIEW_PlusSize(infoPtr) / 2;
+}
+#endif
 
 static INT TREEVIEW_NotifyFormat (TREEVIEW_INFO *infoPtr, HWND hwndFrom, UINT nCommand)
 {
@@ -1004,12 +1132,26 @@ TREEVIEW_ComputeItemInternalMetrics(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM 
     BOOL lar = ((infoPtr->dwStyle & (TVS_LINESATROOT|TVS_HASLINES|TVS_HASBUTTONS))
 		> TVS_LINESATROOT);
 
+#ifdef __REACTOS__
+    LONG indent = (LONG)infoPtr->uIndent;
+    LONG plus = TREEVIEW_PlusSize(infoPtr);
+    LONG levelStart = infoPtr->xBorder + indent * item->iLevel - infoPtr->scrollX;
+
+    /* The button slot grows to the image width; the image slot has 3 pixels of gap */
+    item->linesOffset = lar ? levelStart : levelStart - indent;
+    item->stateOffset = levelStart + (lar ? max(indent, plus) : max(0, plus - indent));
+    item->imageOffset = item->stateOffset
+	+ (STATEIMAGEINDEX(item->state) ? infoPtr->stateImageWidth : 0);
+    item->textOffset  = item->imageOffset
+	+ (infoPtr->himlNormal ? infoPtr->normalImageWidth + 3 : 0);
+#else
     item->linesOffset = infoPtr->uIndent * (lar ? item->iLevel : item->iLevel - 1)
 	- infoPtr->scrollX;
     item->stateOffset = item->linesOffset + infoPtr->uIndent;
     item->imageOffset = item->stateOffset
 	+ (STATEIMAGEINDEX(item->state) ? infoPtr->stateImageWidth : 0);
     item->textOffset  = item->imageOffset + infoPtr->normalImageWidth;
+#endif
 }
 
 static VOID
@@ -1833,8 +1975,16 @@ TREEVIEW_SetIndent(TREEVIEW_INFO *infoPtr, UINT newIndent)
 {
     TRACE("\n");
 
+#ifdef __REACTOS__
+    /* Windows only keeps a small floor, zero still picks the default */
+    if (newIndent == 0)
+        newIndent = MINIMUM_INDENT;
+    else if (newIndent < TV_MIN_INDENT)
+        newIndent = TV_MIN_INDENT;
+#else
     if (newIndent < MINIMUM_INDENT)
 	newIndent = MINIMUM_INDENT;
+#endif
 
     if (infoPtr->uIndent != newIndent)
     {
@@ -2007,12 +2157,22 @@ TREEVIEW_SetImageList(TREEVIEW_INFO *infoPtr, UINT type, HIMAGELIST himlNew)
             bRecalcVisible = TRUE;
         }
 
+#ifdef __REACTOS__
+        /* The indent never drops below the image slot */
+        if (infoPtr->himlNormal &&
+            (UINT)(infoPtr->normalImageWidth + 3) > infoPtr->uIndent)
+        {
+            infoPtr->uIndent = infoPtr->normalImageWidth + 3;
+            bRecalcVisible = TRUE;
+        }
+#else
         if (infoPtr->normalImageWidth > MINIMUM_INDENT &&
             infoPtr->normalImageWidth != infoPtr->uIndent)
         {
             infoPtr->uIndent = infoPtr->normalImageWidth;
             bRecalcVisible = TRUE;
         }
+#endif
 
         if (bRecalcVisible)
             TREEVIEW_RecalculateVisibleOrder(infoPtr, NULL);
@@ -2175,12 +2335,42 @@ TREEVIEW_SetBkColor(TREEVIEW_INFO *infoPtr, COLORREF newColor)
 
     TRACE("\n");
     infoPtr->clrBk = newColor;
+#ifdef __REACTOS__
+    infoPtr->bOwnBkColor = TRUE;
+#endif
 
     if (newColor != prevColor)
 	TREEVIEW_Invalidate(infoPtr, NULL);
 
     return (LRESULT)prevColor;
 }
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/**
+ * @brief Takes the background and line colors from the theme, as Windows does on open and theme change.
+ */
+static VOID
+TREEVIEW_LoadThemeColors(
+    _Inout_ TREEVIEW_INFO *infoPtr,
+    _In_opt_ HTHEME theme)
+{
+    COLORREF clr;
+
+    if (!theme)
+    {
+        /* Without a theme the default system background comes back */
+        if (!infoPtr->bOwnBkColor)
+            infoPtr->clrBk = CLR_NONE;
+        return;
+    }
+
+    if (!infoPtr->bOwnBkColor && SUCCEEDED(GetThemeColor(theme, 0, 0, TMT_FILLCOLOR, &clr)))
+        infoPtr->clrBk = clr;
+
+    if (SUCCEEDED(GetThemeColor(theme, TVP_BRANCH, 0, TMT_COLOR, &clr)))
+        infoPtr->clrLine = clr;
+}
+#endif
 
 
 static LRESULT
@@ -2259,6 +2449,11 @@ TREEVIEW_GetItemRect(const TREEVIEW_INFO *infoPtr, BOOL fTextRect, LPRECT lpRect
     {
 	*lpRect = item->rect;
     }
+
+#ifdef __REACTOS__
+    /* The stored rectangle keeps the last row inclusive */
+    lpRect->bottom++;
+#endif
 
     TRACE("%s [%s]\n", fTextRect ? "text" : "item", wine_dbgstr_rect(lpRect));
 
@@ -2575,6 +2770,56 @@ TREEVIEW_ToggleItemState(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
     }
 }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Draws a theme glyph at the current expando opacity over what is already in the DC */
+static void
+TREEVIEW_DrawFadedGlyph(
+    _In_ const TREEVIEW_INFO *infoPtr,
+    _In_ HTHEME theme,
+    _In_ HDC hdc,
+    _In_ int part,
+    _In_ int state,
+    _In_ const RECT *rc)
+{
+    int cx = rc->right - rc->left;
+    int cy = rc->bottom - rc->top;
+    RECT rcGlyph;
+    BLENDFUNCTION blend;
+    HDC hdcMem;
+    HBITMAP hbm, hbmOld;
+
+    if (infoPtr->expandoAlpha <= 0 || cx <= 0 || cy <= 0)
+        return;
+
+    hdcMem = CreateCompatibleDC(hdc);
+    hbm = CreateCompatibleBitmap(hdc, cx, cy);
+    if (!hdcMem || !hbm)
+    {
+        if (hbm)
+            DeleteObject(hbm);
+        if (hdcMem)
+            DeleteDC(hdcMem);
+        DrawThemeBackground(theme, hdc, part, state, rc, NULL);
+        return;
+    }
+
+    hbmOld = SelectObject(hdcMem, hbm);
+    BitBlt(hdcMem, 0, 0, cx, cy, hdc, rc->left, rc->top, SRCCOPY);
+    SetRect(&rcGlyph, 0, 0, cx, cy);
+    DrawThemeBackground(theme, hdcMem, part, state, &rcGlyph, NULL);
+
+    blend.BlendOp = AC_SRC_OVER;
+    blend.BlendFlags = 0;
+    blend.SourceConstantAlpha = (BYTE)infoPtr->expandoAlpha;
+    blend.AlphaFormat = 0;
+    GdiAlphaBlend(hdc, rc->left, rc->top, cx, cy, hdcMem, 0, 0, cx, cy, blend);
+
+    SelectObject(hdcMem, hbmOld);
+    DeleteObject(hbm);
+    DeleteDC(hdcMem);
+}
+#endif
+
 /* Draw the (+/-) signs */
 static void TREEVIEW_DrawItemLineSigns(const TREEVIEW_INFO *infoPtr, HDC hdc,
                                        const TREEVIEW_ITEM *item, LONG centerx, LONG centery,
@@ -2590,10 +2835,25 @@ static void TREEVIEW_DrawItemLineSigns(const TREEVIEW_INFO *infoPtr, HDC hdc,
     {
         int state = (item->state & TVIS_EXPANDED) ? GLPS_OPENED : GLPS_CLOSED;
         RECT glyphRect = item->rect;
+#ifdef __REACTOS__
+        int part = TVP_GLYPH;
 
+        /* The hot glyph uses the same open and closed state numbers */
+        if (item == infoPtr->hotGlyphItem && IsThemePartDefined(theme, TVP_HOTGLYPH, 0))
+            part = TVP_HOTGLYPH;
+
+        glyphRect.left = item->linesOffset;
+        glyphRect.right = item->linesOffset + TREEVIEW_PlusSize(infoPtr);
+        glyphRect.bottom = glyphRect.top + infoPtr->uItemHeight;
+        if ((infoPtr->dwExStyle & TVS_EX_FADEINOUTEXPANDOS) && infoPtr->expandoAlpha < 255)
+            TREEVIEW_DrawFadedGlyph(infoPtr, theme, hdc, part, state, &glyphRect);
+        else
+            DrawThemeBackground(theme, hdc, part, state, &glyphRect, NULL);
+#else
         glyphRect.left = item->linesOffset;
         glyphRect.right = item->stateOffset;
         DrawThemeBackground(theme, hdc, TVP_GLYPH, state, &glyphRect, NULL);
+#endif
         return;
     }
 #endif
@@ -2646,6 +2906,72 @@ static void TREEVIEW_DrawItemLineSigns(const TREEVIEW_INFO *infoPtr, HDC hdc,
 
 /* Painting *************************************************************/
 
+#ifdef __REACTOS__
+/* Invalidates the band of the client area that holds expando buttons */
+static void
+TREEVIEW_InvalidateButtons(
+    _In_ const TREEVIEW_INFO *infoPtr)
+{
+    TREEVIEW_ITEM *item;
+    RECT rc;
+
+    SetRect(&rc, 0, 0, 0, infoPtr->clientHeight);
+    for (item = TREEVIEW_GetFirstListItem(infoPtr); item != NULL;
+         item = TREEVIEW_GetNextListItem(infoPtr, item))
+    {
+        if (ISVISIBLE(item) && TREEVIEW_ShowsButton(item) && item->stateOffset > rc.right)
+            rc.right = item->stateOffset;
+    }
+
+    if (rc.right > 0)
+        InvalidateRect(infoPtr->hwnd, &rc, !(infoPtr->dwExStyle & TVS_EX_DOUBLEBUFFER));
+}
+
+/* Starts fading the expando buttons in or out */
+static void
+TREEVIEW_FadeExpandos(
+    _In_ TREEVIEW_INFO *infoPtr,
+    _In_ BOOL fadeIn)
+{
+    INT target = fadeIn ? 255 : 0;
+
+    if (!(infoPtr->dwExStyle & TVS_EX_FADEINOUTEXPANDOS) || infoPtr->expandoTo == target)
+        return;
+
+    infoPtr->expandoFrom = infoPtr->expandoAlpha;
+    infoPtr->expandoTo = target;
+    infoPtr->expandoStart = GetTickCount();
+    if (!SetTimer(infoPtr->hwnd, TV_FADE_TIMER, TV_FADE_INTERVAL, NULL))
+    {
+        infoPtr->expandoAlpha = target;
+        TREEVIEW_InvalidateButtons(infoPtr);
+    }
+}
+
+/* Advances a running expando fade */
+static void
+TREEVIEW_FadeStep(
+    _In_ TREEVIEW_INFO *infoPtr)
+{
+    DWORD elapsed = GetTickCount() - infoPtr->expandoStart;
+    DWORD span = (infoPtr->expandoTo > infoPtr->expandoFrom) ? TV_FADE_IN_TIME : TV_FADE_OUT_TIME;
+    INT distance = infoPtr->expandoTo - infoPtr->expandoFrom;
+
+    span = span * abs(distance) / 255;
+    if (elapsed >= span)
+    {
+        infoPtr->expandoAlpha = infoPtr->expandoTo;
+        KillTimer(infoPtr->hwnd, TV_FADE_TIMER);
+    }
+    else
+    {
+        infoPtr->expandoAlpha = infoPtr->expandoFrom + (INT)(distance * (LONG)elapsed / (LONG)span);
+    }
+
+    TREEVIEW_InvalidateButtons(infoPtr);
+}
+#endif
+
 /* Draw the lines and expand button for an item. Also draws one section
  * of the line from item's parent to item's parent's next sibling. */
 static void
@@ -2664,8 +2990,16 @@ TREEVIEW_DrawItemLines(const TREEVIEW_INFO *infoPtr, HDC hdc, const TREEVIEW_ITE
     hbr    = CreateSolidBrush(clrBk);
     hbrOld = SelectObject(hdc, hbr);
 
+#ifdef __REACTOS__
+    centerx = TREEVIEW_ButtonCenter(infoPtr, item);
+    centery = TREEVIEW_RowCenter(infoPtr, item);
+#else
     centerx = (item->linesOffset + item->stateOffset) / 2;
+#endif
+#ifdef __REACTOS__
+#else
     centery = (item->rect.top + item->rect.bottom) / 2;
+#endif
 
     if (infoPtr->dwStyle & TVS_HASLINES)
     {
@@ -2706,7 +3040,11 @@ TREEVIEW_DrawItemLines(const TREEVIEW_INFO *infoPtr, HDC hdc, const TREEVIEW_ITE
 	parent = item->parent;
 	while (parent != infoPtr->root)
 	{
+#ifdef __REACTOS__
+	    int pcenterx = TREEVIEW_ButtonCenter(infoPtr, parent);
+#else
 	    int pcenterx = (parent->linesOffset + parent->stateOffset) / 2;
+#endif
 
 #ifdef __REACTOS__
 	    if (!ISFLAT(parent) && parent->nextSibling
@@ -2731,7 +3069,12 @@ TREEVIEW_DrawItemLines(const TREEVIEW_INFO *infoPtr, HDC hdc, const TREEVIEW_ITE
      * Display the (+/-) signs
      */
 
-    if (infoPtr->dwStyle & TVS_HASBUTTONS && item->cChildren)
+    if (infoPtr->dwStyle & TVS_HASBUTTONS &&
+#ifdef __REACTOS__
+        TREEVIEW_ShowsButton(item))
+#else
+        item->cChildren)
+#endif
         TREEVIEW_DrawItemLineSigns(infoPtr, hdc, item, centerx, centery, clrBk);
 
     SelectObject(hdc, hbrOld);
@@ -2747,8 +3090,55 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
     int centery;
     BOOL inFocus = (GetFocus() == infoPtr->hwnd);
     NMTVCUSTOMDRAW nmcdhdr;
+#ifdef __REACTOS__
+#if __WINE_COMCTL32_VERSION == 6
+    HTHEME theme = GetWindowTheme(infoPtr->hwnd);
+    BOOL themed = theme && IsThemePartDefined(theme, TVP_TREEITEM, 0);
+#else
+    BOOL themed = FALSE;
+#endif
+    int themeState = TREIS_NORMAL;
+    COLORREF clrDefaultText;
+    BOOL customText;
+#endif
 
+#ifdef __REACTOS__
+    /* Expanded items also ask the owner for their expanded image */
+    TREEVIEW_UpdateDispInfo(infoPtr, item, CALLBACK_MASK_ALL |
+                            ((item->state & TVIS_EXPANDED) ? TVIF_EXPANDEDIMAGE : 0));
+#else
     TREEVIEW_UpdateDispInfo(infoPtr, item, CALLBACK_MASK_ALL);
+#endif
+
+#ifdef __REACTOS__
+    /* Themed items keep their text color and get a theme background for each state */
+    if (themed)
+    {
+        BOOL selectedShown = (item->state & TVIS_SELECTED) &&
+                             (inFocus || (infoPtr->dwStyle & TVS_SHOWSELALWAYS));
+
+        if (item->uStateEx & TVIS_EX_DISABLED)
+            themeState = TREIS_DISABLED;
+        else if (item == infoPtr->hotItem)
+            themeState = selectedShown ? TREIS_HOTSELECTED : TREIS_HOT;
+        else if (item->state & TVIS_DROPHILITED)
+            themeState = TREIS_SELECTED;
+        else if (selectedShown)
+            themeState = inFocus ? TREIS_SELECTED : TREIS_SELECTEDNOTFOCUS;
+
+        nmcdhdr.clrTextBk = GETBKCOLOR(infoPtr->clrBk);
+        if (item->uStateEx & TVIS_EX_DISABLED)
+            nmcdhdr.clrText = comctl32_color.clrGrayText;
+        else
+            nmcdhdr.clrText = GETTXTCOLOR(infoPtr->clrText);
+    }
+    else if (item->uStateEx & TVIS_EX_DISABLED)
+    {
+        nmcdhdr.clrTextBk = comctl32_color.clrBtnFace;
+        nmcdhdr.clrText = comctl32_color.clrGrayText;
+    }
+    else
+#endif
 
     /* - If item is drop target or it is selected and window is in focus -
      * use blue background (COLOR_HIGHLIGHT).
@@ -2808,6 +3198,12 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
     if (cditem & CDRF_NEWFONT)
 	TREEVIEW_ComputeTextWidth(infoPtr, item, hdc);
 
+#ifdef __REACTOS__
+    /* The theme text color wins unless the owner picked one */
+    clrDefaultText = (item->uStateEx & TVIS_EX_DISABLED) ? comctl32_color.clrGrayText : GETTXTCOLOR(infoPtr->clrText);
+    customText = !themed || nmcdhdr.clrText != clrDefaultText || infoPtr->clrText != CLR_NONE;
+#endif
+
     if (TREEVIEW_IsFullRowSelect(infoPtr))
     {
         HBRUSH brush = CreateSolidBrush(nmcdhdr.clrTextBk);
@@ -2815,13 +3211,34 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
         DeleteObject(brush);
     }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if (themed && themeState != TREIS_NORMAL)
+    {
+        RECT rcBack = item->rect;
+
+        rcBack.bottom++;
+        if (!TREEVIEW_IsFullRowSelect(infoPtr))
+        {
+            if (!item->textWidth)
+                TREEVIEW_ComputeTextWidth(infoPtr, item, hdc);
+            rcBack.left = (infoPtr->himlNormal ? item->imageOffset : item->textOffset) - 2;
+            rcBack.right = item->textOffset + item->textWidth + 4;
+        }
+        DrawThemeBackground(theme, hdc, TVP_TREEITEM, themeState, &rcBack, NULL);
+    }
+#endif
+
     TREEVIEW_DrawItemLines(infoPtr, hdc, item);
 
     /* reset colors. Custom draw handler can change them */
     SetTextColor(hdc, nmcdhdr.clrText);
     SetBkColor(hdc, nmcdhdr.clrTextBk);
 
+#ifdef __REACTOS__
+    centery = TREEVIEW_RowCenter(infoPtr, item);
+#else
     centery = (item->rect.top + item->rect.bottom) / 2;
+#endif
 
     /*
      * Display the images associated with this item
@@ -2851,7 +3268,15 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
 	    /* The item is currently selected */
 	    imageIndex = item->iSelectedImage;
 	}
+#ifdef __REACTOS__
+	/* No expanded image, or an unanswered callback, falls back to the normal image */
+	else if ((item->state & TVIS_EXPANDED) &&
+	         item->iExpandedImage != (WORD)I_IMAGENONE &&
+	         item->iExpandedImage != I_IMAGENONE &&
+	         item->iExpandedImage != I_IMAGECALLBACK)
+#else
 	else if ((item->state & TVIS_EXPANDED) && (item->iExpandedImage != (WORD)I_IMAGENONE))
+#endif
 	{
 	    /* The item is currently not selected but expanded */
 	    imageIndex = item->iExpandedImage;
@@ -2871,6 +3296,9 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
             ImageList_DrawEx(infoPtr->himlNormal, imageIndex, hdc,
                          item->imageOffset, centery - infoPtr->normalImageHeight / 2,
                          0, 0,
+#ifdef __REACTOS__
+                         themed ? CLR_NONE :
+#endif
                          TREEVIEW_IsFullRowSelect(infoPtr) ? nmcdhdr.clrTextBk : infoPtr->clrBk,
                          item->state & TVIS_CUT ? GETBKCOLOR(infoPtr->clrBk) : CLR_DEFAULT,
                          style);
@@ -2892,7 +3320,11 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
 	    SIZE sz;
 
 	    rcText.top = item->rect.top;
+#ifdef __REACTOS__
+	    rcText.bottom = item->rect.top + infoPtr->uItemHeight - 1;
+#else
 	    rcText.bottom = item->rect.bottom;
+#endif
 	    rcText.left = item->textOffset;
 	    rcText.right = rcText.left + item->textWidth + 4;
 
@@ -2903,16 +3335,47 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
 	    GetTextExtentPoint32W(hdc, item->pszText, lstrlenW(item->pszText), &sz);
 
 	    align = SetTextAlign(hdc, TA_LEFT | TA_TOP);
+#ifdef __REACTOS__
+#if __WINE_COMCTL32_VERSION == 6
+	    if (themed && !customText)
+	    {
+		RECT rcThemeText = rcText;
+
+		rcThemeText.left += 2;
+		rcThemeText.bottom++;
+		DrawThemeText(theme, hdc, TVP_TREEITEM, themeState, item->pszText, -1,
+		              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX, 0, &rcThemeText);
+	    }
+	    else
+#endif
+	    {
+		INT oldMode = SetBkMode(hdc, themed ? TRANSPARENT : OPAQUE);
+
+		ExtTextOutW(hdc, rcText.left + 2, (rcText.top + rcText.bottom - sz.cy) / 2,
+		            ETO_CLIPPED | (themed ? 0 : ETO_OPAQUE),
+		            &rcText,
+		            item->pszText,
+		            lstrlenW(item->pszText),
+		            NULL);
+		SetBkMode(hdc, oldMode);
+	    }
+#else
 	    ExtTextOutW(hdc, rcText.left + 2, (rcText.top + rcText.bottom - sz.cy) / 2,
 		        ETO_CLIPPED | ETO_OPAQUE,
 			&rcText,
 		        item->pszText,
 		        lstrlenW(item->pszText),
 			NULL);
+#endif
 	    SetTextAlign(hdc, align);
 
 	    /* Draw focus box around the selected item */
+#ifdef __REACTOS__
+	    /* Windows leaves the focus box out for full row selection */
+	    if ((item == infoPtr->selectedItem) && inFocus && !TREEVIEW_IsFullRowSelect(infoPtr))
+#else
 	    if ((item == infoPtr->selectedItem) && inFocus)
+#endif
 	    {
 		DrawFocusRect(hdc,&rcText);
 	    }
@@ -3127,6 +3590,12 @@ TREEVIEW_EraseBackground(const TREEVIEW_INFO *infoPtr, HDC hdc)
     RECT rect;
 
     TRACE("%p\n", infoPtr);
+
+#ifdef __REACTOS__
+    /* A double buffered control fills its background while painting */
+    if (infoPtr->dwExStyle & TVS_EX_DOUBLEBUFFER)
+        return 1;
+#endif
 
     GetClientRect(infoPtr->hwnd, &rect);
     TREEVIEW_FillBkgnd(infoPtr, hdc, &rect);
@@ -3363,6 +3832,39 @@ TREEVIEW_Paint(TREEVIEW_INFO *infoPtr, HDC hdc_ref)
     {
         hdc = BeginPaint(infoPtr->hwnd, &ps);
         rc  = ps.rcPaint;
+#ifdef __REACTOS__
+        if (infoPtr->dwExStyle & TVS_EX_DOUBLEBUFFER)
+        {
+            HDC hdcBuffer = CreateCompatibleDC(hdc);
+            HBITMAP hbm = CreateCompatibleBitmap(hdc, rc.right - rc.left, rc.bottom - rc.top);
+
+            if (hdcBuffer && hbm && !IsRectEmpty(&rc))
+            {
+                HBITMAP hbmOld = SelectObject(hdcBuffer, hbm);
+                POINT ptOrg;
+
+                SetWindowOrgEx(hdcBuffer, rc.left, rc.top, &ptOrg);
+                TREEVIEW_FillBkgnd(infoPtr, hdcBuffer, &rc);
+                if (infoPtr->bRedraw)
+                    TREEVIEW_Refresh(infoPtr, hdcBuffer, &rc);
+                BitBlt(hdc, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
+                       hdcBuffer, rc.left, rc.top, SRCCOPY);
+                SetWindowOrgEx(hdcBuffer, ptOrg.x, ptOrg.y, NULL);
+                SelectObject(hdcBuffer, hbmOld);
+                DeleteObject(hbm);
+                DeleteDC(hdcBuffer);
+                EndPaint(infoPtr->hwnd, &ps);
+                return 0;
+            }
+
+            if (hbm)
+                DeleteObject(hbm);
+            if (hdcBuffer)
+                DeleteDC(hdcBuffer);
+            TREEVIEW_FillBkgnd(infoPtr, hdc, &rc);
+        }
+        else
+#endif
         if(ps.fErase)
             TREEVIEW_FillBkgnd(infoPtr, hdc, &rc);
     }
@@ -4392,9 +4894,173 @@ TREEVIEW_EndEditLabelNow(TREEVIEW_INFO *infoPtr, BOOL bCancel)
     return TRUE;
 }
 
+#ifdef __REACTOS__
+/* Moves the horizontal scroll position and the item offsets with it */
+static void
+TREEVIEW_SetScrollX(
+    _In_ TREEVIEW_INFO *infoPtr,
+    _In_ LONG scrollX)
+{
+    TREEVIEW_ITEM *item;
+    LONG maxScroll = infoPtr->treeWidth - infoPtr->clientWidth;
+    LONG delta;
+
+    if (scrollX > maxScroll)
+        scrollX = maxScroll;
+    if (scrollX < 0)
+        scrollX = 0;
+    if (scrollX == infoPtr->scrollX)
+        return;
+
+    delta = infoPtr->scrollX - scrollX;
+    for (item = TREEVIEW_GetFirstListItem(infoPtr); item != NULL;
+         item = TREEVIEW_GetNextListItem(infoPtr, item))
+    {
+        item->linesOffset += delta;
+        item->stateOffset += delta;
+        item->imageOffset += delta;
+        item->textOffset += delta;
+    }
+
+    infoPtr->scrollX = scrollX;
+    if (infoPtr->uInternalStatus & TV_HSCROLL)
+        SetScrollPos(infoPtr->hwnd, SB_HORZ, scrollX, TRUE);
+    InvalidateRect(infoPtr->hwnd, NULL, !(infoPtr->dwExStyle & TVS_EX_DOUBLEBUFFER));
+}
+
+/* Position that shows an item from its indent, when the item is cut off on either side */
+static BOOL
+TREEVIEW_GetAutoScrollTarget(
+    _In_ const TREEVIEW_INFO *infoPtr,
+    _In_ TREEVIEW_ITEM *item,
+    _Out_ LONG *target)
+{
+    LONG left = item->linesOffset + infoPtr->scrollX;
+    LONG right;
+
+    if (!item->textWidth)
+        TREEVIEW_ComputeTextWidth(infoPtr, item, 0);
+    right = item->textOffset + item->textWidth + 4 + infoPtr->scrollX;
+
+    *target = left;
+    if (left == infoPtr->scrollX)
+        return FALSE;
+
+    return left < infoPtr->scrollX || right > infoPtr->scrollX + infoPtr->clientWidth;
+}
+
+/* Arms or cancels the delayed horizontal scroll for the item under the cursor */
+static void
+TREEVIEW_CheckAutoScroll(
+    _In_ TREEVIEW_INFO *infoPtr,
+    _In_opt_ TREEVIEW_ITEM *item,
+    _In_ UINT hitFlags,
+    _In_ POINT pt)
+{
+    LONG target;
+
+    if (pt.x == infoPtr->autoScrollPt.x && pt.y == infoPtr->autoScrollPt.y)
+        return;
+    infoPtr->autoScrollPt = pt;
+
+    if (item && item == infoPtr->autoScrollItem)
+        return;
+
+    if (item && TREEVIEW_GetAutoScrollTarget(infoPtr, item, &target) &&
+        ((target < infoPtr->scrollX && (hitFlags & TVHT_ONITEM)) ||
+         (hitFlags & (TVHT_ONITEMINDENT | TVHT_ONITEMRIGHT))))
+    {
+        infoPtr->autoScrollItem = item;
+        KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_TIMER);
+        SetTimer(infoPtr->hwnd, TV_AUTOSCROLL_DELAY_TIMER, TV_AUTOSCROLL_DELAY, NULL);
+    }
+    else
+    {
+        infoPtr->autoScrollItem = NULL;
+        KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_DELAY_TIMER);
+    }
+}
+
+static void
+TREEVIEW_EndAutoScroll(
+    _In_ TREEVIEW_INFO *infoPtr)
+{
+    KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_TIMER);
+    TREEVIEW_SetScrollX(infoPtr, infoPtr->autoScrollTo);
+    infoPtr->autoScrollItem = NULL;
+    infoPtr->autoScrollPt.x = infoPtr->autoScrollPt.y = -1;
+}
+
+/* The delay ran out, slide toward the item at the configured speed */
+static void
+TREEVIEW_StartAutoScroll(
+    _In_ TREEVIEW_INFO *infoPtr)
+{
+    TREEVIEW_ITEM *item = infoPtr->autoScrollItem;
+    LONG target;
+
+    KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_DELAY_TIMER);
+    KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_TIMER);
+    if (!TREEVIEW_ValidItem(infoPtr, item) || !ISVISIBLE(item) ||
+        !TREEVIEW_GetAutoScrollTarget(infoPtr, item, &target))
+    {
+        infoPtr->autoScrollItem = NULL;
+        return;
+    }
+
+    infoPtr->autoScrollFrom = infoPtr->scrollX;
+    infoPtr->autoScrollTo = target;
+    infoPtr->autoScrollStart = GetTickCount();
+    infoPtr->autoScrollTime = infoPtr->autoScrollSpeed ?
+        1000 * (DWORD)abs(target - infoPtr->scrollX) / infoPtr->autoScrollSpeed : 0;
+
+    if (!infoPtr->autoScrollTime ||
+        !SetTimer(infoPtr->hwnd, TV_AUTOSCROLL_TIMER, infoPtr->autoScrollInterval, NULL))
+    {
+        TREEVIEW_EndAutoScroll(infoPtr);
+    }
+}
+
+static void
+TREEVIEW_StepAutoScroll(
+    _In_ TREEVIEW_INFO *infoPtr)
+{
+    DWORD elapsed = GetTickCount() - infoPtr->autoScrollStart;
+    LONG distance = infoPtr->autoScrollTo - infoPtr->autoScrollFrom;
+
+    if (elapsed > infoPtr->autoScrollTime)
+        TREEVIEW_EndAutoScroll(infoPtr);
+    else
+        TREEVIEW_SetScrollX(infoPtr, infoPtr->autoScrollFrom + (LONG)(distance * (LONGLONG)elapsed / infoPtr->autoScrollTime));
+}
+#endif
+
 static LRESULT
 TREEVIEW_HandleTimer(TREEVIEW_INFO *infoPtr, WPARAM wParam)
 {
+#ifdef __REACTOS__
+    /* Timers the control does not own are left alone, as on Windows */
+    switch (wParam)
+    {
+        case TV_EDIT_TIMER:
+            break;
+
+        case TV_AUTOSCROLL_DELAY_TIMER:
+            TREEVIEW_StartAutoScroll(infoPtr);
+            return 0;
+
+        case TV_AUTOSCROLL_TIMER:
+            TREEVIEW_StepAutoScroll(infoPtr);
+            return 0;
+
+        case TV_FADE_TIMER:
+            TREEVIEW_FadeStep(infoPtr);
+            return 0;
+
+        default:
+            return 0;
+    }
+#else
     static unsigned int once;
 
     if (wParam != TV_EDIT_TIMER)
@@ -4402,6 +5068,7 @@ TREEVIEW_HandleTimer(TREEVIEW_INFO *infoPtr, WPARAM wParam)
 	if (!once++) ERR("got unknown timer %Id\n", wParam);
 	return 1;
     }
+#endif
 
     KillTimer(infoPtr->hwnd, TV_EDIT_TIMER);
     infoPtr->Timer &= ~TV_EDIT_TIMER_SET;
@@ -5508,6 +6175,13 @@ TREEVIEW_Create(HWND hwnd, const CREATESTRUCTW *lpcs)
     /* dragList */
 
     infoPtr->scrollX = 0;
+#ifdef __REACTOS__
+    infoPtr->expandoAlpha = 255;
+    infoPtr->expandoTo = 255;
+    infoPtr->autoScrollSpeed = 150;
+    infoPtr->autoScrollInterval = 15;
+    infoPtr->xBorder = 3;
+#endif
     infoPtr->wheelRemainder = 0;
 
     infoPtr->clrBk   = CLR_NONE; /* use system color */
@@ -5561,6 +6235,9 @@ TREEVIEW_Create(HWND hwnd, const CREATESTRUCTW *lpcs)
     ShowScrollBar(hwnd, SB_HORZ, FALSE);
 
     COMCTL32_OpenThemeForWindow (hwnd, L"Treeview");
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    TREEVIEW_LoadThemeColors(infoPtr, GetWindowTheme(hwnd));
+#endif
 
     return 0;
 }
@@ -5783,6 +6460,15 @@ TREEVIEW_MouseLeave (TREEVIEW_INFO * infoPtr)
     /* remove hot effect from item */
     TREEVIEW_InvalidateItem(infoPtr, infoPtr->hotItem);
     infoPtr->hotItem = NULL;
+#ifdef __REACTOS__
+    TREEVIEW_InvalidateItem(infoPtr, infoPtr->hotGlyphItem);
+    infoPtr->hotGlyphItem = NULL;
+    infoPtr->bMouseTracked = FALSE;
+    infoPtr->bMouseInside = FALSE;
+    infoPtr->autoScrollPt.x = infoPtr->autoScrollPt.y = -1;
+    if (GetFocus() != infoPtr->hwnd)
+        TREEVIEW_FadeExpandos(infoPtr, FALSE);
+#endif
 
     return 0;
 }
@@ -5794,6 +6480,35 @@ TREEVIEW_MouseMove (TREEVIEW_INFO * infoPtr, LPARAM lParam)
     TREEVIEW_ITEM * item;
     TVHITTESTINFO ht;
     BOOL item_hit;
+
+#ifdef __REACTOS__
+    ht.pt.x = (short)LOWORD(lParam);
+    ht.pt.y = (short)HIWORD(lParam);
+    item = TREEVIEW_HitTest(infoPtr, &ht);
+
+    if (!infoPtr->bMouseTracked)
+    {
+        trackinfo.cbSize = sizeof(trackinfo);
+        trackinfo.dwFlags = TME_LEAVE;
+        trackinfo.hwndTrack = infoPtr->hwnd;
+        trackinfo.dwHoverTime = HOVER_DEFAULT;
+        infoPtr->bMouseTracked = _TrackMouseEvent(&trackinfo);
+    }
+    infoPtr->bMouseInside = TRUE;
+
+    if (infoPtr->dwExStyle & TVS_EX_AUTOHSCROLL)
+        TREEVIEW_CheckAutoScroll(infoPtr, item, ht.flags, ht.pt);
+
+    TREEVIEW_FadeExpandos(infoPtr, TRUE);
+
+    /* The theme has a hot look for the expando button under the cursor */
+    if ((ht.flags & TVHT_ONITEMBUTTON) ? (item != infoPtr->hotGlyphItem) : (infoPtr->hotGlyphItem != NULL))
+    {
+        TREEVIEW_InvalidateItem(infoPtr, infoPtr->hotGlyphItem);
+        infoPtr->hotGlyphItem = (ht.flags & TVHT_ONITEMBUTTON) ? item : NULL;
+        TREEVIEW_InvalidateItem(infoPtr, infoPtr->hotGlyphItem);
+    }
+#endif
 
     if (!(infoPtr->dwStyle & TVS_TRACKSELECT)) return 0;
 
@@ -5838,6 +6553,28 @@ TREEVIEW_MouseMove (TREEVIEW_INFO * infoPtr, LPARAM lParam)
 
     return 0;
 }
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/* Only the client edge gets the theme border */
+static LRESULT
+TREEVIEW_NCPaint(
+    _In_ const TREEVIEW_INFO *infoPtr,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam)
+{
+    HTHEME theme = GetWindowTheme(infoPtr->hwnd);
+    HRGN region = (wParam != 1) ? (HRGN)wParam : NULL;
+
+    if (!theme || !(GetWindowLongW(infoPtr->hwnd, GWL_EXSTYLE) & WS_EX_CLIENTEDGE) ||
+        !COMCTL32_PaintThemedClientEdge(theme, infoPtr->hwnd, region, NULL, 0, 0,
+                                        GetSystemMetrics(SM_CXEDGE), GetSystemMetrics(SM_CYEDGE)))
+    {
+        return DefWindowProcW(infoPtr->hwnd, WM_NCPAINT, wParam, lParam);
+    }
+
+    return 0;
+}
+#endif
 
 static LRESULT
 TREEVIEW_Notify(const TREEVIEW_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
@@ -5978,20 +6715,139 @@ TREEVIEW_SetFocus(TREEVIEW_INFO *infoPtr)
     }
 
     TREEVIEW_Invalidate(infoPtr, infoPtr->selectedItem);
+#ifdef __REACTOS__
+    TREEVIEW_FadeExpandos(infoPtr, TRUE);
+#endif
     TREEVIEW_SendSimpleNotify(infoPtr, NM_SETFOCUS, NULL);
     return 0;
 }
 
 static LRESULT
+#ifdef __REACTOS__
+TREEVIEW_KillFocus(TREEVIEW_INFO *infoPtr)
+#else
 TREEVIEW_KillFocus(const TREEVIEW_INFO *infoPtr)
+#endif
 {
     TRACE("\n");
 
     TREEVIEW_Invalidate(infoPtr, infoPtr->selectedItem);
     UpdateWindow(infoPtr->hwnd);
+#ifdef __REACTOS__
+    if (!infoPtr->bMouseInside)
+        TREEVIEW_FadeExpandos(infoPtr, FALSE);
+#endif
     TREEVIEW_SendSimpleNotify(infoPtr, NM_KILLFOCUS, NULL);
     return 0;
 }
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+static LRESULT
+TREEVIEW_SetExtendedStyle(
+    _In_ TREEVIEW_INFO *infoPtr,
+    _In_ DWORD mask,
+    _In_ DWORD style)
+{
+    DWORD oldStyle = infoPtr->dwExStyle;
+
+    if (mask)
+        style = (style & mask) | (oldStyle & ~mask);
+    infoPtr->dwExStyle = style;
+
+    if ((oldStyle ^ style) & TVS_EX_FADEINOUTEXPANDOS)
+    {
+        KillTimer(infoPtr->hwnd, TV_FADE_TIMER);
+        if ((style & TVS_EX_FADEINOUTEXPANDOS) && !infoPtr->bMouseInside && GetFocus() != infoPtr->hwnd)
+            infoPtr->expandoAlpha = 0;
+        else
+            infoPtr->expandoAlpha = 255;
+        infoPtr->expandoTo = infoPtr->expandoAlpha;
+    }
+
+    if ((oldStyle ^ style) & TVS_EX_AUTOHSCROLL)
+    {
+        KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_DELAY_TIMER);
+        KillTimer(infoPtr->hwnd, TV_AUTOSCROLL_TIMER);
+        infoPtr->autoScrollItem = NULL;
+    }
+
+    if (oldStyle != style)
+        TREEVIEW_Invalidate(infoPtr, NULL);
+
+    return oldStyle;
+}
+
+static LRESULT
+TREEVIEW_SetHot(
+    _In_ TREEVIEW_INFO *infoPtr,
+    _In_opt_ HTREEITEM item)
+{
+    if (item && !TREEVIEW_ValidItem(infoPtr, item))
+        return FALSE;
+
+    if (item != infoPtr->hotItem)
+    {
+        TREEVIEW_InvalidateItem(infoPtr, infoPtr->hotItem);
+        infoPtr->hotItem = item;
+        TREEVIEW_InvalidateItem(infoPtr, infoPtr->hotItem);
+    }
+    return TRUE;
+}
+
+static LRESULT
+TREEVIEW_GetItemPartRect(
+    _In_ const TREEVIEW_INFO *infoPtr,
+    _In_opt_ const TVGETITEMPARTRECTINFO *info)
+{
+    TREEVIEW_ITEM *item;
+
+    if (!info || !info->prc || info->partID != TVGIPR_BUTTON)
+        return FALSE;
+
+    item = info->hti;
+    if (!TREEVIEW_ValidItem(infoPtr, item) || !ISVISIBLE(item))
+        return FALSE;
+
+    info->prc->left = item->linesOffset;
+    info->prc->right = item->stateOffset;
+    info->prc->top = item->rect.top;
+    info->prc->bottom = item->rect.top + infoPtr->uItemHeight;
+    return TRUE;
+}
+#endif
+
+#ifdef __REACTOS__
+static LRESULT
+TREEVIEW_SetBorder(
+    _Inout_ TREEVIEW_INFO *infoPtr,
+    _In_ DWORD flags,
+    _In_ DWORD sizes)
+{
+    LRESULT old = MAKELONG(infoPtr->xBorder, infoPtr->yBorder);
+
+    if (flags & TVSBF_YBORDER)
+        infoPtr->yBorder = (SHORT)HIWORD(sizes);
+    if (flags & TVSBF_XBORDER)
+        infoPtr->xBorder = (SHORT)LOWORD(sizes);
+
+    TREEVIEW_UpdateSubTree(infoPtr, infoPtr->root);
+    TREEVIEW_UpdateScrollBars(infoPtr);
+    TREEVIEW_Invalidate(infoPtr, NULL);
+    return old;
+}
+#endif
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+static LRESULT
+TREEVIEW_ThemeChanged(
+    _Inout_ TREEVIEW_INFO *infoPtr)
+{
+    LRESULT ret = COMCTL32_ThemeChanged(infoPtr->hwnd, L"Treeview", TRUE, TRUE);
+
+    TREEVIEW_LoadThemeColors(infoPtr, GetWindowTheme(infoPtr->hwnd));
+    return ret;
+}
+#endif
 
 static LRESULT WINAPI
 TREEVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -6143,6 +6999,39 @@ TREEVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
     case TVM_SORTCHILDRENCB:
 	return TREEVIEW_SortChildrenCB(infoPtr, (LPTVSORTCB)lParam);
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    case TVM_SETEXTENDEDSTYLE:
+        return TREEVIEW_SetExtendedStyle(infoPtr, (DWORD)wParam, (DWORD)lParam);
+
+    case TVM_GETEXTENDEDSTYLE:
+        return infoPtr->dwExStyle;
+
+    case TVM_SETAUTOSCROLLINFO:
+        infoPtr->autoScrollSpeed = (UINT)wParam;
+        infoPtr->autoScrollInterval = (UINT)lParam;
+        return TRUE;
+
+    case TVM_SETHOT:
+        return TREEVIEW_SetHot(infoPtr, (HTREEITEM)lParam);
+
+    case TVM_GETSELECTEDCOUNT:
+        return infoPtr->selectedItem ? 1 : 0;
+
+    case TVM_SHOWINFOTIP:
+        return 0;
+
+    case TVM_GETITEMPARTRECT:
+        return TREEVIEW_GetItemPartRect(infoPtr, (const TVGETITEMPARTRECTINFO *)lParam);
+#endif
+
+#ifdef __REACTOS__
+    case TVM_SETBORDER:
+        return TREEVIEW_SetBorder(infoPtr, (DWORD)wParam, (DWORD)lParam);
+
+    case TVM_GETBORDER:
+        return MAKELONG(infoPtr->xBorder, infoPtr->yBorder);
+#endif
+
     case WM_CHAR:
         return TREEVIEW_ProcessLetterKeys(infoPtr, wParam, lParam);
 
@@ -6200,7 +7089,11 @@ TREEVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         goto def;
 
     case WM_NCPAINT:
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+        return TREEVIEW_NCPaint(infoPtr, wParam, lParam);
+#else
         return COMCTL32_NCPaint (infoPtr->hwnd, wParam, lParam, NULL);
+#endif
 
     case WM_NOTIFY:
 	return TREEVIEW_Notify(infoPtr, wParam, lParam);
@@ -6243,7 +7136,11 @@ TREEVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	return TREEVIEW_HandleTimer(infoPtr, wParam);
 
     case WM_THEMECHANGED:
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+        return TREEVIEW_ThemeChanged(infoPtr);
+#else
         return COMCTL32_ThemeChanged (infoPtr->hwnd, L"Treeview", TRUE, TRUE);
+#endif
 
     case WM_VSCROLL:
 	return TREEVIEW_VScroll(infoPtr, wParam);

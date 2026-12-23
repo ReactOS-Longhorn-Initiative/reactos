@@ -65,6 +65,8 @@ cpp_quote("HRESULT WINAPI ImageList_CoCreateInstance(REFCLSID,const IUnknown *, 
 
 cpp_quote("#define ILIF_ALPHA      0x00000001")
 cpp_quote("#define ILIF_LOWQUALITY 0x00000002")
+cpp_quote("#define ILFIP_ALWAYS      0x00000000")
+cpp_quote("#define ILFIP_FROMSTANDBY 0x00000001")
 
 [
     uuid(46eb5926-582e-4017-9fdf-e8998daa0950),

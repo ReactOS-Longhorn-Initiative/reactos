@@ -350,6 +350,12 @@ typedef struct tagLISTVIEW_INFO
   INT cTileLines;           /* subitem lines below the title */
   RECT rcTileLabelMargin;
 
+  BOOL bThemedItem;         /* the item being drawn got a theme background */
+  INT nEditPadY;            /* top inset of a label edit, pads the row height */
+  MARGINS mgFocus;          /* theme inset of the focus rectangle */
+  INT cxColumnDetail;       /* theme column separator width kept clear of labels */
+  WORD wUIState;            /* UISF_ flags from WM_UPDATEUISTATE */
+
   /* groups */
   HDPA hdpaGroups;          /* array of GROUP_INFO pointers */
   BOOL bGroupView;
@@ -581,6 +587,8 @@ static INT LISTVIEW_FindGroup(const LISTVIEW_INFO *, INT);
 static inline INT LISTVIEW_GetGroupCount(const LISTVIEW_INFO *);
 static INT LISTVIEW_GetNextGroupItem(const LISTVIEW_INFO *, INT, UINT, UINT);
 static INT LISTVIEW_GetGroupKeyItem(const LISTVIEW_INFO *, INT, INT);
+static void LISTVIEW_GetItemMetrics(const LISTVIEW_INFO *, const LVITEMW *, LPRECT, LPRECT, LPRECT, LPRECT, LPRECT);
+static inline COLUMN_INFO *LISTVIEW_GetColumnInfo(const LISTVIEW_INFO *, INT);
 
 /* Views where every item has its own position */
 static inline BOOL is_positioned_view(const LISTVIEW_INFO *infoPtr)
@@ -1270,6 +1278,162 @@ static inline DWORD notify_customdraw (const LISTVIEW_INFO *infoPtr, DWORD dwDra
     return result;
 }
 
+#ifdef __REACTOS__
+/* Whether the theme draws the item backgrounds. */
+static BOOL
+LISTVIEW_IsCustomThemed(
+    _In_ const LISTVIEW_INFO *infoPtr)
+{
+#if __WINE_COMCTL32_VERSION == 6
+    HTHEME hTheme = LISTVIEW_GetTheme(infoPtr);
+
+    return hTheme && IsThemePartDefined(hTheme, LVP_LISTITEM, 0);
+#else
+    return FALSE;
+#endif
+}
+
+/* Reads the theme metrics used by item drawing. */
+static VOID
+LISTVIEW_LoadThemeMetrics(
+    _Inout_ LISTVIEW_INFO *infoPtr)
+{
+#if __WINE_COMCTL32_VERSION == 6
+    HTHEME hTheme = LISTVIEW_GetTheme(infoPtr);
+    SIZE size = {0};
+#endif
+
+    ZeroMemory(&infoPtr->mgFocus, sizeof(infoPtr->mgFocus));
+    infoPtr->cxColumnDetail = 0;
+    if (!LISTVIEW_IsCustomThemed(infoPtr))
+        return;
+
+#if __WINE_COMCTL32_VERSION == 6
+    if (FAILED(GetThemeMargins(hTheme, NULL, LVP_LISTITEM, LISS_SELECTED, TMT_CONTENTMARGINS, NULL, &infoPtr->mgFocus)))
+        ZeroMemory(&infoPtr->mgFocus, sizeof(infoPtr->mgFocus));
+
+    if (SUCCEEDED(GetThemePartSize(hTheme, NULL, LVP_COLUMNDETAIL, 0, NULL, TS_TRUE, &size)))
+        infoPtr->cxColumnDetail = size.cx;
+#endif
+}
+
+/* Clips a report view main label to the text it shows, as the selection covers it. */
+static VOID
+LISTVIEW_ClipReportLabel(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const LVITEMW *item,
+    _Inout_ RECT *rcLabel)
+{
+    SIZE size = { 0, 0 };
+
+    if (is_text(item->pszText))
+        GetTextExtentPoint32W(hdc, item->pszText, lstrlenW(item->pszText), &size);
+    rcLabel->right = min(rcLabel->right, rcLabel->left + size.cx + 4 * GetSystemMetrics(SM_CXEDGE));
+    rcLabel->right -= infoPtr->cxColumnDetail;
+}
+
+/* Gets the client rectangle the theme background of an item covers */
+static BOOL
+LISTVIEW_GetThemedBackRect(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const LVITEMW *item,
+    _Out_ RECT *rc)
+{
+    RECT rcIcon, rcLabel;
+    POINT pos;
+
+    if (infoPtr->uView != LV_VIEW_DETAILS || (infoPtr->dwLvExStyle & LVS_EX_FULLROWSELECT))
+    {
+        rc->left = LVIR_SELECTBOUNDS;
+        return LISTVIEW_GetItemRect(infoPtr, item->iItem, rc);
+    }
+
+    /* Without full row select only the icon and the label text are covered */
+    LISTVIEW_GetItemOrigin(infoPtr, item->iItem, &pos);
+    LISTVIEW_GetItemMetrics(infoPtr, item, NULL, NULL, &rcIcon, NULL, &rcLabel);
+    LISTVIEW_ClipReportLabel(infoPtr, hdc, item, &rcLabel);
+    rcLabel.right += infoPtr->cxColumnDetail;
+    UnionRect(rc, &rcIcon, &rcLabel);
+    rc->right -= infoPtr->cxColumnDetail;
+    OffsetRect(rc, pos.x + LISTVIEW_GetColumnInfo(infoPtr, 0)->rcHeader.left, pos.y);
+    return TRUE;
+}
+
+/* Gets the focus rectangle of a themed item, inside its theme background */
+static VOID
+LISTVIEW_GetThemedFocusRect(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const LVITEMW *item,
+    _In_ const RECT *rcLabel,
+    _Inout_ RECT *rcFocus)
+{
+    RECT rc;
+
+    if (infoPtr->uView == LV_VIEW_DETAILS && !(infoPtr->dwLvExStyle & LVS_EX_FULLROWSELECT))
+    {
+        rc = *rcLabel;
+        LISTVIEW_ClipReportLabel(infoPtr, hdc, item, &rc);
+    }
+    else if (!LISTVIEW_GetThemedBackRect(infoPtr, hdc, item, &rc))
+    {
+        return;
+    }
+
+    rcFocus->left = rc.left + infoPtr->mgFocus.cxLeftWidth;
+    rcFocus->top = rc.top + infoPtr->mgFocus.cyTopHeight;
+    rcFocus->right = rc.right - infoPtr->mgFocus.cxRightWidth;
+    rcFocus->bottom = rc.bottom - infoPtr->mgFocus.cyBottomHeight;
+}
+
+/* Draws the theme selection or hot background of an item */
+static BOOL
+LISTVIEW_DrawThemedItemBack(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const LVITEMW *item,
+    _In_ const NMLVCUSTOMDRAW *nmlvcd)
+{
+    BOOL selected;
+    INT state;
+    RECT rc;
+
+    if (!LISTVIEW_IsCustomThemed(infoPtr))
+        return FALSE;
+
+    selected = (item->state & LVIS_SELECTED) ||
+               LISTVIEW_GetItemState(infoPtr, item->iItem, LVIS_DROPHILITED);
+    if (selected && !infoPtr->bFocus && !(infoPtr->dwStyle & LVS_SHOWSELALWAYS))
+        selected = FALSE;
+
+    if (nmlvcd->nmcd.uItemState & CDIS_HOT)
+        state = selected ? LISS_HOTSELECTED : LISS_HOT;
+    else if (selected)
+        state = infoPtr->bFocus ? LISS_SELECTED : LISS_SELECTEDNOTFOCUS;
+    else
+        return FALSE;
+
+    if (!LISTVIEW_GetThemedBackRect(infoPtr, hdc, item, &rc))
+        return FALSE;
+
+#if __WINE_COMCTL32_VERSION == 6
+    DrawThemeBackground(LISTVIEW_GetTheme(infoPtr), hdc, LVP_LISTITEM, state, &rc, NULL);
+#endif
+    return TRUE;
+}
+
+/* Keeps the normal text colors on top of a theme background */
+static VOID
+LISTVIEW_UseThemedColors(
+    _Inout_ NMLVCUSTOMDRAW *nmlvcd)
+{
+    nmlvcd->nmcd.uItemState &= ~CDIS_SELECTED;
+    nmlvcd->clrTextBk = CLR_NONE;
+}
+#endif
+
 static void prepaint_setup (const LISTVIEW_INFO *infoPtr, HDC hdc, const NMLVCUSTOMDRAW *cd, BOOL SubItem)
 {
     COLORREF backcolor, textcolor;
@@ -1926,6 +2090,10 @@ static INT LISTVIEW_CreateHeader(LISTVIEW_INFO *infoPtr)
     if (infoPtr->himlSmall)
         SendMessageW(infoPtr->hwndHeader, HDM_SETIMAGELIST, 0, (LPARAM)infoPtr->himlSmall);
 
+#ifdef __REACTOS__
+    HEADER_SetOwnerBkColor(infoPtr->hwndHeader, infoPtr->clrBk);
+#endif
+
     LISTVIEW_UpdateSize(infoPtr);
 
     return 0;
@@ -1954,15 +2122,19 @@ static inline BOOL LISTVIEW_DrawFocusRect(const LISTVIEW_INFO *infoPtr, HDC hdc)
 #ifdef __REACTOS__
     BOOL Ret = FALSE;
 
+    if (infoPtr->wUIState & UISF_HIDEFOCUS)
+        return FALSE;
+
     if (infoPtr->rcFocus.left < infoPtr->rcFocus.right)
     {
-        DWORD dwOldBkColor, dwOldTextColor;
+        COLORREF clrOldBk, clrOldText;
 
-        dwOldBkColor = SetBkColor(hdc, RGB(255, 255, 255));
-        dwOldTextColor = SetBkColor(hdc, RGB(0, 0, 0));
+        /* The dotted pattern inverts against a black on white DC */
+        clrOldBk = SetBkColor(hdc, RGB(255, 255, 255));
+        clrOldText = SetTextColor(hdc, RGB(0, 0, 0));
         Ret = DrawFocusRect(hdc, &infoPtr->rcFocus);
-        SetBkColor(hdc, dwOldBkColor);
-        SetBkColor(hdc, dwOldTextColor);
+        SetBkColor(hdc, clrOldBk);
+        SetTextColor(hdc, clrOldText);
     }
     return Ret;
 #else
@@ -2773,7 +2945,12 @@ static void LISTVIEW_GetItemMetrics(const LISTVIEW_INFO *infoPtr, const LVITEMW 
 	    {
 		/* we need the indent in report mode */
 		assert(lpLVItem->mask & LVIF_INDENT);
+#ifdef __REACTOS__
+		Icon.left += infoPtr->iconSize.cx * lpLVItem->iIndent + GetSystemMetrics(SM_CXEDGE) +
+		             (state_width ? 5 : 2);
+#else
 		Icon.left += infoPtr->iconSize.cx * lpLVItem->iIndent + REPORT_MARGINX;
+#endif
 	    }
 
 	    Icon.top    = Box.top;
@@ -2782,7 +2959,14 @@ static void LISTVIEW_GetItemMetrics(const LISTVIEW_INFO *infoPtr, const LVITEMW 
                 (!lpColumnInfo || lpLVItem->iSubItem == 0 ||
                  ((infoPtr->dwLvExStyle & LVS_EX_SUBITEMIMAGES) && lpLVItem->iImage != I_IMAGECALLBACK)))
 		Icon.right += infoPtr->iconSize.cx;
+#ifdef __REACTOS__
+	    /* The icon cell spans the whole row; the image is centered in it */
+	    Icon.bottom = Icon.top + infoPtr->nItemHeight;
+	    if (infoPtr->uView == LV_VIEW_SMALLICON && LISTVIEW_IsCustomThemed(infoPtr))
+	        Icon.bottom -= GetSystemMetrics(SM_CYBORDER);
+#else
 	    Icon.bottom = Icon.top + infoPtr->iconSize.cy;
+#endif
 	}
 	if(lprcIcon) *lprcIcon = Icon;
 	TRACE("    - icon=%s\n", wine_dbgstr_rect(&Icon));
@@ -2905,6 +3089,19 @@ calc_label:
 	    SelectBox.top = Box.top;
 	    SelectBox.bottom = Box.bottom;
 
+#ifdef __REACTOS__
+	    if (lpLVItem->iSubItem == 0)
+	    {
+	        /* The label measures its text plus two edges on each side, a theme covers the column */
+	        INT cxText = labelSize.cx ? labelSize.cx - TRAILING_LABEL_PADDING : 0;
+
+	        if (LISTVIEW_IsCustomThemed(infoPtr))
+	            SelectBox.right = Label.right;
+	        else
+	            SelectBox.right = min(Label.left + cxText + 4 * GetSystemMetrics(SM_CXEDGE), Label.right);
+	    }
+	    else
+#endif
 	    if (labelSize.cx)
 	        SelectBox.right = min(Label.left + labelSize.cx, Label.right);
 	    else
@@ -3547,6 +3744,16 @@ static INT LISTVIEW_CalculateItemHeight(const LISTVIEW_INFO *infoPtr)
 	if (infoPtr->himlSmall)
 	    nItemHeight = max(nItemHeight, infoPtr->iconSize.cy);
 	nItemHeight += HEIGHT_PADDING;
+#ifdef __REACTOS__
+	/* Rows that can be renamed in place leave room for the edit inset */
+	if ((infoPtr->uView == LV_VIEW_DETAILS || infoPtr->uView == LV_VIEW_SMALLICON) &&
+	    nItemHeight - infoPtr->ntmHeight < 2 * infoPtr->nEditPadY)
+	{
+	    nItemHeight = infoPtr->ntmHeight + 2 * infoPtr->nEditPadY;
+	    if (infoPtr->uView == LV_VIEW_SMALLICON && LISTVIEW_IsCustomThemed(infoPtr))
+	        nItemHeight += GetSystemMetrics(SM_CYBORDER);
+	}
+#endif
     if (infoPtr->nMeasureItemHeight > 0)
         nItemHeight = infoPtr->nMeasureItemHeight;
     }
@@ -3580,6 +3787,31 @@ static inline void LISTVIEW_UpdateItemSize(LISTVIEW_INFO *infoPtr)
  * [I] infoPtr : valid pointer to the listview structure
  *
  */
+#ifdef __REACTOS__
+/* Asks a label edit with the list font where its text starts */
+static VOID
+LISTVIEW_UpdateEditPad(
+    _Inout_ LISTVIEW_INFO *infoPtr)
+{
+    HFONT hFont = infoPtr->hFont ? infoPtr->hFont : infoPtr->hDefaultFont;
+    RECT rcFormat = {0};
+    HWND hwndEdit;
+
+    hwndEdit = CreateWindowExW(0, WC_EDITW, NULL,
+                               WS_CHILD | WS_BORDER | WS_CLIPSIBLINGS | ES_LEFT | ES_AUTOHSCROLL,
+                               0, 0, 0x4000, 0x4000, infoPtr->hwndSelf, NULL,
+                               (HINSTANCE)GetWindowLongPtrW(infoPtr->hwndSelf, GWLP_HINSTANCE), NULL);
+    infoPtr->nEditPadY = 0;
+    if (!hwndEdit)
+        return;
+
+    SendMessageW(hwndEdit, WM_SETFONT, (WPARAM)hFont, FALSE);
+    SendMessageW(hwndEdit, EM_GETRECT, 0, (LPARAM)&rcFormat);
+    infoPtr->nEditPadY = rcFormat.top;
+    DestroyWindow(hwndEdit);
+}
+#endif
+
 static void LISTVIEW_SaveTextMetrics(LISTVIEW_INFO *infoPtr)
 {
     HDC hdc = GetDC(infoPtr->hwndSelf);
@@ -3602,6 +3834,12 @@ static void LISTVIEW_SaveTextMetrics(LISTVIEW_INFO *infoPtr)
 	
     SelectObject(hdc, hOldFont);
     ReleaseDC(infoPtr->hwndSelf, hdc);
+
+#ifdef __REACTOS__
+    /* No child windows yet while WM_NCCREATE runs */
+    if (infoPtr->hdpaColumns)
+        LISTVIEW_UpdateEditPad(infoPtr);
+#endif
     
     TRACE("tmHeight=%d\n", infoPtr->ntmHeight);
 }
@@ -4582,6 +4820,60 @@ static VOID CALLBACK LISTVIEW_ScrollTimer(HWND hWnd, UINT uMsg, UINT_PTR idEvent
  * RETURN:
  *   0 if the message is processed, non-zero if there was an error
  */
+#ifdef __REACTOS__
+/* Moves the theme hot highlight to the item under the cursor */
+static VOID
+LISTVIEW_TrackHotItem(
+    _Inout_ LISTVIEW_INFO *infoPtr,
+    _In_ const POINT *pt)
+{
+    LVHITTESTINFO ht;
+    TRACKMOUSEEVENT tme;
+    NMLISTVIEW nmlv;
+    INT nOldHot = infoPtr->nHotItem;
+    INT nHot;
+
+    ht.pt = *pt;
+    LISTVIEW_HitTest(infoPtr, &ht, FALSE, TRUE);
+    nHot = (ht.flags & LVHT_ONITEM) ? ht.iItem : -1;
+    if (nHot == nOldHot)
+        return;
+
+    ZeroMemory(&nmlv, sizeof(nmlv));
+    nmlv.iItem = nHot;
+    nmlv.ptAction = *pt;
+    if (notify_listview(infoPtr, LVN_HOTTRACK, &nmlv))
+        return;
+
+    infoPtr->nHotItem = nHot;
+    if (nOldHot >= 0 && nOldHot < infoPtr->nItemCount)
+        LISTVIEW_InvalidateItem(infoPtr, nOldHot);
+    if (nHot >= 0)
+        LISTVIEW_InvalidateItem(infoPtr, nHot);
+
+    tme.cbSize = sizeof(tme);
+    tme.dwFlags = TME_LEAVE;
+    tme.hwndTrack = infoPtr->hwndSelf;
+    tme.dwHoverTime = HOVER_DEFAULT;
+    TrackMouseEvent(&tme);
+}
+
+static LRESULT
+LISTVIEW_MouseLeave(
+    _Inout_ LISTVIEW_INFO *infoPtr)
+{
+    INT nOldHot = infoPtr->nHotItem;
+
+    if (!LISTVIEW_IsCustomThemed(infoPtr) || nOldHot == -1)
+        return 0;
+
+    infoPtr->nHotItem = -1;
+    if (nOldHot < infoPtr->nItemCount)
+        LISTVIEW_InvalidateItem(infoPtr, nOldHot);
+    return 0;
+}
+#endif
+
 static LRESULT LISTVIEW_MouseMove(LISTVIEW_INFO *infoPtr, WORD fwKeys, INT x, INT y)
 {
     LVHITTESTINFO ht;
@@ -4694,6 +4986,11 @@ static LRESULT LISTVIEW_MouseMove(LISTVIEW_INFO *infoPtr, WORD fwKeys, INT x, IN
             return 0;
         }
     }
+
+#ifdef __REACTOS__
+    if (LISTVIEW_IsCustomThemed(infoPtr))
+        LISTVIEW_TrackHotItem(infoPtr, &pt);
+#endif
 
     /* see if we are supposed to be tracking mouse hovering */
     if (LISTVIEW_IsHotTracking(infoPtr)) {
@@ -5206,6 +5503,42 @@ static void LISTVIEW_DrawBackgroundBitmap(const LISTVIEW_INFO *infoPtr, HDC hdc,
  *   Success: TRUE
  *   Failure: FALSE
  */
+#ifdef __REACTOS__
+/* Draws the theme separator at the right side of every report column */
+static VOID
+LISTVIEW_DrawColumnEdges(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ HDC hdc,
+    _In_ const RECT *lprcBox)
+{
+    POINT Origin;
+    RECT rcEdge;
+    INT nColumn, nCount;
+
+    if (infoPtr->uView != LV_VIEW_DETAILS || !infoPtr->cxColumnDetail ||
+        !LISTVIEW_IsCustomThemed(infoPtr) || !infoPtr->hwndHeader)
+    {
+        return;
+    }
+
+    LISTVIEW_GetOrigin(infoPtr, &Origin);
+    nCount = DPA_GetPtrCount(infoPtr->hdpaColumns);
+    for (nColumn = 0; nColumn < nCount; nColumn++)
+    {
+        const RECT *rcHeader = &LISTVIEW_GetColumnInfo(infoPtr, nColumn)->rcHeader;
+
+        rcEdge.left = max(rcHeader->left, rcHeader->right - infoPtr->cxColumnDetail) + Origin.x;
+        rcEdge.right = rcEdge.left + infoPtr->cxColumnDetail;
+        rcEdge.top = lprcBox->top;
+        rcEdge.bottom = lprcBox->bottom;
+#if __WINE_COMCTL32_VERSION == 6
+        if (rcEdge.right > lprcBox->left && rcEdge.left < lprcBox->right)
+            DrawThemeBackground(LISTVIEW_GetTheme(infoPtr), hdc, LVP_COLUMNDETAIL, 0, &rcEdge, lprcBox);
+#endif
+    }
+}
+#endif
+
 static BOOL LISTVIEW_FillBkgnd(const LISTVIEW_INFO *infoPtr, HDC hdc, const RECT *lprcBox)
 {
     if (infoPtr->hBkBrush)
@@ -5215,6 +5548,9 @@ static BOOL LISTVIEW_FillBkgnd(const LISTVIEW_INFO *infoPtr, HDC hdc, const RECT
         FillRect(hdc, lprcBox, infoPtr->hBkBrush);
     }
 
+#ifdef __REACTOS__
+    LISTVIEW_DrawColumnEdges(infoPtr, hdc, lprcBox);
+#endif
     LISTVIEW_DrawBackgroundBitmap(infoPtr, hdc, lprcBox);
     return TRUE;
 }
@@ -5320,6 +5656,10 @@ static void LISTVIEW_DrawItemPart(LISTVIEW_INFO *infoPtr, LVITEMW *item, const N
         else
             infoPtr->rcFocus = rcLabel;
     }
+#ifdef __REACTOS__
+    if ((item->state & LVIS_FOCUSED) && LISTVIEW_IsCustomThemed(infoPtr))
+        LISTVIEW_GetThemedFocusRect(infoPtr, nmlvcd->nmcd.hdc, item, &rcLabel, &infoPtr->rcFocus);
+#endif
 
     /* state icons */
     if (infoPtr->himlState && STATEIMAGEINDEX(item->state) && (item->iSubItem == 0))
@@ -5341,7 +5681,7 @@ static void LISTVIEW_DrawItemPart(LISTVIEW_INFO *infoPtr, LVITEMW *item, const N
         TRACE("iImage=%d\n", item->iImage);
 
 #ifdef __REACTOS__
-        if (item->state & (LVIS_CUT | (infoPtr->bFocus ? LVIS_SELECTED : 0)))
+        if (item->state & (LVIS_CUT | ((infoPtr->bFocus && !LISTVIEW_IsCustomThemed(infoPtr)) ? LVIS_SELECTED : 0)))
 #else
         if (item->state & (LVIS_SELECTED | LVIS_CUT) && infoPtr->bFocus)
 #endif
@@ -5349,10 +5689,20 @@ static void LISTVIEW_DrawItemPart(LISTVIEW_INFO *infoPtr, LVITEMW *item, const N
         else
             style = ILD_NORMAL;
 
+#ifdef __REACTOS__
+        ImageList_DrawEx(himl, item->iImage, nmlvcd->nmcd.hdc, rcIcon.left,
+                         rcIcon.top + max(0, (INT)(rcIcon.bottom - rcIcon.top) - infoPtr->iconSize.cy) / 2,
+                         min(rcIcon.right - rcIcon.left, infoPtr->iconSize.cx),
+                         min(rcIcon.bottom - rcIcon.top, infoPtr->iconSize.cy),
+                         LISTVIEW_IsCustomThemed(infoPtr) ? CLR_NONE : infoPtr->clrBk,
+                         item->state & LVIS_CUT ? RGB(255, 255, 255) : CLR_DEFAULT,
+                         style | (item->state & LVIS_OVERLAYMASK));
+#else
         ImageList_DrawEx(himl, item->iImage, nmlvcd->nmcd.hdc, rcIcon.left, rcIcon.top,
                          rcIcon.right - rcIcon.left, rcIcon.bottom - rcIcon.top, infoPtr->clrBk,
                          item->state & LVIS_CUT ? RGB(255, 255, 255) : CLR_DEFAULT,
                          style | (item->state & LVIS_OVERLAYMASK));
+#endif
     }
 
     /* Don't bother painting item being edited */
@@ -5371,6 +5721,21 @@ static void LISTVIEW_DrawItemPart(LISTVIEW_INFO *infoPtr, LVITEMW *item, const N
 	default:            format |= DT_LEFT;
 	}
     }
+#ifdef __REACTOS__
+    if (infoPtr->uView != LV_VIEW_ICON)
+    {
+        /* Subitems keep three edges of margin on both sides, the main label one */
+        INT cxMargin = GetSystemMetrics(SM_CXEDGE) * (item->iSubItem ? 3 : 1);
+
+        if (item->iSubItem && !IsRectEmpty(&rcIcon) && himl && item->iImage >= 0)
+            rcLabel.left += IMAGE_PADDING;
+        if (infoPtr->uView == LV_VIEW_DETAILS)
+            rcLabel.right -= infoPtr->cxColumnDetail;
+        rcLabel.left += cxMargin;
+        rcLabel.right -= cxMargin;
+    }
+    else
+#endif
     if (!(format & (DT_RIGHT | DT_CENTER)))
     {
         if (himl && item->iImage >= 0 && !IsRectEmpty(&rcIcon)) rcLabel.left += IMAGE_PADDING;
@@ -5680,6 +6045,8 @@ static BOOL LISTVIEW_DrawItem(LISTVIEW_INFO *infoPtr, HDC hdc, INT nItem, ITERAT
         LISTVIEW_DrawTile(infoPtr, &lvItem, &nmlvcd, &pos, cdsubitemmode);
         goto postpaint;
     }
+
+    infoPtr->bThemedItem = LISTVIEW_DrawThemedItemBack(infoPtr, hdc, &lvItem, &nmlvcd);
 #endif
 
     if (subitems)
@@ -5715,6 +6082,17 @@ static BOOL LISTVIEW_DrawItem(LISTVIEW_INFO *infoPtr, HDC hdc, INT nItem, ITERAT
             if (cdsubitemmode & CDRF_NOTIFYSUBITEMDRAW)
                 subitemstage = notify_customdraw(infoPtr, CDDS_SUBITEM | CDDS_ITEMPREPAINT, &nmlvcd);
 
+#ifdef __REACTOS__
+            if (infoPtr->bThemedItem)
+            {
+                /* The theme drew the selection; keep the plain colors over it. */
+                NMLVCUSTOMDRAW nmlvcdThemed = nmlvcd;
+
+                LISTVIEW_UseThemedColors(&nmlvcdThemed);
+                prepaint_setup(infoPtr, hdc, &nmlvcdThemed, FALSE);
+            }
+            else
+#endif
             if (subitems->nItem == 0 || (cdmode & CDRF_NOTIFYITEMDRAW))
                 prepaint_setup(infoPtr, hdc, &nmlvcd, FALSE);
             else if (!(infoPtr->dwLvExStyle & LVS_EX_FULLROWSELECT))
@@ -5729,9 +6107,21 @@ static BOOL LISTVIEW_DrawItem(LISTVIEW_INFO *infoPtr, HDC hdc, INT nItem, ITERAT
     }
     else
     {
+#ifdef __REACTOS__
+        NMLVCUSTOMDRAW temp_nmlvcd = nmlvcd;
+
+        if (infoPtr->bThemedItem)
+            LISTVIEW_UseThemedColors(&temp_nmlvcd);
+        prepaint_setup(infoPtr, hdc, &temp_nmlvcd, FALSE);
+        LISTVIEW_DrawItemPart(infoPtr, &lvItem, &temp_nmlvcd, &pos);
+#else
         prepaint_setup(infoPtr, hdc, &nmlvcd, FALSE);
         LISTVIEW_DrawItemPart(infoPtr, &lvItem, &nmlvcd, &pos);
+#endif
     }
+#ifdef __REACTOS__
+    infoPtr->bThemedItem = FALSE;
+#endif
 
 postpaint:
     if (cdsubitemmode & CDRF_NOTIFYPOSTPAINT)
@@ -6519,7 +6909,10 @@ static void LISTVIEW_Refresh(LISTVIEW_INFO *infoPtr, HDC hdc, const RECT *prcEra
 #ifdef __REACTOS__
     /* A transparent back buffer starts with the parent background, as on Windows */
     if (hbmp && infoPtr->clrBk == CLR_NONE)
+    {
         LISTVIEW_DrawParentBkgnd(infoPtr, hdc);
+        LISTVIEW_DrawColumnEdges(infoPtr, hdc, prcErase ? prcErase : &infoPtr->rcList);
+    }
     else
 #endif
     if (prcErase) {
@@ -9550,6 +9943,10 @@ static BOOL LISTVIEW_SetBkColor(LISTVIEW_INFO *infoPtr, COLORREF color)
 	    infoPtr->dwLvExStyle &= ~LVS_EX_TRANSPARENTBKGND;
 	}
     }
+#ifdef __REACTOS__
+    if (infoPtr->hwndHeader)
+        HEADER_SetOwnerBkColor(infoPtr->hwndHeader, color);
+#endif
 
     return TRUE;
 }
@@ -10998,6 +11395,40 @@ static BOOL LISTVIEW_SortItems(LISTVIEW_INFO *infoPtr, PFNLVCOMPARE pfnCompare,
     return TRUE;
 }
 
+#ifdef __REACTOS__
+/***
+ * DESCRIPTION:
+ * Tracks the keyboard cue state; the focus rectangle is hidden by UISF_HIDEFOCUS.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] wParam : UIS_ action in the low word, UISF_ flags in the high word
+ * [I] lParam : unused
+ *
+ * RETURN:
+ *   Result of the default window procedure
+ */
+static LRESULT
+LISTVIEW_UpdateUIState(
+    _Inout_ LISTVIEW_INFO *infoPtr,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam)
+{
+    WORD wFlags = HIWORD(wParam) & UISF_HIDEFOCUS;
+    WORD wOld = infoPtr->wUIState;
+
+    if (LOWORD(wParam) == UIS_SET)
+        infoPtr->wUIState |= wFlags;
+    else if (LOWORD(wParam) == UIS_CLEAR)
+        infoPtr->wUIState &= ~wFlags;
+
+    if (infoPtr->wUIState != wOld && infoPtr->nFocusedItem != -1)
+        LISTVIEW_InvalidateItem(infoPtr, infoPtr->nFocusedItem);
+
+    return DefWindowProcW(infoPtr->hwndSelf, WM_UPDATEUISTATE, wParam, lParam);
+}
+#endif
+
 /***
  * DESCRIPTION:
  * Updates an items or rearranges the listview control.
@@ -11220,6 +11651,10 @@ static LRESULT LISTVIEW_Create(HWND hwnd, const CREATESTRUCTW *lpcs)
   else
     infoPtr->hwndHeader = 0;
 
+#ifdef __REACTOS__
+  LISTVIEW_UpdateEditPad(infoPtr);
+#endif
+
   /* init item size to avoid division by 0 */
   LISTVIEW_UpdateItemSize (infoPtr);
   LISTVIEW_UpdateSize (infoPtr);
@@ -11236,6 +11671,10 @@ static LRESULT LISTVIEW_Create(HWND hwnd, const CREATESTRUCTW *lpcs)
   }
 
   COMCTL32_OpenThemeForWindow(hwnd, L"ListView");
+#ifdef __REACTOS__
+  LISTVIEW_LoadThemeMetrics(infoPtr);
+  infoPtr->wUIState = (WORD)SendMessageW(lpcs->hwndParent, WM_QUERYUISTATE, 0, 0);
+#endif
 
   /* initialize the icon sizes */
   set_icon_size(&infoPtr->iconSize, infoPtr->himlNormal, infoPtr->uView != LV_VIEW_ICON);
@@ -12302,12 +12741,23 @@ static LRESULT LISTVIEW_NCPaint(const LISTVIEW_INFO *infoPtr, HRGN region)
 #if __WINE_COMCTL32_VERSION == 6
     LONG exstyle = GetWindowLongW (infoPtr->hwndSelf, GWL_EXSTYLE);
     HTHEME theme = GetWindowTheme (infoPtr->hwndSelf);
+#ifndef __REACTOS__
     RECT r, window_rect;
     HDC dc;
     HRGN cliprgn;
+#endif
     int cxEdge = GetSystemMetrics (SM_CXEDGE),
         cyEdge = GetSystemMetrics (SM_CYEDGE);
 
+#ifdef __REACTOS__
+    if (!theme || !(exstyle & WS_EX_CLIENTEDGE) ||
+        !COMCTL32_PaintThemedClientEdge(theme, infoPtr->hwndSelf, (region != (HRGN)1) ? region : NULL,
+                                        NULL, 0, 0, cxEdge, cyEdge))
+    {
+        return DefWindowProcW(infoPtr->hwndSelf, WM_NCPAINT, (WPARAM)region, 0);
+    }
+    return 0;
+#else
     if (!theme || !(exstyle & WS_EX_CLIENTEDGE))
        return DefWindowProcW (infoPtr->hwndSelf, WM_NCPAINT, (WPARAM)region, 0);
 
@@ -12318,13 +12768,7 @@ static LRESULT LISTVIEW_NCPaint(const LISTVIEW_INFO *infoPtr, HRGN region)
     if (region != (HRGN)1)
         CombineRgn (cliprgn, cliprgn, region, RGN_AND);
 
-#ifdef __REACTOS__
-    dc = GetWindowDC(infoPtr->hwndSelf);
-    OffsetRect(&r, -r.left, -r.top);
-    ExcludeClipRect(dc, r.left + cxEdge, r.top + cyEdge, r.right - cxEdge, r.bottom - cyEdge);
-#else
     dc = GetDCEx(infoPtr->hwndSelf, region, DCX_WINDOW | DCX_INTERSECTRGN);
-#endif
     if (infoPtr->hwndHeader && LISTVIEW_IsHeaderEnabled(infoPtr))
     {
         GetWindowRect(infoPtr->hwndHeader, &window_rect);
@@ -12332,9 +12776,7 @@ static LRESULT LISTVIEW_NCPaint(const LISTVIEW_INFO *infoPtr, HRGN region)
         ExcludeClipRect(dc, window_rect.left, window_rect.top, window_rect.right, window_rect.bottom);
     }
 
-#ifndef __REACTOS__
     OffsetRect(&r, -r.left, -r.top);
-#endif
     if (IsThemeBackgroundPartiallyTransparent (theme, 0, 0))
         DrawThemeParentBackground(infoPtr->hwndSelf, dc, &r);
     DrawThemeBackground (theme, dc, 0, 0, &r, 0);
@@ -12345,6 +12787,7 @@ static LRESULT LISTVIEW_NCPaint(const LISTVIEW_INFO *infoPtr, HRGN region)
     DeleteObject(cliprgn);
 
     return 0;
+#endif
 #else /* __WINE_COMCTL32_VERSION == 6 */
     return DefWindowProcW(infoPtr->hwndSelf, WM_NCPAINT, (WPARAM)region, 0);
 #endif
@@ -12663,11 +13106,17 @@ static LRESULT LISTVIEW_SetFont(LISTVIEW_INFO *infoPtr, HFONT hFont, WORD fRedra
     if (infoPtr->uView == LV_VIEW_TILE)
         infoPtr->nItemWidth = LISTVIEW_CalculateItemWidth(infoPtr);
     infoPtr->bGroupLayoutDirty = TRUE;
+
+    /* The header always gets the font in use, which is the default one for a null font */
+    if (infoPtr->hwndHeader)
+        SendMessageW(infoPtr->hwndHeader, WM_SETFONT, (WPARAM)infoPtr->hFont, 0);
 #endif
 
     if (infoPtr->uView == LV_VIEW_DETAILS)
     {
+#ifndef __REACTOS__
 	SendMessageW(infoPtr->hwndHeader, WM_SETFONT, (WPARAM)hFont, MAKELPARAM(fRedraw, 0));
+#endif
         LISTVIEW_UpdateSize(infoPtr);
         LISTVIEW_UpdateScroll(infoPtr);
     }
@@ -14407,6 +14856,11 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
   case WM_MOUSEHOVER:
     return LISTVIEW_MouseHover(infoPtr, (SHORT)LOWORD(lParam), (SHORT)HIWORD(lParam));
 
+#ifdef __REACTOS__
+  case WM_MOUSELEAVE:
+    return LISTVIEW_MouseLeave(infoPtr);
+#endif
+
   case WM_NCDESTROY:
     return LISTVIEW_NCDestroy(infoPtr);
 
@@ -14467,9 +14921,22 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 /*	case WM_TIMER: */
   case WM_THEMECHANGED:
 #ifdef __REACTOS__
+  {
+    LRESULT lResult = COMCTL32_ThemeChanged(infoPtr->hwndSelf, L"ListView", FALSE, FALSE);
+
     infoPtr->bGroupLayoutDirty = TRUE;
-#endif
+    LISTVIEW_LoadThemeMetrics(infoPtr);
+    InvalidateRect(infoPtr->hwndSelf, NULL, TRUE);
+    return lResult;
+  }
+#else
     return COMCTL32_ThemeChanged(infoPtr->hwndSelf, L"ListView", TRUE, TRUE);
+#endif
+
+#ifdef __REACTOS__
+  case WM_UPDATEUISTATE:
+    return LISTVIEW_UpdateUIState(infoPtr, wParam, lParam);
+#endif
 
   case WM_VSCROLL:
     return LISTVIEW_VScroll(infoPtr, (INT)LOWORD(wParam), 0);
@@ -14513,12 +14980,11 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
       infoPtr->hDefaultFont = CreateFontIndirectW(&logFont);
 
       if (bDefaultOrNullFont)
-      {
         infoPtr->hFont = infoPtr->hDefaultFont;
-        // Check if we just deleted the font the header is using
-        if (infoPtr->hwndHeader && hOldDefaultFont == GetWindowFont(infoPtr->hwndHeader))
-            SendMessageW(infoPtr->hwndHeader, WM_SETFONT, (WPARAM)infoPtr->hFont, TRUE);
-      }
+
+      /* The header must not keep the default font that was just deleted */
+      if (infoPtr->hwndHeader && hOldDefaultFont == GetWindowFont(infoPtr->hwndHeader))
+          SendMessageW(infoPtr->hwndHeader, WM_SETFONT, (WPARAM)infoPtr->hFont, TRUE);
 
       LISTVIEW_SaveTextMetrics(infoPtr);
       LISTVIEW_UpdateItemSize(infoPtr);
