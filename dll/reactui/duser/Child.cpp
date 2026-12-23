@@ -7,6 +7,7 @@
  */
 
 #include "precomp.h"
+#include <algorithm>
 #include "GadgetFill.h"
 
 /* Message sent to self-painting gadgets instead of DUSER_PAINT */
@@ -127,8 +128,8 @@ Child::RecalculateRect()
     {
         m_ActualX = m_X + m_Parent->m_ActualX;
         m_ActualY = m_Y + m_Parent->m_ActualY;
-        m_ActualWidth = min(m_Width, max(0, m_Parent->m_ActualWidth - m_X));
-        m_ActualHeight = min(m_Height, max(0, m_Parent->m_ActualHeight - m_Y));
+        m_ActualWidth = (std::min)(m_Width, (std::max)(0, m_Parent->m_ActualWidth - m_X));
+        m_ActualHeight = (std::min)(m_Height, (std::max)(0, m_Parent->m_ActualHeight - m_Y));
     }
     else
     {

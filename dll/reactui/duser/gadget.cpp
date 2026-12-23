@@ -1165,8 +1165,8 @@ GetGadgetBitmap(
         return TRUE;
 
     BitmapInfo.bmiHeader.biSize = sizeof(BitmapInfo.bmiHeader);
-    BitmapInfo.bmiHeader.biWidth = max(0, GadgetRect.right - GadgetRect.left);
-    BitmapInfo.bmiHeader.biHeight = -max(0, GadgetRect.bottom - GadgetRect.top);
+    BitmapInfo.bmiHeader.biWidth = std::max<LONG>(0, GadgetRect.right - GadgetRect.left);
+    BitmapInfo.bmiHeader.biHeight = -std::max<LONG>(0, GadgetRect.bottom - GadgetRect.top);
     BitmapInfo.bmiHeader.biPlanes = 1;
     BitmapInfo.bmiHeader.biBitCount = 32;
     BitmapInfo.bmiHeader.biCompression = BI_RGB;
