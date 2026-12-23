@@ -710,6 +710,17 @@ static void CBPaintText(HEADCOMBO *lphc, HDC hdc_paint)
 	   SetBkColor( hdc, GetSysColor( COLOR_HIGHLIGHT ) );
 	   SetTextColor( hdc, GetSysColor( COLOR_HIGHLIGHTTEXT ) );
        }
+#ifdef __REACTOS__
+       else if (IsWindowEnabled(lphc->self))
+       {
+           HTHEME theme = GetWindowTheme(lphc->self);
+           COLORREF clr;
+
+           /* A themed drop down list draws its text in the read only part color */
+           if (theme && SUCCEEDED(GetThemeColor(theme, CP_READONLY, CBRO_NORMAL, TMT_TEXTCOLOR, &clr)))
+               SetTextColor(hdc, clr);
+       }
+#endif
 
        ExtTextOutW( hdc,
 		    rectEdit.left + 1,

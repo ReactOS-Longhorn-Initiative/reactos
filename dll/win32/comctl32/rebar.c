@@ -779,6 +779,11 @@ REBAR_CalcHorzBand (const REBAR_INFO *infoPtr, UINT rstart, UINT rend)
 	  continue;
       }
 
+#ifdef __REACTOS__
+      /* Cleared so parts hidden since the last layout stop drawing. */
+      lpBand->fDraw &= ~(DRAW_GRIPPER | DRAW_IMAGE | DRAW_TEXT);
+#endif
+
       /* set initial gripper rectangle */
       SetRect (&lpBand->rcGripper, lpBand->rcBand.left, lpBand->rcBand.top,
 	       lpBand->rcBand.left, lpBand->rcBand.bottom);
@@ -893,6 +898,10 @@ REBAR_CalcVertBand (const REBAR_INFO *infoPtr, UINT rstart, UINT rend)
         RECT rcBand;
         lpBand = REBAR_GetBand(infoPtr, i);
 	if (HIDDENBAND(lpBand)) continue;
+
+#ifdef __REACTOS__
+        lpBand->fDraw &= ~(DRAW_GRIPPER | DRAW_IMAGE | DRAW_TEXT);
+#endif
 
         translate_rect(infoPtr, &rcBand, &lpBand->rcBand);
 
@@ -1893,7 +1902,11 @@ static void REBAR_DrawBandBackground (const REBAR_INFO *infoPtr, REBAR_BAND *lpB
     if (theme)
     {
         /* When themed, the background color is ignored (but not a background bitmap) */
+#ifdef __REACTOS__
+        DrawThemeBackground (theme, hdc, RP_BAND, 0, band_rect, NULL);
+#else
         DrawThemeBackground (theme, hdc, 0, 0, client_rect, band_rect);
+#endif
         return;
     }
 #endif
@@ -1942,11 +1955,14 @@ static LRESULT REBAR_EraseBkGnd (const REBAR_INFO *infoPtr, HDC hdc)
     HTHEME theme = GetWindowTheme (infoPtr->hwndSelf);
     if (theme)
     {
-        if (IsThemeBackgroundPartiallyTransparent(theme, 0, 0))
-        {
-            DrawThemeParentBackground (infoPtr->hwndSelf, hdc, &cr);
-        }
-        DrawThemeBackground (theme, hdc, 0, 0, &cr, NULL);
+        RECT rcClip;
+
+        /* The whole client gets the background part, clipped to what is being painted */
+        if (GetClipBox(hdc, &rcClip) == NULLREGION)
+            rcClip = cr;
+        if (IsThemeBackgroundPartiallyTransparent(theme, RP_BACKGROUND, 0))
+            DrawThemeParentBackground(infoPtr->hwndSelf, hdc, NULL);
+        DrawThemeBackground(theme, hdc, RP_BACKGROUND, 0, &cr, &rcClip);
     }
 #endif
 

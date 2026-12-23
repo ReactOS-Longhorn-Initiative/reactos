@@ -3841,32 +3841,87 @@ static HRESULT WINAPI ImageListImpl_SetCallback(IImageList2 *iface, IUnknown *ca
 
 static HRESULT WINAPI ImageListImpl_GetCallback(IImageList2 *iface, REFIID riid, void **ppv)
 {
+#ifdef __REACTOS__
+    *ppv = NULL;
+    return E_FAIL;
+#else
     FIXME("(%p)->(%s %p): stub\n", iface, debugstr_guid(riid), ppv);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI ImageListImpl_ForceImagePresent(IImageList2 *iface, INT image, DWORD flags)
 {
+#ifdef __REACTOS__
+    HIMAGELIST This = impl_from_IImageList2(iface);
+
+    /* Nothing is ever on standby, so any valid index is present. */
+    return ((UINT)image < (UINT)This->cCurImage) ? S_OK : E_INVALIDARG;
+#else
     FIXME("(%p)->(%d %lx): stub\n", iface, image, flags);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI ImageListImpl_DiscardImages(IImageList2 *iface, INT first_image, INT last_image, DWORD flags)
 {
+#ifdef __REACTOS__
+    /* A plain image list keeps every image. */
+    TRACE("(%p)->(%d %d %lx)\n", iface, first_image, last_image, flags);
+#else
     FIXME("(%p)->(%d %d %lx): stub\n", iface, first_image, last_image, flags);
+#endif
     return E_NOTIMPL;
 }
 
 static HRESULT WINAPI ImageListImpl_PreloadImages(IImageList2 *iface, IMAGELISTDRAWPARAMS *params)
 {
+#ifdef __REACTOS__
+    DWORD flags;
+    UINT overlay;
+    INT index;
+    HRESULT hr;
+
+    if (params->cbSize != IMAGELISTDRAWPARAMS_V3_SIZE && params->cbSize != sizeof(*params))
+        return E_INVALIDARG;
+
+    flags = (params->fStyle & ILD_ASYNC) ? ILFIP_FROMSTANDBY : ILFIP_ALWAYS;
+    hr = ImageListImpl_ForceImagePresent(iface, params->i, flags);
+    if (FAILED(hr))
+        return hr;
+
+    overlay = (params->fStyle & ILD_OVERLAYMASK) >> 8;
+    if (!overlay)
+        return S_OK;
+
+    index = 0;
+    hr = ImageListImpl_GetOverlayImage(iface, overlay, &index);
+    if (FAILED(hr))
+        return hr;
+
+    return ImageListImpl_ForceImagePresent(iface, index, flags);
+#else
     FIXME("(%p)->(%p): stub\n", iface, params);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI ImageListImpl_GetStatistics(IImageList2 *iface, IMAGELISTSTATS *stats)
 {
+#ifdef __REACTOS__
+    HIMAGELIST This = impl_from_IImageList2(iface);
+
+    if (stats->cbSize != sizeof(*stats))
+        return E_INVALIDARG;
+
+    stats->cAlloc = This->cMaxImage;
+    stats->cUsed = This->cCurImage;
+    stats->cStandby = 0;
+    return S_OK;
+#else
     FIXME("(%p)->(%p): stub\n", iface, stats);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI ImageListImpl_Initialize(IImageList2 *iface, INT cx, INT cy, UINT flags, INT initial, INT grow)
