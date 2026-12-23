@@ -74,8 +74,10 @@ typedef struct
 
 static const UINT max_entry_size = offsetof( FILE_BOTH_DIRECTORY_INFORMATION, FileName[256] );
 
+#ifndef __REACTOS__
 const WCHAR windows_dir[] = L"C:\\windows";
 const WCHAR system_dir[] = L"C:\\windows\\system32";
+#endif
 
 #ifdef __REACTOS__
 BOOL oem_file_apis = FALSE;
