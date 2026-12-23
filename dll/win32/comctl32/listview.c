@@ -1053,30 +1053,38 @@ static inline BOOL notify(const LISTVIEW_INFO *infoPtr, INT code)
     return IsWindow(hwnd);
 }
 
-static inline void notify_itemactivate(const LISTVIEW_INFO *infoPtr, const LVHITTESTINFO *htInfo)
+static void
+notify_itemactivate(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_opt_ const LVHITTESTINFO *htInfo)
 {
-    NMITEMACTIVATE nmia;
-    LVITEMW item;
+    NMITEMACTIVATE nmia = {0};
 
-    nmia.uNewState = 0;
-    nmia.uOldState = 0;
-    nmia.uChanged  = 0;
-    nmia.uKeyFlags = 0;
+    if (htInfo)
+    {
+        LVITEMW item;
 
-    item.mask = LVIF_PARAM|LVIF_STATE;
-    item.iItem = htInfo->iItem;
-    item.iSubItem = 0;
-    item.stateMask = (UINT)-1;
-    if (LISTVIEW_GetItemT(infoPtr, &item, TRUE)) {
-        nmia.lParam = item.lParam;
-        nmia.uOldState = item.state;
-        nmia.uNewState = item.state | LVIS_ACTIVATING;
-        nmia.uChanged  = LVIF_STATE;
+        nmia.iItem = htInfo->iItem;
+        nmia.iSubItem = htInfo->iSubItem;
+        nmia.ptAction = htInfo->pt;
+
+        item.mask = LVIF_PARAM | LVIF_STATE;
+        item.iItem = htInfo->iItem;
+        item.iSubItem = 0;
+        item.stateMask = (UINT)-1;
+        if (LISTVIEW_GetItemT(infoPtr, &item, TRUE))
+        {
+            nmia.lParam = item.lParam;
+            nmia.uOldState = item.state;
+            nmia.uNewState = item.state | LVIS_ACTIVATING;
+            nmia.uChanged = LVIF_STATE;
+        }
     }
-
-    nmia.iItem = htInfo->iItem;
-    nmia.iSubItem = htInfo->iSubItem;
-    nmia.ptAction = htInfo->pt;
+    else
+    {
+        nmia.iItem = infoPtr->nFocusedItem;
+        nmia.ptAction.x = nmia.ptAction.y = -1;
+    }
 
     if (GetKeyState(VK_SHIFT) & 0x8000) nmia.uKeyFlags |= LVKF_SHIFT;
     if (GetKeyState(VK_CONTROL) & 0x8000) nmia.uKeyFlags |= LVKF_CONTROL;
@@ -13174,12 +13182,9 @@ static LRESULT LISTVIEW_KeyDown(LISTVIEW_INFO *infoPtr, INT nVirtualKey, LONG lK
     break;
 
   case VK_RETURN:
-    if ((infoPtr->nItemCount > 0) && (infoPtr->nFocusedItem != -1))
-    {
-        if (!notify(infoPtr, NM_RETURN)) return 0;
-        if (!notify(infoPtr, LVN_ITEMACTIVATE)) return 0;
-    }
-    break;
+    if (infoPtr->nItemCount > 0 && notify(infoPtr, NM_RETURN))
+        notify_itemactivate(infoPtr, NULL);
+    return 0;
 
   case VK_HOME:
     if (infoPtr->nItemCount > 0)
