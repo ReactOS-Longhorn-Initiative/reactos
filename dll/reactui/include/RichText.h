@@ -13,6 +13,8 @@
 namespace DirectUI
 {
 
+enum StringRunStyles : int;
+
 struct UILIB_API RichText : public Element
 {
     static HRESULT WINAPI Create(_In_ Element* Parent, _Inout_opt_ DWORD* DeferCookie,
