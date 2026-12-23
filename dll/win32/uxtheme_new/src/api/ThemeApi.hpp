@@ -22,8 +22,8 @@ struct THEMEHANDLE
 
 THEMEHANDLE* ValidateThemeHandle(HTHEME hTheme);
 
-CThemeFile* GetProcessThemeFile(void);
 void        ReleaseProcessThemeFile(void);
+void        RefreshProcessThemeFile(void);
 
 HRESULT GetCurrentThemeSettings(BOOL* pfActive, WCHAR* pszDll, int cchDll,
                                 WCHAR* pszColor, int cchColor,

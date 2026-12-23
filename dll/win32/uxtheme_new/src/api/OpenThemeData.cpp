@@ -7,8 +7,10 @@
 
 #include "ThemeApi.hpp"
 #include "../load/ThemeLoader.hpp"
+#include "UxImmersive.hpp"
 
 #include <uxundoc.h>
+#include <dwmapi.h>
 
 extern "C" ATOM atWindowTheme;
 extern "C" ATOM atSubAppName;
@@ -93,7 +95,8 @@ HRESULT GetCurrentThemeSettings(BOOL* pfActive, WCHAR* pszDll, int cchDll,
     return S_OK;
 }
 
-CThemeFile* GetProcessThemeFile(void)
+static CThemeFile*
+AcquireProcessThemeFile(VOID)
 {
     WCHAR szDll[MAX_PATH];
     WCHAR szColor[64];
@@ -109,8 +112,11 @@ CThemeFile* GetProcessThemeFile(void)
 
     if (g_pThemeFile || g_fLoadAttempted)
     {
+        CThemeFile* file = g_pThemeFile;
+        if (file)
+            file->AddRef();
         LeaveCriticalSection(&g_csTheme);
-        return g_pThemeFile;
+        return file;
     }
 
     g_fLoadAttempted = TRUE;
@@ -140,8 +146,11 @@ CThemeFile* GetProcessThemeFile(void)
         g_pThemeFile = NULL;
     }
 
+    CThemeFile* file = g_pThemeFile;
+    if (file)
+        file->AddRef();
     LeaveCriticalSection(&g_csTheme);
-    return g_pThemeFile;
+    return file;
 }
 
 void ReleaseProcessThemeFile(void)
@@ -159,6 +168,52 @@ void ReleaseProcessThemeFile(void)
     LeaveCriticalSection(&g_csTheme);
 }
 
+static
+BOOL
+ThemeNameDiffers(
+    _In_ PCWSTR pszWanted,
+    _In_ const CStringW& Loaded)
+{
+    if (!pszWanted[0])
+        return FALSE;
+
+    return !Loaded.Get() || _wcsicmp(pszWanted, Loaded.Get()) != 0;
+}
+
+/**
+ * @brief Drops the cached theme only when the selected style, color or size no longer matches it.
+ */
+void RefreshProcessThemeFile(void)
+{
+    WCHAR szDll[MAX_PATH];
+    WCHAR szColor[64];
+    WCHAR szSize[64];
+    WCHAR szExpanded[MAX_PATH];
+    BOOL fActive = FALSE;
+    BOOL fStale = TRUE;
+
+    if (!g_fCsInit)
+        return;
+
+    EnterCriticalSection(&g_csTheme);
+    if (g_pThemeFile &&
+        SUCCEEDED(GetCurrentThemeSettings(&fActive, szDll, ARRAYSIZE(szDll),
+                                          szColor, ARRAYSIZE(szColor),
+                                          szSize, ARRAYSIZE(szSize))) &&
+        fActive && szDll[0])
+    {
+        if (!ExpandEnvironmentStringsW(szDll, szExpanded, ARRAYSIZE(szExpanded)))
+            StringCchCopyW(szExpanded, ARRAYSIZE(szExpanded), szDll);
+
+        fStale = ThemeNameDiffers(szExpanded, g_pThemeFile->strPath) ||
+                 ThemeNameDiffers(szColor, g_pThemeFile->strColorName) ||
+                 ThemeNameDiffers(szSize, g_pThemeFile->strSizeName);
+    }
+    if (fStale)
+        ReleaseProcessThemeFile();
+    LeaveCriticalSection(&g_csTheme);
+}
+
 THEMEHANDLE* ValidateThemeHandle(HTHEME hTheme)
 {
     THEMEHANDLE* p = (THEMEHANDLE*)hTheme;
@@ -172,103 +227,407 @@ THEMEHANDLE* ValidateThemeHandle(HTHEME hTheme)
     return p;
 }
 
-static HTHEME OpenThemeDataInternal(HWND hwnd, LPCWSTR pszClassList)
+/* Theme app names are compared with the same 260 character limit Windows uses */
+#define UX_APP_NAME_MAX     260
+
+/* Builds "First_Second", or just "First" when there is no second name */
+static HRESULT
+JoinAppNames(
+    _In_ PCWSTR pszFirst,
+    _In_opt_ PCWSTR pszSecond,
+    _Out_writes_(cchOut) PWSTR pszOut,
+    _In_ size_t cchOut)
 {
-    CThemeFile* pFile;
-    THEMEHANDLE* pHandle;
-    const WCHAR* psz;
-    const WCHAR* pszSubApp = NULL;
-    int iClass = -1;
+    HRESULT hr = StringCchCopyW(pszOut, cchOut, pszFirst);
 
-    if (!pszClassList || !*pszClassList)
+    if (SUCCEEDED(hr) && pszSecond && *pszSecond)
     {
-        SetLastError(E_INVALIDARG);
-        return NULL;
+        hr = StringCchCatW(pszOut, cchOut, L"_");
+        if (SUCCEEDED(hr))
+            hr = StringCchCatW(pszOut, cchOut, pszSecond);
+    }
+    return hr;
+}
+
+/* Looks up the dark variant of an app class, e.g. DarkMode_Explorer::TreeView */
+static HRESULT
+MatchDarkModeClass(
+    _In_opt_ HWND hwnd,
+    _In_opt_ PCWSTR pszApp,
+    _In_ PCWSTR pszClass,
+    _In_ const CThemeFile* pFile,
+    _Out_ int* piClass)
+{
+    WCHAR szDarkApp[UX_APP_NAME_MAX + 32];
+    int iClass;
+
+    if (!ShouldAppsUseDarkMode() ||
+        GetIsImmersiveColorUsingHighContrast(UX_HC_USE_CACHE) ||
+        !IsDarkModeAllowedForWindow(hwnd))
+    {
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
     }
 
-    pFile = GetProcessThemeFile();
-    if (!pFile)
-        return NULL;
+    if (FAILED(JoinAppNames(L"DarkMode", pszApp, szDarkApp, ARRAYSIZE(szDarkApp))))
+        return E_OUTOFMEMORY;
 
-    if (hwnd)
+    iClass = pFile->FindAppClass(szDarkApp, pszClass);
+
+    if (iClass < 0 && UxIsDarkThemeV7Enabled() && UxIsDarkModeActiveForWindowV7(hwnd))
     {
-        if (atSubIdList)
-        {
-            const WCHAR* pszIdList = (const WCHAR*)GetPropW(hwnd, (LPCWSTR)MAKEINTATOM(atSubIdList));
-            if (pszIdList && *pszIdList)
-                pszClassList = pszIdList;
-        }
-        if (atSubAppName)
-            pszSubApp = (const WCHAR*)GetPropW(hwnd, (LPCWSTR)MAKEINTATOM(atSubAppName));
-    }
+        if (SUCCEEDED(JoinAppNames(L"DarkMode_DarkTheme", pszApp, szDarkApp, ARRAYSIZE(szDarkApp))))
+            iClass = pFile->FindAppClass(szDarkApp, pszClass);
 
-    for (psz = pszClassList; *psz && iClass < 0; )
-    {
-        WCHAR szClass[128];
-        const WCHAR* pszEnd = wcschr(psz, L';');
-        int cch = pszEnd ? (int)(pszEnd - psz) : (int)wcslen(psz);
-
-        if (cch > 0 && cch < (int)ARRAYSIZE(szClass))
-        {
-            memcpy(szClass, psz, (SIZE_T)cch * sizeof(WCHAR));
-            szClass[cch] = L'\0';
-
-            if (pszSubApp && *pszSubApp && !wcschr(szClass, L':'))
-            {
-                WCHAR szQualified[ARRAYSIZE(szClass) + 64];
-                if (SUCCEEDED(StringCchPrintfW(szQualified, ARRAYSIZE(szQualified), L"%s::%s", pszSubApp, szClass)))
-                    iClass = pFile->FindClass(szQualified);
-            }
-
-            if (iClass < 0)
-                iClass = pFile->FindClass(szClass);
-        }
-
-        psz = pszEnd ? pszEnd + 1 : psz + cch;
+        if (iClass < 0 && pszApp)
+            iClass = pFile->FindAppClass(L"DarkMode_DarkTheme", pszClass);
     }
 
     if (iClass < 0)
-    {
-        UXTRACE(("uxtheme_new: OpenThemeData('%ls') - no such class\n", pszClassList));
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+
+    *piClass = iClass;
+    return S_OK;
+}
+
+/* Splits "App::Class" in place; returns the class part or NULL when there is no app */
+static PWSTR
+SplitAppPrefix(
+    _In_ PWSTR pszItem,
+    _Out_writes_(cchApp) PWSTR pszApp,
+    _In_ size_t cchApp)
+{
+    PWSTR pszSep = wcsstr(pszItem, L"::");
+
+    if (!pszSep)
         return NULL;
+
+    if (FAILED(StringCchCopyNW(pszApp, cchApp, pszItem, (size_t)(pszSep - pszItem))))
+        return NULL;
+
+    return pszSep + 2;
+}
+
+/* An app prefix applies to the following classes until another prefix replaces it. */
+static HRESULT
+MatchClassList(
+    _In_opt_ HWND hwnd,
+    _In_ PCWSTR pszClassList,
+    _In_ const CThemeFile* pFile,
+    _Out_ int* piClass)
+{
+    WCHAR szApp[UX_APP_NAME_MAX];
+    WCHAR szItemApp[UX_APP_NAME_MAX];
+    WCHAR szJoined[UX_APP_NAME_MAX];
+    PCWSTR pszApp = NULL;
+    PWSTR pszList;
+    PWSTR pszItem;
+    size_t cchList;
+    HRESULT hr;
+
+    if (!pszClassList)
+        return E_INVALIDARG;
+
+    szApp[0] = UNICODE_NULL;
+    if (hwnd)
+    {
+        PCWSTR pszIdList = NULL;
+        PCWSTR pszSubApp = NULL;
+
+        if (atSubIdList)
+            pszIdList = (PCWSTR)GetPropW(hwnd, (LPCWSTR)MAKEINTATOM(atSubIdList));
+        if (pszIdList)
+            pszClassList = pszIdList;
+
+        if (atSubAppName)
+            pszSubApp = (PCWSTR)GetPropW(hwnd, (LPCWSTR)MAKEINTATOM(atSubAppName));
+        if (pszSubApp && SUCCEEDED(StringCchCopyW(szApp, ARRAYSIZE(szApp), pszSubApp)))
+            pszApp = szApp;
     }
 
-    pHandle = (THEMEHANDLE*)ThemeHeapAlloc(HEAP_ZERO_MEMORY, sizeof(THEMEHANDLE));
+    cchList = wcslen(pszClassList) + 1;
+    pszList = (PWSTR)ThemeHeapAlloc(0, cchList * sizeof(*pszList));
+    if (!pszList)
+        return E_OUTOFMEMORY;
+
+    memcpy(pszList, pszClassList, cchList * sizeof(*pszList));
+
+    pszItem = pszList;
+    for (;;)
+    {
+        PWSTR pszNext = wcschr(pszItem, L';');
+        PWSTR pszClass = pszItem;
+
+        if (pszNext)
+            *pszNext++ = UNICODE_NULL;
+
+        if (!pszApp || !*pszApp)
+        {
+            PWSTR pszSplit = SplitAppPrefix(pszItem, szApp, ARRAYSIZE(szApp));
+
+            if (pszSplit)
+            {
+                pszClass = pszSplit;
+                pszApp = szApp;
+            }
+        }
+
+        hr = MatchDarkModeClass(hwnd, pszApp, pszClass, pFile, piClass);
+        if (SUCCEEDED(hr))
+            break;
+
+        if (pszApp && *pszApp)
+        {
+            PWSTR pszInner = SplitAppPrefix(pszClass, szItemApp, ARRAYSIZE(szItemApp));
+
+            hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+            if (pszInner && SUCCEEDED(JoinAppNames(pszApp, szItemApp, szJoined, ARRAYSIZE(szJoined))))
+                hr = MatchDarkModeClass(hwnd, szJoined, pszInner, pFile, piClass);
+
+            if (SUCCEEDED(hr))
+                break;
+
+            *piClass = pFile->FindAppClass(pszApp, pszClass);
+            if (*piClass < 0)
+                *piClass = pFile->FindPlainClass(pszClass);
+        }
+        else
+        {
+            *piClass = pFile->FindPlainClass(pszClass);
+        }
+
+        hr = (*piClass >= 0) ? S_OK : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+        if (SUCCEEDED(hr) || !pszNext)
+            break;
+
+        pszItem = pszNext;
+    }
+
+    ThemeHeapFree(pszList);
+    return hr;
+}
+
+static HTHEME
+CreateThemeHandle(
+    _In_ CThemeFile* pFile,
+    _In_opt_ HWND hwnd,
+    _In_ int iClass,
+    _In_ BOOL fAttach)
+{
+    THEMEHANDLE* pHandle;
+
+    pHandle = (THEMEHANDLE*)ThemeHeapAlloc(HEAP_ZERO_MEMORY, sizeof(*pHandle));
     if (!pHandle)
+    {
+        SetLastError(E_OUTOFMEMORY);
         return NULL;
+    }
 
     pHandle->dwMagic = THEMEHANDLE_MAGIC;
     pHandle->pFile = pFile;
     pHandle->iClass = iClass;
     pHandle->hwnd = hwnd;
-
     pFile->AddRef();
 
-    if (hwnd && atWindowTheme)
+    if (fAttach && hwnd && atWindowTheme)
         SetPropW(hwnd, (LPCWSTR)MAKEINTATOM(atWindowTheme), (HANDLE)pHandle);
 
     return (HTHEME)pHandle;
 }
 
+static HTHEME
+OpenThemeFromFile(
+    _In_ CThemeFile* pFile,
+    _In_opt_ HWND hwnd,
+    _In_ PCWSTR pszClassList,
+    _In_ DWORD dwFlags)
+{
+    HTHEME hTheme = NULL;
+    int iClass = -1;
+    HRESULT hr;
+
+    hr = MatchClassList(hwnd, pszClassList, pFile, &iClass);
+    if (SUCCEEDED(hr))
+    {
+        hTheme = CreateThemeHandle(pFile, hwnd, iClass, !(dwFlags & OTD_NONCLIENT));
+        if (!hTheme)
+            hr = E_OUTOFMEMORY;
+    }
+    else
+    {
+        UXTRACE(("uxtheme_new: OpenThemeData('%ls') - no such class\n", pszClassList));
+    }
+
+    SetLastError((DWORD)hr);
+    return hTheme;
+}
+
+static HTHEME
+OpenThemeDataInternal(
+    _In_opt_ HWND hwnd,
+    _In_ PCWSTR pszClassList,
+    _In_ DWORD dwFlags,
+    _In_ UINT dpi = 0)
+{
+    BOOL frame = (dwFlags & OTD_NONCLIENT) != 0;
+    DWORD required = frame ? STAP_ALLOW_NONCLIENT : STAP_ALLOW_CONTROLS;
+
+    if (hwnd && !IsWindow(hwnd))
+    {
+        SetLastError(E_HANDLE);
+        return NULL;
+    }
+
+    if (hwnd && atWindowTheme && !frame)
+        RemovePropW(hwnd, (LPCWSTR)MAKEINTATOM(atWindowTheme));
+
+    CThemeFile* file = (g_dwAppProperties & required) ? AcquireProcessThemeFile() : NULL;
+    if (!file)
+    {
+        SetLastError(HRESULT_FROM_WIN32(ERROR_NOT_FOUND));
+        return NULL;
+    }
+
+    if (dpi && dpi != (UINT)file->dpi)
+    {
+        CThemeFile* scaled;
+        HRESULT hr = CThemeLoader::LoadTheme(file->strPath.Get(), file->strColorName.Get(),
+                                             file->strSizeName.Get(), &scaled, dpi);
+        file->Release();
+        if (FAILED(hr))
+        {
+            SetLastError(hr);
+            return NULL;
+        }
+        file = scaled;
+    }
+
+    HTHEME theme = OpenThemeFromFile(file, hwnd, pszClassList, dwFlags);
+    DWORD error = GetLastError();
+    file->Release();
+    SetLastError(error);
+    return theme;
+}
+
 extern "C" {
 
-HTHEME WINAPI OpenThemeData(HWND hwnd, LPCWSTR pszClassList)
+HTHEME
+WINAPI
+UxOpenFrameTheme(
+    _In_ HWND hwnd,
+    _In_ PCWSTR ClassList)
 {
-    return OpenThemeDataInternal(hwnd, pszClassList);
+    return OpenThemeDataInternal(hwnd, ClassList, OTD_NONCLIENT);
 }
 
-HTHEME WINAPI OpenThemeDataEx(HWND hwnd, LPCWSTR pszClassList, DWORD dwFlags)
+HTHEME
+WINAPI
+OpenThemeData(
+    _In_opt_ HWND hwnd,
+    _In_ LPCWSTR pszClassList)
 {
-    (void)dwFlags;
-    return OpenThemeDataInternal(hwnd, pszClassList);
+    return OpenThemeDataInternal(hwnd, pszClassList, 0);
 }
 
-HTHEME WINAPI OpenThemeDataForDpi(HWND hwnd, LPCWSTR pszClassList, UINT dpi)
+HTHEME
+WINAPI
+OpenThemeDataEx(
+    _In_opt_ HWND hwnd,
+    _In_ LPCWSTR pszClassList,
+    _In_ DWORD dwFlags)
 {
-    if (dpi && dpi != 96)
-        UXGAP("OpenThemeDataForDpi ignores the requested DPI");
+    return OpenThemeDataInternal(hwnd, pszClassList, dwFlags);
+}
 
-    return OpenThemeDataInternal(hwnd, pszClassList);
+HTHEME
+WINAPI
+OpenThemeDataForDpi(
+    _In_opt_ HWND hwnd,
+    _In_ LPCWSTR pszClassList,
+    _In_ UINT dpi)
+{
+    if (GetIsImmersiveColorUsingHighContrast(UX_HC_USE_CACHE))
+        return NULL;
+    if (dpi > 480)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    return OpenThemeDataInternal(hwnd, pszClassList, 0, dpi);
+}
+
+/* Non-client parts are opened for the frame code and stay off the window prop */
+HTHEME
+WINAPI
+OpenNcThemeData(
+    _In_opt_ HWND hwnd,
+    _In_ LPCWSTR pszClassList)
+{
+    if (GetIsImmersiveColorUsingHighContrast(UX_HC_USE_CACHE))
+        return NULL;
+
+    return OpenThemeDataInternal(hwnd, pszClassList, OTD_NONCLIENT);
+}
+
+HRESULT
+WINAPI
+OpenThemeFileFromData(
+    _In_ HTHEME hTheme,
+    _Out_ HTHEMEFILE* phThemeFile)
+{
+    THEMEHANDLE* p = ValidateThemeHandle(hTheme);
+
+    if (!p)
+        return E_HANDLE;
+
+    if (!phThemeFile)
+        return E_POINTER;
+
+    /* The caller closes this with CloseThemeFile */
+    p->pFile->AddRef();
+    *phThemeFile = (HTHEMEFILE)p->pFile;
+    return S_OK;
+}
+
+BOOL
+WINAPI
+IsThemeClassDefined(
+    _In_ HTHEME hTheme,
+    _In_opt_ LPCWSTR pszAppName,
+    _In_ LPCWSTR pszClassName,
+    _In_ BOOL fAllowInheritance)
+{
+    THEMEHANDLE* p = ValidateThemeHandle(hTheme);
+    WCHAR szName[192];
+    int iClass = -1;
+
+    UNREFERENCED_PARAMETER(fAllowInheritance);
+
+    if (!p)
+    {
+        SetLastError(E_HANDLE);
+        return FALSE;
+    }
+
+    SetLastError(0);
+    if (pszClassName)
+    {
+        if (pszAppName && *pszAppName)
+        {
+            if (SUCCEEDED(StringCchPrintfW(szName, ARRAYSIZE(szName), L"%s::%s", pszAppName, pszClassName)))
+                iClass = p->pFile->FindClass(szName);
+        }
+        else
+        {
+            iClass = p->pFile->FindClass(pszClassName);
+        }
+    }
+
+    if (iClass >= 0)
+        return TRUE;
+
+    SetLastError(HRESULT_FROM_WIN32(ERROR_NOT_FOUND));
+    return FALSE;
 }
 
 HRESULT WINAPI CloseThemeData(HTHEME hTheme)
@@ -306,25 +665,39 @@ BOOL WINAPI IsThemeActive(void)
 
 BOOL WINAPI IsAppThemed(void)
 {
-    //return IsThemeActive();
-    BOOL fActive = FALSE;
-    WCHAR szDll[MAX_PATH];
-    GetCurrentThemeSettings(&fActive, szDll, ARRAYSIZE(szDll),
-                                       NULL, 0, NULL, 0);
+    if (!g_fCsInit)
+    {
+        SetLastError(E_UNEXPECTED);
+        return FALSE;
+    }
 
-    return fActive;
+    return IsThemeActive() && !GetIsImmersiveColorUsingHighContrast(UX_HC_USE_CACHE);
 }
 
+/* Composition counts only while a theme is in use, as Windows reports it */
 BOOL WINAPI IsCompositionActive(void)
 {
-    return FALSE;
+    BOOL fEnabled = FALSE;
+
+    if (!IsThemeActive() || GetIsImmersiveColorUsingHighContrast(UX_HC_USE_CACHE))
+        return FALSE;
+#ifdef UXTHEME_USE_DWM
+    if (FAILED(DwmIsCompositionEnabled(&fEnabled)))
+        return FALSE;
+#endif
+    return fEnabled;
 }
 
-HTHEME WINAPI GetWindowTheme(HWND hwnd)
+HTHEME
+WINAPI
+GetWindowTheme(
+    _In_ HWND hwnd)
 {
-    if (!atWindowTheme)
+    if (GetIsImmersiveColorUsingHighContrast(UX_HC_USE_CACHE))
+        return NULL;
+    if (!atWindowTheme || !IsWindow(hwnd))
     {
-		SetLastError(E_HANDLE);
+        SetLastError(E_HANDLE);
         return NULL;
     }
 
@@ -397,33 +770,28 @@ HRESULT WINAPI CloseThemeFile(HTHEMEFILE hThemeFile)
     return S_OK;
 }
 
-HTHEME WINAPI OpenThemeDataFromFile(HTHEMEFILE hThemeFile, HWND hwnd,
-                                    LPCWSTR pszClassList, DWORD dwFlags)
+/* A nonzero last argument attaches the handle to the window like OpenThemeData */
+HTHEME
+WINAPI
+OpenThemeDataFromFile(
+    _In_ HTHEMEFILE hThemeFile,
+    _In_opt_ HWND hwnd,
+    _In_opt_ LPCWSTR pszClassList,
+    _In_ DWORD fClient)
 {
     CThemeFile* pFile = (CThemeFile*)hThemeFile;
-    THEMEHANDLE* pHandle;
-    int iClass;
 
-    (void)dwFlags;
-
-    if (!pFile || !pszClassList)
+    if (!pFile)
         return NULL;
 
-    iClass = pFile->FindClass(pszClassList);
-    if (iClass < 0)
+    if (hwnd && !IsWindow(hwnd))
+    {
+        SetLastError((DWORD)E_HANDLE);
         return NULL;
+    }
 
-    pHandle = (THEMEHANDLE*)ThemeHeapAlloc(HEAP_ZERO_MEMORY, sizeof(THEMEHANDLE));
-    if (!pHandle)
-        return NULL;
-
-    pHandle->dwMagic = THEMEHANDLE_MAGIC;
-    pHandle->pFile = pFile;
-    pHandle->iClass = iClass;
-    pHandle->hwnd = hwnd;
-    pFile->AddRef();
-
-    return (HTHEME)pHandle;
+    return OpenThemeFromFile(pFile, hwnd, pszClassList ? pszClassList : L"globals",
+                             fClient ? 0 : OTD_NONCLIENT);
 }
 
 HRESULT WINAPI CheckThemeSignature(LPCWSTR pszThemeFileName)
