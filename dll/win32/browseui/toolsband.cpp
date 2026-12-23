@@ -36,6 +36,7 @@ private:
     CComPtr<IDockingWindowSite> fDockSite;
     HIMAGELIST m_himlNormal;
     HIMAGELIST m_himlHot;
+    DWORD m_dwBandID;
 public:
     CToolsBand();
     virtual ~CToolsBand();
@@ -72,11 +73,13 @@ public:
 
     // message handlers
     LRESULT OnGetButtonInfo(UINT idControl, NMHDR *pNMHDR, BOOL &bHandled);
+    LRESULT OnThemeChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
 
 BEGIN_MSG_MAP(CToolsBand)
 //    MESSAGE_HANDLER(WM_NOTIFY, OnNotify)
 //    MESSAGE_HANDLER(WM_KILLFOCUS, OnKillFocus)
     NOTIFY_HANDLER(0, TBN_GETBUTTONINFOW, OnGetButtonInfo)
+    MESSAGE_HANDLER(WM_THEMECHANGED, OnThemeChanged)
 END_MSG_MAP()
 
 BEGIN_COM_MAP(CToolsBand)
@@ -91,7 +94,8 @@ END_COM_MAP()
 };
 
 CToolsBand::CToolsBand()
-    : fDockSite(NULL)
+    : fDockSite(NULL),
+      m_dwBandID((DWORD)-1)
 {
 }
 
@@ -106,6 +110,8 @@ HRESULT STDMETHODCALLTYPE CToolsBand::GetBandInfo(DWORD dwBandID, DWORD dwViewMo
     POINTL idealSize;
     POINTL maxSize;
     POINTL itemSize;
+
+    m_dwBandID = dwBandID;
 
     ::GetWindowRect(m_hWnd, &actualRect);
     actualSize.x = actualRect.right - actualRect.left;
@@ -414,6 +420,26 @@ LRESULT CToolsBand::OnGetButtonInfo(UINT idControl, NMHDR *pNMHDR, BOOL &bHandle
     else
         return FALSE;
     return 0;
+}
+
+/* The buttons take the new theme's size, so the site has to fetch the band info again. */
+LRESULT
+CToolsBand::OnThemeChanged(
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _Inout_ BOOL &bHandled)
+{
+    LRESULT lResult = DefWindowProc(uMsg, wParam, lParam);
+    VARIANT vaBand;
+
+    if (fDockSite && m_dwBandID != (DWORD)-1)
+    {
+        V_VT(&vaBand) = VT_I4;
+        V_I4(&vaBand) = m_dwBandID;
+        IUnknown_Exec(fDockSite, CGID_DeskBand, DBID_BANDINFOCHANGED, 0, &vaBand, NULL);
+    }
+    return lResult;
 }
 
 HRESULT CToolsBand_CreateInstance(REFIID riid, void **ppv)
