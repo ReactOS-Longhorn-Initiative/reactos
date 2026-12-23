@@ -662,7 +662,7 @@
 @ stdcall SetCursor(long) NtUserSetCursor
 @ stdcall SetCursorContents(ptr ptr) NtUserSetCursorContents
 @ stdcall SetCursorPos(long long)
-@ stdcall -version=0x602+ SetCoalescableTimer(ptr ptr long int64 long)
+@ stdcall -version=0x602+ SetCoalescableTimer(ptr ptr long ptr long)
 # SetDbgTag
 @ stdcall SetDebugErrorLevel(long)
 @ stdcall SetDeskWallpaper(ptr)
