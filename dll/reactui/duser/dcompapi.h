@@ -37,7 +37,9 @@ struct IDCompositionTarget;
 struct IDCompositionVisual;
 struct IDCompositionSurface;
 
-struct __declspec(uuid("C37EA93A-E7AA-450D-B16F-9746CB0407F3")) __declspec(novtable)
+DEFINE_GUID(IID_IDCompositionDevice, 0xc37ea93a, 0xe7aa, 0x450d, 0xb1, 0x6f, 0x97, 0x46, 0xcb, 0x04, 0x07, 0xf3);
+
+MIDL_INTERFACE("C37EA93A-E7AA-450D-B16F-9746CB0407F3")
 IDCompositionDevice : public IUnknown
 {
     STDMETHOD(Commit)() PURE;
@@ -76,13 +78,13 @@ IDCompositionDevice : public IUnknown
     STDMETHOD(CheckDeviceState)(_Out_ BOOL* IsValid) PURE;
 };
 
-struct __declspec(uuid("eacdd04c-117e-4e17-88f4-d1b12b0e3d89")) __declspec(novtable)
+MIDL_INTERFACE("eacdd04c-117e-4e17-88f4-d1b12b0e3d89")
 IDCompositionTarget : public IUnknown
 {
     STDMETHOD(SetRoot)(_In_opt_ IDCompositionVisual* Visual) PURE;
 };
 
-struct __declspec(uuid("4d93059d-097b-4651-9a60-f0f25116e2f3")) __declspec(novtable)
+MIDL_INTERFACE("4d93059d-097b-4651-9a60-f0f25116e2f3")
 IDCompositionVisual : public IUnknown
 {
     STDMETHOD(SetOffsetX)(_In_ float OffsetX) PURE;
@@ -105,7 +107,7 @@ IDCompositionVisual : public IUnknown
     STDMETHOD(SetCompositeMode)(_In_ INT CompositeMode) PURE;
 };
 
-struct __declspec(uuid("BB8A4953-2C99-4F5A-96F5-4819027FA3AC")) __declspec(novtable)
+MIDL_INTERFACE("BB8A4953-2C99-4F5A-96F5-4819027FA3AC")
 IDCompositionSurface : public IUnknown
 {
     STDMETHOD(BeginDraw)(_In_opt_ const RECT* UpdateRect, _In_ REFIID Iid,
