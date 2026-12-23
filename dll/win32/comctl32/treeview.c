@@ -5808,6 +5808,22 @@ TREEVIEW_EnsureVisible(TREEVIEW_INFO *infoPtr, HTREEITEM item, BOOL bHScroll)
 
     if (bHScroll)
     {
+#ifdef __REACTOS__
+        if (infoPtr->uInternalStatus & TV_HSCROLL)
+        {
+            /* The item starts after its button; no more than a client width of it is brought in */
+            LONG left = item->stateOffset;
+            LONG width;
+
+            if (!item->textWidth)
+                TREEVIEW_ComputeTextWidth(infoPtr, item, 0);
+            width = min(item->textOffset + item->textWidth + 4 - left, infoPtr->clientWidth);
+            if (left < 0)
+                TREEVIEW_SetScrollX(infoPtr, infoPtr->scrollX + left);
+            else if (left + width > infoPtr->clientWidth)
+                TREEVIEW_SetScrollX(infoPtr, infoPtr->scrollX + left + width - infoPtr->clientWidth);
+        }
+#else
         /* Scroll window so item's text is visible as much as possible */
         /* Calculation of amount of extra space is taken from EditLabel code */
         INT pos, x;
@@ -5835,6 +5851,7 @@ TREEVIEW_EnsureVisible(TREEVIEW_INFO *infoPtr, HTREEITEM item, BOOL bHScroll)
            pos = 0;
 
 	TREEVIEW_HScroll(infoPtr, MAKEWPARAM(SB_THUMBPOSITION, infoPtr->scrollX + pos));
+#endif
     }
 
     if (newFirstVisible != NULL && newFirstVisible != infoPtr->firstVisible)
