@@ -187,15 +187,20 @@ UxResolveDrawInfo(
     pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_CONTENTMARGINS);
     pInfo->mContentMargins = pProp ? pProp->value.GetMargins() : pInfo->mSizingMargins;
 
-    if (pInfo->eGlyphType == GT_IMAGEGLYPH)
-        glyph = FindImage(pFile, iClass, iPartId, iStateId, TMT_GLYPHIMAGEFILE);
-
-    /* A glyph without its own file uses the numbered images. */
     const CThemeProperty* selected = SelectImage(pFile, iClass, iPartId, iStateId);
-    if (pInfo->eGlyphType == GT_IMAGEGLYPH && !glyph)
+    BOOL glyphOnly = FALSE;
+    if (pInfo->eGlyphType == GT_IMAGEGLYPH)
     {
-        glyph = selected;
-        selected = NULL;
+        glyphOnly = pInfo->eBgType == BT_IMAGEFILE &&
+                    GetBool(pFile, iClass, iPartId, iStateId, TMT_GLYPHONLY, FALSE);
+        glyph = FindImage(pFile, iClass, iPartId, iStateId, TMT_GLYPHIMAGEFILE);
+        if (!glyph)
+        {
+            glyph = selected;
+            selected = NULL;
+            if (!glyph && glyphOnly)
+                glyph = FindImage(pFile, iClass, iPartId, iStateId, TMT_IMAGEFILE);
+        }
     }
 
     if (ppGlyph && glyph)
@@ -203,6 +208,12 @@ UxResolveDrawInfo(
         CUxImage* image = DecodeImage(pFile, glyph);
         if (image && GetStateRect(image, pInfo, iStateId, NULL, &pInfo->rcGlyphSrc))
             *ppGlyph = image;
+    }
+
+    if (glyphOnly)
+    {
+        pInfo->eBgType = BT_NONE;
+        return S_OK;
     }
 
     if (pInfo->eBgType == BT_BORDERFILL)
