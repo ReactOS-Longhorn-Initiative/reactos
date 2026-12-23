@@ -39,10 +39,14 @@ void UxNcInitSystem(HINSTANCE hInst)
         atSubIdList = GlobalAddAtomW(L"ux_subidlist");
     if (!atDialogThemeEnabled)
         atDialogThemeEnabled = GlobalAddAtomW(L"ux_dialogtheme");
+
+    UxMenuProcessAttach();
 }
 
 void UxNcUnInitSystem(void)
 {
+    UxMenuProcessDetach();
+
     if (atWindowTheme)
     {
         GlobalDeleteAtom(atWindowTheme);

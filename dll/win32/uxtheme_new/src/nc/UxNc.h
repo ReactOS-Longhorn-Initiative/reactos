@@ -184,4 +184,11 @@ ULONG WINAPI GetImmersiveColorFromColorSetEx(_In_ ULONG ColorSet, _In_ ULONG Typ
 void UxNcInitSystem(HINSTANCE hInst);
 void UxNcUnInitSystem(void);
 
+/* Menu paint requests from win32k */
+void UxMenuProcessAttach(void);
+void UxMenuProcessDetach(void);
+void UxFlushMenuThemes(void);
+LRESULT UxInitPopupMenu(_In_ HMENU hMenu, _In_ HWND hwndNotify);
+BOOL UxMenuPaintRequest(_In_ HWND hwnd, _In_ UINT uMsg, _In_ LPARAM lParam);
+
 #endif
