@@ -5346,6 +5346,25 @@ enum _LI_METRIC
    LIM_SMALL,
    LIM_LARGE,
 };
+
+WINCOMMCTRLAPI
+HRESULT
+WINAPI
+LoadIconMetric(
+  _In_ HINSTANCE hinst,
+  _In_ PCWSTR pszName,
+  _In_ int lims,
+  _Out_ HICON *phico);
+
+WINCOMMCTRLAPI
+HRESULT
+WINAPI
+LoadIconWithScaleDown(
+  _In_ HINSTANCE hinst,
+  _In_ PCWSTR pszName,
+  _In_ int cx,
+  _In_ int cy,
+  _Out_ HICON *phico);
 #endif
 
 #ifdef __cplusplus
