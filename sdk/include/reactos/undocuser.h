@@ -64,6 +64,53 @@ extern "C" {
 #define WM_CBT              0x000003FF // ReactOS only.
 #define WM_MAXIMUM          0x0001FFFF
 
+/* The theme hook returns a nonzero result when it paints the menu. */
+#define MENUPAINT_POPUP         0x00000001
+
+/* Header of every menu paint request */
+typedef struct _MENUPAINTHDR
+{
+    HMENU hMenu;
+    HDC hdc;
+    DWORD dwFlags;
+} MENUPAINTHDR, *PMENUPAINTHDR;
+
+/* WM_UAHDRAWMENU (bar or popup background) and WM_UAHDRAWMENUNC (popup frame) */
+typedef struct _MENUPAINTAREA
+{
+    MENUPAINTHDR Hdr;
+    HWND hwndNotify;
+    RECT rcArea;
+    RECT rcClient;
+} MENUPAINTAREA, *PMENUPAINTAREA;
+
+/* Item position and sizes, in the slot apps expect after the header */
+typedef struct _MENUPAINTITEMPOS
+{
+    INT iPosition;
+    SIZE rgsizeItem[4];
+    DWORD rgcxColumns[4];
+    DWORD dwColumnFlags;
+} MENUPAINTITEMPOS, *PMENUPAINTITEMPOS;
+
+/* win32k paints these parts of the item itself after the hook answers */
+#define MENUPAINTITEM_OWNCHECK  0x00000001
+#define MENUPAINTITEM_OWNBITMAP 0x00000002
+
+/* WM_UAHDRAWITEM */
+typedef struct _MENUPAINTITEM
+{
+    DRAWITEMSTRUCT dis;
+    MENUPAINTHDR Hdr;
+    MENUPAINTITEMPOS Pos;
+    HWND hwndNotify;
+    DWORD dwItemFlags;
+    RECT rcCheck;
+    RECT rcText;
+    RECT rcArrow;
+    INT xTab;
+} MENUPAINTITEM, *PMENUPAINTITEM;
+
 /* Non SDK DCE types */
 #define DCX_USESTYLE     0x00010000
 #define DCX_KEEPCLIPRGN  0x00040000
