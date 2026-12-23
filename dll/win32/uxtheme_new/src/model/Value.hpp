@@ -113,6 +113,25 @@ public:
     const int* GetIntList() const { return (const int*)m_pb; }
     int        GetIntListCount() const { return m_cb / (int)sizeof(int); }
 
+    /* Inline lists lead with their count; lists parsed from a string do not */
+    int GetIntListValues(
+        _Outptr_result_maybenull_ const int** ppValues) const
+    {
+        const int* pn = (const int*)m_pb;
+        int c = m_cb / (int)sizeof(int);
+
+        if (m_resId == 0 && c > 0)
+        {
+            *ppValues = pn + 1;
+            if (pn[0] < 0 || pn[0] > c - 1)
+                return c - 1;
+            return pn[0];
+        }
+
+        *ppValues = pn;
+        return c;
+    }
+
     const LOGFONTW* GetFont() const
     {
         return (m_pb && m_cb >= (int)sizeof(LOGFONTW)) ? (const LOGFONTW*)m_pb : NULL;

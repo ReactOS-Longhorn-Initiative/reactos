@@ -52,6 +52,8 @@ typedef struct _PROPERTYMAP
     int cbType;
 } PROPERTYMAP;
 
-extern const PROPERTYMAP g_property_map[24];
+#define UX_PROPERTY_MAP_ROWS 34
+
+extern const PROPERTYMAP g_property_map[UX_PROPERTY_MAP_ROWS];
 
 TPID GetThemePrimitiveID(int lSymbolVal, int lType);
