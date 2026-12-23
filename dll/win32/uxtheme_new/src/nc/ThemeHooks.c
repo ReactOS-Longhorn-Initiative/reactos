@@ -697,8 +697,8 @@ ThemeDlgPostWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_
             HBRUSH* phbrush = (HBRUSH*)ret;
             HTHEME hTheme;
 
-            /* A dark tree was answered by the dialog or by DefWindowProc; the light texture stays out */
-            if (UxDarkDialogActive(hWnd))
+            /* Preserve the dialog's brush, including HOLLOW_BRUSH. */
+            if (*phbrush || UxDarkDialogActive(hWnd))
                 break;
 
             if(!IsAppThemed() || !(GetThemeAppProperties() & STAP_ALLOW_NONCLIENT))
@@ -714,7 +714,8 @@ ThemeDlgPostWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_
             if (!hTheme)
                 break;
 
-            GetDiaogTextureBrush(hTheme, hwndTarget, hdc, phbrush, Msg != WM_CTLCOLORDLG);
+            if (FAILED(GetDiaogTextureBrush(hTheme, hwndTarget, hdc, phbrush, Msg != WM_CTLCOLORDLG)))
+                break;
 
 #if 1
             {
