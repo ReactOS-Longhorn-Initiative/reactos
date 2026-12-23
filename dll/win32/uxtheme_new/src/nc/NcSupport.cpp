@@ -14,6 +14,7 @@ extern "C" {
 }
 
 void ReleaseProcessThemeFile(void);
+void RefreshProcessThemeFile(void);
 
 extern "C" {
 HINSTANCE   hDllInst;
@@ -91,8 +92,11 @@ BOOL CALLBACK UXTHEME_broadcast_theme_changed(HWND hWnd, LPARAM enable)
 
 void UXTHEME_LoadTheme(BOOL bLoad)
 {
-    (void)bLoad;
-    ReleaseProcessThemeFile();
+    /* WM_THEMECHANGED also comes from SetWindowTheme, which must not reparse the style */
+    if (bLoad)
+        RefreshProcessThemeFile();
+    else
+        ReleaseProcessThemeFile();
 }
 
 HRESULT UXTHEME_LoadImage(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
