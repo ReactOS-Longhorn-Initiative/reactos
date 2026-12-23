@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Usage: build-and-run.cmd [build directory] [Aero or Horizon msstyles file]
+rem Usage: build-and-run.cmd [build directory] [visual style file]
 
 set "SELFDIR=%~dp0"
 set "SRCDIR=%SELFDIR%.."
@@ -8,13 +8,13 @@ set "BUILDDIR=%~f1"
 if not defined BUILDDIR set "BUILDDIR=%SELFDIR%..\..\..\..\output-MinGW-i386"
 set "DLL=%BUILDDIR%\dll\win32\uxtheme_new\uxtheme.dll"
 set "STYLE=%~f2"
-if not defined STYLE set "STYLE=%BUILDDIR%\media\themes\Aero\aero.msstyles"
+if not defined STYLE set "STYLE=%BUILDDIR%\media\themes\Orbit\Orbit.msstyles"
 if not exist "%DLL%" (
     echo Build uxtheme in "%BUILDDIR%" first.
     exit /b 1
 )
 if not exist "%STYLE%" (
-    echo Supply the path to the test style as the second argument.
+    echo Build vtheme_Orbit or supply the test style as the second argument.
     exit /b 1
 )
 

@@ -263,17 +263,20 @@ int wmain(int argc, wchar_t** argv)
     }
 
     printf("\n[RMAP - STRING primitives]\n");
-    CheckString(RootProp(TMT_NAME, 0), L"Aero", "RMAP NAME");
     const WCHAR* fileName = wcsrchr(pszPath, L'\\');
     fileName = fileName ? fileName + 1 : pszPath;
     const WCHAR* slash = wcsrchr(fileName, L'/');
     if (slash)
         fileName = slash + 1;
     BOOL horizon = !_wcsicmp(fileName, L"Horizon.msstyles");
-    CheckString(RootProp(TMT_DISPLAYNAME, 0), horizon ? L"Horizon" : L"Aero style", "RMAP DISPLAYNAME");
-    CheckString(RootProp(TMT_AUTHOR, 0), L"MSX", "RMAP AUTHOR");
+    BOOL orbit = !_wcsicmp(fileName, L"Orbit.msstyles");
+    PCWSTR displayName = orbit ? L"Orbit" : (horizon ? L"Horizon" : L"Aero style");
+
+    CheckString(RootProp(TMT_NAME, 0), orbit ? L"Orbit" : L"Aero", "RMAP NAME");
+    CheckString(RootProp(TMT_DISPLAYNAME, 0), displayName, "RMAP DISPLAYNAME");
+    CheckString(RootProp(TMT_AUTHOR, 0), orbit ? L"ReactOS" : L"MSX", "RMAP AUTHOR");
     CheckString(RootProp(TMT_VERSION, 0), L"1.0", "RMAP VERSION");
-    CheckString(RootProp(TMT_URL, 0), L"http://www.microsoft.com", "RMAP URL");
+    CheckString(RootProp(TMT_URL, 0), orbit ? L"https://reactos.org" : L"http://www.microsoft.com", "RMAP URL");
 
     printf("\n[globals - INT, COLOR]\n");
     CheckInt(L"globals", 0, 0, TMT_TEXTGLOWSIZE, 0, "globals TEXTGLOWSIZE");
@@ -299,7 +302,8 @@ int wmain(int argc, wchar_t** argv)
     CheckInt(L"DWMWindow", 57, 2, TMT_OPACITY, 45, "part 57 state 2 OPACITY");
     CheckColor(L"DWMWindow", 57, 3, TMT_TEXTCOLOR, RGB(0xFF, 0xFF, 0xFF), "part 57 state 3 TEXTCOLOR");
     CheckColor(L"DWMWindow", 57, 3, TMT_GLOWCOLOR, RGB(0x00, 0x00, 0x00), "part 57 state 3 GLOWCOLOR");
-    CheckInt(L"DWMWindow", 57, 3, TMT_COLORIZATIONCOLOR, -16777216, "part 57 state 3 COLORIZATIONCOLOR");
+    CheckInt(L"DWMWindow", 57, 3, TMT_COLORIZATIONCOLOR, orbit ? 0x6333617A : -16777216,
+             "part 57 state 3 COLORIZATIONCOLOR");
 
     printf("\n[DWMWindow frame parts - the ids uDWM asks for]\n");
     CheckRect(L"DWMWindow", 40, 0, TMT_ATLASRECT, 397, 0, 1199, 604, "part 40 ATLASRECT");
@@ -311,7 +315,7 @@ int wmain(int argc, wchar_t** argv)
     CheckInt(L"DWMWindow", 34, 1, TMT_OPACITY, 75, "part 34 state 1 OPACITY");
     CheckRect(L"DWMWindow", 42, 0, TMT_ATLASRECT, 169, 350, 397, 700, "part 42 ATLASRECT");
     CheckMargins(L"DWMWindow", 44, 0, TMT_SIZINGMARGINS, 0, 0, 0, 2, "part 44 SIZINGMARGINS");
-    CheckInt(L"DWMWindow", 44, 2, TMT_OPACITY, 50, "part 44 state 2 OPACITY");
+    CheckInt(L"DWMWindow", 44, 2, TMT_OPACITY, orbit ? 0 : 50, "part 44 state 2 OPACITY");
 
     CheckInt(L"DWMWindow", 34, 1, TMT_IMAGECOUNT, 2, "part 34 state 1 IMAGECOUNT (falls back to part)");
 
@@ -498,7 +502,14 @@ int wmain(int argc, wchar_t** argv)
         Check(c == 37 && pn[0] == 6, "Button TRANSITIONDURATIONS values", szGot);
     }
 
-    if (horizon)
+    if (orbit)
+    {
+        CheckInt(L"Window", 18, 0, TMT_IMAGECOUNT, 16, "close button states with and without siblings");
+        CheckInt(L"Window", 18, 0, TMT_WIDTH, 42, "caption button width");
+        CheckInt(L"Window", 18, 0, TMT_HEIGHT, 21, "caption button height");
+        CheckPosition(L"Window", 18, 0, TMT_OFFSET, -9, 4, "caption button offset");
+    }
+    else if (horizon)
     {
         TestCaptionDpi(pszPath, 96, 96);
         TestCaptionDpi(pszPath, 125, 96);
