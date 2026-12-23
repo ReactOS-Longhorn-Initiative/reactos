@@ -919,6 +919,13 @@ extern "C" {
 #define USER_TIMER_MAXIMUM  2147483647
 #define USER_TIMER_MINIMUM  10
 
+#if (_WIN32_WINNT >= _WIN32_WINNT_WIN8)
+#define TIMERV_DEFAULT_COALESCING   0
+#define TIMERV_NO_COALESCING        0xFFFFFFFF
+#define TIMERV_COALESCING_MIN       1
+#define TIMERV_COALESCING_MAX       0x7FFFFFF5
+#endif
+
 #define MWMO_WAITALL 1
 #define MWMO_ALERTABLE 2
 #define MWMO_INPUTAVAILABLE 4
@@ -1204,6 +1211,9 @@ extern "C" {
 #define MOUSEEVENTF_XDOWN       0x0080
 #define MOUSEEVENTF_XUP         0x0100
 #define MOUSEEVENTF_WHEEL       0x0800
+#if (_WIN32_WINNT >= 0x0600)
+#define MOUSEEVENTF_HWHEEL      0x1000
+#endif
 #define MOUSEEVENTF_VIRTUALDESK 0x4000
 #define MOUSEEVENTF_ABSOLUTE    0x8000
 #define PM_NOREMOVE 0
@@ -1505,6 +1515,108 @@ extern "C" {
     #define SPI_GETDOCKMOVING       0x0090
     #define SPI_SETDOCKMOVING       0x0091
 #endif
+#if (WINVER >= 0x0602)
+#define MAX_TOUCH_PREDICTION_FILTER_TAPS 3
+
+typedef struct tagTouchPredictionParameters
+{
+    UINT cbSize;
+    UINT dwLatency;
+    UINT dwSampleTime;
+    UINT bUseHWTimeStamp;
+} TOUCHPREDICTIONPARAMETERS, *PTOUCHPREDICTIONPARAMETERS;
+
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_LATENCY 8
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_SAMPLETIME 8
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_USE_HW_TIMESTAMP 1
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_RLS_DELTA 0.001f
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_RLS_LAMBDA_MIN 0.9f
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_RLS_LAMBDA_MAX 0.999f
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_RLS_LAMBDA_LEARNING_RATE 0.001f
+#define TOUCHPREDICTIONPARAMETERS_DEFAULT_RLS_EXPO_SMOOTH_ALPHA 0.99f
+
+#define SPI_GETTOUCHPREDICTIONPARAMETERS 0x009C
+#define SPI_SETTOUCHPREDICTIONPARAMETERS 0x009D
+#endif /* WINVER >= 0x0602 */
+#if (NTDDI_VERSION >= NTDDI_WIN11_GE)
+#define SPI_GETTOUCHPADPARAMETERS 0x00AE
+#define SPI_SETTOUCHPADPARAMETERS 0x00AF
+#endif /* NTDDI_VERSION >= NTDDI_WIN11_GE */
+
+typedef enum LEGACY_TOUCHPAD_FEATURES
+{
+    LEGACY_TOUCHPAD_FEATURE_NONE = 0x00000000,
+    LEGACY_TOUCHPAD_FEATURE_ENABLE_DISABLE = 0x00000001,
+    LEGACY_TOUCHPAD_FEATURE_REVERSE_SCROLL_DIRECTION = 0x00000004
+} LEGACY_TOUCHPAD_FEATURES;
+
+#ifndef MIDL_PASS
+DEFINE_ENUM_FLAG_OPERATORS(LEGACY_TOUCHPAD_FEATURES)
+#endif
+
+typedef enum TOUCHPAD_SENSITIVITY_LEVEL
+{
+    TOUCHPAD_SENSITIVITY_LEVEL_MOST_SENSITIVE = 0x00000000,
+    TOUCHPAD_SENSITIVITY_LEVEL_HIGH_SENSITIVITY = 0x00000001,
+    TOUCHPAD_SENSITIVITY_LEVEL_MEDIUM_SENSITIVITY = 0x00000002,
+    TOUCHPAD_SENSITIVITY_LEVEL_LOW_SENSITIVITY = 0x00000003,
+    TOUCHPAD_SENSITIVITY_LEVEL_LEAST_SENSITIVE = 0x00000004
+} TOUCHPAD_SENSITIVITY_LEVEL;
+
+#define TOUCHPAD_PARAMETERS_VERSION_1 1
+
+typedef struct TOUCHPAD_PARAMETERS_V1
+{
+    UINT versionNumber;
+    UINT maxSupportedContacts;
+    LEGACY_TOUCHPAD_FEATURES legacyTouchpadFeatures;
+    BOOL touchpadPresent : 1;
+    BOOL legacyTouchpadPresent : 1;
+    BOOL externalMousePresent : 1;
+    BOOL touchpadEnabled : 1;
+    BOOL touchpadActive : 1;
+    BOOL feedbackSupported : 1;
+    BOOL clickForceSupported : 1;
+    BOOL Reserved1 : 25;
+    BOOL allowActiveWhenMousePresent : 1;
+    BOOL feedbackEnabled : 1;
+    BOOL tapEnabled : 1;
+    BOOL tapAndDragEnabled : 1;
+    BOOL twoFingerTapEnabled : 1;
+    BOOL rightClickZoneEnabled : 1;
+    BOOL mouseAccelSettingHonored : 1;
+    BOOL panEnabled : 1;
+    BOOL zoomEnabled : 1;
+    BOOL scrollDirectionReversed : 1;
+    BOOL Reserved2 : 22;
+    TOUCHPAD_SENSITIVITY_LEVEL sensitivityLevel;
+    UINT cursorSpeed;
+    UINT feedbackIntensity;
+    UINT clickForceSensitivity;
+    UINT rightClickZoneWidth;
+    UINT rightClickZoneHeight;
+} TOUCHPAD_PARAMETERS_V1, *PTOUCHPAD_PARAMETERS_V1;
+
+#define TOUCHPAD_PARAMETERS_VERSION_2 0x2
+
+#if defined(__cplusplus)
+typedef struct tagTOUCHPAD_PARAMETERS_V2 : public TOUCHPAD_PARAMETERS_V1
+{
+    BOOL button1Supported : 1;
+    BOOL button2Supported : 1;
+    BOOL button3Supported : 1;
+    BOOL Reserved3 : 29;
+} TOUCHPAD_PARAMETERS_V2, *PTOUCHPAD_PARAMETERS_V2;
+#else
+typedef struct tagTOUCHPAD_PARAMETERS_V2
+{
+    TOUCHPAD_PARAMETERS_V1 DUMMYSTRUCTNAME;
+    BOOL button1Supported : 1;
+    BOOL button2Supported : 1;
+    BOOL button3Supported : 1;
+    BOOL Reserved3 : 29;
+} TOUCHPAD_PARAMETERS_V2, *PTOUCHPAD_PARAMETERS_V2;
+#endif
 #if(WINVER >= 0x0500)
     #define SPI_GETACTIVEWINDOWTRACKING 0x1000
     #define SPI_SETACTIVEWINDOWTRACKING 0x1001
@@ -1589,6 +1701,30 @@ extern "C" {
         #define FE_FONTSMOOTHINGORIENTATIONRGB 0x0001
     #endif
 #endif
+#if (WINVER >= 0x0600)
+#define SPI_GETMESSAGEDURATION 0x2016
+#define SPI_SETMESSAGEDURATION 0x2017
+#endif
+#if (WINVER >= 0x0602)
+#define SPI_GETGESTUREVISUALIZATION 0x201A
+#define SPI_SETGESTUREVISUALIZATION 0x201B
+#define GESTUREVISUALIZATION_OFF 0x0000
+#define GESTUREVISUALIZATION_ON 0x001F
+#define GESTUREVISUALIZATION_TAP 0x0001
+#define GESTUREVISUALIZATION_DOUBLETAP 0x0002
+#define GESTUREVISUALIZATION_PRESSANDTAP 0x0004
+#define GESTUREVISUALIZATION_PRESSANDHOLD 0x0008
+#define GESTUREVISUALIZATION_RIGHTTAP 0x0010
+#endif /* WINVER >= 0x0602 */
+#if (WINVER >= 0x0604)
+#define SPI_GETPENVISUALIZATION 0x201E
+#define SPI_SETPENVISUALIZATION 0x201F
+#define PENVISUALIZATION_ON 0x0023
+#define PENVISUALIZATION_OFF 0x0000
+#define PENVISUALIZATION_TAP 0x0001
+#define PENVISUALIZATION_DOUBLETAP 0x0002
+#define PENVISUALIZATION_CURSOR 0x0020
+#endif /* WINVER >= 0x0604 */
 #if (NTDDI_VERSION >= NTDDI_WIN10_RS4)
 #define SPI_GETHANDEDNESS 0x2024
 #define SPI_SETHANDEDNESS 0x2025
@@ -1632,6 +1768,9 @@ typedef enum tagHANDEDNESS
 #define PBT_APMPOWERSTATUSCHANGE 0x000A
 #define PBT_APMOEMEVENT 0x000B
 #define PBT_APMRESUMEAUTOMATIC 0x0012
+#if (_WIN32_WINNT >= 0x0502)
+#define PBT_POWERSETTINGCHANGE 0x8013
+#endif
 
 
 /* Window messages */
@@ -1874,6 +2013,40 @@ typedef enum tagHANDEDNESS
 #define WM_MOUSEHOVER               0x02A1
 #define WM_MOUSELEAVE               0x02A3
 
+#define WM_DPICHANGED               0x02E0
+#define WM_DPICHANGED_BEFOREPARENT  0x02E2
+#define WM_DPICHANGED_AFTERPARENT   0x02E3
+#define WM_GETDPISCALEDSIZE         0x02E4
+
+#if (WINVER >= 0x0601) || defined(__REACTOS__)
+#define WM_TOUCH                    0x0240
+#endif
+
+#if (WINVER >= 0x0602) || defined(__REACTOS__)
+#define WM_POINTERDEVICECHANGE      0x0238
+#define WM_POINTERDEVICEINRANGE     0x0239
+#define WM_POINTERDEVICEOUTOFRANGE  0x023A
+#define WM_NCPOINTERUPDATE          0x0241
+#define WM_NCPOINTERDOWN            0x0242
+#define WM_NCPOINTERUP              0x0243
+#define WM_POINTERUPDATE            0x0245
+#define WM_POINTERDOWN              0x0246
+#define WM_POINTERUP                0x0247
+#define WM_POINTERENTER             0x0249
+#define WM_POINTERLEAVE             0x024A
+#define WM_POINTERACTIVATE          0x024B
+#define WM_POINTERCAPTURECHANGED    0x024C
+#define WM_TOUCHHITTESTING          0x024D
+#define WM_POINTERWHEEL             0x024E
+#define WM_POINTERHWHEEL            0x024F
+#define DM_POINTERHITTEST           0x0250
+#define WM_POINTERROUTEDTO          0x0251
+#define WM_POINTERROUTEDAWAY        0x0252
+#define WM_POINTERROUTEDRELEASED    0x0253
+#define PA_ACTIVATE                 MA_ACTIVATE
+#define PA_NOACTIVATE               MA_NOACTIVATE
+#endif
+
 #if (_WIN32_WINNT >= 0x0501)
 #define WTS_CONSOLE_CONNECT 0x1
 #define WTS_CONSOLE_DISCONNECT 0x2
@@ -1887,6 +2060,12 @@ typedef enum tagHANDEDNESS
 #define WTS_SESSION_CREATE 0xA
 #define WTS_SESSION_TERMINATE 0xB
 #define WM_WTSSESSION_CHANGE 0x02B1
+
+typedef struct tagWTSSESSION_NOTIFICATION
+{
+    DWORD cbSize;
+    DWORD dwSessionId;
+} WTSSESSION_NOTIFICATION, *PWTSSESSION_NOTIFICATION;
 #endif
 
 #define WM_CUT 768
@@ -2919,6 +3098,9 @@ typedef enum tagHANDEDNESS
 #endif
 #if (_WIN32_WINNT >= 0x0501)
 #define PW_CLIENTONLY 0x00000001
+#if (_WIN32_WINNT >= 0x0603)
+#define PW_RENDERFULLCONTENT 0x00000002
+#endif
 #define RIM_INPUT     0x00000000
 #define RIM_INPUTSINK 0x00000001
 #define RIM_TYPEMOUSE    0x00000000
@@ -3029,6 +3211,15 @@ DECLARE_HANDLE(HHOOK);
 DECLARE_HANDLE(HDWP);
 DECLARE_HANDLE(HDEVNOTIFY);
 typedef HDEVNOTIFY *PHDEVNOTIFY;
+
+#if (_WIN32_WINNT >= 0x0502)
+typedef struct
+{
+    GUID PowerSetting;
+    DWORD DataLength;
+    UCHAR Data[1];
+} POWERBROADCAST_SETTING, *PPOWERBROADCAST_SETTING;
+#endif
 
 typedef struct tagACCEL {
 	BYTE fVirt;
@@ -3307,6 +3498,17 @@ typedef enum tagAR_STATE {
   AR_DOCKED = 0x40,
   AR_LAPTOP = 0x80
 } AR_STATE, *PAR_STATE;
+
+#if (WINVER >= 0x0602)
+typedef enum ORIENTATION_PREFERENCE {
+  ORIENTATION_PREFERENCE_NONE = 0x0,
+  ORIENTATION_PREFERENCE_LANDSCAPE = 0x1,
+  ORIENTATION_PREFERENCE_PORTRAIT = 0x2,
+  ORIENTATION_PREFERENCE_LANDSCAPE_FLIPPED = 0x4,
+  ORIENTATION_PREFERENCE_PORTRAIT_FLIPPED = 0x8
+} ORIENTATION_PREFERENCE;
+DEFINE_ENUM_FLAG_OPERATORS(ORIENTATION_PREFERENCE)
+#endif /* (WINVER >= 0x0602) */
 
 typedef struct _WNDCLASSEXA {
 	UINT cbSize;
@@ -4056,6 +4258,44 @@ typedef struct tagRAWINPUT {
 	} data;
 } RAWINPUT,*PRAWINPUT,*LPRAWINPUT;
 
+#if (WINVER >= 0x0601) || defined(__REACTOS__)
+
+DECLARE_HANDLE(HTOUCHINPUT);
+
+typedef struct tagTOUCHINPUT {
+  LONG x;
+  LONG y;
+  HANDLE hSource;
+  DWORD dwID;
+  DWORD dwFlags;
+  DWORD dwMask;
+  DWORD dwTime;
+  ULONG_PTR dwExtraInfo;
+  DWORD cxContact;
+  DWORD cyContact;
+} TOUCHINPUT, *PTOUCHINPUT;
+typedef TOUCHINPUT const *PCTOUCHINPUT;
+
+#define TOUCH_COORD_TO_PIXEL(l) ((l) / 100)
+
+#define TOUCHEVENTF_MOVE       0x0001
+#define TOUCHEVENTF_DOWN       0x0002
+#define TOUCHEVENTF_UP         0x0004
+#define TOUCHEVENTF_INRANGE    0x0008
+#define TOUCHEVENTF_PRIMARY    0x0010
+#define TOUCHEVENTF_NOCOALESCE 0x0020
+#define TOUCHEVENTF_PEN        0x0040
+#define TOUCHEVENTF_PALM       0x0080
+
+#define TOUCHINPUTMASKF_TIMEFROMSYSTEM 0x0001
+#define TOUCHINPUTMASKF_EXTRAINFO      0x0002
+#define TOUCHINPUTMASKF_CONTACTAREA    0x0004
+
+#define TWF_FINETOUCH 0x00000001
+#define TWF_WANTPALM  0x00000002
+
+#endif /* (WINVER >= 0x0601) */
+
 typedef struct tagRAWINPUTDEVICE {
 	USHORT usUsagePage;
 	USHORT usUsage;
@@ -4206,6 +4446,76 @@ typedef struct tagPOINTER_INFO
 #define POINTER_MESSAGE_FLAG_PRIMARY      0x00002000
 #define POINTER_MESSAGE_FLAG_CONFIDENCE   0x00004000
 #define POINTER_MESSAGE_FLAG_CANCELED     0x00008000
+
+#define POINTER_FLAG_NONE           0x00000000
+#define POINTER_FLAG_NEW            0x00000001
+#define POINTER_FLAG_INRANGE        0x00000002
+#define POINTER_FLAG_INCONTACT      0x00000004
+#define POINTER_FLAG_FIRSTBUTTON    0x00000010
+#define POINTER_FLAG_SECONDBUTTON   0x00000020
+#define POINTER_FLAG_THIRDBUTTON    0x00000040
+#define POINTER_FLAG_FOURTHBUTTON   0x00000080
+#define POINTER_FLAG_FIFTHBUTTON    0x00000100
+#define POINTER_FLAG_PRIMARY        0x00002000
+#define POINTER_FLAG_CONFIDENCE     0x00004000
+#define POINTER_FLAG_CANCELED       0x00008000
+#define POINTER_FLAG_DOWN           0x00010000
+#define POINTER_FLAG_UPDATE         0x00020000
+#define POINTER_FLAG_UP             0x00040000
+#define POINTER_FLAG_WHEEL          0x00080000
+#define POINTER_FLAG_HWHEEL         0x00100000
+#define POINTER_FLAG_CAPTURECHANGED 0x00200000
+#define POINTER_FLAG_HASTRANSFORM   0x00400000
+
+typedef UINT32 TOUCH_FLAGS;
+#define TOUCH_FLAG_NONE             0x00000000
+
+typedef UINT32 TOUCH_MASK;
+#define TOUCH_MASK_NONE             0x00000000
+#define TOUCH_MASK_CONTACTAREA      0x00000001
+#define TOUCH_MASK_ORIENTATION      0x00000002
+#define TOUCH_MASK_PRESSURE         0x00000004
+
+typedef struct tagPOINTER_TOUCH_INFO
+{
+    POINTER_INFO pointerInfo;
+    TOUCH_FLAGS touchFlags;
+    TOUCH_MASK touchMask;
+    RECT rcContact;
+    RECT rcContactRaw;
+    UINT32 orientation;
+    UINT32 pressure;
+} POINTER_TOUCH_INFO;
+
+#define MAX_TOUCH_COUNT             256
+
+#define TOUCH_FEEDBACK_DEFAULT      0x1
+#define TOUCH_FEEDBACK_INDIRECT     0x2
+#define TOUCH_FEEDBACK_NONE         0x3
+
+BOOL WINAPI InitializeTouchInjection(_In_ UINT32 maxCount, _In_ DWORD dwMode);
+BOOL WINAPI InjectTouchInput(_In_ UINT32 count, _In_reads_(count) const POINTER_TOUCH_INFO *contacts);
+BOOL WINAPI IsImmersiveProcess(_In_ HANDLE hProcess);
+
+typedef enum _PROCESS_UICONTEXT {
+  PROCESS_UICONTEXT_DESKTOP,
+  PROCESS_UICONTEXT_IMMERSIVE,
+  PROCESS_UICONTEXT_IMMERSIVE_BROKER,
+  PROCESS_UICONTEXT_IMMERSIVE_BROWSER
+} PROCESS_UICONTEXT;
+
+typedef enum _PROCESS_UI_FLAGS {
+  PROCESS_UIF_NONE = 0x0,
+  PROCESS_UIF_AUTHORING_MODE = 0x1,
+  PROCESS_UIF_RESTRICTIONS_DISABLED = 0x2
+} PROCESS_UI_FLAGS;
+
+typedef struct _PROCESS_UICONTEXT_INFORMATION {
+  PROCESS_UICONTEXT processUIContext;
+  PROCESS_UI_FLAGS dwFlags;
+} PROCESS_UICONTEXT_INFORMATION, *PPROCESS_UICONTEXT_INFORMATION;
+
+BOOL WINAPI GetProcessUIContextInformation(_In_ HANDLE hProcess, _Out_ PPROCESS_UICONTEXT_INFORMATION pProcessUIContextInfo);
 
 #endif /* WINVER >= 0x0602 */
 
@@ -4680,6 +4990,18 @@ BOOL WINAPI EnumDisplaySettingsExW(_In_opt_ LPCWSTR, _In_ DWORD, _Inout_ LPDEVMO
 BOOL WINAPI EnumDisplayDevicesA(_In_opt_ LPCSTR, _In_ DWORD, _Inout_ PDISPLAY_DEVICEA, _In_ DWORD);
 BOOL WINAPI EnumDisplayDevicesW(_In_opt_ LPCWSTR, _In_ DWORD, _Inout_ PDISPLAY_DEVICEW, _In_ DWORD);
 #endif
+#if defined(_WINGDI_) && !defined(NOGDI) && (WINVER >= 0x0601)
+LONG WINAPI GetDisplayConfigBufferSizes(_In_ UINT32 flags, _Out_ UINT32 *numPathArrayElements, _Out_ UINT32 *numModeInfoArrayElements);
+LONG WINAPI SetDisplayConfig(_In_ UINT32 numPathArrayElements, _In_reads_opt_(numPathArrayElements) DISPLAYCONFIG_PATH_INFO *pathArray, _In_ UINT32 numModeInfoArrayElements, _In_reads_opt_(numModeInfoArrayElements) DISPLAYCONFIG_MODE_INFO *modeInfoArray, _In_ UINT32 flags);
+LONG WINAPI QueryDisplayConfig(_In_ UINT32 flags, _Inout_ UINT32 *numPathArrayElements, _Out_writes_to_(*numPathArrayElements, *numPathArrayElements) DISPLAYCONFIG_PATH_INFO *pathArray, _Inout_ UINT32 *numModeInfoArrayElements, _Out_writes_to_(*numModeInfoArrayElements, *numModeInfoArrayElements) DISPLAYCONFIG_MODE_INFO *modeInfoArray, _Out_opt_ DISPLAYCONFIG_TOPOLOGY_ID *currentTopologyId);
+LONG WINAPI DisplayConfigGetDeviceInfo(_Inout_ DISPLAYCONFIG_DEVICE_INFO_HEADER *requestPacket);
+LONG WINAPI DisplayConfigSetDeviceInfo(_In_ DISPLAYCONFIG_DEVICE_INFO_HEADER *setPacket);
+#endif
+#if (WINVER >= 0x0602)
+BOOL WINAPI GetAutoRotationState(_Out_ PAR_STATE pState);
+BOOL WINAPI GetDisplayAutoRotationPreferences(_Out_ ORIENTATION_PREFERENCE *pOrientation);
+BOOL WINAPI SetDisplayAutoRotationPreferences(_In_ ORIENTATION_PREFERENCE orientation);
+#endif
 int WINAPI EnumPropsA(_In_ HWND, _In_ PROPENUMPROCA);
 int WINAPI EnumPropsW(_In_ HWND, _In_ PROPENUMPROCW);
 int WINAPI EnumPropsExA(_In_ HWND, _In_ PROPENUMPROCEXA, _In_ LPARAM lParam);
@@ -4944,6 +5266,23 @@ GetRegisteredRawInputDevices(
 
 #endif /* (_WIN32_WINNT >= 0x0501) */
 
+#if (WINVER >= 0x0601) || defined(__REACTOS__)
+
+BOOL
+WINAPI
+GetTouchInputInfo(
+  _In_ HTOUCHINPUT hTouchInput,
+  _In_ UINT cInputs,
+  _Out_writes_(cInputs) PTOUCHINPUT pInputs,
+  _In_ int cbSize);
+
+BOOL WINAPI CloseTouchInputHandle(_In_ HTOUCHINPUT hTouchInput);
+BOOL WINAPI RegisterTouchWindow(_In_ HWND hwnd, _In_ ULONG ulFlags);
+BOOL WINAPI UnregisterTouchWindow(_In_ HWND hwnd);
+BOOL WINAPI IsTouchWindow(_In_ HWND hwnd, _Out_opt_ PULONG pulFlags);
+
+#endif /* (WINVER >= 0x0601) */
+
 DWORD WINAPI GetQueueStatus(_In_ UINT);
 BOOL WINAPI GetScrollInfo(_In_ HWND, _In_ int, _Inout_ LPSCROLLINFO);
 int WINAPI GetScrollPos(_In_ HWND, _In_ int);
@@ -5086,11 +5425,37 @@ BOOL WINAPI GetMonitorInfoW(_In_ HMONITOR, _Inout_ LPMONITORINFO);
 
 #if (_WIN32_WINNT >= _WIN32_WINNT_VISTA)
 #define USER_DEFAULT_SCREEN_DPI 96
+BOOL WINAPI SetProcessDPIAware(VOID);
+BOOL WINAPI IsProcessDPIAware(VOID);
+BOOL WINAPI LogicalToPhysicalPoint(_In_ HWND hWnd, _Inout_ LPPOINT lpPoint);
+BOOL WINAPI PhysicalToLogicalPoint(_In_ HWND hWnd, _Inout_ LPPOINT lpPoint);
 #endif /* _WIN32_WINNT >= _WIN32_WINNT_VISTA */
+
+#if (_WIN32_WINNT >= _WIN32_WINNT_WINBLUE)
+BOOL WINAPI LogicalToPhysicalPointForPerMonitorDPI(_In_opt_ HWND hWnd, _Inout_ LPPOINT lpPoint);
+BOOL WINAPI PhysicalToLogicalPointForPerMonitorDPI(_In_opt_ HWND hWnd, _Inout_ LPPOINT lpPoint);
+#endif /* _WIN32_WINNT >= _WIN32_WINNT_WINBLUE */
 
 #if (_WIN32_WINNT >= 0x0605) /* Windows 10 pre-Threshold */
 UINT WINAPI GetDpiForSystem(VOID);
 UINT WINAPI GetDpiForWindow(_In_ HWND hwnd);
+UINT WINAPI GetSystemDpiForProcess(_In_ HANDLE hProcess);
+int WINAPI GetSystemMetricsForDpi(_In_ int nIndex, _In_ UINT dpi);
+BOOL WINAPI AdjustWindowRectExForDpi(_Inout_ LPRECT lpRect, _In_ DWORD dwStyle, _In_ BOOL bMenu, _In_ DWORD dwExStyle, _In_ UINT dpi);
+BOOL WINAPI SystemParametersInfoForDpi(_In_ UINT uiAction, _In_ UINT uiParam, _Pre_maybenull_ _Post_valid_ PVOID pvParam, _In_ UINT fWinIni, _In_ UINT dpi);
+BOOL WINAPI EnableNonClientDpiScaling(_In_ HWND hwnd);
+BOOL WINAPI SetProcessDpiAwarenessContext(_In_ DPI_AWARENESS_CONTEXT value);
+DPI_AWARENESS_CONTEXT WINAPI GetThreadDpiAwarenessContext(VOID);
+DPI_AWARENESS_CONTEXT WINAPI SetThreadDpiAwarenessContext(_In_ DPI_AWARENESS_CONTEXT dpiContext);
+DPI_AWARENESS_CONTEXT WINAPI GetWindowDpiAwarenessContext(_In_ HWND hwnd);
+DPI_AWARENESS_CONTEXT WINAPI GetDpiAwarenessContextForProcess(_In_ HANDLE hProcess);
+DPI_AWARENESS WINAPI GetAwarenessFromDpiAwarenessContext(_In_ DPI_AWARENESS_CONTEXT value);
+UINT WINAPI GetDpiFromDpiAwarenessContext(_In_ DPI_AWARENESS_CONTEXT value);
+BOOL WINAPI AreDpiAwarenessContextsEqual(_In_ DPI_AWARENESS_CONTEXT dpiContextA, _In_ DPI_AWARENESS_CONTEXT dpiContextB);
+BOOL WINAPI IsValidDpiAwarenessContext(_In_ DPI_AWARENESS_CONTEXT value);
+DPI_HOSTING_BEHAVIOR WINAPI SetThreadDpiHostingBehavior(_In_ DPI_HOSTING_BEHAVIOR value);
+DPI_HOSTING_BEHAVIOR WINAPI GetThreadDpiHostingBehavior(VOID);
+DPI_HOSTING_BEHAVIOR WINAPI GetWindowDpiHostingBehavior(_In_ HWND hwnd);
 #endif /* _WIN32_WINNT >= 0x0605 */
 
 UINT
@@ -5482,6 +5847,9 @@ BOOL WINAPI SetSystemCursor(_In_ HCURSOR, _In_ DWORD);
 BOOL WINAPI SetSystemMenu(HWND,HMENU);
 BOOL WINAPI SetThreadDesktop(_In_ HDESK);
 UINT_PTR WINAPI SetTimer(_In_opt_ HWND, _In_ UINT_PTR, _In_ UINT, _In_opt_ TIMERPROC);
+#if (_WIN32_WINNT >= _WIN32_WINNT_WIN8)
+UINT_PTR WINAPI SetCoalescableTimer(_In_opt_ HWND, _In_ UINT_PTR, _In_ UINT, _In_opt_ TIMERPROC, _In_ ULONG);
+#endif
 UINT_PTR WINAPI SetSystemTimer(HWND,UINT_PTR,UINT,TIMERPROC);
 
 BOOL
