@@ -28,6 +28,7 @@ list(APPEND SOURCE
     src/image/DrawInfo.cpp
     src/render/DrawBackground.cpp
     src/render/DrawText.cpp
+    src/render/Glow.cpp
     src/nc/NcSupport.cpp
     src/nc/ThemeHooks.c
     src/nc/NonClient.c
