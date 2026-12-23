@@ -1485,7 +1485,7 @@ DUIXmlParser::SetXML(
     if (Buffer)
     {
         SetPreprocessedXML(static_cast<const wchar_t*>(Buffer), Module, ResourceModule);
-        delete Buffer;
+        delete[] static_cast<char*>(Buffer);
     }
     else
     {
