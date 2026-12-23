@@ -1,0 +1,115 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <semaphore>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/sync.h>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <limits>
+
+namespace std
+{
+    /* The count lives in one atomic; acquirers sleep on it with atomic wait while it reads zero */
+    template <ptrdiff_t _Least_max_value = (numeric_limits<ptrdiff_t>::max)()>
+    class counting_semaphore
+    {
+        static_assert(_Least_max_value >= 0, "counting_semaphore needs a non negative maximum");
+
+    public:
+        _RTCPP_NODISCARD static constexpr ptrdiff_t(max)() noexcept { return _Least_max_value; }
+
+        constexpr explicit counting_semaphore(
+            ptrdiff_t _Desired) : _Count(_Desired)
+        {
+            _RTCPP_ASSERT(_Desired >= 0 && _Desired <= (max)(), "counting_semaphore initial count out of range");
+        }
+
+        ~counting_semaphore() = default;
+        counting_semaphore(const counting_semaphore &) = delete;
+        counting_semaphore &operator=(const counting_semaphore &) = delete;
+
+        void
+        release(
+            ptrdiff_t _Update = 1)
+        {
+            _RTCPP_ASSERT(_Update >= 0, "counting_semaphore::release needs a non negative update");
+            if (_Update == 0)
+                return;
+
+            _Count.fetch_add(_Update);
+            if (_Update == 1)
+                _Count.notify_one();
+            else
+                _Count.notify_all();
+        }
+
+        void
+        acquire()
+        {
+            for (;;)
+            {
+                if (_Try_take())
+                    return;
+                _Count.wait(0);
+            }
+        }
+
+        _RTCPP_NODISCARD bool
+        try_acquire() noexcept
+        {
+            return _Try_take();
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_acquire_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return try_acquire_until(_Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_acquire_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            for (;;)
+            {
+                if (_Try_take())
+                    return true;
+
+                const auto _Now = _Clock::now();
+                if (_Now >= _Deadline)
+                    return false;
+
+                const ptrdiff_t _Zero = 0;
+                (void)_Rt_atomic_wait(&_Count, &_Zero, sizeof(_Zero), _Rt_wait_milliseconds(_Deadline - _Now));
+            }
+        }
+
+    private:
+        bool
+        _Try_take() noexcept
+        {
+            ptrdiff_t _Seen = _Count.load(memory_order::relaxed);
+
+            while (_Seen > 0)
+            {
+                if (_Count.compare_exchange_weak(_Seen, _Seen - 1, memory_order::acquire, memory_order::relaxed))
+                    return true;
+            }
+            return false;
+        }
+
+        atomic<ptrdiff_t> _Count;
+    };
+
+    using binary_semaphore = counting_semaphore<1>;
+}

@@ -1,0 +1,257 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <ratio>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <cstdint>
+
+namespace std
+{
+    inline constexpr intmax_t _Rt_intmax_max = static_cast<intmax_t>(~static_cast<uintmax_t>(0) >> 1);
+    inline constexpr intmax_t _Rt_intmax_min = -_Rt_intmax_max - 1;
+
+    _RTCPP_NODISCARD constexpr intmax_t
+    _Rt_ratio_abs(
+        intmax_t _Value) noexcept
+    {
+        return _Value < 0 ? -_Value : _Value;
+    }
+
+    _RTCPP_NODISCARD constexpr intmax_t
+    _Rt_ratio_gcd(
+        intmax_t _First,
+        intmax_t _Second) noexcept
+    {
+        _First = _Rt_ratio_abs(_First);
+        _Second = _Rt_ratio_abs(_Second);
+        while (_Second != 0)
+        {
+            intmax_t _Rest = _First % _Second;
+            _First = _Second;
+            _Second = _Rest;
+        }
+        return _First;
+    }
+
+    /* Checked arithmetic: the result carries an overflow flag that the ratio templates assert on */
+    struct _Rt_ratio_value
+    {
+        intmax_t _Value;
+        bool _Overflow;
+    };
+
+    _RTCPP_NODISCARD constexpr _Rt_ratio_value
+    _Rt_ratio_multiply(
+        intmax_t _Left,
+        intmax_t _Right) noexcept
+    {
+        if (_Left == 0 || _Right == 0)
+            return { 0, false };
+        if (_Left == _Rt_intmax_min || _Right == _Rt_intmax_min)
+            return { 0, true };
+        if (_Rt_ratio_abs(_Left) > _Rt_intmax_max / _Rt_ratio_abs(_Right))
+            return { 0, true };
+        return { _Left * _Right, false };
+    }
+
+    _RTCPP_NODISCARD constexpr _Rt_ratio_value
+    _Rt_ratio_add(
+        intmax_t _Left,
+        intmax_t _Right) noexcept
+    {
+        if (_Right > 0 ? _Left > _Rt_intmax_max - _Right : _Left < _Rt_intmax_min - _Right)
+            return { 0, true };
+        return { _Left + _Right, false };
+    }
+
+    template <intmax_t _Num, intmax_t _Den = 1>
+    class ratio
+    {
+        static_assert(_Den != 0, "ratio denominator must not be zero");
+        static_assert(_Num != _Rt_intmax_min && _Den != _Rt_intmax_min, "ratio terms must be representable as positive intmax_t");
+
+        static constexpr intmax_t _Divisor = _Rt_ratio_gcd(_Num, _Den) == 0 ? 1 : _Rt_ratio_gcd(_Num, _Den);
+
+    public:
+        static constexpr intmax_t num = (_Den < 0 ? -_Num : _Num) / _Divisor;
+        static constexpr intmax_t den = _Rt_ratio_abs(_Den) / _Divisor;
+
+        using type = ratio<num, den>;
+    };
+
+    template <class _Ty> inline constexpr bool _Rt_is_ratio = false;
+    template <intmax_t _Num, intmax_t _Den> inline constexpr bool _Rt_is_ratio<ratio<_Num, _Den>> = true;
+
+    template <class _Ratio1, class _Ratio2>
+    struct _Rt_ratio_add_impl
+    {
+        static_assert(_Rt_is_ratio<_Ratio1> && _Rt_is_ratio<_Ratio2>, "ratio_add needs ratio arguments");
+
+        /* n1/d1 + n2/d2 over the reduced common denominator, then reduced by what the sum shares with the gcd */
+        static constexpr intmax_t _Divisor = _Rt_ratio_gcd(_Ratio1::den, _Ratio2::den);
+        static constexpr _Rt_ratio_value _Left = _Rt_ratio_multiply(_Ratio1::num, _Ratio2::den / _Divisor);
+        static constexpr _Rt_ratio_value _Right = _Rt_ratio_multiply(_Ratio2::num, _Ratio1::den / _Divisor);
+        static constexpr _Rt_ratio_value _Sum = _Rt_ratio_add(_Left._Value, _Right._Value);
+        static constexpr intmax_t _Common = _Rt_ratio_gcd(_Sum._Value, _Divisor) == 0 ? 1 : _Rt_ratio_gcd(_Sum._Value, _Divisor);
+        static constexpr _Rt_ratio_value _Den = _Rt_ratio_multiply(_Ratio1::den / _Divisor, _Ratio2::den / _Common);
+
+        static_assert(!_Left._Overflow && !_Right._Overflow && !_Sum._Overflow && !_Den._Overflow, "ratio_add overflow");
+
+        using type = typename ratio<_Sum._Value / _Common, _Den._Value>::type;
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct _Rt_ratio_multiply_impl
+    {
+        static_assert(_Rt_is_ratio<_Ratio1> && _Rt_is_ratio<_Ratio2>, "ratio_multiply needs ratio arguments");
+
+        /* Cross reduce first so the products only overflow when the result does */
+        static constexpr intmax_t _Divisor1 = _Rt_ratio_gcd(_Ratio1::num, _Ratio2::den) == 0 ? 1 : _Rt_ratio_gcd(_Ratio1::num, _Ratio2::den);
+        static constexpr intmax_t _Divisor2 = _Rt_ratio_gcd(_Ratio2::num, _Ratio1::den) == 0 ? 1 : _Rt_ratio_gcd(_Ratio2::num, _Ratio1::den);
+        static constexpr _Rt_ratio_value _Num = _Rt_ratio_multiply(_Ratio1::num / _Divisor1, _Ratio2::num / _Divisor2);
+        static constexpr _Rt_ratio_value _Den = _Rt_ratio_multiply(_Ratio1::den / _Divisor2, _Ratio2::den / _Divisor1);
+
+        static_assert(!_Num._Overflow && !_Den._Overflow, "ratio_multiply overflow");
+
+        using type = typename ratio<_Num._Value, _Den._Value>::type;
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct _Rt_ratio_divide_impl
+    {
+        static_assert(_Rt_is_ratio<_Ratio1> && _Rt_is_ratio<_Ratio2>, "ratio_divide needs ratio arguments");
+        static_assert(_Ratio2::num != 0, "ratio_divide by zero");
+
+        using type = typename _Rt_ratio_multiply_impl<_Ratio1, ratio<_Ratio2::den, _Ratio2::num>>::type;
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    using ratio_add = typename _Rt_ratio_add_impl<_Ratio1, _Ratio2>::type;
+
+    template <class _Ratio1, class _Ratio2>
+    using ratio_subtract = typename _Rt_ratio_add_impl<_Ratio1, ratio<-_Ratio2::num, _Ratio2::den>>::type;
+
+    template <class _Ratio1, class _Ratio2>
+    using ratio_multiply = typename _Rt_ratio_multiply_impl<_Ratio1, _Ratio2>::type;
+
+    template <class _Ratio1, class _Ratio2>
+    using ratio_divide = typename _Rt_ratio_divide_impl<_Ratio1, _Ratio2>::type;
+
+    /* Compares two non negative fractions through their continued fraction expansions, so nothing overflows */
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_ratio_less_positive(
+        intmax_t _Num1,
+        intmax_t _Den1,
+        intmax_t _Num2,
+        intmax_t _Den2) noexcept
+    {
+        bool _Flipped = false;
+
+        for (;;)
+        {
+            intmax_t _Whole1 = _Num1 / _Den1;
+            intmax_t _Whole2 = _Num2 / _Den2;
+            intmax_t _Rest1 = _Num1 % _Den1;
+            intmax_t _Rest2 = _Num2 % _Den2;
+
+            if (_Whole1 != _Whole2)
+                return (_Whole1 < _Whole2) != _Flipped;
+            if (_Rest1 == 0 || _Rest2 == 0)
+            {
+                if (_Rest1 == _Rest2)
+                    return false;
+                return (_Rest1 == 0) != _Flipped;
+            }
+
+            /* a/b < c/d with equal whole parts is the same as d/r2 < b/r1 */
+            _Num1 = _Den1;
+            _Den1 = _Rest1;
+            _Num2 = _Den2;
+            _Den2 = _Rest2;
+            _Flipped = !_Flipped;
+        }
+    }
+
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_ratio_less(
+        intmax_t _Num1,
+        intmax_t _Den1,
+        intmax_t _Num2,
+        intmax_t _Den2) noexcept
+    {
+        if (_Num1 < 0 && _Num2 >= 0)
+            return true;
+        if (_Num1 >= 0 && _Num2 < 0)
+            return false;
+        if (_Num1 < 0)
+            return _Rt_ratio_less_positive(-_Num2, _Den2, -_Num1, _Den1);
+        return _Rt_ratio_less_positive(_Num1, _Den1, _Num2, _Den2);
+    }
+
+    template <class _Ratio1, class _Ratio2>
+    struct ratio_equal : bool_constant<_Ratio1::num == _Ratio2::num && _Ratio1::den == _Ratio2::den>
+    {
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct ratio_not_equal : bool_constant<!ratio_equal<_Ratio1, _Ratio2>::value>
+    {
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct ratio_less : bool_constant<_Rt_ratio_less(_Ratio1::num, _Ratio1::den, _Ratio2::num, _Ratio2::den)>
+    {
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct ratio_less_equal : bool_constant<!ratio_less<_Ratio2, _Ratio1>::value>
+    {
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct ratio_greater : bool_constant<ratio_less<_Ratio2, _Ratio1>::value>
+    {
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    struct ratio_greater_equal : bool_constant<!ratio_less<_Ratio1, _Ratio2>::value>
+    {
+    };
+
+    template <class _Ratio1, class _Ratio2>
+    inline constexpr bool ratio_equal_v = ratio_equal<_Ratio1, _Ratio2>::value;
+    template <class _Ratio1, class _Ratio2>
+    inline constexpr bool ratio_not_equal_v = ratio_not_equal<_Ratio1, _Ratio2>::value;
+    template <class _Ratio1, class _Ratio2>
+    inline constexpr bool ratio_less_v = ratio_less<_Ratio1, _Ratio2>::value;
+    template <class _Ratio1, class _Ratio2>
+    inline constexpr bool ratio_less_equal_v = ratio_less_equal<_Ratio1, _Ratio2>::value;
+    template <class _Ratio1, class _Ratio2>
+    inline constexpr bool ratio_greater_v = ratio_greater<_Ratio1, _Ratio2>::value;
+    template <class _Ratio1, class _Ratio2>
+    inline constexpr bool ratio_greater_equal_v = ratio_greater_equal<_Ratio1, _Ratio2>::value;
+
+    /* yocto, zepto, zetta and yotta do not fit in a 64 bit intmax_t */
+    using atto = ratio<1, 1000000000000000000>;
+    using femto = ratio<1, 1000000000000000>;
+    using pico = ratio<1, 1000000000000>;
+    using nano = ratio<1, 1000000000>;
+    using micro = ratio<1, 1000000>;
+    using milli = ratio<1, 1000>;
+    using centi = ratio<1, 100>;
+    using deci = ratio<1, 10>;
+    using deca = ratio<10, 1>;
+    using hecto = ratio<100, 1>;
+    using kilo = ratio<1000, 1>;
+    using mega = ratio<1000000, 1>;
+    using giga = ratio<1000000000, 1>;
+    using tera = ratio<1000000000000, 1>;
+    using peta = ratio<1000000000000000, 1>;
+    using exa = ratio<1000000000000000000, 1>;
+}

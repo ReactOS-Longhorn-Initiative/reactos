@@ -1,0 +1,1438 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <complex>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <limits>
+#include <numbers>
+#include <cmath>
+#include <iosfwd>
+
+namespace std
+{
+    template <class _Ty>
+    class complex;
+
+    template <>
+    class complex<float>;
+
+    template <>
+    class complex<double>;
+
+    template <>
+    class complex<long double>;
+
+    /* Helpers that stay usable in constant evaluation */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_cx_isnan(
+        _Ty _Value) noexcept
+    {
+        return _Value != _Value;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_cx_isinf(
+        _Ty _Value) noexcept
+    {
+        if constexpr (numeric_limits<_Ty>::has_infinity)
+            return _Value == numeric_limits<_Ty>::infinity() || _Value == -numeric_limits<_Ty>::infinity();
+        else
+            return false;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_cx_signbit(
+        _Ty _Value) noexcept
+    {
+        if constexpr (is_same_v<_Ty, float>)
+            return (__builtin_bit_cast(unsigned int, _Value) >> 31) != 0;
+        else if constexpr (is_floating_point_v<_Ty> && sizeof(_Ty) == sizeof(unsigned long long))
+            return (__builtin_bit_cast(unsigned long long, _Value) >> 63) != 0;
+        else
+            return _Value < 0;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    _Rt_cx_copysign(
+        _Ty _Magnitude,
+        _Ty _Sign) noexcept
+    {
+        const _Ty _Positive = _Rt_cx_signbit(_Magnitude) ? -_Magnitude : _Magnitude;
+
+        return _Rt_cx_signbit(_Sign) ? -_Positive : _Positive;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    _Rt_cx_fabs(
+        _Ty _Value) noexcept
+    {
+        return _Rt_cx_signbit(_Value) ? -_Value : _Value;
+    }
+
+    /* Annex G multiplication: recovers infinities that the plain formula turns into NaN */
+    template <class _Ty>
+    constexpr void
+    _Rt_cx_multiply(
+        _Ty &_Real,
+        _Ty &_Imag,
+        _Ty _OtherReal,
+        _Ty _OtherImag) noexcept
+    {
+        _Ty _A = _Real, _B = _Imag, _C = _OtherReal, _D = _OtherImag;
+        const _Ty _AC = _A * _C, _BD = _B * _D, _AD = _A * _D, _BC = _B * _C;
+        _Ty _ResultReal = _AC - _BD;
+        _Ty _ResultImag = _AD + _BC;
+
+        if constexpr (numeric_limits<_Ty>::has_infinity)
+        {
+            if (_Rt_cx_isnan(_ResultReal) && _Rt_cx_isnan(_ResultImag))
+            {
+                bool _Recalculate = false;
+
+                if (_Rt_cx_isinf(_A) || _Rt_cx_isinf(_B))
+                {
+                    _A = _Rt_cx_copysign(_Rt_cx_isinf(_A) ? _Ty(1) : _Ty(0), _A);
+                    _B = _Rt_cx_copysign(_Rt_cx_isinf(_B) ? _Ty(1) : _Ty(0), _B);
+                    if (_Rt_cx_isnan(_C))
+                        _C = _Rt_cx_copysign(_Ty(0), _C);
+                    if (_Rt_cx_isnan(_D))
+                        _D = _Rt_cx_copysign(_Ty(0), _D);
+                    _Recalculate = true;
+                }
+                if (_Rt_cx_isinf(_C) || _Rt_cx_isinf(_D))
+                {
+                    _C = _Rt_cx_copysign(_Rt_cx_isinf(_C) ? _Ty(1) : _Ty(0), _C);
+                    _D = _Rt_cx_copysign(_Rt_cx_isinf(_D) ? _Ty(1) : _Ty(0), _D);
+                    if (_Rt_cx_isnan(_A))
+                        _A = _Rt_cx_copysign(_Ty(0), _A);
+                    if (_Rt_cx_isnan(_B))
+                        _B = _Rt_cx_copysign(_Ty(0), _B);
+                    _Recalculate = true;
+                }
+                if (!_Recalculate && (_Rt_cx_isinf(_AC) || _Rt_cx_isinf(_BD) || _Rt_cx_isinf(_AD) || _Rt_cx_isinf(_BC)))
+                {
+                    if (_Rt_cx_isnan(_A))
+                        _A = _Rt_cx_copysign(_Ty(0), _A);
+                    if (_Rt_cx_isnan(_B))
+                        _B = _Rt_cx_copysign(_Ty(0), _B);
+                    if (_Rt_cx_isnan(_C))
+                        _C = _Rt_cx_copysign(_Ty(0), _C);
+                    if (_Rt_cx_isnan(_D))
+                        _D = _Rt_cx_copysign(_Ty(0), _D);
+                    _Recalculate = true;
+                }
+                if (_Recalculate)
+                {
+                    const _Ty _Infinity = numeric_limits<_Ty>::infinity();
+
+                    _ResultReal = _Infinity * (_A * _C - _B * _D);
+                    _ResultImag = _Infinity * (_A * _D + _B * _C);
+                }
+            }
+        }
+        _Real = _ResultReal;
+        _Imag = _ResultImag;
+    }
+
+    /* Smith's division with the Baudin and Smith refinement, then the Annex G recovery */
+    template <class _Ty>
+    constexpr void
+    _Rt_cx_divide(
+        _Ty &_Real,
+        _Ty &_Imag,
+        _Ty _OtherReal,
+        _Ty _OtherImag) noexcept
+    {
+        _Ty _A = _Real, _B = _Imag, _C = _OtherReal, _D = _OtherImag;
+        _Ty _ResultReal, _ResultImag;
+
+        if constexpr (!is_floating_point_v<_Ty>)
+        {
+            const _Ty _Denominator = _C * _C + _D * _D;
+
+            _ResultReal = (_A * _C + _B * _D) / _Denominator;
+            _ResultImag = (_B * _C - _A * _D) / _Denominator;
+        }
+        else
+        {
+            if (_Rt_cx_fabs(_D) <= _Rt_cx_fabs(_C))
+            {
+                const _Ty _Ratio = _D / _C;
+                const _Ty _Denominator = _C + _D * _Ratio;
+
+                if (_Ratio != 0)
+                {
+                    _ResultReal = (_A + _B * _Ratio) / _Denominator;
+                    _ResultImag = (_B - _A * _Ratio) / _Denominator;
+                }
+                else
+                {
+                    _ResultReal = (_A + _D * (_B / _C)) / _Denominator;
+                    _ResultImag = (_B - _D * (_A / _C)) / _Denominator;
+                }
+            }
+            else
+            {
+                const _Ty _Ratio = _C / _D;
+                const _Ty _Denominator = _C * _Ratio + _D;
+
+                if (_Ratio != 0)
+                {
+                    _ResultReal = (_A * _Ratio + _B) / _Denominator;
+                    _ResultImag = (_B * _Ratio - _A) / _Denominator;
+                }
+                else
+                {
+                    _ResultReal = (_C * (_A / _D) + _B) / _Denominator;
+                    _ResultImag = (_C * (_B / _D) - _A) / _Denominator;
+                }
+            }
+
+            if (_Rt_cx_isnan(_ResultReal) && _Rt_cx_isnan(_ResultImag))
+            {
+                const _Ty _Infinity = numeric_limits<_Ty>::infinity();
+
+                if (_C == 0 && _D == 0 && (!_Rt_cx_isnan(_A) || !_Rt_cx_isnan(_B)))
+                {
+                    _ResultReal = _Rt_cx_copysign(_Infinity, _C) * _A;
+                    _ResultImag = _Rt_cx_copysign(_Infinity, _C) * _B;
+                }
+                else if ((_Rt_cx_isinf(_A) || _Rt_cx_isinf(_B)) && !_Rt_cx_isinf(_C) && !_Rt_cx_isnan(_C) &&
+                         !_Rt_cx_isinf(_D) && !_Rt_cx_isnan(_D))
+                {
+                    _A = _Rt_cx_copysign(_Rt_cx_isinf(_A) ? _Ty(1) : _Ty(0), _A);
+                    _B = _Rt_cx_copysign(_Rt_cx_isinf(_B) ? _Ty(1) : _Ty(0), _B);
+                    _ResultReal = _Infinity * (_A * _C + _B * _D);
+                    _ResultImag = _Infinity * (_B * _C - _A * _D);
+                }
+                else if ((_Rt_cx_isinf(_C) || _Rt_cx_isinf(_D)) && !_Rt_cx_isinf(_A) && !_Rt_cx_isnan(_A) &&
+                         !_Rt_cx_isinf(_B) && !_Rt_cx_isnan(_B))
+                {
+                    _C = _Rt_cx_copysign(_Rt_cx_isinf(_C) ? _Ty(1) : _Ty(0), _C);
+                    _D = _Rt_cx_copysign(_Rt_cx_isinf(_D) ? _Ty(1) : _Ty(0), _D);
+                    _ResultReal = _Ty(0) * (_A * _C + _B * _D);
+                    _ResultImag = _Ty(0) * (_B * _C - _A * _D);
+                }
+            }
+        }
+        _Real = _ResultReal;
+        _Imag = _ResultImag;
+    }
+
+    /* The members every complex shares; the data is a plain array, as the standard requires */
+    template <class _Ty, class _Derived>
+    class _Rt_complex_base
+    {
+    public:
+        using value_type = _Ty;
+
+        _RTCPP_NODISCARD constexpr _Ty real() const { return _Val[0]; }
+        _RTCPP_NODISCARD constexpr _Ty imag() const { return _Val[1]; }
+
+        constexpr void
+        real(
+            _Ty _Value)
+        {
+            _Val[0] = _Value;
+        }
+
+        constexpr void
+        imag(
+            _Ty _Value)
+        {
+            _Val[1] = _Value;
+        }
+
+        constexpr _Derived &
+        operator=(
+            const _Ty &_Value)
+        {
+            _Val[0] = _Value;
+            _Val[1] = _Ty();
+            return _Self();
+        }
+
+        constexpr _Derived &
+        operator+=(
+            const _Ty &_Value)
+        {
+            _Val[0] += _Value;
+            return _Self();
+        }
+
+        constexpr _Derived &
+        operator-=(
+            const _Ty &_Value)
+        {
+            _Val[0] -= _Value;
+            return _Self();
+        }
+
+        constexpr _Derived &
+        operator*=(
+            const _Ty &_Value)
+        {
+            _Val[0] *= _Value;
+            _Val[1] *= _Value;
+            return _Self();
+        }
+
+        constexpr _Derived &
+        operator/=(
+            const _Ty &_Value)
+        {
+            _Val[0] /= _Value;
+            _Val[1] /= _Value;
+            return _Self();
+        }
+
+        template <class _Other>
+        constexpr _Derived &
+        operator=(
+            const complex<_Other> &_Value)
+        {
+            _Val[0] = static_cast<_Ty>(_Value.real());
+            _Val[1] = static_cast<_Ty>(_Value.imag());
+            return _Self();
+        }
+
+        template <class _Other>
+        constexpr _Derived &
+        operator+=(
+            const complex<_Other> &_Value)
+        {
+            _Val[0] += static_cast<_Ty>(_Value.real());
+            _Val[1] += static_cast<_Ty>(_Value.imag());
+            return _Self();
+        }
+
+        template <class _Other>
+        constexpr _Derived &
+        operator-=(
+            const complex<_Other> &_Value)
+        {
+            _Val[0] -= static_cast<_Ty>(_Value.real());
+            _Val[1] -= static_cast<_Ty>(_Value.imag());
+            return _Self();
+        }
+
+        template <class _Other>
+        constexpr _Derived &
+        operator*=(
+            const complex<_Other> &_Value)
+        {
+            _Rt_cx_multiply(_Val[0], _Val[1], static_cast<_Ty>(_Value.real()), static_cast<_Ty>(_Value.imag()));
+            return _Self();
+        }
+
+        template <class _Other>
+        constexpr _Derived &
+        operator/=(
+            const complex<_Other> &_Value)
+        {
+            _Rt_cx_divide(_Val[0], _Val[1], static_cast<_Ty>(_Value.real()), static_cast<_Ty>(_Value.imag()));
+            return _Self();
+        }
+
+    protected:
+        constexpr _Rt_complex_base(
+            const _Ty &_Real,
+            const _Ty &_Imag)
+            : _Val{_Real, _Imag}
+        {
+        }
+
+        _Ty _Val[2];
+
+    private:
+        constexpr _Derived &_Self() { return static_cast<_Derived &>(*this); }
+    };
+
+    template <class _Ty>
+    class complex : public _Rt_complex_base<_Ty, complex<_Ty>>
+    {
+        using _Base = _Rt_complex_base<_Ty, complex<_Ty>>;
+
+    public:
+        constexpr complex(
+            const _Ty &_Real = _Ty(),
+            const _Ty &_Imag = _Ty())
+            : _Base(_Real, _Imag)
+        {
+        }
+
+        constexpr complex(const complex &) = default;
+
+        template <class _Other>
+        constexpr complex(
+            const complex<_Other> &_Value)
+            : _Base(static_cast<_Ty>(_Value.real()), static_cast<_Ty>(_Value.imag()))
+        {
+        }
+
+        constexpr complex &operator=(const complex &) = default;
+        using _Base::operator=;
+    };
+
+    template <>
+    class complex<float> : public _Rt_complex_base<float, complex<float>>
+    {
+        using _Base = _Rt_complex_base<float, complex<float>>;
+
+    public:
+        constexpr complex(
+            float _Real = 0.0F,
+            float _Imag = 0.0F)
+            : _Base(_Real, _Imag)
+        {
+        }
+
+        constexpr complex(const complex &) = default;
+
+        explicit constexpr complex(
+            const complex<double> &_Value);
+
+        explicit constexpr complex(
+            const complex<long double> &_Value);
+
+        constexpr complex &operator=(const complex &) = default;
+        using _Base::operator=;
+    };
+
+    template <>
+    class complex<double> : public _Rt_complex_base<double, complex<double>>
+    {
+        using _Base = _Rt_complex_base<double, complex<double>>;
+
+    public:
+        constexpr complex(
+            double _Real = 0.0,
+            double _Imag = 0.0)
+            : _Base(_Real, _Imag)
+        {
+        }
+
+        constexpr complex(const complex &) = default;
+
+        constexpr complex(
+            const complex<float> &_Value)
+            : _Base(_Value.real(), _Value.imag())
+        {
+        }
+
+        explicit constexpr complex(
+            const complex<long double> &_Value);
+
+        constexpr complex &operator=(const complex &) = default;
+        using _Base::operator=;
+    };
+
+    template <>
+    class complex<long double> : public _Rt_complex_base<long double, complex<long double>>
+    {
+        using _Base = _Rt_complex_base<long double, complex<long double>>;
+
+    public:
+        constexpr complex(
+            long double _Real = 0.0L,
+            long double _Imag = 0.0L)
+            : _Base(_Real, _Imag)
+        {
+        }
+
+        constexpr complex(const complex &) = default;
+
+        constexpr complex(
+            const complex<float> &_Value)
+            : _Base(_Value.real(), _Value.imag())
+        {
+        }
+
+        constexpr complex(
+            const complex<double> &_Value)
+            : _Base(_Value.real(), _Value.imag())
+        {
+        }
+
+        constexpr complex &operator=(const complex &) = default;
+        using _Base::operator=;
+    };
+
+    constexpr complex<float>::complex(
+        const complex<double> &_Value)
+        : _Base(static_cast<float>(_Value.real()), static_cast<float>(_Value.imag()))
+    {
+    }
+
+    constexpr complex<float>::complex(
+        const complex<long double> &_Value)
+        : _Base(static_cast<float>(_Value.real()), static_cast<float>(_Value.imag()))
+    {
+    }
+
+    constexpr complex<double>::complex(
+        const complex<long double> &_Value)
+        : _Base(static_cast<double>(_Value.real()), static_cast<double>(_Value.imag()))
+    {
+    }
+
+    /* Operators */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator+(
+        const complex<_Ty> &_Value)
+    {
+        return _Value;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator-(
+        const complex<_Ty> &_Value)
+    {
+        return complex<_Ty>(-_Value.real(), -_Value.imag());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator+(
+        const complex<_Ty> &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result += _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator+(
+        const complex<_Ty> &_Left,
+        const _Ty &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result += _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator+(
+        const _Ty &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Right;
+
+        return _Result += _Left;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator-(
+        const complex<_Ty> &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result -= _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator-(
+        const complex<_Ty> &_Left,
+        const _Ty &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result -= _Right;
+    }
+
+    /* x - z keeps the sign of a zero imaginary part negated, as (x + 0i) - z would */
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator-(
+        const _Ty &_Left,
+        const complex<_Ty> &_Right)
+    {
+        return complex<_Ty>(_Left - _Right.real(), -_Right.imag());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator*(
+        const complex<_Ty> &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result *= _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator*(
+        const complex<_Ty> &_Left,
+        const _Ty &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result *= _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator*(
+        const _Ty &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Right;
+
+        return _Result *= _Left;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator/(
+        const complex<_Ty> &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result /= _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator/(
+        const complex<_Ty> &_Left,
+        const _Ty &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result /= _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    operator/(
+        const _Ty &_Left,
+        const complex<_Ty> &_Right)
+    {
+        complex<_Ty> _Result = _Left;
+
+        return _Result /= _Right;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const complex<_Ty> &_Left,
+        const complex<_Ty> &_Right)
+    {
+        return _Left.real() == _Right.real() && _Left.imag() == _Right.imag();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const complex<_Ty> &_Left,
+        const _Ty &_Right)
+    {
+        return _Left.real() == _Right && _Left.imag() == _Ty();
+    }
+
+    /* Streams; a field width applies to the opening parenthesis, since there is no <sstream> to format through yet */
+
+    template <class _Ty, class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        complex<_Ty> &_Value)
+    {
+        using _Istream = basic_istream<_Elem, _Traits>;
+        _Ty _Real = _Ty(), _Imag = _Ty();
+        _Elem _Char = _Elem();
+
+        _Stream >> _Char;
+        if (!_Stream)
+            return _Stream;
+        if (_Traits::eq(_Char, _Stream.widen('(')))
+        {
+            _Stream >> _Real >> _Char;
+            if (_Stream && _Traits::eq(_Char, _Stream.widen(',')))
+                _Stream >> _Imag >> _Char;
+            if (_Stream && !_Traits::eq(_Char, _Stream.widen(')')))
+                _Stream.setstate(_Istream::failbit);
+        }
+        else
+        {
+            _Stream.putback(_Char);
+            _Stream >> _Real;
+        }
+        if (_Stream)
+            _Value = complex<_Ty>(_Real, _Imag);
+        return _Stream;
+    }
+
+    template <class _Ty, class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const complex<_Ty> &_Value)
+    {
+        return _Stream << _Stream.widen('(') << _Value.real() << _Stream.widen(',') << _Value.imag() << _Stream.widen(')');
+    }
+
+    /* Value operations */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    real(
+        const complex<_Ty> &_Value)
+    {
+        return _Value.real();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    imag(
+        const complex<_Ty> &_Value)
+    {
+        return _Value.imag();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    abs(
+        const complex<_Ty> &_Value)
+    {
+        if (_Rt_cx_isinf(_Value.real()) || _Rt_cx_isinf(_Value.imag()))
+            return numeric_limits<_Ty>::infinity();
+        return hypot(_Value.real(), _Value.imag());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    arg(
+        const complex<_Ty> &_Value)
+    {
+        return atan2(_Value.imag(), _Value.real());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    norm(
+        const complex<_Ty> &_Value)
+    {
+        if constexpr (is_floating_point_v<_Ty>)
+        {
+            if (_Rt_cx_isinf(_Value.real()) || _Rt_cx_isinf(_Value.imag()))
+                return numeric_limits<_Ty>::infinity();
+        }
+        return _Value.real() * _Value.real() + _Value.imag() * _Value.imag();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr complex<_Ty>
+    conj(
+        const complex<_Ty> &_Value)
+    {
+        return complex<_Ty>(_Value.real(), -_Value.imag());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    proj(
+        const complex<_Ty> &_Value)
+    {
+        if (_Rt_cx_isinf(_Value.real()) || _Rt_cx_isinf(_Value.imag()))
+            return complex<_Ty>(numeric_limits<_Ty>::infinity(), _Rt_cx_copysign(_Ty(0), _Value.imag()));
+        return _Value;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    polar(
+        const _Ty &_Rho,
+        const _Ty &_Theta = _Ty())
+    {
+        _RTCPP_ASSERT(!(_Rho < 0), "polar needs a non-negative magnitude");
+
+        /* A zero angle keeps an infinite magnitude from turning the imaginary part into NaN */
+        if (_Theta == _Ty())
+            return complex<_Ty>(_Rho, _Theta);
+        return complex<_Ty>(_Rho * cos(_Theta), _Rho * sin(_Theta));
+    }
+
+    /* Arithmetic arguments to the value operations: integers count as double */
+
+    template <class _Ty>
+    using _Rt_cx_value_t = conditional_t<is_integral_v<_Ty>, double, _Ty>;
+
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty>
+    _RTCPP_NODISCARD constexpr _Rt_cx_value_t<_Ty>
+    real(
+        _Ty _Value)
+    {
+        return static_cast<_Rt_cx_value_t<_Ty>>(_Value);
+    }
+
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty>
+    _RTCPP_NODISCARD constexpr _Rt_cx_value_t<_Ty>
+    imag(
+        _Ty)
+    {
+        return _Rt_cx_value_t<_Ty>();
+    }
+
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty>
+    _RTCPP_NODISCARD _Rt_cx_value_t<_Ty>
+    arg(
+        _Ty _Value)
+    {
+        using _Value_type = _Rt_cx_value_t<_Ty>;
+
+        return atan2(_Value_type(0), static_cast<_Value_type>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty>
+    _RTCPP_NODISCARD constexpr _Rt_cx_value_t<_Ty>
+    norm(
+        _Ty _Value)
+    {
+        using _Value_type = _Rt_cx_value_t<_Ty>;
+
+        return static_cast<_Value_type>(_Value) * static_cast<_Value_type>(_Value);
+    }
+
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty>
+    _RTCPP_NODISCARD constexpr complex<_Rt_cx_value_t<_Ty>>
+    conj(
+        _Ty _Value)
+    {
+        return complex<_Rt_cx_value_t<_Ty>>(static_cast<_Rt_cx_value_t<_Ty>>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty>
+    _RTCPP_NODISCARD complex<_Rt_cx_value_t<_Ty>>
+    proj(
+        _Ty _Value)
+    {
+        return proj(complex<_Rt_cx_value_t<_Ty>>(static_cast<_Rt_cx_value_t<_Ty>>(_Value)));
+    }
+
+    /* Transcendental functions, with the special values of C Annex G */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    sqrt(
+        const complex<_Ty> &_Value)
+    {
+        _Ty _X = _Value.real(), _Y = _Value.imag();
+        const _Ty _Infinity = numeric_limits<_Ty>::infinity();
+
+        if (isinf(_Y))
+            return complex<_Ty>(_Infinity, _Y);
+        if (isnan(_X))
+            return complex<_Ty>(_X, _X);
+        if (isinf(_X))
+        {
+            if (_X > 0)
+                return complex<_Ty>(_X, isnan(_Y) ? _Y : copysign(_Ty(0), _Y));
+            return complex<_Ty>(isnan(_Y) ? _Y : _Ty(0), copysign(_Infinity, _Y));
+        }
+        if (isnan(_Y))
+            return complex<_Ty>(_Y, _Y);
+        if (_X == 0 && _Y == 0)
+            return complex<_Ty>(_Ty(0), _Y);
+
+        /* Scale by an even power of two away from overflow and from subnormals */
+        _Ty _Larger = fabs(_X) > fabs(_Y) ? fabs(_X) : fabs(_Y);
+        _Ty _Undo = 1;
+
+        if (_Larger > numeric_limits<_Ty>::max() / 4)
+        {
+            _X *= _Ty(0.25);
+            _Y *= _Ty(0.25);
+            _Undo = 2;
+        }
+        else if (_Larger < numeric_limits<_Ty>::min() * 4)
+        {
+            const _Ty _Epsilon = numeric_limits<_Ty>::epsilon();
+
+            _X /= _Epsilon * _Epsilon;
+            _Y /= _Epsilon * _Epsilon;
+            _Undo = _Epsilon;
+        }
+
+        const _Ty _Root = sqrt((fabs(_X) + hypot(_X, _Y)) / 2);
+
+        if (_X >= 0)
+            return complex<_Ty>(_Root * _Undo, _Y / (2 * _Root) * _Undo);
+        return complex<_Ty>(fabs(_Y) / (2 * _Root) * _Undo, copysign(_Root, _Y) * _Undo);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    exp(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+
+        if (isinf(_X))
+        {
+            if (_X < 0)
+            {
+                if (!isfinite(_Y))
+                    return complex<_Ty>(_Ty(0), _Ty(0));
+                return complex<_Ty>(_Ty(0) * cos(_Y), _Ty(0) * sin(_Y));
+            }
+            if (_Y == 0)
+                return _Value;
+            if (!isfinite(_Y))
+                return complex<_Ty>(_X, _Y - _Y);
+            return complex<_Ty>(_X * cos(_Y), _X * sin(_Y));
+        }
+        if (isnan(_X))
+            return _Y == 0 ? _Value : complex<_Ty>(_X, _X);
+        if (!isfinite(_Y))
+            return complex<_Ty>(_Y - _Y, _Y - _Y);
+        if (_Y == 0)
+            return complex<_Ty>(exp(_X), _Y);
+
+        /* Two half powers keep a large real part from overflowing before the cosine scales it */
+        const _Ty _Half = exp(_X / 2);
+
+        return complex<_Ty>(_Half * cos(_Y) * _Half, _Half * sin(_Y) * _Half);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    log(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+        const _Ty _Larger = fabs(_X) > fabs(_Y) ? fabs(_X) : fabs(_Y);
+        const _Ty _Smaller = fabs(_X) > fabs(_Y) ? fabs(_Y) : fabs(_X);
+        _Ty _Real;
+
+        if (isinf(_X) || isinf(_Y))
+            _Real = numeric_limits<_Ty>::infinity();
+        else if (isnan(_X) || isnan(_Y))
+            _Real = _X + _Y;
+        else if (_Larger >= _Ty(0.5) && _Larger <= 2)
+            _Real = log1p((_Larger - 1) * (_Larger + 1) + _Smaller * _Smaller) / 2;
+        else if (_Larger > numeric_limits<_Ty>::max() / 4)
+            _Real = log(hypot(_X / 2, _Y / 2)) + numbers::ln2_v<_Ty>;
+        else
+            _Real = log(hypot(_X, _Y));
+        return complex<_Ty>(_Real, atan2(_Y, _X));
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    log10(
+        const complex<_Ty> &_Value)
+    {
+        const complex<_Ty> _Natural = log(_Value);
+
+        return complex<_Ty>(_Natural.real() / numbers::ln10_v<_Ty>, _Natural.imag() / numbers::ln10_v<_Ty>);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    sinh(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+
+        if (isfinite(_X) && isfinite(_Y))
+        {
+            if (_Y == 0)
+                return complex<_Ty>(sinh(_X), _Y);
+            if (fabs(_X) > 20)
+            {
+                /* sinh and cosh agree here; two half powers delay the overflow */
+                const _Ty _Half = exp(fabs(_X) / 2) / 2;
+
+                const _Ty _Sign = _X < 0 ? _Ty(-1) : _Ty(1);
+
+                return complex<_Ty>(_Sign * (_Half * cos(_Y) * _Half * 2), _Half * sin(_Y) * _Half * 2);
+            }
+            return complex<_Ty>(sinh(_X) * cos(_Y), cosh(_X) * sin(_Y));
+        }
+        if (isinf(_X))
+        {
+            if (_Y == 0)
+                return _Value;
+            if (isfinite(_Y))
+                return complex<_Ty>(_X * cos(_Y), numeric_limits<_Ty>::infinity() * sin(_Y));
+            return complex<_Ty>(_X, _Y - _Y);
+        }
+        if (isnan(_X))
+            return _Y == 0 ? _Value : complex<_Ty>(_X, _X);
+        if (_X == 0)
+            return complex<_Ty>(_X, _Y - _Y);
+        return complex<_Ty>(_Y - _Y, _Y - _Y);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    cosh(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+
+        if (isfinite(_X) && isfinite(_Y))
+        {
+            if (_Y == 0)
+                return complex<_Ty>(cosh(_X), copysign(_Ty(0), _X) * _Y);
+            if (fabs(_X) > 20)
+            {
+                const _Ty _Half = exp(fabs(_X) / 2) / 2;
+
+                const _Ty _Sign = _X < 0 ? _Ty(-1) : _Ty(1);
+
+                return complex<_Ty>(_Half * cos(_Y) * _Half * 2, _Sign * (_Half * sin(_Y) * _Half * 2));
+            }
+            return complex<_Ty>(cosh(_X) * cos(_Y), sinh(_X) * sin(_Y));
+        }
+        if (isinf(_X))
+        {
+            if (_Y == 0)
+                return complex<_Ty>(numeric_limits<_Ty>::infinity(), copysign(_Ty(0), _X) * _Y);
+            if (isfinite(_Y))
+                return complex<_Ty>(numeric_limits<_Ty>::infinity() * cos(_Y), _X * sin(_Y));
+            return complex<_Ty>(numeric_limits<_Ty>::infinity(), _Y - _Y);
+        }
+        if (isnan(_X))
+            return _Y == 0 ? _Value : complex<_Ty>(_X, _X);
+        if (_X == 0)
+            return complex<_Ty>(_Y - _Y, _X);
+        return complex<_Ty>(_Y - _Y, _Y - _Y);
+    }
+
+    /* Kahan's formula, accurate near the poles and for large real parts */
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    tanh(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+
+        if (isinf(_X))
+        {
+            const _Ty _Imag = isfinite(_Y) ? copysign(_Ty(0), sin(_Y) * cos(_Y)) : copysign(_Ty(0), _Y);
+
+            return complex<_Ty>(copysign(_Ty(1), _X), _Imag);
+        }
+        if (isnan(_X))
+            return _Y == 0 ? _Value : complex<_Ty>(_X, _X);
+        if (!isfinite(_Y))
+            return _X == 0 ? complex<_Ty>(_X, _Y - _Y) : complex<_Ty>(_Y - _Y, _Y - _Y);
+
+        /* Past this point tanh(x) rounds to one and the imaginary part is e^-2|x| small */
+        const _Ty _Limit = numeric_limits<_Ty>::digits * numbers::ln2_v<_Ty> / 2 + 1;
+
+        if (fabs(_X) > _Limit)
+        {
+            const _Ty _Tiny = 4 * sin(_Y) * cos(_Y) * exp(-2 * fabs(_X));
+
+            return complex<_Ty>(copysign(_Ty(1), _X), _Tiny);
+        }
+
+        const _Ty _Tangent = tan(_Y);
+        const _Ty _Beta = 1 + _Tangent * _Tangent;
+        const _Ty _Sinh = sinh(_X);
+        const _Ty _Rho = sqrt(1 + _Sinh * _Sinh);
+        const _Ty _Denominator = 1 + _Beta * _Sinh * _Sinh;
+
+        return complex<_Ty>(_Beta * _Rho * _Sinh / _Denominator, _Tangent / _Denominator);
+    }
+
+    /* Kahan's arcsine for finite arguments: both parts come out without cancellation */
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    _Rt_cx_asin_finite(
+        _Ty _X,
+        _Ty _Y)
+    {
+        const complex<_Ty> _Minus = sqrt(complex<_Ty>(1 - _X, -_Y));
+        const complex<_Ty> _Plus = sqrt(complex<_Ty>(1 + _X, _Y));
+        const _Ty _Real = atan2(_X, _Minus.real() * _Plus.real() - _Minus.imag() * _Plus.imag());
+        const _Ty _Imag = asinh(_Minus.real() * _Plus.imag() - _Minus.imag() * _Plus.real());
+
+        return complex<_Ty>(_Real, _Imag);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    asinh(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+        const _Ty _Infinity = numeric_limits<_Ty>::infinity();
+
+        if (isinf(_X))
+        {
+            if (isnan(_Y))
+                return _Value;
+            if (isinf(_Y))
+                return complex<_Ty>(_X, copysign(numbers::pi_v<_Ty> / 4, _Y));
+            return complex<_Ty>(_X, copysign(_Ty(0), _Y));
+        }
+        if (isnan(_X))
+        {
+            if (_Y == 0)
+                return _Value;
+            if (isinf(_Y))
+                return complex<_Ty>(_Infinity, _X);
+            return complex<_Ty>(_X, _X);
+        }
+        if (isinf(_Y))
+            return complex<_Ty>(copysign(_Infinity, _X), copysign(numbers::pi_v<_Ty> / 2, _Y));
+        if (isnan(_Y))
+            return complex<_Ty>(_Y, _Y);
+
+        /* asinh(z) = -i asin(iz) */
+        const complex<_Ty> _Arcsine = _Rt_cx_asin_finite(-_Y, _X);
+
+        return complex<_Ty>(_Arcsine.imag(), -_Arcsine.real());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    asin(
+        const complex<_Ty> &_Value)
+    {
+        /* asin(z) = -i asinh(iz) */
+        const complex<_Ty> _Result = asinh(complex<_Ty>(-_Value.imag(), _Value.real()));
+
+        return complex<_Ty>(_Result.imag(), -_Result.real());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    acos(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+        const _Ty _Infinity = numeric_limits<_Ty>::infinity();
+        const _Ty _Pi = numbers::pi_v<_Ty>;
+
+        if (isnan(_X))
+            return isinf(_Y) ? complex<_Ty>(_X, -_Y) : complex<_Ty>(_X, _X);
+        if (isnan(_Y))
+        {
+            if (isinf(_X))
+                return complex<_Ty>(_Y, -_Infinity);
+            if (_X == 0)
+                return complex<_Ty>(_Pi / 2, _Y);
+            return complex<_Ty>(_Y, _Y);
+        }
+        if (isinf(_Y))
+        {
+            _Ty _Real = _Pi / 2;
+
+            if (isinf(_X))
+                _Real = _X < 0 ? 3 * _Pi / 4 : _Pi / 4;
+            return complex<_Ty>(_Real, -_Y);
+        }
+        if (isinf(_X))
+            return complex<_Ty>(_X < 0 ? _Pi : _Ty(0), copysign(_Infinity, -_Y));
+
+        const complex<_Ty> _Minus = sqrt(complex<_Ty>(1 - _X, -_Y));
+        const complex<_Ty> _Plus = sqrt(complex<_Ty>(1 + _X, _Y));
+        const _Ty _Real = 2 * atan2(_Minus.real(), _Plus.real());
+        const _Ty _Imag = asinh(_Plus.real() * _Minus.imag() - _Plus.imag() * _Minus.real());
+
+        return complex<_Ty>(_Real, _Imag);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    acosh(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+        const _Ty _Infinity = numeric_limits<_Ty>::infinity();
+        const _Ty _Pi = numbers::pi_v<_Ty>;
+
+        if (isinf(_X))
+        {
+            if (isnan(_Y))
+                return complex<_Ty>(_Infinity, _Y);
+            if (isinf(_Y))
+                return complex<_Ty>(_Infinity, copysign(_X < 0 ? 3 * _Pi / 4 : _Pi / 4, _Y));
+            return complex<_Ty>(_Infinity, copysign(_X < 0 ? _Pi : _Ty(0), _Y));
+        }
+        if (isnan(_X))
+            return isinf(_Y) ? complex<_Ty>(_Infinity, _X) : complex<_Ty>(_X, _X);
+        if (isinf(_Y))
+            return complex<_Ty>(_Infinity, copysign(_Pi / 2, _Y));
+        if (isnan(_Y))
+            return complex<_Ty>(_Y, _Y);
+
+        const complex<_Ty> _Minus = sqrt(complex<_Ty>(_X - 1, _Y));
+        const complex<_Ty> _Plus = sqrt(complex<_Ty>(_X + 1, _Y));
+        const _Ty _Real = asinh(_Minus.real() * _Plus.real() + _Minus.imag() * _Plus.imag());
+        const _Ty _Imag = 2 * atan2(_Minus.imag(), _Plus.real());
+
+        return complex<_Ty>(_Real, _Imag);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    atanh(
+        const complex<_Ty> &_Value)
+    {
+        const _Ty _X = _Value.real(), _Y = _Value.imag();
+        const _Ty _HalfPi = numbers::pi_v<_Ty> / 2;
+
+        if (isnan(_X))
+        {
+            if (isinf(_Y))
+                return complex<_Ty>(copysign(_Ty(0), _X), copysign(_HalfPi, _Y));
+            return complex<_Ty>(_X, _X);
+        }
+        if (isnan(_Y))
+        {
+            if (isinf(_X) || _X == 0)
+                return complex<_Ty>(copysign(_Ty(0), _X), _Y);
+            return complex<_Ty>(_Y, _Y);
+        }
+        if (isinf(_X) || isinf(_Y))
+            return complex<_Ty>(copysign(_Ty(0), _X), copysign(_HalfPi, _Y));
+
+        /* Work with a non-negative real part; atanh is odd */
+        const _Ty _A = fabs(_X);
+        const _Ty _Large = sqrt(numeric_limits<_Ty>::max()) / 4;
+        _Ty _Real, _Imag;
+
+        if (_A > _Large || fabs(_Y) > _Large)
+        {
+            const _Ty _Magnitude = hypot(_A, _Y);
+
+            _Real = _A / _Magnitude / _Magnitude;
+            _Imag = copysign(_HalfPi, _Y);
+        }
+        else
+        {
+            const _Ty _Complement = 1 - _A;
+            const _Ty _Tiny = sqrt(numeric_limits<_Ty>::min());
+
+            /* Next to the pole at 1 the squares underflow; the difference of logarithms does not */
+            if (fabs(_Complement) < _Tiny && fabs(_Y) < _Tiny)
+                _Real = (log(hypot(1 + _A, _Y)) - log(hypot(_Complement, _Y))) / 2;
+            else
+                _Real = log1p(4 * _A / (_Complement * _Complement + _Y * _Y)) / 4;
+            _Imag = atan2(2 * _Y, _Complement * (1 + _A) - _Y * _Y) / 2;
+        }
+        return complex<_Ty>(copysign(_Real, _X), _Imag);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    sin(
+        const complex<_Ty> &_Value)
+    {
+        /* sin(z) = -i sinh(iz) */
+        const complex<_Ty> _Result = sinh(complex<_Ty>(-_Value.imag(), _Value.real()));
+
+        return complex<_Ty>(_Result.imag(), -_Result.real());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    cos(
+        const complex<_Ty> &_Value)
+    {
+        /* cos(z) = cosh(iz) */
+        return cosh(complex<_Ty>(-_Value.imag(), _Value.real()));
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    tan(
+        const complex<_Ty> &_Value)
+    {
+        /* tan(z) = -i tanh(iz) */
+        const complex<_Ty> _Result = tanh(complex<_Ty>(-_Value.imag(), _Value.real()));
+
+        return complex<_Ty>(_Result.imag(), -_Result.real());
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    atan(
+        const complex<_Ty> &_Value)
+    {
+        /* atan(z) = -i atanh(iz) */
+        const complex<_Ty> _Result = atanh(complex<_Ty>(-_Value.imag(), _Value.real()));
+
+        return complex<_Ty>(_Result.imag(), -_Result.real());
+    }
+
+    /* pow; mixed arguments promote like the <cmath> functions do */
+
+    template <class _Ty1, class _Ty2>
+    using _Rt_cx_common_t = decltype(_Rt_cx_value_t<_Ty1>() + _Rt_cx_value_t<_Ty2>());
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    pow(
+        const complex<_Ty> &_Base,
+        const complex<_Ty> &_Exponent)
+    {
+        if (_Base.real() == 0 && _Base.imag() == 0)
+        {
+            if (_Exponent.real() == 0 && _Exponent.imag() == 0)
+                return complex<_Ty>(1);
+            if (_Exponent.imag() == 0 && _Exponent.real() > 0)
+                return complex<_Ty>();
+        }
+        return exp(_Exponent * log(_Base));
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    pow(
+        const complex<_Ty> &_Base,
+        const _Ty &_Exponent)
+    {
+        /* A positive real base stays exactly on the real axis */
+        if (_Base.imag() == 0 && _Base.real() > 0)
+            return complex<_Ty>(pow(_Base.real(), _Exponent), _Base.imag());
+        if (_Base.real() == 0 && _Base.imag() == 0)
+        {
+            if (_Exponent == 0)
+                return complex<_Ty>(1);
+            if (_Exponent > 0)
+                return complex<_Ty>();
+        }
+        return exp(_Exponent * log(_Base));
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD complex<_Ty>
+    pow(
+        const _Ty &_Base,
+        const complex<_Ty> &_Exponent)
+    {
+        /* x^(a + ib) = x^a e^(ib ln x) for a positive real base */
+        if (_Base > 0)
+            return polar(pow(_Base, _Exponent.real()), _Exponent.imag() * log(_Base));
+        return pow(complex<_Ty>(_Base), _Exponent);
+    }
+
+    template <class _Ty1, class _Ty2>
+    _RTCPP_NODISCARD complex<_Rt_cx_common_t<_Ty1, _Ty2>>
+    pow(
+        const complex<_Ty1> &_Base,
+        const complex<_Ty2> &_Exponent)
+    {
+        using _Common = _Rt_cx_common_t<_Ty1, _Ty2>;
+
+        return pow(complex<_Common>(_Base), complex<_Common>(_Exponent));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires is_arithmetic_v<_Ty2>
+    _RTCPP_NODISCARD complex<_Rt_cx_common_t<_Ty1, _Ty2>>
+    pow(
+        const complex<_Ty1> &_Base,
+        const _Ty2 &_Exponent)
+    {
+        using _Common = _Rt_cx_common_t<_Ty1, _Ty2>;
+
+        return pow(complex<_Common>(_Base), static_cast<_Common>(_Exponent));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires is_arithmetic_v<_Ty1>
+    _RTCPP_NODISCARD complex<_Rt_cx_common_t<_Ty1, _Ty2>>
+    pow(
+        const _Ty1 &_Base,
+        const complex<_Ty2> &_Exponent)
+    {
+        using _Common = _Rt_cx_common_t<_Ty1, _Ty2>;
+
+        return pow(static_cast<_Common>(_Base), complex<_Common>(_Exponent));
+    }
+
+    /* Literals; the suffixes without an underscore belong to the implementation */
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4455)
+#endif
+    inline namespace literals
+    {
+        inline namespace complex_literals
+        {
+            _RTCPP_NODISCARD constexpr complex<long double>
+            operator""il(
+                long double _Value)
+            {
+                return complex<long double>(0.0L, _Value);
+            }
+
+            _RTCPP_NODISCARD constexpr complex<long double>
+            operator""il(
+                unsigned long long _Value)
+            {
+                return complex<long double>(0.0L, static_cast<long double>(_Value));
+            }
+
+            _RTCPP_NODISCARD constexpr complex<double>
+            operator""i(
+                long double _Value)
+            {
+                return complex<double>(0.0, static_cast<double>(_Value));
+            }
+
+            _RTCPP_NODISCARD constexpr complex<double>
+            operator""i(
+                unsigned long long _Value)
+            {
+                return complex<double>(0.0, static_cast<double>(_Value));
+            }
+
+            _RTCPP_NODISCARD constexpr complex<float>
+            operator""if(
+                long double _Value)
+            {
+                return complex<float>(0.0F, static_cast<float>(_Value));
+            }
+
+            _RTCPP_NODISCARD constexpr complex<float>
+            operator""if(
+                unsigned long long _Value)
+            {
+                return complex<float>(0.0F, static_cast<float>(_Value));
+            }
+        }
+    }
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+}

@@ -1,0 +1,4240 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cmath>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/integer_abs.h>
+#include <type_traits>
+#include <errno.h>
+
+/*
+ * math.h declares C++ float and long double overloads at global scope unless _CMATH_ is set, and
+ * defines inline C99 functions that round incorrectly. When this header includes it first, the
+ * overloads are suppressed and the bad inlines are renamed out of the way, so std owns those names.
+ */
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4163 4244 5043)
+#endif
+
+/* float.h and math.h disagree on the exception specifications they give a few functions */
+#include <float.h>
+
+#ifndef _INC_MATH
+#ifndef _CMATH_
+#define _CMATH_
+#endif
+#define _RTCPP_CRT_MATH_OVERLOADS 0
+#define _RTCPP_CMATH_RENAMED 1
+#define round _Rt_crt_round
+#define roundf _Rt_crt_roundf
+#define roundl _Rt_crt_roundl
+#define lround _Rt_crt_lround
+#define lroundf _Rt_crt_lroundf
+#define lroundl _Rt_crt_lroundl
+#define llround _Rt_crt_llround
+#define llroundf _Rt_crt_llroundf
+#define llroundl _Rt_crt_llroundl
+#define rint _Rt_crt_rint
+#define rintf _Rt_crt_rintf
+#define rintl _Rt_crt_rintl
+#define lrint _Rt_crt_lrint
+#define lrintf _Rt_crt_lrintf
+#define lrintl _Rt_crt_lrintl
+#define llrint _Rt_crt_llrint
+#define llrintf _Rt_crt_llrintf
+#define llrintl _Rt_crt_llrintl
+#include <math.h>
+#undef round
+#undef roundf
+#undef roundl
+#undef lround
+#undef lroundf
+#undef lroundl
+#undef llround
+#undef llroundf
+#undef llroundl
+#undef rint
+#undef rintf
+#undef rintl
+#undef lrint
+#undef lrintf
+#undef lrintl
+#undef llrint
+#undef llrintf
+#undef llrintl
+#elif defined(_CMATH_)
+#define _RTCPP_CRT_MATH_OVERLOADS 0
+#define _RTCPP_CMATH_RENAMED 0
+#else
+#define _RTCPP_CRT_MATH_OVERLOADS 1
+#define _RTCPP_CMATH_RENAMED 0
+#endif
+
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+
+/* These are functions in C++ */
+#undef fpclassify
+#undef isfinite
+#undef isinf
+#undef isnan
+#undef isnormal
+#undef signbit
+#undef isgreater
+#undef isgreaterequal
+#undef isless
+#undef islessequal
+#undef islessgreater
+#undef isunordered
+#undef log2
+#undef log2f
+
+#ifndef MATH_ERRNO
+#define MATH_ERRNO 1
+#endif
+#ifndef MATH_ERREXCEPT
+#define MATH_ERREXCEPT 2
+#endif
+#ifndef math_errhandling
+#define math_errhandling MATH_ERRNO
+#endif
+#ifndef FP_ILOGB0
+#define FP_ILOGB0 (-0x7FFFFFFF - 1)
+#endif
+#ifndef FP_ILOGBNAN
+#define FP_ILOGBNAN 0x7FFFFFFF
+#endif
+
+namespace std
+{
+    using ::float_t;
+    using ::double_t;
+
+    /* Integer arguments count as double; otherwise the widest floating argument wins */
+    template <class _Ty>
+    using _Rt_math_arg_t = conditional_t<is_integral_v<_Ty>, double, _Ty>;
+
+    template <class... _Types>
+    using _Rt_math_promote_t = decltype((static_cast<_Rt_math_arg_t<_Types>>(0) + ...));
+
+    /* Bit level classification, shared by the classification functions and src/cmath.cpp */
+
+    _RTCPP_NODISCARD inline unsigned long long
+    _Rt_double_bits(
+        double _Value) noexcept
+    {
+        return __builtin_bit_cast(unsigned long long, _Value);
+    }
+
+    _RTCPP_NODISCARD inline unsigned int
+    _Rt_float_bits(
+        float _Value) noexcept
+    {
+        return __builtin_bit_cast(unsigned int, _Value);
+    }
+
+    _RTCPP_NODISCARD inline int
+    _Rt_classify(
+        double _Value) noexcept
+    {
+        const unsigned long long _Bits = _Rt_double_bits(_Value);
+        const unsigned long long _Exponent = (_Bits >> 52) & 0x7FF;
+        const unsigned long long _Fraction = _Bits & 0xFFFFFFFFFFFFFULL;
+
+        if (_Exponent == 0x7FF)
+            return _Fraction ? FP_NAN : FP_INFINITE;
+        if (_Exponent == 0)
+            return _Fraction ? FP_SUBNORMAL : FP_ZERO;
+        return FP_NORMAL;
+    }
+
+    _RTCPP_NODISCARD inline int
+    _Rt_classify(
+        float _Value) noexcept
+    {
+        const unsigned int _Bits = _Rt_float_bits(_Value);
+        const unsigned int _Exponent = (_Bits >> 23) & 0xFF;
+        const unsigned int _Fraction = _Bits & 0x7FFFFF;
+
+        if (_Exponent == 0xFF)
+            return _Fraction ? FP_NAN : FP_INFINITE;
+        if (_Exponent == 0)
+            return _Fraction ? FP_SUBNORMAL : FP_ZERO;
+        return FP_NORMAL;
+    }
+
+    _RTCPP_NODISCARD inline double
+    _Rt_copysign(
+        double _Magnitude,
+        double _Sign) noexcept
+    {
+        const unsigned long long _Bits =
+            (_Rt_double_bits(_Magnitude) & ~(1ULL << 63)) | (_Rt_double_bits(_Sign) & (1ULL << 63));
+
+        return __builtin_bit_cast(double, _Bits);
+    }
+
+    /* Rounds a double result to float and reports overflow or total underflow through errno */
+    _RTCPP_NODISCARD inline float
+    _Rt_narrow(
+        double _Value) noexcept
+    {
+        const float _Result = static_cast<float>(_Value);
+
+        if (_Rt_classify(_Result) == FP_INFINITE ? _Rt_classify(_Value) != FP_INFINITE : (_Result == 0 && _Value != 0))
+            errno = ERANGE;
+        return _Result;
+    }
+
+    /* Implemented in src/cmath.cpp */
+
+    _RTCPP_NODISCARD double
+    _Rt_cbrt(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_erf(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_erfc(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_tgamma(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_lgamma(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_expm1(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_log1p(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_log2(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_logb(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_acosh(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_asinh(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_atanh(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_nearbyint(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_rint(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_round(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_trunc(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD int
+    _Rt_ilogb(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD long
+    _Rt_lrint(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD long long
+    _Rt_llrint(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD long
+    _Rt_lround(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD long long
+    _Rt_llround(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_remainder(
+        double _Left,
+        double _Right) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_remquo(
+        double _Left,
+        double _Right,
+        int * _Quotient) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_fdim(
+        double _Left,
+        double _Right) noexcept;
+
+    _RTCPP_NODISCARD float
+    _Rt_fdimf(
+        float _Left,
+        float _Right) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_nextafter(
+        double _Left,
+        double _Right) noexcept;
+
+    _RTCPP_NODISCARD float
+    _Rt_nextafterf(
+        float _Left,
+        float _Right) noexcept;
+
+    _RTCPP_NODISCARD float
+    _Rt_nexttowardf(
+        float _Left,
+        double _Right) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_fma(
+        double _X,
+        double _Y,
+        double _Z) noexcept;
+
+    _RTCPP_NODISCARD float
+    _Rt_fmaf(
+        float _X,
+        float _Y,
+        float _Z) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_scalbln(
+        double _Value,
+        long _Exponent) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_hypot3(
+        double _X,
+        double _Y,
+        double _Z) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_nan(
+        const char * _Tag) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_assoc_laguerre(
+        unsigned _Degree,
+        unsigned _Order,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_assoc_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_beta(
+        double _X,
+        double _Y) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_comp_ellint_1(
+        double _K) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_comp_ellint_2(
+        double _K) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_comp_ellint_3(
+        double _K,
+        double _Nu) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_cyl_bessel_i(
+        double _Nu,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_cyl_bessel_j(
+        double _Nu,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_cyl_bessel_k(
+        double _Nu,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_cyl_neumann(
+        double _Nu,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_ellint_1(
+        double _K,
+        double _Phi) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_ellint_2(
+        double _K,
+        double _Phi) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_ellint_3(
+        double _K,
+        double _Nu,
+        double _Phi) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_expint(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_hermite(
+        unsigned _Degree,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_laguerre(
+        unsigned _Degree,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_legendre(
+        unsigned _Degree,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_riemann_zeta(
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_sph_bessel(
+        unsigned _Degree,
+        double _Value) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_sph_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        double _Theta) noexcept;
+
+    _RTCPP_NODISCARD double
+    _Rt_sph_neumann(
+        unsigned _Degree,
+        double _Value) noexcept;
+
+    /* abs; the integer forms come from <rtcpp/integer_abs.h> */
+
+#if _RTCPP_CRT_MATH_OVERLOADS
+    using ::abs;
+#else
+    _RTCPP_NODISCARD inline float
+    abs(
+        float _Value) noexcept
+    {
+        return __builtin_bit_cast(float, _Rt_float_bits(_Value) & 0x7FFFFFFFU);
+    }
+
+    _RTCPP_NODISCARD inline double
+    abs(
+        double _Value) noexcept
+    {
+        return __builtin_bit_cast(double, _Rt_double_bits(_Value) & ~(1ULL << 63));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    abs(
+        long double _Value) noexcept
+    {
+        return abs(static_cast<double>(_Value));
+    }
+#endif
+
+    /* Classification */
+
+    _RTCPP_NODISCARD inline int
+    fpclassify(
+        float _Value) noexcept
+    {
+        return _Rt_classify(_Value);
+    }
+
+    _RTCPP_NODISCARD inline int
+    fpclassify(
+        double _Value) noexcept
+    {
+        return _Rt_classify(_Value);
+    }
+
+    _RTCPP_NODISCARD inline int
+    fpclassify(
+        long double _Value) noexcept
+    {
+        return _Rt_classify(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline int
+    fpclassify(
+        _Ty _Value) noexcept
+    {
+        return _Value == 0 ? FP_ZERO : FP_NORMAL;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isfinite(
+        float _Value) noexcept
+    {
+        return (_Rt_float_bits(_Value) & 0x7F800000U) != 0x7F800000U;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isfinite(
+        double _Value) noexcept
+    {
+        return (_Rt_double_bits(_Value) & 0x7FF0000000000000ULL) != 0x7FF0000000000000ULL;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isfinite(
+        long double _Value) noexcept
+    {
+        return isfinite(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline bool
+    isfinite(
+        _Ty) noexcept
+    {
+        return true;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isinf(
+        float _Value) noexcept
+    {
+        return (_Rt_float_bits(_Value) & 0x7FFFFFFFU) == 0x7F800000U;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isinf(
+        double _Value) noexcept
+    {
+        return (_Rt_double_bits(_Value) & ~(1ULL << 63)) == 0x7FF0000000000000ULL;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isinf(
+        long double _Value) noexcept
+    {
+        return isinf(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline bool
+    isinf(
+        _Ty) noexcept
+    {
+        return false;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isnan(
+        float _Value) noexcept
+    {
+        return (_Rt_float_bits(_Value) & 0x7FFFFFFFU) > 0x7F800000U;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isnan(
+        double _Value) noexcept
+    {
+        return (_Rt_double_bits(_Value) & ~(1ULL << 63)) > 0x7FF0000000000000ULL;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isnan(
+        long double _Value) noexcept
+    {
+        return isnan(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline bool
+    isnan(
+        _Ty) noexcept
+    {
+        return false;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isnormal(
+        float _Value) noexcept
+    {
+        return _Rt_classify(_Value) == FP_NORMAL;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isnormal(
+        double _Value) noexcept
+    {
+        return _Rt_classify(_Value) == FP_NORMAL;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    isnormal(
+        long double _Value) noexcept
+    {
+        return _Rt_classify(static_cast<double>(_Value)) == FP_NORMAL;
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline bool
+    isnormal(
+        _Ty _Value) noexcept
+    {
+        return _Value != 0;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    signbit(
+        float _Value) noexcept
+    {
+        return (_Rt_float_bits(_Value) >> 31) != 0;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    signbit(
+        double _Value) noexcept
+    {
+        return (_Rt_double_bits(_Value) >> 63) != 0;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    signbit(
+        long double _Value) noexcept
+    {
+        return signbit(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline bool
+    signbit(
+        _Ty _Value) noexcept
+    {
+        if constexpr (is_signed_v<_Ty>)
+            return _Value < 0;
+        else
+            return false;
+    }
+
+    /* Quiet comparisons: none of these raise FE_INVALID for a quiet NaN */
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline bool
+    isunordered(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return isnan(static_cast<_Common>(_Left)) || isnan(static_cast<_Common>(_Right));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline bool
+    isgreater(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return !isunordered(_Left, _Right) && static_cast<_Common>(_Left) > static_cast<_Common>(_Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline bool
+    isgreaterequal(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return !isunordered(_Left, _Right) && static_cast<_Common>(_Left) >= static_cast<_Common>(_Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline bool
+    isless(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return !isunordered(_Left, _Right) && static_cast<_Common>(_Left) < static_cast<_Common>(_Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline bool
+    islessequal(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return !isunordered(_Left, _Right) && static_cast<_Common>(_Left) <= static_cast<_Common>(_Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline bool
+    islessgreater(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return !isunordered(_Left, _Right) && static_cast<_Common>(_Left) != static_cast<_Common>(_Right);
+    }
+
+    /* lerp: exact at both ends, monotonic in t, and bounded when the ends straddle zero */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    _Rt_lerp(
+        _Ty _Start,
+        _Ty _End,
+        _Ty _Step) noexcept
+    {
+        if ((_Start <= 0 && _End >= 0) || (_Start >= 0 && _End <= 0))
+            return _Step * _End + (1 - _Step) * _Start;
+
+        if (_Step == 1)
+            return _End;
+
+        /* Past either end the result must not fall back across the end point */
+        const _Ty _Result = _Start + _Step * (_End - _Start);
+        const bool _AboveEnd = (_Step > 1) == (_End > _Start);
+
+        if (_AboveEnd)
+            return _Result > _End ? _Result : _End;
+        return _Result < _End ? _Result : _End;
+    }
+
+    _RTCPP_NODISCARD constexpr float
+    lerp(
+        float _Start,
+        float _End,
+        float _Step) noexcept
+    {
+        return _Rt_lerp(_Start, _End, _Step);
+    }
+
+    _RTCPP_NODISCARD constexpr double
+    lerp(
+        double _Start,
+        double _End,
+        double _Step) noexcept
+    {
+        return _Rt_lerp(_Start, _End, _Step);
+    }
+
+    _RTCPP_NODISCARD constexpr long double
+    lerp(
+        long double _Start,
+        long double _End,
+        long double _Step) noexcept
+    {
+        return _Rt_lerp(_Start, _End, _Step);
+    }
+
+    template <class _Ty1, class _Ty2, class _Ty3>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2> && is_arithmetic_v<_Ty3>)
+    _RTCPP_NODISCARD constexpr _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>
+    lerp(
+        _Ty1 _Start,
+        _Ty2 _End,
+        _Ty3 _Step) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>;
+
+        return _Rt_lerp(static_cast<_Common>(_Start), static_cast<_Common>(_End), static_cast<_Common>(_Step));
+    }
+
+    /* nan */
+
+    _RTCPP_NODISCARD inline double
+    nan(
+        const char *_Tag) noexcept
+    {
+        return _Rt_nan(_Tag);
+    }
+
+    _RTCPP_NODISCARD inline float
+    nanf(
+        const char *_Tag) noexcept
+    {
+        return static_cast<float>(_Rt_nan(_Tag));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nanl(
+        const char *_Tag) noexcept
+    {
+        return _Rt_nan(_Tag);
+    }
+
+    /* Functions the C runtime provides */
+
+    using ::acos;
+    using ::acosf;
+    using ::acosl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    acos(
+        float _Value) noexcept
+    {
+        return ::acosf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    acos(
+        long double _Value) noexcept
+    {
+        return ::acosl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    acos(
+        _Ty _Value) noexcept
+    {
+        return ::acos(static_cast<double>(_Value));
+    }
+
+    using ::asin;
+    using ::asinf;
+    using ::asinl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    asin(
+        float _Value) noexcept
+    {
+        return ::asinf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    asin(
+        long double _Value) noexcept
+    {
+        return ::asinl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    asin(
+        _Ty _Value) noexcept
+    {
+        return ::asin(static_cast<double>(_Value));
+    }
+
+    using ::atan;
+    using ::atanf;
+    using ::atanl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    atan(
+        float _Value) noexcept
+    {
+        return ::atanf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    atan(
+        long double _Value) noexcept
+    {
+        return ::atanl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    atan(
+        _Ty _Value) noexcept
+    {
+        return ::atan(static_cast<double>(_Value));
+    }
+
+    using ::cos;
+    using ::cosf;
+    using ::cosl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    cos(
+        float _Value) noexcept
+    {
+        return ::cosf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cos(
+        long double _Value) noexcept
+    {
+        return ::cosl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    cos(
+        _Ty _Value) noexcept
+    {
+        return ::cos(static_cast<double>(_Value));
+    }
+
+    using ::sin;
+    using ::sinf;
+    using ::sinl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    sin(
+        float _Value) noexcept
+    {
+        return ::sinf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sin(
+        long double _Value) noexcept
+    {
+        return ::sinl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    sin(
+        _Ty _Value) noexcept
+    {
+        return ::sin(static_cast<double>(_Value));
+    }
+
+    using ::tan;
+    using ::tanf;
+    using ::tanl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    tan(
+        float _Value) noexcept
+    {
+        return ::tanf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    tan(
+        long double _Value) noexcept
+    {
+        return ::tanl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    tan(
+        _Ty _Value) noexcept
+    {
+        return ::tan(static_cast<double>(_Value));
+    }
+
+    using ::cosh;
+    using ::coshf;
+    using ::coshl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    cosh(
+        float _Value) noexcept
+    {
+        return ::coshf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cosh(
+        long double _Value) noexcept
+    {
+        return ::coshl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    cosh(
+        _Ty _Value) noexcept
+    {
+        return ::cosh(static_cast<double>(_Value));
+    }
+
+    using ::sinh;
+    using ::sinhf;
+    using ::sinhl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    sinh(
+        float _Value) noexcept
+    {
+        return ::sinhf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sinh(
+        long double _Value) noexcept
+    {
+        return ::sinhl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    sinh(
+        _Ty _Value) noexcept
+    {
+        return ::sinh(static_cast<double>(_Value));
+    }
+
+    using ::tanh;
+    using ::tanhf;
+    using ::tanhl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    tanh(
+        float _Value) noexcept
+    {
+        return ::tanhf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    tanh(
+        long double _Value) noexcept
+    {
+        return ::tanhl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    tanh(
+        _Ty _Value) noexcept
+    {
+        return ::tanh(static_cast<double>(_Value));
+    }
+
+    using ::exp;
+    using ::expf;
+    using ::expl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    exp(
+        float _Value) noexcept
+    {
+        return ::expf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    exp(
+        long double _Value) noexcept
+    {
+        return ::expl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    exp(
+        _Ty _Value) noexcept
+    {
+        return ::exp(static_cast<double>(_Value));
+    }
+
+    using ::log;
+    using ::logf;
+    using ::logl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    log(
+        float _Value) noexcept
+    {
+        return ::logf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    log(
+        long double _Value) noexcept
+    {
+        return ::logl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    log(
+        _Ty _Value) noexcept
+    {
+        return ::log(static_cast<double>(_Value));
+    }
+
+    using ::log10;
+    using ::log10f;
+    using ::log10l;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    log10(
+        float _Value) noexcept
+    {
+        return ::log10f(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    log10(
+        long double _Value) noexcept
+    {
+        return ::log10l(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    log10(
+        _Ty _Value) noexcept
+    {
+        return ::log10(static_cast<double>(_Value));
+    }
+
+    using ::sqrt;
+    using ::sqrtf;
+    using ::sqrtl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    sqrt(
+        float _Value) noexcept
+    {
+        return ::sqrtf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sqrt(
+        long double _Value) noexcept
+    {
+        return ::sqrtl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    sqrt(
+        _Ty _Value) noexcept
+    {
+        return ::sqrt(static_cast<double>(_Value));
+    }
+
+    using ::fabs;
+    using ::fabsf;
+    using ::fabsl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    fabs(
+        float _Value) noexcept
+    {
+        return ::fabsf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fabs(
+        long double _Value) noexcept
+    {
+        return ::fabsl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    fabs(
+        _Ty _Value) noexcept
+    {
+        return ::fabs(static_cast<double>(_Value));
+    }
+
+    using ::ceil;
+    using ::ceilf;
+    using ::ceill;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    ceil(
+        float _Value) noexcept
+    {
+        return ::ceilf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ceil(
+        long double _Value) noexcept
+    {
+        return ::ceill(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    ceil(
+        _Ty _Value) noexcept
+    {
+        return ::ceil(static_cast<double>(_Value));
+    }
+
+    using ::floor;
+    using ::floorf;
+    using ::floorl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    floor(
+        float _Value) noexcept
+    {
+        return ::floorf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    floor(
+        long double _Value) noexcept
+    {
+        return ::floorl(_Value);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    floor(
+        _Ty _Value) noexcept
+    {
+        return ::floor(static_cast<double>(_Value));
+    }
+
+    using ::atan2;
+    using ::atan2f;
+    using ::atan2l;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    atan2(
+        float _Left,
+        float _Right) noexcept
+    {
+        return ::atan2f(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    atan2(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return ::atan2l(_Left, _Right);
+    }
+#endif
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    atan2(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return atan2(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    using ::fmod;
+    using ::fmodf;
+    using ::fmodl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    fmod(
+        float _Left,
+        float _Right) noexcept
+    {
+        return ::fmodf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fmod(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return ::fmodl(_Left, _Right);
+    }
+#endif
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    fmod(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return fmod(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    using ::pow;
+    using ::powf;
+    using ::powl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    pow(
+        float _Left,
+        float _Right) noexcept
+    {
+        return ::powf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    pow(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return ::powl(_Left, _Right);
+    }
+#endif
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    pow(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return pow(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    using ::hypot;
+    using ::hypotf;
+    using ::hypotl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    hypot(
+        float _Left,
+        float _Right) noexcept
+    {
+        return ::hypotf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    hypot(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return ::hypotl(_Left, _Right);
+    }
+#endif
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    hypot(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return hypot(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    using ::fmax;
+    using ::fmaxf;
+
+    _RTCPP_NODISCARD inline float
+    fmax(
+        float _Left,
+        float _Right) noexcept
+    {
+        return ::fmaxf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fmax(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return ::fmax(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    fmax(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return fmax(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fmaxl(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return fmax(_Left, _Right);
+    }
+
+    using ::fmin;
+    using ::fminf;
+
+    _RTCPP_NODISCARD inline float
+    fmin(
+        float _Left,
+        float _Right) noexcept
+    {
+        return ::fminf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fmin(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return ::fmin(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    fmin(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return fmin(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fminl(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return fmin(_Left, _Right);
+    }
+
+    using ::exp2;
+    using ::exp2f;
+
+    _RTCPP_NODISCARD inline float
+    exp2(
+        float _Value) noexcept
+    {
+        return ::exp2f(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    exp2(
+        long double _Value) noexcept
+    {
+        return ::exp2(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    exp2(
+        _Ty _Value) noexcept
+    {
+        return ::exp2(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    exp2l(
+        long double _Value) noexcept
+    {
+        return exp2(_Value);
+    }
+
+    using ::frexp;
+    using ::frexpf;
+    using ::frexpl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    inline float
+    frexp(
+        float _Value,
+        int * _Exponent) noexcept
+    {
+        return ::frexpf(_Value, _Exponent);
+    }
+
+    inline long double
+    frexp(
+        long double _Value,
+        int * _Exponent) noexcept
+    {
+        return ::frexpl(_Value, _Exponent);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    inline double
+    frexp(
+        _Ty _Value,
+        int * _Exponent) noexcept
+    {
+        return ::frexp(static_cast<double>(_Value), _Exponent);
+    }
+
+    using ::ldexp;
+    using ::ldexpf;
+    using ::ldexpl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    _RTCPP_NODISCARD inline float
+    ldexp(
+        float _Value,
+        int _Exponent) noexcept
+    {
+        return ::ldexpf(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ldexp(
+        long double _Value,
+        int _Exponent) noexcept
+    {
+        return ::ldexpl(_Value, _Exponent);
+    }
+#endif
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    ldexp(
+        _Ty _Value,
+        int _Exponent) noexcept
+    {
+        return ::ldexp(static_cast<double>(_Value), _Exponent);
+    }
+
+    using ::modf;
+    using ::modff;
+    using ::modfl;
+
+#if !_RTCPP_CRT_MATH_OVERLOADS
+    inline float
+    modf(
+        float _Value,
+        float * _Integral) noexcept
+    {
+        return ::modff(_Value, _Integral);
+    }
+
+    inline long double
+    modf(
+        long double _Value,
+        long double * _Integral) noexcept
+    {
+        return ::modfl(_Value, _Integral);
+    }
+#endif
+
+    /* Functions the library implements */
+
+    _RTCPP_NODISCARD inline double
+    cbrt(
+        double _Value) noexcept
+    {
+        return _Rt_cbrt(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    cbrt(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_cbrt(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cbrt(
+        long double _Value) noexcept
+    {
+        return _Rt_cbrt(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    cbrt(
+        _Ty _Value) noexcept
+    {
+        return cbrt(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    cbrtf(
+        float _Value) noexcept
+    {
+        return cbrt(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cbrtl(
+        long double _Value) noexcept
+    {
+        return cbrt(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    erf(
+        double _Value) noexcept
+    {
+        return _Rt_erf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    erf(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_erf(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    erf(
+        long double _Value) noexcept
+    {
+        return _Rt_erf(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    erf(
+        _Ty _Value) noexcept
+    {
+        return erf(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    erff(
+        float _Value) noexcept
+    {
+        return erf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    erfl(
+        long double _Value) noexcept
+    {
+        return erf(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    erfc(
+        double _Value) noexcept
+    {
+        return _Rt_erfc(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    erfc(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_erfc(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    erfc(
+        long double _Value) noexcept
+    {
+        return _Rt_erfc(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    erfc(
+        _Ty _Value) noexcept
+    {
+        return erfc(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    erfcf(
+        float _Value) noexcept
+    {
+        return erfc(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    erfcl(
+        long double _Value) noexcept
+    {
+        return erfc(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    tgamma(
+        double _Value) noexcept
+    {
+        return _Rt_tgamma(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    tgamma(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_tgamma(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    tgamma(
+        long double _Value) noexcept
+    {
+        return _Rt_tgamma(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    tgamma(
+        _Ty _Value) noexcept
+    {
+        return tgamma(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    tgammaf(
+        float _Value) noexcept
+    {
+        return tgamma(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    tgammal(
+        long double _Value) noexcept
+    {
+        return tgamma(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    lgamma(
+        double _Value) noexcept
+    {
+        return _Rt_lgamma(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    lgamma(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_lgamma(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    lgamma(
+        long double _Value) noexcept
+    {
+        return _Rt_lgamma(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    lgamma(
+        _Ty _Value) noexcept
+    {
+        return lgamma(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    lgammaf(
+        float _Value) noexcept
+    {
+        return lgamma(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    lgammal(
+        long double _Value) noexcept
+    {
+        return lgamma(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    expm1(
+        double _Value) noexcept
+    {
+        return _Rt_expm1(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    expm1(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_expm1(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    expm1(
+        long double _Value) noexcept
+    {
+        return _Rt_expm1(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    expm1(
+        _Ty _Value) noexcept
+    {
+        return expm1(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    expm1f(
+        float _Value) noexcept
+    {
+        return expm1(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    expm1l(
+        long double _Value) noexcept
+    {
+        return expm1(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    log1p(
+        double _Value) noexcept
+    {
+        return _Rt_log1p(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    log1p(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_log1p(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    log1p(
+        long double _Value) noexcept
+    {
+        return _Rt_log1p(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    log1p(
+        _Ty _Value) noexcept
+    {
+        return log1p(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    log1pf(
+        float _Value) noexcept
+    {
+        return log1p(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    log1pl(
+        long double _Value) noexcept
+    {
+        return log1p(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    log2(
+        double _Value) noexcept
+    {
+        return _Rt_log2(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    log2(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_log2(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    log2(
+        long double _Value) noexcept
+    {
+        return _Rt_log2(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    log2(
+        _Ty _Value) noexcept
+    {
+        return log2(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    log2f(
+        float _Value) noexcept
+    {
+        return log2(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    log2l(
+        long double _Value) noexcept
+    {
+        return log2(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    logb(
+        double _Value) noexcept
+    {
+        return _Rt_logb(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    logb(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_logb(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    logb(
+        long double _Value) noexcept
+    {
+        return _Rt_logb(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    logb(
+        _Ty _Value) noexcept
+    {
+        return logb(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    logbf(
+        float _Value) noexcept
+    {
+        return logb(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    logbl(
+        long double _Value) noexcept
+    {
+        return logb(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    acosh(
+        double _Value) noexcept
+    {
+        return _Rt_acosh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    acosh(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_acosh(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    acosh(
+        long double _Value) noexcept
+    {
+        return _Rt_acosh(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    acosh(
+        _Ty _Value) noexcept
+    {
+        return acosh(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    acoshf(
+        float _Value) noexcept
+    {
+        return acosh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    acoshl(
+        long double _Value) noexcept
+    {
+        return acosh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    asinh(
+        double _Value) noexcept
+    {
+        return _Rt_asinh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    asinh(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_asinh(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    asinh(
+        long double _Value) noexcept
+    {
+        return _Rt_asinh(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    asinh(
+        _Ty _Value) noexcept
+    {
+        return asinh(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    asinhf(
+        float _Value) noexcept
+    {
+        return asinh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    asinhl(
+        long double _Value) noexcept
+    {
+        return asinh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    atanh(
+        double _Value) noexcept
+    {
+        return _Rt_atanh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    atanh(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_atanh(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    atanh(
+        long double _Value) noexcept
+    {
+        return _Rt_atanh(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    atanh(
+        _Ty _Value) noexcept
+    {
+        return atanh(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    atanhf(
+        float _Value) noexcept
+    {
+        return atanh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    atanhl(
+        long double _Value) noexcept
+    {
+        return atanh(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    nearbyint(
+        double _Value) noexcept
+    {
+        return _Rt_nearbyint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    nearbyint(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_nearbyint(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nearbyint(
+        long double _Value) noexcept
+    {
+        return _Rt_nearbyint(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    nearbyint(
+        _Ty _Value) noexcept
+    {
+        return nearbyint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    nearbyintf(
+        float _Value) noexcept
+    {
+        return nearbyint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nearbyintl(
+        long double _Value) noexcept
+    {
+        return nearbyint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    rint(
+        double _Value) noexcept
+    {
+        return _Rt_rint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    rint(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_rint(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    rint(
+        long double _Value) noexcept
+    {
+        return _Rt_rint(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    rint(
+        _Ty _Value) noexcept
+    {
+        return rint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    rintf(
+        float _Value) noexcept
+    {
+        return rint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    rintl(
+        long double _Value) noexcept
+    {
+        return rint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    round(
+        double _Value) noexcept
+    {
+        return _Rt_round(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    round(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_round(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    round(
+        long double _Value) noexcept
+    {
+        return _Rt_round(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    round(
+        _Ty _Value) noexcept
+    {
+        return round(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    roundf(
+        float _Value) noexcept
+    {
+        return round(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    roundl(
+        long double _Value) noexcept
+    {
+        return round(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    trunc(
+        double _Value) noexcept
+    {
+        return _Rt_trunc(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    trunc(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_trunc(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    trunc(
+        long double _Value) noexcept
+    {
+        return _Rt_trunc(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    trunc(
+        _Ty _Value) noexcept
+    {
+        return trunc(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    truncf(
+        float _Value) noexcept
+    {
+        return trunc(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    truncl(
+        long double _Value) noexcept
+    {
+        return trunc(_Value);
+    }
+
+    _RTCPP_NODISCARD inline int
+    ilogb(
+        double _Value) noexcept
+    {
+        return _Rt_ilogb(_Value);
+    }
+
+    _RTCPP_NODISCARD inline int
+    ilogb(
+        float _Value) noexcept
+    {
+        return _Rt_ilogb(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline int
+    ilogb(
+        long double _Value) noexcept
+    {
+        return _Rt_ilogb(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline int
+    ilogb(
+        _Ty _Value) noexcept
+    {
+        return ilogb(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline int
+    ilogbf(
+        float _Value) noexcept
+    {
+        return ilogb(_Value);
+    }
+
+    _RTCPP_NODISCARD inline int
+    ilogbl(
+        long double _Value) noexcept
+    {
+        return ilogb(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long
+    lrint(
+        double _Value) noexcept
+    {
+        return _Rt_lrint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long
+    lrint(
+        float _Value) noexcept
+    {
+        return _Rt_lrint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long
+    lrint(
+        long double _Value) noexcept
+    {
+        return _Rt_lrint(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline long
+    lrint(
+        _Ty _Value) noexcept
+    {
+        return lrint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long
+    lrintf(
+        float _Value) noexcept
+    {
+        return lrint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long
+    lrintl(
+        long double _Value) noexcept
+    {
+        return lrint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llrint(
+        double _Value) noexcept
+    {
+        return _Rt_llrint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llrint(
+        float _Value) noexcept
+    {
+        return _Rt_llrint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llrint(
+        long double _Value) noexcept
+    {
+        return _Rt_llrint(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline long long
+    llrint(
+        _Ty _Value) noexcept
+    {
+        return llrint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llrintf(
+        float _Value) noexcept
+    {
+        return llrint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llrintl(
+        long double _Value) noexcept
+    {
+        return llrint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long
+    lround(
+        double _Value) noexcept
+    {
+        return _Rt_lround(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long
+    lround(
+        float _Value) noexcept
+    {
+        return _Rt_lround(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long
+    lround(
+        long double _Value) noexcept
+    {
+        return _Rt_lround(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline long
+    lround(
+        _Ty _Value) noexcept
+    {
+        return lround(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long
+    lroundf(
+        float _Value) noexcept
+    {
+        return lround(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long
+    lroundl(
+        long double _Value) noexcept
+    {
+        return lround(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llround(
+        double _Value) noexcept
+    {
+        return _Rt_llround(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llround(
+        float _Value) noexcept
+    {
+        return _Rt_llround(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llround(
+        long double _Value) noexcept
+    {
+        return _Rt_llround(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline long long
+    llround(
+        _Ty _Value) noexcept
+    {
+        return llround(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llroundf(
+        float _Value) noexcept
+    {
+        return llround(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long long
+    llroundl(
+        long double _Value) noexcept
+    {
+        return llround(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    remainder(
+        double _Left,
+        double _Right) noexcept
+    {
+        return _Rt_remainder(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline float
+    remainder(
+        float _Left,
+        float _Right) noexcept
+    {
+        return _Rt_narrow(_Rt_remainder(static_cast<double>(_Left), static_cast<double>(_Right)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    remainder(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_remainder(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    remainder(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return remainder(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline float
+    remainderf(
+        float _Left,
+        float _Right) noexcept
+    {
+        return remainder(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    remainderl(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return remainder(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline double
+    fdim(
+        double _Left,
+        double _Right) noexcept
+    {
+        return _Rt_fdim(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline float
+    fdim(
+        float _Left,
+        float _Right) noexcept
+    {
+        return _Rt_fdimf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fdim(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_fdim(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    fdim(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return fdim(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline float
+    fdimf(
+        float _Left,
+        float _Right) noexcept
+    {
+        return fdim(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fdiml(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return fdim(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline double
+    nextafter(
+        double _Left,
+        double _Right) noexcept
+    {
+        return _Rt_nextafter(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline float
+    nextafter(
+        float _Left,
+        float _Right) noexcept
+    {
+        return _Rt_nextafterf(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nextafter(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_nextafter(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    nextafter(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return nextafter(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline float
+    nextafterf(
+        float _Left,
+        float _Right) noexcept
+    {
+        return nextafter(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nextafterl(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return nextafter(_Left, _Right);
+    }
+
+    using ::copysignf;
+
+#if _RTCPP_CRT_MATH_OVERLOADS
+    using ::copysign;
+#else
+    _RTCPP_NODISCARD inline float
+    copysign(
+        float _Left,
+        float _Right) noexcept
+    {
+        return _Rt_narrow(_Rt_copysign(_Left, _Right));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    copysign(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_copysign(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+#endif
+
+    _RTCPP_NODISCARD inline double
+    copysign(
+        double _Left,
+        double _Right) noexcept
+    {
+        return _Rt_copysign(_Left, _Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    copysign(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return copysign(static_cast<_Common>(_Left), static_cast<_Common>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    copysignl(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return copysign(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline double
+    remquo(
+        double _Left,
+        double _Right,
+        int * _Quotient) noexcept
+    {
+        return _Rt_remquo(_Left, _Right, _Quotient);
+    }
+
+    _RTCPP_NODISCARD inline float
+    remquo(
+        float _Left,
+        float _Right,
+        int * _Quotient) noexcept
+    {
+        return _Rt_narrow(_Rt_remquo(static_cast<double>(_Left), static_cast<double>(_Right), _Quotient));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    remquo(
+        long double _Left,
+        long double _Right,
+        int * _Quotient) noexcept
+    {
+        return _Rt_remquo(static_cast<double>(_Left), static_cast<double>(_Right), _Quotient);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    remquo(
+        _Ty1 _Left,
+        _Ty2 _Right,
+        int * _Quotient) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return remquo(static_cast<_Common>(_Left), static_cast<_Common>(_Right), _Quotient);
+    }
+
+    _RTCPP_NODISCARD inline float
+    remquof(
+        float _Left,
+        float _Right,
+        int * _Quotient) noexcept
+    {
+        return remquo(_Left, _Right, _Quotient);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    remquol(
+        long double _Left,
+        long double _Right,
+        int * _Quotient) noexcept
+    {
+        return remquo(_Left, _Right, _Quotient);
+    }
+
+    _RTCPP_NODISCARD inline double
+    fma(
+        double _X,
+        double _Y,
+        double _Z) noexcept
+    {
+        return _Rt_fma(_X, _Y, _Z);
+    }
+
+    _RTCPP_NODISCARD inline float
+    fma(
+        float _X,
+        float _Y,
+        float _Z) noexcept
+    {
+        return _Rt_fmaf(_X, _Y, _Z);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fma(
+        long double _X,
+        long double _Y,
+        long double _Z) noexcept
+    {
+        return _Rt_fma(static_cast<double>(_X), static_cast<double>(_Y), static_cast<double>(_Z));
+    }
+
+    template <class _Ty1, class _Ty2, class _Ty3>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2> && is_arithmetic_v<_Ty3>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>
+    fma(
+        _Ty1 _X,
+        _Ty2 _Y,
+        _Ty3 _Z) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>;
+
+        return fma(static_cast<_Common>(_X), static_cast<_Common>(_Y), static_cast<_Common>(_Z));
+    }
+
+    _RTCPP_NODISCARD inline float
+    fmaf(
+        float _X,
+        float _Y,
+        float _Z) noexcept
+    {
+        return fma(_X, _Y, _Z);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    fmal(
+        long double _X,
+        long double _Y,
+        long double _Z) noexcept
+    {
+        return fma(_X, _Y, _Z);
+    }
+
+    _RTCPP_NODISCARD inline double
+    scalbn(
+        double _Value,
+        int _Exponent) noexcept
+    {
+        return _Rt_scalbln(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline float
+    scalbn(
+        float _Value,
+        int _Exponent) noexcept
+    {
+        return _Rt_narrow(_Rt_scalbln(static_cast<double>(_Value), _Exponent));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    scalbn(
+        long double _Value,
+        int _Exponent) noexcept
+    {
+        return _Rt_scalbln(static_cast<double>(_Value), _Exponent);
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    scalbn(
+        _Ty _Value,
+        int _Exponent) noexcept
+    {
+        return scalbn(static_cast<double>(_Value), _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline float
+    scalbnf(
+        float _Value,
+        int _Exponent) noexcept
+    {
+        return scalbn(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    scalbnl(
+        long double _Value,
+        int _Exponent) noexcept
+    {
+        return scalbn(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline double
+    scalbln(
+        double _Value,
+        long _Exponent) noexcept
+    {
+        return _Rt_scalbln(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline float
+    scalbln(
+        float _Value,
+        long _Exponent) noexcept
+    {
+        return _Rt_narrow(_Rt_scalbln(static_cast<double>(_Value), _Exponent));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    scalbln(
+        long double _Value,
+        long _Exponent) noexcept
+    {
+        return _Rt_scalbln(static_cast<double>(_Value), _Exponent);
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    scalbln(
+        _Ty _Value,
+        long _Exponent) noexcept
+    {
+        return scalbln(static_cast<double>(_Value), _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline float
+    scalblnf(
+        float _Value,
+        long _Exponent) noexcept
+    {
+        return scalbln(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    scalblnl(
+        long double _Value,
+        long _Exponent) noexcept
+    {
+        return scalbln(_Value, _Exponent);
+    }
+
+    _RTCPP_NODISCARD inline double
+    nexttoward(
+        double _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_nextafter(_Left, static_cast<double>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline float
+    nexttoward(
+        float _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_nexttowardf(_Left, static_cast<double>(_Right));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nexttoward(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return _Rt_nextafter(static_cast<double>(_Left), static_cast<double>(_Right));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    nexttoward(
+        _Ty _Left,
+        long double _Right) noexcept
+    {
+        return nexttoward(static_cast<double>(_Left), _Right);
+    }
+
+    _RTCPP_NODISCARD inline float
+    nexttowardf(
+        float _Left,
+        long double _Right) noexcept
+    {
+        return nexttoward(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    nexttowardl(
+        long double _Left,
+        long double _Right) noexcept
+    {
+        return nexttoward(_Left, _Right);
+    }
+
+    _RTCPP_NODISCARD inline double
+    hypot(
+        double _X,
+        double _Y,
+        double _Z) noexcept
+    {
+        return _Rt_hypot3(_X, _Y, _Z);
+    }
+
+    _RTCPP_NODISCARD inline float
+    hypot(
+        float _X,
+        float _Y,
+        float _Z) noexcept
+    {
+        return _Rt_narrow(_Rt_hypot3(_X, _Y, _Z));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    hypot(
+        long double _X,
+        long double _Y,
+        long double _Z) noexcept
+    {
+        return _Rt_hypot3(static_cast<double>(_X), static_cast<double>(_Y), static_cast<double>(_Z));
+    }
+
+    template <class _Ty1, class _Ty2, class _Ty3>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2> && is_arithmetic_v<_Ty3>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>
+    hypot(
+        _Ty1 _X,
+        _Ty2 _Y,
+        _Ty3 _Z) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>;
+
+        return hypot(static_cast<_Common>(_X), static_cast<_Common>(_Y), static_cast<_Common>(_Z));
+    }
+
+    /* Mathematical special functions */
+
+    _RTCPP_NODISCARD inline double
+    assoc_laguerre(
+        unsigned _Degree,
+        unsigned _Order,
+        double _Value) noexcept
+    {
+        return _Rt_assoc_laguerre(_Degree, _Order, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    assoc_laguerre(
+        unsigned _Degree,
+        unsigned _Order,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_assoc_laguerre(_Degree, _Order, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    assoc_laguerre(
+        unsigned _Degree,
+        unsigned _Order,
+        long double _Value) noexcept
+    {
+        return _Rt_assoc_laguerre(_Degree, _Order, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    assoc_laguerre(
+        unsigned _Degree,
+        unsigned _Order,
+        _Ty _Value) noexcept
+    {
+        return assoc_laguerre(_Degree, _Order, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    assoc_laguerref(
+        unsigned _Degree,
+        unsigned _Order,
+        float _Value) noexcept
+    {
+        return assoc_laguerre(_Degree, _Order, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    assoc_laguerrel(
+        unsigned _Degree,
+        unsigned _Order,
+        long double _Value) noexcept
+    {
+        return assoc_laguerre(_Degree, _Order, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    assoc_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        double _Value) noexcept
+    {
+        return _Rt_assoc_legendre(_Degree, _Order, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    assoc_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_assoc_legendre(_Degree, _Order, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    assoc_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        long double _Value) noexcept
+    {
+        return _Rt_assoc_legendre(_Degree, _Order, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    assoc_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        _Ty _Value) noexcept
+    {
+        return assoc_legendre(_Degree, _Order, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    assoc_legendref(
+        unsigned _Degree,
+        unsigned _Order,
+        float _Value) noexcept
+    {
+        return assoc_legendre(_Degree, _Order, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    assoc_legendrel(
+        unsigned _Degree,
+        unsigned _Order,
+        long double _Value) noexcept
+    {
+        return assoc_legendre(_Degree, _Order, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    beta(
+        double _X,
+        double _Y) noexcept
+    {
+        return _Rt_beta(_X, _Y);
+    }
+
+    _RTCPP_NODISCARD inline float
+    beta(
+        float _X,
+        float _Y) noexcept
+    {
+        return _Rt_narrow(_Rt_beta(static_cast<double>(_X), static_cast<double>(_Y)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    beta(
+        long double _X,
+        long double _Y) noexcept
+    {
+        return _Rt_beta(static_cast<double>(_X), static_cast<double>(_Y));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    beta(
+        _Ty1 _X,
+        _Ty2 _Y) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return beta(static_cast<_Common>(_X), static_cast<_Common>(_Y));
+    }
+
+    _RTCPP_NODISCARD inline float
+    betaf(
+        float _X,
+        float _Y) noexcept
+    {
+        return beta(_X, _Y);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    betal(
+        long double _X,
+        long double _Y) noexcept
+    {
+        return beta(_X, _Y);
+    }
+
+    _RTCPP_NODISCARD inline double
+    comp_ellint_1(
+        double _K) noexcept
+    {
+        return _Rt_comp_ellint_1(_K);
+    }
+
+    _RTCPP_NODISCARD inline float
+    comp_ellint_1(
+        float _K) noexcept
+    {
+        return _Rt_narrow(_Rt_comp_ellint_1(static_cast<double>(_K)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    comp_ellint_1(
+        long double _K) noexcept
+    {
+        return _Rt_comp_ellint_1(static_cast<double>(_K));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    comp_ellint_1(
+        _Ty _K) noexcept
+    {
+        return comp_ellint_1(static_cast<double>(_K));
+    }
+
+    _RTCPP_NODISCARD inline float
+    comp_ellint_1f(
+        float _K) noexcept
+    {
+        return comp_ellint_1(_K);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    comp_ellint_1l(
+        long double _K) noexcept
+    {
+        return comp_ellint_1(_K);
+    }
+
+    _RTCPP_NODISCARD inline double
+    comp_ellint_2(
+        double _K) noexcept
+    {
+        return _Rt_comp_ellint_2(_K);
+    }
+
+    _RTCPP_NODISCARD inline float
+    comp_ellint_2(
+        float _K) noexcept
+    {
+        return _Rt_narrow(_Rt_comp_ellint_2(static_cast<double>(_K)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    comp_ellint_2(
+        long double _K) noexcept
+    {
+        return _Rt_comp_ellint_2(static_cast<double>(_K));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    comp_ellint_2(
+        _Ty _K) noexcept
+    {
+        return comp_ellint_2(static_cast<double>(_K));
+    }
+
+    _RTCPP_NODISCARD inline float
+    comp_ellint_2f(
+        float _K) noexcept
+    {
+        return comp_ellint_2(_K);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    comp_ellint_2l(
+        long double _K) noexcept
+    {
+        return comp_ellint_2(_K);
+    }
+
+    _RTCPP_NODISCARD inline double
+    comp_ellint_3(
+        double _K,
+        double _Nu) noexcept
+    {
+        return _Rt_comp_ellint_3(_K, _Nu);
+    }
+
+    _RTCPP_NODISCARD inline float
+    comp_ellint_3(
+        float _K,
+        float _Nu) noexcept
+    {
+        return _Rt_narrow(_Rt_comp_ellint_3(static_cast<double>(_K), static_cast<double>(_Nu)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    comp_ellint_3(
+        long double _K,
+        long double _Nu) noexcept
+    {
+        return _Rt_comp_ellint_3(static_cast<double>(_K), static_cast<double>(_Nu));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    comp_ellint_3(
+        _Ty1 _K,
+        _Ty2 _Nu) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return comp_ellint_3(static_cast<_Common>(_K), static_cast<_Common>(_Nu));
+    }
+
+    _RTCPP_NODISCARD inline float
+    comp_ellint_3f(
+        float _K,
+        float _Nu) noexcept
+    {
+        return comp_ellint_3(_K, _Nu);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    comp_ellint_3l(
+        long double _K,
+        long double _Nu) noexcept
+    {
+        return comp_ellint_3(_K, _Nu);
+    }
+
+    _RTCPP_NODISCARD inline double
+    cyl_bessel_i(
+        double _Nu,
+        double _Value) noexcept
+    {
+        return _Rt_cyl_bessel_i(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_bessel_i(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_cyl_bessel_i(static_cast<double>(_Nu), static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_bessel_i(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return _Rt_cyl_bessel_i(static_cast<double>(_Nu), static_cast<double>(_Value));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    cyl_bessel_i(
+        _Ty1 _Nu,
+        _Ty2 _Value) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return cyl_bessel_i(static_cast<_Common>(_Nu), static_cast<_Common>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_bessel_if(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return cyl_bessel_i(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_bessel_il(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return cyl_bessel_i(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    cyl_bessel_j(
+        double _Nu,
+        double _Value) noexcept
+    {
+        return _Rt_cyl_bessel_j(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_bessel_j(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_cyl_bessel_j(static_cast<double>(_Nu), static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_bessel_j(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return _Rt_cyl_bessel_j(static_cast<double>(_Nu), static_cast<double>(_Value));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    cyl_bessel_j(
+        _Ty1 _Nu,
+        _Ty2 _Value) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return cyl_bessel_j(static_cast<_Common>(_Nu), static_cast<_Common>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_bessel_jf(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return cyl_bessel_j(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_bessel_jl(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return cyl_bessel_j(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    cyl_bessel_k(
+        double _Nu,
+        double _Value) noexcept
+    {
+        return _Rt_cyl_bessel_k(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_bessel_k(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_cyl_bessel_k(static_cast<double>(_Nu), static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_bessel_k(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return _Rt_cyl_bessel_k(static_cast<double>(_Nu), static_cast<double>(_Value));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    cyl_bessel_k(
+        _Ty1 _Nu,
+        _Ty2 _Value) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return cyl_bessel_k(static_cast<_Common>(_Nu), static_cast<_Common>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_bessel_kf(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return cyl_bessel_k(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_bessel_kl(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return cyl_bessel_k(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    cyl_neumann(
+        double _Nu,
+        double _Value) noexcept
+    {
+        return _Rt_cyl_neumann(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_neumann(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_cyl_neumann(static_cast<double>(_Nu), static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_neumann(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return _Rt_cyl_neumann(static_cast<double>(_Nu), static_cast<double>(_Value));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    cyl_neumann(
+        _Ty1 _Nu,
+        _Ty2 _Value) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return cyl_neumann(static_cast<_Common>(_Nu), static_cast<_Common>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    cyl_neumannf(
+        float _Nu,
+        float _Value) noexcept
+    {
+        return cyl_neumann(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    cyl_neumannl(
+        long double _Nu,
+        long double _Value) noexcept
+    {
+        return cyl_neumann(_Nu, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    ellint_1(
+        double _K,
+        double _Phi) noexcept
+    {
+        return _Rt_ellint_1(_K, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline float
+    ellint_1(
+        float _K,
+        float _Phi) noexcept
+    {
+        return _Rt_narrow(_Rt_ellint_1(static_cast<double>(_K), static_cast<double>(_Phi)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ellint_1(
+        long double _K,
+        long double _Phi) noexcept
+    {
+        return _Rt_ellint_1(static_cast<double>(_K), static_cast<double>(_Phi));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    ellint_1(
+        _Ty1 _K,
+        _Ty2 _Phi) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return ellint_1(static_cast<_Common>(_K), static_cast<_Common>(_Phi));
+    }
+
+    _RTCPP_NODISCARD inline float
+    ellint_1f(
+        float _K,
+        float _Phi) noexcept
+    {
+        return ellint_1(_K, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ellint_1l(
+        long double _K,
+        long double _Phi) noexcept
+    {
+        return ellint_1(_K, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline double
+    ellint_2(
+        double _K,
+        double _Phi) noexcept
+    {
+        return _Rt_ellint_2(_K, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline float
+    ellint_2(
+        float _K,
+        float _Phi) noexcept
+    {
+        return _Rt_narrow(_Rt_ellint_2(static_cast<double>(_K), static_cast<double>(_Phi)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ellint_2(
+        long double _K,
+        long double _Phi) noexcept
+    {
+        return _Rt_ellint_2(static_cast<double>(_K), static_cast<double>(_Phi));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2>
+    ellint_2(
+        _Ty1 _K,
+        _Ty2 _Phi) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2>;
+
+        return ellint_2(static_cast<_Common>(_K), static_cast<_Common>(_Phi));
+    }
+
+    _RTCPP_NODISCARD inline float
+    ellint_2f(
+        float _K,
+        float _Phi) noexcept
+    {
+        return ellint_2(_K, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ellint_2l(
+        long double _K,
+        long double _Phi) noexcept
+    {
+        return ellint_2(_K, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline double
+    ellint_3(
+        double _K,
+        double _Nu,
+        double _Phi) noexcept
+    {
+        return _Rt_ellint_3(_K, _Nu, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline float
+    ellint_3(
+        float _K,
+        float _Nu,
+        float _Phi) noexcept
+    {
+        return _Rt_narrow(_Rt_ellint_3(static_cast<double>(_K), static_cast<double>(_Nu), static_cast<double>(_Phi)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ellint_3(
+        long double _K,
+        long double _Nu,
+        long double _Phi) noexcept
+    {
+        return _Rt_ellint_3(static_cast<double>(_K), static_cast<double>(_Nu), static_cast<double>(_Phi));
+    }
+
+    template <class _Ty1, class _Ty2, class _Ty3>
+        requires(is_arithmetic_v<_Ty1> && is_arithmetic_v<_Ty2> && is_arithmetic_v<_Ty3>)
+    _RTCPP_NODISCARD inline _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>
+    ellint_3(
+        _Ty1 _K,
+        _Ty2 _Nu,
+        _Ty3 _Phi) noexcept
+    {
+        using _Common = _Rt_math_promote_t<_Ty1, _Ty2, _Ty3>;
+
+        return ellint_3(static_cast<_Common>(_K), static_cast<_Common>(_Nu), static_cast<_Common>(_Phi));
+    }
+
+    _RTCPP_NODISCARD inline float
+    ellint_3f(
+        float _K,
+        float _Nu,
+        float _Phi) noexcept
+    {
+        return ellint_3(_K, _Nu, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    ellint_3l(
+        long double _K,
+        long double _Nu,
+        long double _Phi) noexcept
+    {
+        return ellint_3(_K, _Nu, _Phi);
+    }
+
+    _RTCPP_NODISCARD inline double
+    expint(
+        double _Value) noexcept
+    {
+        return _Rt_expint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    expint(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_expint(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    expint(
+        long double _Value) noexcept
+    {
+        return _Rt_expint(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    expint(
+        _Ty _Value) noexcept
+    {
+        return expint(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    expintf(
+        float _Value) noexcept
+    {
+        return expint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    expintl(
+        long double _Value) noexcept
+    {
+        return expint(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    hermite(
+        unsigned _Degree,
+        double _Value) noexcept
+    {
+        return _Rt_hermite(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    hermite(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_hermite(_Degree, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    hermite(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return _Rt_hermite(_Degree, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    hermite(
+        unsigned _Degree,
+        _Ty _Value) noexcept
+    {
+        return hermite(_Degree, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    hermitef(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return hermite(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    hermitel(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return hermite(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    laguerre(
+        unsigned _Degree,
+        double _Value) noexcept
+    {
+        return _Rt_laguerre(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    laguerre(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_laguerre(_Degree, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    laguerre(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return _Rt_laguerre(_Degree, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    laguerre(
+        unsigned _Degree,
+        _Ty _Value) noexcept
+    {
+        return laguerre(_Degree, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    laguerref(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return laguerre(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    laguerrel(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return laguerre(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    legendre(
+        unsigned _Degree,
+        double _Value) noexcept
+    {
+        return _Rt_legendre(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    legendre(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_legendre(_Degree, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    legendre(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return _Rt_legendre(_Degree, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    legendre(
+        unsigned _Degree,
+        _Ty _Value) noexcept
+    {
+        return legendre(_Degree, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    legendref(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return legendre(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    legendrel(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return legendre(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    riemann_zeta(
+        double _Value) noexcept
+    {
+        return _Rt_riemann_zeta(_Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    riemann_zeta(
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_riemann_zeta(static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    riemann_zeta(
+        long double _Value) noexcept
+    {
+        return _Rt_riemann_zeta(static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    riemann_zeta(
+        _Ty _Value) noexcept
+    {
+        return riemann_zeta(static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    riemann_zetaf(
+        float _Value) noexcept
+    {
+        return riemann_zeta(_Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    riemann_zetal(
+        long double _Value) noexcept
+    {
+        return riemann_zeta(_Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    sph_bessel(
+        unsigned _Degree,
+        double _Value) noexcept
+    {
+        return _Rt_sph_bessel(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    sph_bessel(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_sph_bessel(_Degree, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sph_bessel(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return _Rt_sph_bessel(_Degree, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    sph_bessel(
+        unsigned _Degree,
+        _Ty _Value) noexcept
+    {
+        return sph_bessel(_Degree, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    sph_besself(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return sph_bessel(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sph_bessell(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return sph_bessel(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline double
+    sph_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        double _Theta) noexcept
+    {
+        return _Rt_sph_legendre(_Degree, _Order, _Theta);
+    }
+
+    _RTCPP_NODISCARD inline float
+    sph_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        float _Theta) noexcept
+    {
+        return _Rt_narrow(_Rt_sph_legendre(_Degree, _Order, static_cast<double>(_Theta)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sph_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        long double _Theta) noexcept
+    {
+        return _Rt_sph_legendre(_Degree, _Order, static_cast<double>(_Theta));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    sph_legendre(
+        unsigned _Degree,
+        unsigned _Order,
+        _Ty _Theta) noexcept
+    {
+        return sph_legendre(_Degree, _Order, static_cast<double>(_Theta));
+    }
+
+    _RTCPP_NODISCARD inline float
+    sph_legendref(
+        unsigned _Degree,
+        unsigned _Order,
+        float _Theta) noexcept
+    {
+        return sph_legendre(_Degree, _Order, _Theta);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sph_legendrel(
+        unsigned _Degree,
+        unsigned _Order,
+        long double _Theta) noexcept
+    {
+        return sph_legendre(_Degree, _Order, _Theta);
+    }
+
+    _RTCPP_NODISCARD inline double
+    sph_neumann(
+        unsigned _Degree,
+        double _Value) noexcept
+    {
+        return _Rt_sph_neumann(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline float
+    sph_neumann(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return _Rt_narrow(_Rt_sph_neumann(_Degree, static_cast<double>(_Value)));
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sph_neumann(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return _Rt_sph_neumann(_Degree, static_cast<double>(_Value));
+    }
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD inline double
+    sph_neumann(
+        unsigned _Degree,
+        _Ty _Value) noexcept
+    {
+        return sph_neumann(_Degree, static_cast<double>(_Value));
+    }
+
+    _RTCPP_NODISCARD inline float
+    sph_neumannf(
+        unsigned _Degree,
+        float _Value) noexcept
+    {
+        return sph_neumann(_Degree, _Value);
+    }
+
+    _RTCPP_NODISCARD inline long double
+    sph_neumannl(
+        unsigned _Degree,
+        long double _Value) noexcept
+    {
+        return sph_neumann(_Degree, _Value);
+    }
+}
+
+/* C names the runtime lacks or gets wrong, also given global scope as the C header would */
+using std::fpclassify;
+using std::isfinite;
+using std::isinf;
+using std::isnan;
+using std::isnormal;
+using std::signbit;
+using std::isgreater;
+using std::isgreaterequal;
+using std::isless;
+using std::islessequal;
+using std::islessgreater;
+using std::isunordered;
+using std::cbrt;
+using std::cbrtf;
+using std::cbrtl;
+using std::erf;
+using std::erff;
+using std::erfl;
+using std::erfc;
+using std::erfcf;
+using std::erfcl;
+using std::tgamma;
+using std::tgammaf;
+using std::tgammal;
+using std::lgamma;
+using std::lgammaf;
+using std::lgammal;
+using std::expm1;
+using std::expm1f;
+using std::expm1l;
+using std::log1p;
+using std::log1pf;
+using std::log1pl;
+using std::log2;
+using std::log2f;
+using std::log2l;
+using std::logb;
+using std::logbf;
+using std::logbl;
+using std::ilogb;
+using std::ilogbf;
+using std::ilogbl;
+using std::acosh;
+using std::acoshf;
+using std::acoshl;
+using std::asinh;
+using std::asinhf;
+using std::asinhl;
+using std::atanh;
+using std::atanhf;
+using std::atanhl;
+using std::nearbyint;
+using std::nearbyintf;
+using std::nearbyintl;
+using std::trunc;
+using std::truncf;
+using std::truncl;
+using std::remainder;
+using std::remainderf;
+using std::remainderl;
+using std::remquo;
+using std::remquof;
+using std::remquol;
+using std::nextafter;
+using std::nextafterf;
+using std::nextafterl;
+using std::fdim;
+using std::fdimf;
+using std::fdiml;
+using std::fma;
+using std::fmaf;
+using std::fmal;
+using std::scalbn;
+using std::scalbnf;
+using std::scalbnl;
+using std::scalbln;
+using std::scalblnf;
+using std::scalblnl;
+using std::nexttoward;
+using std::nexttowardf;
+using std::nexttowardl;
+using std::nan;
+using std::nanf;
+using std::nanl;
+using std::copysign;
+using std::copysignl;
+
+#if _RTCPP_CMATH_RENAMED
+using std::round;
+using std::roundf;
+using std::roundl;
+using std::lround;
+using std::lroundf;
+using std::lroundl;
+using std::llround;
+using std::llroundf;
+using std::llroundl;
+using std::rint;
+using std::rintf;
+using std::rintl;
+using std::lrint;
+using std::lrintf;
+using std::lrintl;
+using std::llrint;
+using std::llrintf;
+using std::llrintl;
+#endif
+
+#undef _RTCPP_CMATH_RENAMED

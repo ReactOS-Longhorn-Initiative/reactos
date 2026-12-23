@@ -1,0 +1,38 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cstring>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <string.h>
+
+namespace std
+{
+    using ::size_t;
+    using ::memcpy;
+    using ::memmove;
+    using ::memset;
+    using ::memcmp;
+    using ::memchr;
+    using ::strcpy;
+    using ::strncpy;
+    using ::strcat;
+    using ::strncat;
+    using ::strcmp;
+    using ::strncmp;
+    using ::strcoll;
+    using ::strxfrm;
+    using ::strchr;
+    using ::strrchr;
+    using ::strspn;
+    using ::strcspn;
+    using ::strpbrk;
+    using ::strstr;
+    using ::strtok;
+    using ::strerror;
+    using ::strlen;
+}

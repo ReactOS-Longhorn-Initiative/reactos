@@ -1,0 +1,958 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <unordered_map>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/comparisons.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/hash_table.h>
+#include <rtcpp/node_container.h>
+#include <rtcpp/throw.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <tuple>
+#include <utility>
+
+namespace std
+{
+    template <class _Key, class _Ty, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>,
+              class _Alloc = allocator<pair<const _Key, _Ty>>>
+    class unordered_map;
+
+    template <class _Key, class _Ty, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>,
+              class _Alloc = allocator<pair<const _Key, _Ty>>>
+    class unordered_multimap;
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc, bool _Is_multi>
+    struct _Rt_unordered_map_traits
+    {
+        using key_type = _Key;
+        using value_type = pair<const _Key, _Ty>;
+        using hasher = _Hash;
+        using key_equal = _Pred;
+        using allocator_type = _Alloc;
+
+        static constexpr bool _Multi = _Is_multi;
+        static constexpr bool _Is_set = false;
+
+        static const _Key &
+        _Key_of(
+            const value_type &_Value) noexcept
+        {
+            return _Value.first;
+        }
+    };
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc>
+    class unordered_map : public _Rt_hash_table<_Rt_unordered_map_traits<_Key, _Ty, _Hash, _Pred, _Alloc, false>>
+    {
+        using _Base = _Rt_hash_table<_Rt_unordered_map_traits<_Key, _Ty, _Hash, _Pred, _Alloc, false>>;
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        using key_type = _Key;
+        using mapped_type = _Ty;
+        using value_type = pair<const _Key, _Ty>;
+        using hasher = _Hash;
+        using key_equal = _Pred;
+        using allocator_type = _Alloc;
+        using typename _Base::pointer;
+        using typename _Base::const_pointer;
+        using typename _Base::reference;
+        using typename _Base::const_reference;
+        using typename _Base::size_type;
+        using typename _Base::difference_type;
+        using typename _Base::iterator;
+        using typename _Base::const_iterator;
+        using typename _Base::local_iterator;
+        using typename _Base::const_local_iterator;
+        using node_type = _Rt_map_node_handle<_Rt_hash_node<value_type>, _Alloc, _Key, _Ty>;
+        using insert_return_type = _Rt_insert_return<iterator, node_type>;
+
+        /* Construction */
+
+        unordered_map() : _Base()
+        {
+        }
+
+        explicit unordered_map(
+            size_type _Buckets,
+            const hasher &_Hasher_value = hasher(),
+            const key_equal &_Equal_value = key_equal(),
+            const allocator_type &_Allocator = allocator_type()) : _Base(_Buckets, _Hasher_value, _Equal_value, _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        unordered_map(
+            _Iter _First,
+            _Iter _Last,
+            size_type _Buckets = 0,
+            const hasher &_Hasher_value = hasher(),
+            const key_equal &_Equal_value = key_equal(),
+            const allocator_type &_Allocator = allocator_type()) : _Base(_Buckets, _Hasher_value, _Equal_value, _Allocator)
+        {
+            insert(_First, _Last);
+        }
+
+        unordered_map(
+            const unordered_map &_Other) : _Base(_Other, _Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+        }
+
+        unordered_map(
+            unordered_map &&_Other) noexcept(is_nothrow_move_constructible_v<_Hash> && is_nothrow_move_constructible_v<_Pred>)
+            : _Base(static_cast<_Base &&>(_Other))
+        {
+        }
+
+        explicit unordered_map(
+            const allocator_type &_Allocator) : _Base(0, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        unordered_map(
+            const unordered_map &_Other,
+            const type_identity_t<allocator_type> &_Allocator) : _Base(_Other, _Allocator)
+        {
+        }
+
+        unordered_map(
+            unordered_map &&_Other,
+            const type_identity_t<allocator_type> &_Allocator) : _Base(static_cast<_Base &&>(_Other), _Allocator)
+        {
+        }
+
+        unordered_map(
+            initializer_list<value_type> _List,
+            size_type _Buckets = 0,
+            const hasher &_Hasher_value = hasher(),
+            const key_equal &_Equal_value = key_equal(),
+            const allocator_type &_Allocator = allocator_type()) : _Base(_Buckets, _Hasher_value, _Equal_value, _Allocator)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        unordered_map(
+            size_type _Buckets,
+            const allocator_type &_Allocator) : unordered_map(_Buckets, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        unordered_map(
+            size_type _Buckets,
+            const hasher &_Hasher_value,
+            const allocator_type &_Allocator) : unordered_map(_Buckets, _Hasher_value, key_equal(), _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        unordered_map(
+            _Iter _First,
+            _Iter _Last,
+            size_type _Buckets,
+            const allocator_type &_Allocator) : unordered_map(_First, _Last, _Buckets, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        unordered_map(
+            _Iter _First,
+            _Iter _Last,
+            size_type _Buckets,
+            const hasher &_Hasher_value,
+            const allocator_type &_Allocator) : unordered_map(_First, _Last, _Buckets, _Hasher_value, key_equal(), _Allocator)
+        {
+        }
+
+        unordered_map(
+            initializer_list<value_type> _List,
+            size_type _Buckets,
+            const allocator_type &_Allocator) : unordered_map(_List, _Buckets, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        unordered_map(
+            initializer_list<value_type> _List,
+            size_type _Buckets,
+            const hasher &_Hasher_value,
+            const allocator_type &_Allocator) : unordered_map(_List, _Buckets, _Hasher_value, key_equal(), _Allocator)
+        {
+        }
+
+        ~unordered_map() = default;
+
+        unordered_map &
+        operator=(
+            const unordered_map &_Other)
+        {
+            this->_Copy_assign(_Other);
+            return *this;
+        }
+
+        unordered_map &
+        operator=(
+            unordered_map &&_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_move_assignable_v<_Hash> &&
+                                            is_nothrow_move_assignable_v<_Pred>)
+        {
+            this->_Move_assign(_Other);
+            return *this;
+        }
+
+        unordered_map &
+        operator=(
+            initializer_list<value_type> _List)
+        {
+            this->_Assign_list(_List.begin(), _List.end());
+            return *this;
+        }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        pair<iterator, bool>
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_unique(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        emplace_hint(
+            const_iterator,
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_unique(static_cast<_Args &&>(_Arguments)...).first;
+        }
+
+        pair<iterator, bool>
+        insert(
+            const value_type &_Value)
+        {
+            return this->_Emplace_unique(_Value);
+        }
+
+        pair<iterator, bool>
+        insert(
+            value_type &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        pair<iterator, bool>
+        insert(
+            _Pair &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<_Pair &&>(_Value));
+        }
+
+        iterator
+        insert(
+            const_iterator,
+            const value_type &_Value)
+        {
+            return this->_Emplace_unique(_Value).first;
+        }
+
+        iterator
+        insert(
+            const_iterator,
+            value_type &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<value_type &&>(_Value)).first;
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        iterator
+        insert(
+            const_iterator,
+            _Pair &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<_Pair &&>(_Value)).first;
+        }
+
+        template <class _Iter>
+        void
+        insert(
+            _Iter _First,
+            _Iter _Last)
+        {
+            for (; _First != _Last; ++_First)
+                this->_Emplace_unique(*_First);
+        }
+
+        void
+        insert(
+            initializer_list<value_type> _List)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        node_type
+        extract(
+            const_iterator _Where)
+        {
+            return this->template _Extract_at<node_type>(_Where._Rt_link());
+        }
+
+        node_type
+        extract(
+            const key_type &_Key_value)
+        {
+            return this->template _Extract_key<node_type>(_Key_value);
+        }
+
+        insert_return_type
+        insert(
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_unique(static_cast<node_type &&>(_Node_handle));
+        }
+
+        iterator
+        insert(
+            const_iterator,
+            node_type &&_Node_handle)
+        {
+            /* A key that is already present leaves the handle with the caller */
+            if (_Node_handle.empty())
+                return this->end();
+            insert_return_type _Result = this->_Insert_node_unique(static_cast<node_type &&>(_Node_handle));
+            if (!_Result.inserted)
+                _Node_handle = static_cast<node_type &&>(_Result.node);
+            return _Result.position;
+        }
+
+        template <class... _Args>
+        pair<iterator, bool>
+        try_emplace(
+            const key_type &_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace(_Key_value, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        pair<iterator, bool>
+        try_emplace(
+            key_type &&_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace(static_cast<key_type &&>(_Key_value), static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        try_emplace(
+            const_iterator,
+            const key_type &_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace(_Key_value, static_cast<_Args &&>(_Arguments)...).first;
+        }
+
+        template <class... _Args>
+        iterator
+        try_emplace(
+            const_iterator,
+            key_type &&_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace(static_cast<key_type &&>(_Key_value), static_cast<_Args &&>(_Arguments)...).first;
+        }
+
+        template <class _Mapped>
+        pair<iterator, bool>
+        insert_or_assign(
+            const key_type &_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign(_Key_value, static_cast<_Mapped &&>(_Value));
+        }
+
+        template <class _Mapped>
+        pair<iterator, bool>
+        insert_or_assign(
+            key_type &&_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign(static_cast<key_type &&>(_Key_value), static_cast<_Mapped &&>(_Value));
+        }
+
+        template <class _Mapped>
+        iterator
+        insert_or_assign(
+            const_iterator,
+            const key_type &_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign(_Key_value, static_cast<_Mapped &&>(_Value)).first;
+        }
+
+        template <class _Mapped>
+        iterator
+        insert_or_assign(
+            const_iterator,
+            key_type &&_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign(static_cast<key_type &&>(_Key_value), static_cast<_Mapped &&>(_Value)).first;
+        }
+
+        void
+        swap(
+            unordered_map &_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_swappable_v<_Hash> &&
+                                           is_nothrow_swappable_v<_Pred>)
+        {
+            this->_Swap(_Other);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_map<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_map<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_multimap<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_multimap<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        /* Element access */
+
+        mapped_type &
+        operator[](
+            const key_type &_Key_value)
+        {
+            return this->_Try_emplace(_Key_value).first->second;
+        }
+
+        mapped_type &
+        operator[](
+            key_type &&_Key_value)
+        {
+            return this->_Try_emplace(static_cast<key_type &&>(_Key_value)).first->second;
+        }
+
+        mapped_type &
+        at(
+            const key_type &_Key_value)
+        {
+            iterator _Where = this->find(_Key_value);
+            if (_Where == this->end())
+                _Rt_throw_out_of_range("unordered_map::at key not found");
+            return _Where->second;
+        }
+
+        const mapped_type &
+        at(
+            const key_type &_Key_value) const
+        {
+            const_iterator _Where = this->find(_Key_value);
+            if (_Where == this->end())
+                _Rt_throw_out_of_range("unordered_map::at key not found");
+            return _Where->second;
+        }
+    };
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc>
+    class unordered_multimap : public _Rt_hash_table<_Rt_unordered_map_traits<_Key, _Ty, _Hash, _Pred, _Alloc, true>>
+    {
+        using _Base = _Rt_hash_table<_Rt_unordered_map_traits<_Key, _Ty, _Hash, _Pred, _Alloc, true>>;
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        using key_type = _Key;
+        using mapped_type = _Ty;
+        using value_type = pair<const _Key, _Ty>;
+        using hasher = _Hash;
+        using key_equal = _Pred;
+        using allocator_type = _Alloc;
+        using typename _Base::pointer;
+        using typename _Base::const_pointer;
+        using typename _Base::reference;
+        using typename _Base::const_reference;
+        using typename _Base::size_type;
+        using typename _Base::difference_type;
+        using typename _Base::iterator;
+        using typename _Base::const_iterator;
+        using typename _Base::local_iterator;
+        using typename _Base::const_local_iterator;
+        using node_type = _Rt_map_node_handle<_Rt_hash_node<value_type>, _Alloc, _Key, _Ty>;
+
+        /* Construction */
+
+        unordered_multimap() : _Base()
+        {
+        }
+
+        explicit unordered_multimap(
+            size_type _Buckets,
+            const hasher &_Hasher_value = hasher(),
+            const key_equal &_Equal_value = key_equal(),
+            const allocator_type &_Allocator = allocator_type()) : _Base(_Buckets, _Hasher_value, _Equal_value, _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        unordered_multimap(
+            _Iter _First,
+            _Iter _Last,
+            size_type _Buckets = 0,
+            const hasher &_Hasher_value = hasher(),
+            const key_equal &_Equal_value = key_equal(),
+            const allocator_type &_Allocator = allocator_type()) : _Base(_Buckets, _Hasher_value, _Equal_value, _Allocator)
+        {
+            insert(_First, _Last);
+        }
+
+        unordered_multimap(
+            const unordered_multimap &_Other) : _Base(_Other, _Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+        }
+
+        unordered_multimap(
+            unordered_multimap &&_Other) noexcept(is_nothrow_move_constructible_v<_Hash> && is_nothrow_move_constructible_v<_Pred>)
+            : _Base(static_cast<_Base &&>(_Other))
+        {
+        }
+
+        explicit unordered_multimap(
+            const allocator_type &_Allocator) : _Base(0, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        unordered_multimap(
+            const unordered_multimap &_Other,
+            const type_identity_t<allocator_type> &_Allocator) : _Base(_Other, _Allocator)
+        {
+        }
+
+        unordered_multimap(
+            unordered_multimap &&_Other,
+            const type_identity_t<allocator_type> &_Allocator) : _Base(static_cast<_Base &&>(_Other), _Allocator)
+        {
+        }
+
+        unordered_multimap(
+            initializer_list<value_type> _List,
+            size_type _Buckets = 0,
+            const hasher &_Hasher_value = hasher(),
+            const key_equal &_Equal_value = key_equal(),
+            const allocator_type &_Allocator = allocator_type()) : _Base(_Buckets, _Hasher_value, _Equal_value, _Allocator)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        unordered_multimap(
+            size_type _Buckets,
+            const allocator_type &_Allocator) : unordered_multimap(_Buckets, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        unordered_multimap(
+            size_type _Buckets,
+            const hasher &_Hasher_value,
+            const allocator_type &_Allocator) : unordered_multimap(_Buckets, _Hasher_value, key_equal(), _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        unordered_multimap(
+            _Iter _First,
+            _Iter _Last,
+            size_type _Buckets,
+            const allocator_type &_Allocator) : unordered_multimap(_First, _Last, _Buckets, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        unordered_multimap(
+            _Iter _First,
+            _Iter _Last,
+            size_type _Buckets,
+            const hasher &_Hasher_value,
+            const allocator_type &_Allocator) : unordered_multimap(_First, _Last, _Buckets, _Hasher_value, key_equal(), _Allocator)
+        {
+        }
+
+        unordered_multimap(
+            initializer_list<value_type> _List,
+            size_type _Buckets,
+            const allocator_type &_Allocator) : unordered_multimap(_List, _Buckets, hasher(), key_equal(), _Allocator)
+        {
+        }
+
+        unordered_multimap(
+            initializer_list<value_type> _List,
+            size_type _Buckets,
+            const hasher &_Hasher_value,
+            const allocator_type &_Allocator) : unordered_multimap(_List, _Buckets, _Hasher_value, key_equal(), _Allocator)
+        {
+        }
+
+        ~unordered_multimap() = default;
+
+        unordered_multimap &
+        operator=(
+            const unordered_multimap &_Other)
+        {
+            this->_Copy_assign(_Other);
+            return *this;
+        }
+
+        unordered_multimap &
+        operator=(
+            unordered_multimap &&_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_move_assignable_v<_Hash> &&
+                                                 is_nothrow_move_assignable_v<_Pred>)
+        {
+            this->_Move_assign(_Other);
+            return *this;
+        }
+
+        unordered_multimap &
+        operator=(
+            initializer_list<value_type> _List)
+        {
+            this->_Assign_list(_List.begin(), _List.end());
+            return *this;
+        }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        iterator
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_multi(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        emplace_hint(
+            const_iterator _Hint,
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        iterator
+        insert(
+            const value_type &_Value)
+        {
+            return this->_Emplace_multi(_Value);
+        }
+
+        iterator
+        insert(
+            value_type &&_Value)
+        {
+            return this->_Emplace_multi(static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        iterator
+        insert(
+            _Pair &&_Value)
+        {
+            return this->_Emplace_multi(static_cast<_Pair &&>(_Value));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            const value_type &_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, _Value);
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            value_type &&_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        iterator
+        insert(
+            const_iterator _Hint,
+            _Pair &&_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<_Pair &&>(_Value));
+        }
+
+        template <class _Iter>
+        void
+        insert(
+            _Iter _First,
+            _Iter _Last)
+        {
+            for (; _First != _Last; ++_First)
+                this->_Emplace_multi(*_First);
+        }
+
+        void
+        insert(
+            initializer_list<value_type> _List)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        node_type
+        extract(
+            const_iterator _Where)
+        {
+            return this->template _Extract_at<node_type>(_Where._Rt_link());
+        }
+
+        node_type
+        extract(
+            const key_type &_Key_value)
+        {
+            return this->template _Extract_key<node_type>(_Key_value);
+        }
+
+        iterator
+        insert(
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_multi(static_cast<node_type &&>(_Node_handle), &this->_End);
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_multi(static_cast<node_type &&>(_Node_handle), _Hint._Rt_link());
+        }
+
+        void
+        swap(
+            unordered_multimap &_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_swappable_v<_Hash> &&
+                                                is_nothrow_swappable_v<_Pred>)
+        {
+            this->_Swap(_Other);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_multimap<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_multimap<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_map<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_hash, class _Other_pred>
+        void
+        merge(
+            unordered_map<_Key, _Ty, _Other_hash, _Other_pred, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+    };
+
+    /* Deduction guides */
+
+    template <class _Iter, class _Hash = hash<_Rt_assoc_iter_key_t<_Iter>>, class _Pred = equal_to<_Rt_assoc_iter_key_t<_Iter>>,
+              class _Alloc = allocator<_Rt_assoc_iter_alloc_t<_Iter>>>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_deducible_hasher<_Hash> && (!_Rt_qualifies_as_allocator<_Pred>) &&
+                 _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(_Iter, _Iter, size_t = 0, _Hash = _Hash(), _Pred = _Pred(), _Alloc = _Alloc())
+        -> unordered_map<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, _Hash, _Pred, _Alloc>;
+
+    template <class _Key, class _Ty, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>, class _Alloc = allocator<pair<const _Key, _Ty>>>
+        requires _Rt_deducible_hasher<_Hash> && (!_Rt_qualifies_as_allocator<_Pred>) && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(initializer_list<pair<_Key, _Ty>>, size_t = 0, _Hash = _Hash(), _Pred = _Pred(),
+                  _Alloc = _Alloc()) -> unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(_Iter, _Iter, size_t, _Alloc)
+        -> unordered_map<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, hash<_Rt_assoc_iter_key_t<_Iter>>,
+                         equal_to<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(_Iter, _Iter, _Alloc)
+        -> unordered_map<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, hash<_Rt_assoc_iter_key_t<_Iter>>,
+                         equal_to<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Iter, class _Hash, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_deducible_hasher<_Hash> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(_Iter, _Iter, size_t, _Hash, _Alloc)
+        -> unordered_map<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, _Hash, equal_to<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(initializer_list<pair<_Key, _Ty>>, size_t, _Alloc)
+        -> unordered_map<_Key, _Ty, hash<_Key>, equal_to<_Key>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(initializer_list<pair<_Key, _Ty>>, _Alloc) -> unordered_map<_Key, _Ty, hash<_Key>, equal_to<_Key>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Hash, class _Alloc>
+        requires _Rt_deducible_hasher<_Hash> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_map(initializer_list<pair<_Key, _Ty>>, size_t, _Hash, _Alloc)
+        -> unordered_map<_Key, _Ty, _Hash, equal_to<_Key>, _Alloc>;
+
+    template <class _Iter, class _Hash = hash<_Rt_assoc_iter_key_t<_Iter>>, class _Pred = equal_to<_Rt_assoc_iter_key_t<_Iter>>,
+              class _Alloc = allocator<_Rt_assoc_iter_alloc_t<_Iter>>>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_deducible_hasher<_Hash> && (!_Rt_qualifies_as_allocator<_Pred>) &&
+                 _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(_Iter, _Iter, size_t = 0, _Hash = _Hash(), _Pred = _Pred(),
+                       _Alloc = _Alloc()) -> unordered_multimap<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, _Hash, _Pred, _Alloc>;
+
+    template <class _Key, class _Ty, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>, class _Alloc = allocator<pair<const _Key, _Ty>>>
+        requires _Rt_deducible_hasher<_Hash> && (!_Rt_qualifies_as_allocator<_Pred>) && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(initializer_list<pair<_Key, _Ty>>, size_t = 0, _Hash = _Hash(),
+                       _Pred = _Pred(), _Alloc = _Alloc()) -> unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(_Iter, _Iter, size_t, _Alloc)
+        -> unordered_multimap<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, hash<_Rt_assoc_iter_key_t<_Iter>>,
+                              equal_to<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(_Iter, _Iter, _Alloc)
+        -> unordered_multimap<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, hash<_Rt_assoc_iter_key_t<_Iter>>,
+                              equal_to<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Iter, class _Hash, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_deducible_hasher<_Hash> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(_Iter, _Iter, size_t, _Hash, _Alloc)
+        -> unordered_multimap<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, _Hash, equal_to<_Rt_assoc_iter_key_t<_Iter>>,
+                              _Alloc>;
+
+    template <class _Key, class _Ty, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(initializer_list<pair<_Key, _Ty>>, size_t, _Alloc)
+        -> unordered_multimap<_Key, _Ty, hash<_Key>, equal_to<_Key>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(initializer_list<pair<_Key, _Ty>>, _Alloc) -> unordered_multimap<_Key, _Ty, hash<_Key>, equal_to<_Key>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Hash, class _Alloc>
+        requires _Rt_deducible_hasher<_Hash> && _Rt_qualifies_as_allocator<_Alloc>
+    unordered_multimap(initializer_list<pair<_Key, _Ty>>, size_t, _Hash, _Alloc)
+        -> unordered_multimap<_Key, _Ty, _Hash, equal_to<_Key>, _Alloc>;
+
+    /* Comparisons, swap and erase_if */
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc> &_Left,
+        const unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc> &_Right)
+    {
+        return _Left._Rt_equals(_Right);
+    }
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc>
+    void
+    swap(
+        unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc> &_Left,
+        unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc, class _Predicate>
+    typename unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc>::size_type
+    erase_if(
+        unordered_map<_Key, _Ty, _Hash, _Pred, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return std::_Rt_erase_nodes_if(_Target, _Remove);
+    }
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc> &_Left,
+        const unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc> &_Right)
+    {
+        return _Left._Rt_equals(_Right);
+    }
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc>
+    void
+    swap(
+        unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc> &_Left,
+        unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Key, class _Ty, class _Hash, class _Pred, class _Alloc, class _Predicate>
+    typename unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc>::size_type
+    erase_if(
+        unordered_multimap<_Key, _Ty, _Hash, _Pred, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return std::_Rt_erase_nodes_if(_Target, _Remove);
+    }
+}

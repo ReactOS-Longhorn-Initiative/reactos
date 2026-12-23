@@ -1,0 +1,835 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <tuple>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator_arg.h>
+#include <rtcpp/pack.h>
+#include <type_traits>
+#include <utility>
+#include <compare>
+
+namespace std
+{
+    /* Tuple protocol for tuple itself */
+
+    template <class... _Types>
+    struct tuple_size<tuple<_Types...>> : integral_constant<size_t, sizeof...(_Types)>
+    {
+    };
+
+    template <size_t _Index, class... _Types>
+    struct tuple_element<_Index, tuple<_Types...>>
+    {
+        static_assert(_Index < sizeof...(_Types), "tuple index out of range");
+        using type = _Rt_pack_element_t<_Index, _Types...>;
+    };
+
+    template <size_t _Index, class... _Types>
+    constexpr tuple_element_t<_Index, tuple<_Types...>> &get(tuple<_Types...> &_Tuple) noexcept;
+    template <size_t _Index, class... _Types>
+    constexpr const tuple_element_t<_Index, tuple<_Types...>> &get(const tuple<_Types...> &_Tuple) noexcept;
+    template <size_t _Index, class... _Types>
+    constexpr tuple_element_t<_Index, tuple<_Types...>> &&get(tuple<_Types...> &&_Tuple) noexcept;
+    template <size_t _Index, class... _Types>
+    constexpr const tuple_element_t<_Index, tuple<_Types...>> &&get(const tuple<_Types...> &&_Tuple) noexcept;
+
+    /* Element storage: one leaf per index, empty elements take no space */
+
+    struct _Rt_tuple_args_tag
+    {
+        explicit _Rt_tuple_args_tag() = default;
+    };
+
+    struct _Rt_tuple_from_tag
+    {
+        explicit _Rt_tuple_from_tag() = default;
+    };
+
+    struct _Rt_tuple_alloc_tag
+    {
+        explicit _Rt_tuple_alloc_tag() = default;
+    };
+
+    /* Uses-allocator construction: 0 ignores the allocator, 1 leads with allocator_arg, 2 trails it */
+    template <class _Ty, class _Alloc, class... _Args>
+    inline constexpr int _Rt_uses_alloc_kind =
+        !uses_allocator_v<_Ty, _Alloc> ? 0 : (is_constructible_v<_Ty, allocator_arg_t, const _Alloc &, _Args...> ? 1 : 2);
+
+    template <size_t _Index, class _Ty>
+    struct _Rt_tuple_leaf
+    {
+        _RTCPP_NO_UNIQUE_ADDRESS _Ty _Value;
+
+        constexpr _Rt_tuple_leaf() noexcept(is_nothrow_default_constructible_v<_Ty>) : _Value()
+        {
+        }
+
+        template <class _Other>
+        constexpr _Rt_tuple_leaf(
+            _Rt_tuple_args_tag,
+            _Other &&_Arg) noexcept(is_nothrow_constructible_v<_Ty, _Other>)
+            : _Value(std::forward<_Other>(_Arg))
+        {
+        }
+
+        template <class _Alloc, class... _Args>
+            requires(_Rt_uses_alloc_kind<_Ty, _Alloc, _Args...> == 0)
+        constexpr _Rt_tuple_leaf(
+            _Rt_tuple_alloc_tag,
+            const _Alloc &,
+            _Args &&..._Arguments)
+            : _Value(std::forward<_Args>(_Arguments)...)
+        {
+        }
+
+        template <class _Alloc, class... _Args>
+            requires(_Rt_uses_alloc_kind<_Ty, _Alloc, _Args...> == 1)
+        constexpr _Rt_tuple_leaf(
+            _Rt_tuple_alloc_tag,
+            const _Alloc &_Al,
+            _Args &&..._Arguments)
+            : _Value(allocator_arg, _Al, std::forward<_Args>(_Arguments)...)
+        {
+        }
+
+        template <class _Alloc, class... _Args>
+            requires(_Rt_uses_alloc_kind<_Ty, _Alloc, _Args...> == 2)
+        constexpr _Rt_tuple_leaf(
+            _Rt_tuple_alloc_tag,
+            const _Alloc &_Al,
+            _Args &&..._Arguments)
+            : _Value(std::forward<_Args>(_Arguments)..., _Al)
+        {
+        }
+    };
+
+    template <size_t _Index, class _Ty>
+    constexpr _Ty &
+    _Rt_tuple_value(
+        _Rt_tuple_leaf<_Index, _Ty> &_Leaf) noexcept
+    {
+        return _Leaf._Value;
+    }
+
+    template <size_t _Index, class _Ty>
+    constexpr const _Ty &
+    _Rt_tuple_value(
+        const _Rt_tuple_leaf<_Index, _Ty> &_Leaf) noexcept
+    {
+        return _Leaf._Value;
+    }
+
+    template <class _Indices, class... _Types>
+    struct _Rt_tuple_storage;
+
+    template <size_t... _Indices, class... _Types>
+    struct _RTCPP_EMPTY_BASES _Rt_tuple_storage<index_sequence<_Indices...>, _Types...> : _Rt_tuple_leaf<_Indices, _Types>...
+    {
+        constexpr _Rt_tuple_storage() noexcept((is_nothrow_default_constructible_v<_Types> && ...))
+            : _Rt_tuple_leaf<_Indices, _Types>()...
+        {
+        }
+
+        template <class... _Args>
+        constexpr _Rt_tuple_storage(
+            _Rt_tuple_args_tag _Tag,
+            _Args &&..._Arguments) noexcept((is_nothrow_constructible_v<_Types, _Args> && ...))
+            : _Rt_tuple_leaf<_Indices, _Types>(_Tag, std::forward<_Args>(_Arguments))...
+        {
+        }
+
+        template <class _Other>
+        constexpr _Rt_tuple_storage(
+            _Rt_tuple_from_tag,
+            _Other &&_Source)
+            : _Rt_tuple_leaf<_Indices, _Types>(_Rt_tuple_args_tag{}, std::get<_Indices>(std::forward<_Other>(_Source)))...
+        {
+        }
+
+        template <class _Alloc>
+        constexpr _Rt_tuple_storage(
+            _Rt_tuple_alloc_tag _Tag,
+            const _Alloc &_Al)
+            : _Rt_tuple_leaf<_Indices, _Types>(_Tag, _Al)...
+        {
+        }
+
+        template <class _Alloc, class... _Args>
+        constexpr _Rt_tuple_storage(
+            _Rt_tuple_alloc_tag _Tag,
+            const _Alloc &_Al,
+            _Args &&..._Arguments)
+            : _Rt_tuple_leaf<_Indices, _Types>(_Tag, _Al, std::forward<_Args>(_Arguments))...
+        {
+        }
+
+        template <class _Alloc, class _Other>
+        constexpr _Rt_tuple_storage(
+            _Rt_tuple_from_tag,
+            const _Alloc &_Al,
+            _Other &&_Source)
+            : _Rt_tuple_leaf<_Indices, _Types>(_Rt_tuple_alloc_tag{}, _Al, std::get<_Indices>(std::forward<_Other>(_Source)))...
+        {
+        }
+    };
+
+    /* Element-wise trait checks that are simply false when the lengths differ */
+    template <class _Left, class _Right>
+    struct _Rt_tuple_checks
+    {
+        static constexpr bool _Constructible = false;
+        static constexpr bool _Convertible = false;
+        static constexpr bool _Nothrow_constructible = false;
+        static constexpr bool _Assignable = false;
+        static constexpr bool _Nothrow_assignable = false;
+    };
+
+    template <class... _Left, class... _Right>
+        requires(sizeof...(_Left) == sizeof...(_Right))
+    struct _Rt_tuple_checks<_Rt_type_list<_Left...>, _Rt_type_list<_Right...>>
+    {
+        static constexpr bool _Constructible = (is_constructible_v<_Left, _Right> && ...);
+        static constexpr bool _Convertible = (is_convertible_v<_Right, _Left> && ...);
+        static constexpr bool _Nothrow_constructible = (is_nothrow_constructible_v<_Left, _Right> && ...);
+        static constexpr bool _Assignable = (is_assignable_v<_Left &, _Right> && ...);
+        static constexpr bool _Nothrow_assignable = (is_nothrow_assignable_v<_Left &, _Right> && ...);
+    };
+
+    /* A one element tuple must not convert from another tuple that its element can already take whole */
+    template <class _Types_list, class _Source, class _Others_list>
+    inline constexpr bool _Rt_tuple_converting_ok = true;
+
+    template <class _Ty, class _Source, class _Other>
+    inline constexpr bool _Rt_tuple_converting_ok<_Rt_type_list<_Ty>, _Source, _Rt_type_list<_Other>> =
+        !is_convertible_v<_Source, _Ty> && !is_constructible_v<_Ty, _Source> && !is_same_v<_Ty, _Other>;
+
+    /* Keeps the forwarding constructor away from copies and allocator_arg calls */
+    template <class... _Types, class... _Others>
+    consteval bool
+    _Rt_tuple_forwarding_ok(
+        _Rt_type_list<_Types...>,
+        _Rt_type_list<_Others...>)
+    {
+        if constexpr (sizeof...(_Others) != sizeof...(_Types) || sizeof...(_Types) == 0)
+        {
+            return false;
+        }
+        else
+        {
+            using _First = remove_cvref_t<_Rt_pack_element_t<0, _Others...>>;
+
+            if constexpr (sizeof...(_Types) == 1)
+                return !is_same_v<_First, tuple<_Types...>>;
+            else if constexpr (sizeof...(_Types) <= 3)
+                return !is_same_v<_First, allocator_arg_t> || is_same_v<remove_cvref_t<_Rt_pack_element_t<0, _Types...>>, allocator_arg_t>;
+            else
+                return true;
+        }
+    }
+
+    template <class... _Types>
+    class tuple
+    {
+        using _Rt_indices = index_sequence_for<_Types...>;
+
+        template <class _Other, size_t... _Indices>
+        constexpr void
+        _Rt_assign(
+            _Other &&_Source,
+            index_sequence<_Indices...>)
+        {
+            ((_Rt_tuple_value<_Indices>(_Elements) = std::get<_Indices>(std::forward<_Other>(_Source))), ...);
+        }
+
+        template <size_t... _Indices>
+        constexpr void
+        _Rt_swap(
+            tuple &_Other,
+            index_sequence<_Indices...>)
+        {
+            (_Rt_adl_swap(_Rt_tuple_value<_Indices>(_Elements), _Rt_tuple_value<_Indices>(_Other._Elements)), ...);
+        }
+
+    public:
+        _Rt_tuple_storage<_Rt_indices, _Types...> _Elements;
+
+        constexpr explicit(!(_Rt_implicitly_default_constructible<_Types> && ...))
+        tuple() noexcept((is_nothrow_default_constructible_v<_Types> && ...))
+            requires(is_default_constructible_v<_Types> && ...)
+            : _Elements()
+        {
+        }
+
+        constexpr explicit(!(is_convertible_v<const _Types &, _Types> && ...))
+        tuple(
+            const _Types &..._Values) noexcept((is_nothrow_copy_constructible_v<_Types> && ...))
+            requires(is_copy_constructible_v<_Types> && ...)
+            : _Elements(_Rt_tuple_args_tag{}, _Values...)
+        {
+        }
+
+        template <class... _Others>
+            requires(_Rt_tuple_forwarding_ok(_Rt_type_list<_Types...>{}, _Rt_type_list<_Others...>{}) && _Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Constructible)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Convertible)
+        tuple(
+            _Others &&..._Values) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Nothrow_constructible)
+            : _Elements(_Rt_tuple_args_tag{}, std::forward<_Others>(_Values)...)
+        {
+        }
+
+        tuple(const tuple &) = default;
+        tuple(tuple &&) = default;
+
+        template <class... _Others>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Constructible &&
+                     _Rt_tuple_converting_ok<_Rt_type_list<_Types...>, const tuple<_Others...> &, _Rt_type_list<_Others...>>)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Convertible)
+        tuple(
+            const tuple<_Others...> &_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Nothrow_constructible)
+            : _Elements(_Rt_tuple_from_tag{}, _Other)
+        {
+        }
+
+        template <class... _Others>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Constructible &&
+                     _Rt_tuple_converting_ok<_Rt_type_list<_Types...>, tuple<_Others...>, _Rt_type_list<_Others...>>)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Convertible)
+        tuple(
+            tuple<_Others...> &&_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Nothrow_constructible)
+            : _Elements(_Rt_tuple_from_tag{}, std::move(_Other))
+        {
+        }
+
+        template <class _Other1, class _Other2>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Constructible)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Convertible)
+        tuple(
+            const pair<_Other1, _Other2> &_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Nothrow_constructible)
+            : _Elements(_Rt_tuple_from_tag{}, _Other)
+        {
+        }
+
+        template <class _Other1, class _Other2>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Constructible)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Convertible)
+        tuple(
+            pair<_Other1, _Other2> &&_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Nothrow_constructible)
+            : _Elements(_Rt_tuple_from_tag{}, std::move(_Other))
+        {
+        }
+
+        /* Allocator-extended constructors */
+
+        template <class _Alloc>
+            requires(is_default_constructible_v<_Types> && ...)
+        constexpr explicit(!(_Rt_implicitly_default_constructible<_Types> && ...))
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al)
+            : _Elements(_Rt_tuple_alloc_tag{}, _Al)
+        {
+        }
+
+        template <class _Alloc>
+            requires(is_copy_constructible_v<_Types> && ...)
+        constexpr explicit(!(is_convertible_v<const _Types &, _Types> && ...))
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            const _Types &..._Values)
+            : _Elements(_Rt_tuple_alloc_tag{}, _Al, _Values...)
+        {
+        }
+
+        template <class _Alloc, class... _Others>
+            requires(sizeof...(_Others) == sizeof...(_Types) && _Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Constructible)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Convertible)
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            _Others &&..._Values)
+            : _Elements(_Rt_tuple_alloc_tag{}, _Al, std::forward<_Others>(_Values)...)
+        {
+        }
+
+        template <class _Alloc>
+            requires(is_copy_constructible_v<_Types> && ...)
+        constexpr tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            const tuple &_Other)
+            : _Elements(_Rt_tuple_from_tag{}, _Al, _Other)
+        {
+        }
+
+        template <class _Alloc>
+            requires(is_move_constructible_v<_Types> && ...)
+        constexpr tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            tuple &&_Other)
+            : _Elements(_Rt_tuple_from_tag{}, _Al, std::move(_Other))
+        {
+        }
+
+        template <class _Alloc, class... _Others>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Constructible &&
+                     _Rt_tuple_converting_ok<_Rt_type_list<_Types...>, const tuple<_Others...> &, _Rt_type_list<_Others...>>)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Convertible)
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            const tuple<_Others...> &_Other)
+            : _Elements(_Rt_tuple_from_tag{}, _Al, _Other)
+        {
+        }
+
+        template <class _Alloc, class... _Others>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Constructible &&
+                     _Rt_tuple_converting_ok<_Rt_type_list<_Types...>, tuple<_Others...>, _Rt_type_list<_Others...>>)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Convertible)
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            tuple<_Others...> &&_Other)
+            : _Elements(_Rt_tuple_from_tag{}, _Al, std::move(_Other))
+        {
+        }
+
+        template <class _Alloc, class _Other1, class _Other2>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Constructible)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Convertible)
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            const pair<_Other1, _Other2> &_Other)
+            : _Elements(_Rt_tuple_from_tag{}, _Al, _Other)
+        {
+        }
+
+        template <class _Alloc, class _Other1, class _Other2>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Constructible)
+        constexpr explicit(!_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Convertible)
+        tuple(
+            allocator_arg_t,
+            const _Alloc &_Al,
+            pair<_Other1, _Other2> &&_Other)
+            : _Elements(_Rt_tuple_from_tag{}, _Al, std::move(_Other))
+        {
+        }
+
+        /* Assignment */
+
+        constexpr tuple &
+        operator=(
+            const tuple &_Other) noexcept((is_nothrow_copy_assignable_v<_Types> && ...))
+            requires(is_copy_assignable_v<_Types> && ...)
+        {
+            _Rt_assign(_Other, _Rt_indices{});
+            return *this;
+        }
+
+        constexpr tuple &
+        operator=(
+            tuple &&_Other) noexcept((is_nothrow_move_assignable_v<_Types> && ...))
+            requires(is_move_assignable_v<_Types> && ...)
+        {
+            _Rt_assign(std::move(_Other), _Rt_indices{});
+            return *this;
+        }
+
+        template <class... _Others>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Assignable)
+        constexpr tuple &
+        operator=(
+            const tuple<_Others...> &_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Others &...>>::_Nothrow_assignable)
+        {
+            _Rt_assign(_Other, _Rt_indices{});
+            return *this;
+        }
+
+        template <class... _Others>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Assignable)
+        constexpr tuple &
+        operator=(
+            tuple<_Others...> &&_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Others...>>::_Nothrow_assignable)
+        {
+            _Rt_assign(std::move(_Other), _Rt_indices{});
+            return *this;
+        }
+
+        template <class _Other1, class _Other2>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Assignable)
+        constexpr tuple &
+        operator=(
+            const pair<_Other1, _Other2> &_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<const _Other1 &, const _Other2 &>>::_Nothrow_assignable)
+        {
+            _Rt_assign(_Other, _Rt_indices{});
+            return *this;
+        }
+
+        template <class _Other1, class _Other2>
+            requires(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Assignable)
+        constexpr tuple &
+        operator=(
+            pair<_Other1, _Other2> &&_Other) noexcept(_Rt_tuple_checks<_Rt_type_list<_Types...>, _Rt_type_list<_Other1, _Other2>>::_Nothrow_assignable)
+        {
+            _Rt_assign(std::move(_Other), _Rt_indices{});
+            return *this;
+        }
+
+        constexpr void
+        swap(
+            tuple &_Other) noexcept((is_nothrow_swappable_v<_Types> && ...))
+        {
+            _Rt_swap(_Other, _Rt_indices{});
+        }
+    };
+
+    template <>
+    class tuple<>
+    {
+    public:
+        constexpr tuple() noexcept = default;
+
+        template <class _Alloc>
+        constexpr tuple(
+            allocator_arg_t,
+            const _Alloc &) noexcept
+        {
+        }
+
+        template <class _Alloc>
+        constexpr tuple(
+            allocator_arg_t,
+            const _Alloc &,
+            const tuple &) noexcept
+        {
+        }
+
+        constexpr void
+        swap(
+            tuple &) noexcept
+        {
+        }
+    };
+
+    template <class... _Types>
+    tuple(_Types...) -> tuple<_Types...>;
+
+    template <class _Ty1, class _Ty2>
+    tuple(pair<_Ty1, _Ty2>) -> tuple<_Ty1, _Ty2>;
+
+    template <class _Alloc, class... _Types>
+    tuple(allocator_arg_t, _Alloc, _Types...) -> tuple<_Types...>;
+
+    template <class _Alloc, class _Ty1, class _Ty2>
+    tuple(allocator_arg_t, _Alloc, pair<_Ty1, _Ty2>) -> tuple<_Ty1, _Ty2>;
+
+    template <class _Alloc, class... _Types>
+    tuple(allocator_arg_t, _Alloc, tuple<_Types...>) -> tuple<_Types...>;
+
+    /* Element access */
+
+    template <size_t _Index, class... _Types>
+    _RTCPP_NODISCARD constexpr tuple_element_t<_Index, tuple<_Types...>> &
+    get(
+        tuple<_Types...> &_Tuple) noexcept
+    {
+        return _Rt_tuple_value<_Index>(_Tuple._Elements);
+    }
+
+    template <size_t _Index, class... _Types>
+    _RTCPP_NODISCARD constexpr const tuple_element_t<_Index, tuple<_Types...>> &
+    get(
+        const tuple<_Types...> &_Tuple) noexcept
+    {
+        return _Rt_tuple_value<_Index>(_Tuple._Elements);
+    }
+
+    template <size_t _Index, class... _Types>
+    _RTCPP_NODISCARD constexpr tuple_element_t<_Index, tuple<_Types...>> &&
+    get(
+        tuple<_Types...> &&_Tuple) noexcept
+    {
+        using _Element = tuple_element_t<_Index, tuple<_Types...>>;
+
+        return std::forward<_Element>(_Rt_tuple_value<_Index>(_Tuple._Elements));
+    }
+
+    template <size_t _Index, class... _Types>
+    _RTCPP_NODISCARD constexpr const tuple_element_t<_Index, tuple<_Types...>> &&
+    get(
+        const tuple<_Types...> &&_Tuple) noexcept
+    {
+        using _Element = tuple_element_t<_Index, tuple<_Types...>>;
+
+        return std::forward<const _Element>(_Rt_tuple_value<_Index>(_Tuple._Elements));
+    }
+
+    template <class _Ty, class... _Types>
+    _RTCPP_NODISCARD constexpr _Ty &
+    get(
+        tuple<_Types...> &_Tuple) noexcept
+    {
+        static_assert(_Rt_pack_count<_Ty, _Types...> == 1, "get<T> needs T to appear exactly once in the tuple");
+        return std::get<_Rt_pack_index<_Ty, _Types...>>(_Tuple);
+    }
+
+    template <class _Ty, class... _Types>
+    _RTCPP_NODISCARD constexpr const _Ty &
+    get(
+        const tuple<_Types...> &_Tuple) noexcept
+    {
+        static_assert(_Rt_pack_count<_Ty, _Types...> == 1, "get<T> needs T to appear exactly once in the tuple");
+        return std::get<_Rt_pack_index<_Ty, _Types...>>(_Tuple);
+    }
+
+    template <class _Ty, class... _Types>
+    _RTCPP_NODISCARD constexpr _Ty &&
+    get(
+        tuple<_Types...> &&_Tuple) noexcept
+    {
+        static_assert(_Rt_pack_count<_Ty, _Types...> == 1, "get<T> needs T to appear exactly once in the tuple");
+        return std::get<_Rt_pack_index<_Ty, _Types...>>(std::move(_Tuple));
+    }
+
+    template <class _Ty, class... _Types>
+    _RTCPP_NODISCARD constexpr const _Ty &&
+    get(
+        const tuple<_Types...> &&_Tuple) noexcept
+    {
+        static_assert(_Rt_pack_count<_Ty, _Types...> == 1, "get<T> needs T to appear exactly once in the tuple");
+        return std::get<_Rt_pack_index<_Ty, _Types...>>(std::move(_Tuple));
+    }
+
+    /* Creation */
+
+    struct _Rt_ignore_t
+    {
+        template <class _Ty>
+        constexpr const _Rt_ignore_t &
+        operator=(
+            const _Ty &) const noexcept
+        {
+            return *this;
+        }
+    };
+    inline constexpr _Rt_ignore_t ignore{};
+
+    template <class... _Types>
+    _RTCPP_NODISCARD constexpr tuple<unwrap_ref_decay_t<_Types>...>
+    make_tuple(
+        _Types &&..._Values)
+    {
+        return tuple<unwrap_ref_decay_t<_Types>...>(std::forward<_Types>(_Values)...);
+    }
+
+    template <class... _Types>
+    _RTCPP_NODISCARD constexpr tuple<_Types &&...>
+    forward_as_tuple(
+        _Types &&..._Values) noexcept
+    {
+        return tuple<_Types &&...>(std::forward<_Types>(_Values)...);
+    }
+
+    template <class... _Types>
+    _RTCPP_NODISCARD constexpr tuple<_Types &...>
+    tie(
+        _Types &..._Values) noexcept
+    {
+        return tuple<_Types &...>(_Values...);
+    }
+
+    /* tuple_cat maps each result slot to the argument and element it comes from */
+    template <size_t _Total>
+    struct _Rt_tuple_cat_table
+    {
+        size_t _Outer[_Total + 1];
+        size_t _Inner[_Total + 1];
+    };
+
+    template <size_t... _Sizes>
+    consteval auto
+    _Rt_tuple_cat_build()
+    {
+        constexpr size_t _Counts[] = {_Sizes..., 0};
+        _Rt_tuple_cat_table<(_Sizes + ... + 0)> _Table{};
+        size_t _Slot = 0;
+
+        for (size_t _Outer = 0; _Outer < sizeof...(_Sizes); ++_Outer)
+        {
+            for (size_t _Inner = 0; _Inner < _Counts[_Outer]; ++_Inner)
+            {
+                _Table._Outer[_Slot] = _Outer;
+                _Table._Inner[_Slot] = _Inner;
+                ++_Slot;
+            }
+        }
+        return _Table;
+    }
+
+    template <class... _Tuples>
+    inline constexpr auto _Rt_tuple_cat_map = _Rt_tuple_cat_build<tuple_size_v<remove_cvref_t<_Tuples>>...>();
+
+    template <class... _Tuples, size_t... _Slots, class _All_tuple>
+    constexpr auto
+    _Rt_tuple_cat(
+        _Rt_type_list<_Tuples...>,
+        index_sequence<_Slots...>,
+        _All_tuple &&_All)
+    {
+        constexpr auto _Map = _Rt_tuple_cat_map<_Tuples...>;
+        using _Result =
+            tuple<tuple_element_t<_Map._Inner[_Slots], remove_cvref_t<_Rt_pack_element_t<_Map._Outer[_Slots], _Tuples...>>>...>;
+
+        (void)_All;
+        return _Result(get<_Map._Inner[_Slots]>(std::get<_Map._Outer[_Slots]>(std::forward<_All_tuple>(_All)))...);
+    }
+
+    template <class... _Tuples>
+    _RTCPP_NODISCARD constexpr auto
+    tuple_cat(
+        _Tuples &&..._Values)
+    {
+        return _Rt_tuple_cat(_Rt_type_list<_Tuples...>{}, make_index_sequence<(tuple_size_v<remove_cvref_t<_Tuples>> + ... + 0)>{},
+                             std::forward_as_tuple(std::forward<_Tuples>(_Values)...));
+    }
+
+    /* Calling with tuple elements */
+
+    template <class _Callable, class _Tuple, size_t... _Indices>
+    constexpr decltype(auto)
+    _Rt_apply(
+        _Callable &&_Fn,
+        _Tuple &&_Values,
+        index_sequence<_Indices...>)
+    {
+        (void)_Values;
+        return _Rt_invoke(std::forward<_Callable>(_Fn), get<_Indices>(std::forward<_Tuple>(_Values))...);
+    }
+
+    template <class _Callable, class _Tuple>
+    constexpr decltype(auto)
+    apply(
+        _Callable &&_Fn,
+        _Tuple &&_Values)
+    {
+        return _Rt_apply(std::forward<_Callable>(_Fn), std::forward<_Tuple>(_Values),
+                         make_index_sequence<tuple_size_v<remove_reference_t<_Tuple>>>{});
+    }
+
+    template <class _Ty, class _Tuple, size_t... _Indices>
+    constexpr _Ty
+    _Rt_make_from_tuple(
+        _Tuple &&_Values,
+        index_sequence<_Indices...>)
+    {
+        (void)_Values;
+        return _Ty(get<_Indices>(std::forward<_Tuple>(_Values))...);
+    }
+
+    template <class _Ty, class _Tuple>
+    _RTCPP_NODISCARD constexpr _Ty
+    make_from_tuple(
+        _Tuple &&_Values)
+    {
+        return _Rt_make_from_tuple<_Ty>(std::forward<_Tuple>(_Values), make_index_sequence<tuple_size_v<remove_reference_t<_Tuple>>>{});
+    }
+
+    /* Comparison */
+
+    template <class... _Left, class... _Right, size_t... _Indices>
+    constexpr bool
+    _Rt_tuple_equal(
+        const tuple<_Left...> &_First,
+        const tuple<_Right...> &_Second,
+        index_sequence<_Indices...>)
+    {
+        (void)_First;
+        (void)_Second;
+        return (static_cast<bool>(std::get<_Indices>(_First) == std::get<_Indices>(_Second)) && ...);
+    }
+
+    template <class... _Left, class... _Right>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const tuple<_Left...> &_First,
+        const tuple<_Right...> &_Second)
+    {
+        static_assert(sizeof...(_Left) == sizeof...(_Right), "tuples compared with == need the same size");
+        return _Rt_tuple_equal(_First, _Second, index_sequence_for<_Left...>{});
+    }
+
+    template <class _Result, class _First_tuple, class _Second_tuple, size_t... _Indices>
+    constexpr _Result
+    _Rt_tuple_compare(
+        const _First_tuple &_First,
+        const _Second_tuple &_Second,
+        index_sequence<_Indices...>)
+    {
+        _Result _Order = strong_ordering::equal;
+
+        (void)_First;
+        (void)_Second;
+        static_cast<void>(((_Order = _Rt_synth_three_way(std::get<_Indices>(_First), std::get<_Indices>(_Second)), _Order == 0) && ...));
+        return _Order;
+    }
+
+    template <class... _Left, class... _Right>
+    _RTCPP_NODISCARD constexpr common_comparison_category_t<_Rt_synth_three_way_result<_Left, _Right>...>
+    operator<=>(
+        const tuple<_Left...> &_First,
+        const tuple<_Right...> &_Second)
+    {
+        using _Result = common_comparison_category_t<_Rt_synth_three_way_result<_Left, _Right>...>;
+
+        return _Rt_tuple_compare<_Result>(_First, _Second, index_sequence_for<_Left...>{});
+    }
+
+    template <class... _Types>
+        requires(is_swappable_v<_Types> && ...)
+    constexpr void
+    swap(
+        tuple<_Types...> &_Left,
+        tuple<_Types...> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class... _Types, class _Alloc>
+    struct uses_allocator<tuple<_Types...>, _Alloc> : true_type
+    {
+    };
+
+    /* The piecewise pair constructors <utility> declares */
+
+    template <class _Ty1, class _Ty2>
+    template <class... _Args1, class... _Args2>
+    constexpr pair<_Ty1, _Ty2>::pair(
+        piecewise_construct_t,
+        tuple<_Args1...> _First_args,
+        tuple<_Args2...> _Second_args)
+        : pair(_First_args, _Second_args, index_sequence_for<_Args1...>{}, index_sequence_for<_Args2...>{})
+    {
+    }
+
+    template <class _Ty1, class _Ty2>
+    template <class _Tuple1, class _Tuple2, size_t... _Indices1, size_t... _Indices2>
+    constexpr pair<_Ty1, _Ty2>::pair(
+        _Tuple1 &_First_args,
+        _Tuple2 &_Second_args,
+        index_sequence<_Indices1...>,
+        index_sequence<_Indices2...>)
+        : first(std::get<_Indices1>(std::move(_First_args))...), second(std::get<_Indices2>(std::move(_Second_args))...)
+    {
+        (void)_First_args;
+        (void)_Second_args;
+    }
+}

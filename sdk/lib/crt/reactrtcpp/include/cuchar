@@ -1,0 +1,22 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cuchar>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <cwchar>
+
+/* msvcrt has none of these; the library provides them on top of mbrtowc and wcrtomb */
+namespace std
+{
+    size_t mbrtoc8(char8_t *_Out, const char *_Text, size_t _Count, mbstate_t *_State) noexcept;
+    size_t c8rtomb(char *_Out, char8_t _Unit, mbstate_t *_State) noexcept;
+    size_t mbrtoc16(char16_t *_Out, const char *_Text, size_t _Count, mbstate_t *_State) noexcept;
+    size_t c16rtomb(char *_Out, char16_t _Unit, mbstate_t *_State) noexcept;
+    size_t mbrtoc32(char32_t *_Out, const char *_Text, size_t _Count, mbstate_t *_State) noexcept;
+    size_t c32rtomb(char *_Out, char32_t _Unit, mbstate_t *_State) noexcept;
+}

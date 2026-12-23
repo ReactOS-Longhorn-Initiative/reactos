@@ -1,0 +1,787 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <optional>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/construct.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/pack.h>
+#include <rtcpp/throw.h>
+#include <exception>
+#include <initializer_list>
+#include <type_traits>
+#include <utility>
+#include <compare>
+
+namespace std
+{
+    struct nullopt_t
+    {
+        struct _Rt_tag
+        {
+            explicit _Rt_tag() = default;
+        };
+
+        constexpr explicit nullopt_t(
+            _Rt_tag) noexcept
+        {
+        }
+    };
+    inline constexpr nullopt_t nullopt{nullopt_t::_Rt_tag{}};
+
+    class bad_optional_access : public exception
+    {
+    public:
+        bad_optional_access() noexcept : exception("bad optional access", 1)
+        {
+        }
+    };
+
+    template <class _Ty>
+    class optional;
+
+    template <class _Ty>
+    inline constexpr bool _Rt_is_optional = false;
+    template <class _Ty>
+    inline constexpr bool _Rt_is_optional<optional<_Ty>> = true;
+
+    /* True when _Ty can be built or converted from some cvref form of _Source */
+    template <class _Ty, class _Source>
+    inline constexpr bool _Rt_converts_from_any_cvref =
+        is_constructible_v<_Ty, _Source &> || is_convertible_v<_Source &, _Ty> || is_constructible_v<_Ty, _Source> ||
+        is_convertible_v<_Source, _Ty> || is_constructible_v<_Ty, const _Source &> || is_convertible_v<const _Source &, _Ty> ||
+        is_constructible_v<_Ty, const _Source> || is_convertible_v<const _Source, _Ty>;
+
+    template <class _Ty, class _Source>
+    inline constexpr bool _Rt_assigns_from_any_cvref =
+        is_assignable_v<_Ty &, _Source &> || is_assignable_v<_Ty &, _Source> || is_assignable_v<_Ty &, const _Source &> ||
+        is_assignable_v<_Ty &, const _Source>;
+
+    struct _Rt_optional_empty
+    {
+    };
+
+    template <class _Ty>
+    class optional
+    {
+        static_assert(is_object_v<_Ty> && !is_array_v<_Ty>, "optional needs a non-array object type");
+        static_assert(!is_same_v<remove_cv_t<_Ty>, in_place_t> && !is_same_v<remove_cv_t<_Ty>, nullopt_t>,
+                      "optional cannot hold in_place_t or nullopt_t");
+
+        union
+        {
+            _Rt_optional_empty _Empty;
+            _Ty _Value;
+        };
+        bool _Engaged;
+
+        template <class... _Args>
+        constexpr void
+        _Rt_construct(
+            _Args &&..._Arguments)
+        {
+            _Rt_construct_at(__builtin_addressof(_Value), std::forward<_Args>(_Arguments)...);
+            _Engaged = true;
+        }
+
+        template <class _Other>
+        constexpr void
+        _Rt_assign_from(
+            _Other &&_Source)
+        {
+            if (_Source.has_value())
+            {
+                if (_Engaged)
+                    _Value = *std::forward<_Other>(_Source);
+                else
+                    _Rt_construct(*std::forward<_Other>(_Source));
+            }
+            else
+            {
+                reset();
+            }
+        }
+
+    public:
+        using value_type = _Ty;
+
+        constexpr optional() noexcept : _Empty(), _Engaged(false)
+        {
+        }
+
+        constexpr optional(
+            nullopt_t) noexcept : _Empty(), _Engaged(false)
+        {
+        }
+
+        optional(const optional &)
+            requires(is_trivially_copy_constructible_v<_Ty>)
+        = default;
+
+        constexpr optional(
+            const optional &_Other)
+            requires(is_copy_constructible_v<_Ty> && !is_trivially_copy_constructible_v<_Ty>)
+            : _Empty(), _Engaged(false)
+        {
+            if (_Other._Engaged)
+                _Rt_construct(_Other._Value);
+        }
+
+        optional(const optional &)
+            requires(!is_copy_constructible_v<_Ty>)
+        = delete;
+
+        optional(optional &&)
+            requires(is_trivially_move_constructible_v<_Ty>)
+        = default;
+
+        constexpr optional(
+            optional &&_Other) noexcept(is_nothrow_move_constructible_v<_Ty>)
+            requires(is_move_constructible_v<_Ty> && !is_trivially_move_constructible_v<_Ty>)
+            : _Empty(), _Engaged(false)
+        {
+            if (_Other._Engaged)
+                _Rt_construct(std::move(_Other._Value));
+        }
+
+        template <class... _Args>
+            requires(is_constructible_v<_Ty, _Args...>)
+        constexpr explicit optional(
+            in_place_t,
+            _Args &&..._Arguments) noexcept(is_nothrow_constructible_v<_Ty, _Args...>)
+            : _Value(std::forward<_Args>(_Arguments)...), _Engaged(true)
+        {
+        }
+
+        template <class _Elem, class... _Args>
+            requires(is_constructible_v<_Ty, initializer_list<_Elem> &, _Args...>)
+        constexpr explicit optional(
+            in_place_t,
+            initializer_list<_Elem> _List,
+            _Args &&..._Arguments) noexcept(is_nothrow_constructible_v<_Ty, initializer_list<_Elem> &, _Args...>)
+            : _Value(_List, std::forward<_Args>(_Arguments)...), _Engaged(true)
+        {
+        }
+
+        template <class _Other = _Ty>
+            requires(is_constructible_v<_Ty, _Other> && !is_same_v<remove_cvref_t<_Other>, in_place_t> &&
+                     !is_same_v<remove_cvref_t<_Other>, optional>)
+        constexpr explicit(!is_convertible_v<_Other, _Ty>)
+        optional(
+            _Other &&_Source) noexcept(is_nothrow_constructible_v<_Ty, _Other>)
+            : _Value(std::forward<_Other>(_Source)), _Engaged(true)
+        {
+        }
+
+        template <class _Other>
+            requires(is_constructible_v<_Ty, const _Other &> && !_Rt_converts_from_any_cvref<_Ty, optional<_Other>>)
+        constexpr explicit(!is_convertible_v<const _Other &, _Ty>)
+        optional(
+            const optional<_Other> &_Source) noexcept(is_nothrow_constructible_v<_Ty, const _Other &>)
+            : _Empty(), _Engaged(false)
+        {
+            if (_Source.has_value())
+                _Rt_construct(*_Source);
+        }
+
+        template <class _Other>
+            requires(is_constructible_v<_Ty, _Other> && !_Rt_converts_from_any_cvref<_Ty, optional<_Other>>)
+        constexpr explicit(!is_convertible_v<_Other, _Ty>)
+        optional(
+            optional<_Other> &&_Source) noexcept(is_nothrow_constructible_v<_Ty, _Other>)
+            : _Empty(), _Engaged(false)
+        {
+            if (_Source.has_value())
+                _Rt_construct(*std::move(_Source));
+        }
+
+        ~optional()
+            requires(is_trivially_destructible_v<_Ty>)
+        = default;
+
+        constexpr ~optional()
+        {
+            if (_Engaged)
+                _Value.~_Ty();
+        }
+
+        constexpr optional &
+        operator=(
+            nullopt_t) noexcept
+        {
+            reset();
+            return *this;
+        }
+
+        optional &operator=(const optional &)
+            requires(is_trivially_copy_constructible_v<_Ty> && is_trivially_copy_assignable_v<_Ty> &&
+                     is_trivially_destructible_v<_Ty>)
+        = default;
+
+        constexpr optional &
+        operator=(
+            const optional &_Other)
+            requires(is_copy_constructible_v<_Ty> && is_copy_assignable_v<_Ty> &&
+                     !(is_trivially_copy_constructible_v<_Ty> && is_trivially_copy_assignable_v<_Ty> &&
+                       is_trivially_destructible_v<_Ty>))
+        {
+            _Rt_assign_from(_Other);
+            return *this;
+        }
+
+        optional &operator=(const optional &)
+            requires(!is_copy_constructible_v<_Ty> || !is_copy_assignable_v<_Ty>)
+        = delete;
+
+        optional &operator=(optional &&)
+            requires(is_trivially_move_constructible_v<_Ty> && is_trivially_move_assignable_v<_Ty> &&
+                     is_trivially_destructible_v<_Ty>)
+        = default;
+
+        constexpr optional &
+        operator=(
+            optional &&_Other) noexcept(is_nothrow_move_assignable_v<_Ty> && is_nothrow_move_constructible_v<_Ty>)
+            requires(is_move_constructible_v<_Ty> && is_move_assignable_v<_Ty> &&
+                     !(is_trivially_move_constructible_v<_Ty> && is_trivially_move_assignable_v<_Ty> &&
+                       is_trivially_destructible_v<_Ty>))
+        {
+            _Rt_assign_from(std::move(_Other));
+            return *this;
+        }
+
+        template <class _Other = _Ty>
+            requires(!is_same_v<remove_cvref_t<_Other>, optional> && !(is_scalar_v<_Ty> && is_same_v<_Ty, decay_t<_Other>>) &&
+                     is_constructible_v<_Ty, _Other> && is_assignable_v<_Ty &, _Other>)
+        constexpr optional &
+        operator=(
+            _Other &&_Source)
+        {
+            if (_Engaged)
+                _Value = std::forward<_Other>(_Source);
+            else
+                _Rt_construct(std::forward<_Other>(_Source));
+            return *this;
+        }
+
+        template <class _Other>
+            requires(is_constructible_v<_Ty, const _Other &> && is_assignable_v<_Ty &, const _Other &> &&
+                     !_Rt_converts_from_any_cvref<_Ty, optional<_Other>> && !_Rt_assigns_from_any_cvref<_Ty, optional<_Other>>)
+        constexpr optional &
+        operator=(
+            const optional<_Other> &_Source)
+        {
+            _Rt_assign_from(_Source);
+            return *this;
+        }
+
+        template <class _Other>
+            requires(is_constructible_v<_Ty, _Other> && is_assignable_v<_Ty &, _Other> &&
+                     !_Rt_converts_from_any_cvref<_Ty, optional<_Other>> && !_Rt_assigns_from_any_cvref<_Ty, optional<_Other>>)
+        constexpr optional &
+        operator=(
+            optional<_Other> &&_Source)
+        {
+            _Rt_assign_from(std::move(_Source));
+            return *this;
+        }
+
+        template <class... _Args>
+            requires(is_constructible_v<_Ty, _Args...>)
+        constexpr _Ty &
+        emplace(
+            _Args &&..._Arguments) noexcept(is_nothrow_constructible_v<_Ty, _Args...>)
+        {
+            reset();
+            _Rt_construct(std::forward<_Args>(_Arguments)...);
+            return _Value;
+        }
+
+        template <class _Elem, class... _Args>
+            requires(is_constructible_v<_Ty, initializer_list<_Elem> &, _Args...>)
+        constexpr _Ty &
+        emplace(
+            initializer_list<_Elem> _List,
+            _Args &&..._Arguments) noexcept(is_nothrow_constructible_v<_Ty, initializer_list<_Elem> &, _Args...>)
+        {
+            reset();
+            _Rt_construct(_List, std::forward<_Args>(_Arguments)...);
+            return _Value;
+        }
+
+        constexpr void
+        swap(
+            optional &_Other) noexcept(is_nothrow_move_constructible_v<_Ty> && is_nothrow_swappable_v<_Ty>)
+        {
+            static_assert(is_move_constructible_v<_Ty>, "optional::swap needs a move constructible type");
+
+            if (_Engaged && _Other._Engaged)
+            {
+                _Rt_adl_swap(_Value, _Other._Value);
+            }
+            else if (_Engaged)
+            {
+                _Other._Rt_construct(std::move(_Value));
+                reset();
+            }
+            else if (_Other._Engaged)
+            {
+                _Rt_construct(std::move(_Other._Value));
+                _Other.reset();
+            }
+        }
+
+        _RTCPP_NODISCARD constexpr const _Ty *
+        operator->() const noexcept
+        {
+            _RTCPP_ASSERT(_Engaged, "optional is empty");
+            return __builtin_addressof(_Value);
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty *
+        operator->() noexcept
+        {
+            _RTCPP_ASSERT(_Engaged, "optional is empty");
+            return __builtin_addressof(_Value);
+        }
+
+        _RTCPP_NODISCARD constexpr const _Ty &
+        operator*() const & noexcept
+        {
+            _RTCPP_ASSERT(_Engaged, "optional is empty");
+            return _Value;
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty &
+        operator*() & noexcept
+        {
+            _RTCPP_ASSERT(_Engaged, "optional is empty");
+            return _Value;
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty &&
+        operator*() && noexcept
+        {
+            _RTCPP_ASSERT(_Engaged, "optional is empty");
+            return std::move(_Value);
+        }
+
+        _RTCPP_NODISCARD constexpr const _Ty &&
+        operator*() const && noexcept
+        {
+            _RTCPP_ASSERT(_Engaged, "optional is empty");
+            return std::move(_Value);
+        }
+
+        constexpr explicit operator bool() const noexcept
+        {
+            return _Engaged;
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        has_value() const noexcept
+        {
+            return _Engaged;
+        }
+
+        _RTCPP_NODISCARD constexpr const _Ty &
+        value() const &
+        {
+            if (!_Engaged)
+                _Rt_throw_bad_optional_access();
+            return _Value;
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty &
+        value() &
+        {
+            if (!_Engaged)
+                _Rt_throw_bad_optional_access();
+            return _Value;
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty &&
+        value() &&
+        {
+            if (!_Engaged)
+                _Rt_throw_bad_optional_access();
+            return std::move(_Value);
+        }
+
+        _RTCPP_NODISCARD constexpr const _Ty &&
+        value() const &&
+        {
+            if (!_Engaged)
+                _Rt_throw_bad_optional_access();
+            return std::move(_Value);
+        }
+
+        template <class _Other>
+        _RTCPP_NODISCARD constexpr _Ty
+        value_or(
+            _Other &&_Default) const &
+        {
+            static_assert(is_copy_constructible_v<_Ty> && is_convertible_v<_Other &&, _Ty>,
+                          "value_or needs a copyable value and a default convertible to it");
+            return _Engaged ? _Value : static_cast<_Ty>(std::forward<_Other>(_Default));
+        }
+
+        template <class _Other>
+        _RTCPP_NODISCARD constexpr _Ty
+        value_or(
+            _Other &&_Default) &&
+        {
+            static_assert(is_move_constructible_v<_Ty> && is_convertible_v<_Other &&, _Ty>,
+                          "value_or needs a movable value and a default convertible to it");
+            return _Engaged ? std::move(_Value) : static_cast<_Ty>(std::forward<_Other>(_Default));
+        }
+
+        constexpr void
+        reset() noexcept
+        {
+            if (_Engaged)
+            {
+                _Value.~_Ty();
+                _Engaged = false;
+            }
+        }
+    };
+
+    template <class _Ty>
+    optional(_Ty) -> optional<_Ty>;
+
+    /* Comparison between optionals */
+
+    template <class _Ty, class _Other>
+        requires requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left == _Right } -> _Rt_boolean_testable;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (_Left.has_value() != _Right.has_value())
+            return false;
+        return !_Left.has_value() || static_cast<bool>(*_Left == *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left != _Right } -> _Rt_boolean_testable;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator!=(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (_Left.has_value() != _Right.has_value())
+            return true;
+        return _Left.has_value() && static_cast<bool>(*_Left != *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left < _Right } -> _Rt_boolean_testable;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator<(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (!_Right.has_value())
+            return false;
+        return !_Left.has_value() || static_cast<bool>(*_Left < *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left > _Right } -> _Rt_boolean_testable;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator>(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (!_Left.has_value())
+            return false;
+        return !_Right.has_value() || static_cast<bool>(*_Left > *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left <= _Right } -> _Rt_boolean_testable;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator<=(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (!_Left.has_value())
+            return true;
+        return _Right.has_value() && static_cast<bool>(*_Left <= *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left >= _Right } -> _Rt_boolean_testable;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator>=(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (!_Right.has_value())
+            return true;
+        return _Left.has_value() && static_cast<bool>(*_Left >= *_Right);
+    }
+
+    template <class _Ty, three_way_comparable_with<_Ty> _Other>
+    _RTCPP_NODISCARD constexpr compare_three_way_result_t<_Ty, _Other>
+    operator<=>(
+        const optional<_Ty> &_Left,
+        const optional<_Other> &_Right)
+    {
+        if (_Left.has_value() && _Right.has_value())
+            return *_Left <=> *_Right;
+        return _Left.has_value() <=> _Right.has_value();
+    }
+
+    /* Comparison with nullopt */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const optional<_Ty> &_Left,
+        nullopt_t) noexcept
+    {
+        return !_Left.has_value();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr strong_ordering
+    operator<=>(
+        const optional<_Ty> &_Left,
+        nullopt_t) noexcept
+    {
+        return _Left.has_value() <=> false;
+    }
+
+    /* Comparison with a value */
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left == _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return _Left.has_value() && static_cast<bool>(*_Left == _Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Ty> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left == _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const _Ty &_Left,
+        const optional<_Other> &_Right)
+    {
+        return _Right.has_value() && static_cast<bool>(_Left == *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left != _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator!=(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return !_Left.has_value() || static_cast<bool>(*_Left != _Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Ty> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left != _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator!=(
+        const _Ty &_Left,
+        const optional<_Other> &_Right)
+    {
+        return !_Right.has_value() || static_cast<bool>(_Left != *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left < _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator<(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return !_Left.has_value() || static_cast<bool>(*_Left < _Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Ty> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left < _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator<(
+        const _Ty &_Left,
+        const optional<_Other> &_Right)
+    {
+        return _Right.has_value() && static_cast<bool>(_Left < *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left > _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator>(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return _Left.has_value() && static_cast<bool>(*_Left > _Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Ty> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left > _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator>(
+        const _Ty &_Left,
+        const optional<_Other> &_Right)
+    {
+        return !_Right.has_value() || static_cast<bool>(_Left > *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left <= _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator<=(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return !_Left.has_value() || static_cast<bool>(*_Left <= _Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Ty> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left <= _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator<=(
+        const _Ty &_Left,
+        const optional<_Other> &_Right)
+    {
+        return _Right.has_value() && static_cast<bool>(_Left <= *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left >= _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator>=(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return _Left.has_value() && static_cast<bool>(*_Left >= _Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Ty> && requires(const _Ty &_Left, const _Other &_Right) {
+            { _Left >= _Right } -> _Rt_boolean_testable;
+        })
+    _RTCPP_NODISCARD constexpr bool
+    operator>=(
+        const _Ty &_Left,
+        const optional<_Other> &_Right)
+    {
+        return !_Right.has_value() || static_cast<bool>(_Left >= *_Right);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!_Rt_is_optional<_Other> && three_way_comparable_with<_Other, _Ty>)
+    _RTCPP_NODISCARD constexpr compare_three_way_result_t<_Ty, _Other>
+    operator<=>(
+        const optional<_Ty> &_Left,
+        const _Other &_Right)
+    {
+        return _Left.has_value() ? *_Left <=> _Right : strong_ordering::less;
+    }
+
+    /* Specialized algorithms and creation */
+
+    template <class _Ty>
+        requires(is_move_constructible_v<_Ty> && is_swappable_v<_Ty>)
+    constexpr void
+    swap(
+        optional<_Ty> &_Left,
+        optional<_Ty> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr optional<decay_t<_Ty>>
+    make_optional(
+        _Ty &&_Value)
+    {
+        return optional<decay_t<_Ty>>(std::forward<_Ty>(_Value));
+    }
+
+    template <class _Ty, class... _Args>
+    _RTCPP_NODISCARD constexpr optional<_Ty>
+    make_optional(
+        _Args &&..._Arguments)
+    {
+        return optional<_Ty>(in_place, std::forward<_Args>(_Arguments)...);
+    }
+
+    template <class _Ty, class _Elem, class... _Args>
+    _RTCPP_NODISCARD constexpr optional<_Ty>
+    make_optional(
+        initializer_list<_Elem> _List,
+        _Args &&..._Arguments)
+    {
+        return optional<_Ty>(in_place, _List, std::forward<_Args>(_Arguments)...);
+    }
+
+    /* Hash, enabled only when the value's hash is */
+
+    template <class _Ty>
+    struct _Rt_optional_hash
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            const optional<_Ty> &_Value) const noexcept(noexcept(hash<remove_const_t<_Ty>>{}(*_Value)))
+        {
+            if (!_Value.has_value())
+                return _Rt_hash_offset;
+            return hash<remove_const_t<_Ty>>{}(*_Value);
+        }
+    };
+
+    template <class _Ty>
+    struct hash<optional<_Ty>>
+        : conditional_t<_Rt_is_hash_enabled<remove_const_t<_Ty>>, _Rt_optional_hash<_Ty>, _Rt_hash_base<optional<_Ty>>>
+    {
+    };
+}

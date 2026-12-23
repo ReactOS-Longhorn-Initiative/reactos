@@ -1,0 +1,195 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <bit>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <limits>
+
+namespace std
+{
+    enum class endian
+    {
+        little = 0,
+        big = 1,
+        native = little
+    };
+
+    template <class _To, class _From>
+        requires(sizeof(_To) == sizeof(_From) && is_trivially_copyable_v<_To> && is_trivially_copyable_v<_From>)
+    _RTCPP_NODISCARD constexpr _To
+    bit_cast(
+        const _From &_Value) noexcept
+    {
+        return __builtin_bit_cast(_To, _Value);
+    }
+
+    template <class _Ty>
+    concept _Rt_unsigned_integer =
+        is_integral_v<_Ty> && is_unsigned_v<_Ty> && !is_same_v<remove_cv_t<_Ty>, bool> && !is_same_v<remove_cv_t<_Ty>, char> &&
+        !is_same_v<remove_cv_t<_Ty>, wchar_t> && !is_same_v<remove_cv_t<_Ty>, char8_t> &&
+        !is_same_v<remove_cv_t<_Ty>, char16_t> && !is_same_v<remove_cv_t<_Ty>, char32_t>;
+
+    template <class _Ty>
+        requires is_integral_v<_Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    byteswap(
+        _Ty _Value) noexcept
+    {
+        using _Unsigned = make_unsigned_t<_Ty>;
+        _Unsigned _Bits = static_cast<_Unsigned>(_Value), _Result = 0;
+
+        for (size_t _Index = 0; _Index < sizeof(_Ty); ++_Index)
+        {
+            _Result = static_cast<_Unsigned>((_Result << 8) | (_Bits & 0xFF));
+            _Bits = static_cast<_Unsigned>(_Bits >> 8);
+        }
+        return static_cast<_Ty>(_Result);
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr int
+    countl_zero(
+        _Ty _Value) noexcept
+    {
+        constexpr int _Digits = numeric_limits<_Ty>::digits;
+        int _Count = 0;
+
+        if (_Value == 0)
+            return _Digits;
+        for (int _Shift = _Digits / 2; _Shift > 0; _Shift /= 2)
+        {
+            if ((_Value >> (_Digits - _Shift)) == 0)
+            {
+                _Count += _Shift;
+                _Value = static_cast<_Ty>(_Value << _Shift);
+            }
+        }
+        return _Count;
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr int
+    countl_one(
+        _Ty _Value) noexcept
+    {
+        return countl_zero(static_cast<_Ty>(~_Value));
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr int
+    countr_zero(
+        _Ty _Value) noexcept
+    {
+        constexpr int _Digits = numeric_limits<_Ty>::digits;
+        int _Count = 0;
+
+        if (_Value == 0)
+            return _Digits;
+        for (int _Shift = _Digits / 2; _Shift > 0; _Shift /= 2)
+        {
+            _Ty _Mask = static_cast<_Ty>((static_cast<_Ty>(1) << _Shift) - 1);
+            if ((_Value & _Mask) == 0)
+            {
+                _Count += _Shift;
+                _Value = static_cast<_Ty>(_Value >> _Shift);
+            }
+        }
+        return _Count;
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr int
+    countr_one(
+        _Ty _Value) noexcept
+    {
+        return countr_zero(static_cast<_Ty>(~_Value));
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr int
+    popcount(
+        _Ty _Value) noexcept
+    {
+        unsigned long long _Bits = _Value;
+        int _Count = 0;
+
+        while (_Bits)
+        {
+            _Bits &= _Bits - 1;
+            ++_Count;
+        }
+        return _Count;
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    has_single_bit(
+        _Ty _Value) noexcept
+    {
+        return _Value != 0 && (_Value & (_Value - 1)) == 0;
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr int
+    bit_width(
+        _Ty _Value) noexcept
+    {
+        return numeric_limits<_Ty>::digits - countl_zero(_Value);
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    bit_floor(
+        _Ty _Value) noexcept
+    {
+        return _Value == 0 ? 0 : static_cast<_Ty>(static_cast<_Ty>(1) << (bit_width(_Value) - 1));
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    bit_ceil(
+        _Ty _Value) noexcept
+    {
+        if (_Value <= 1)
+            return 1;
+        return static_cast<_Ty>(static_cast<_Ty>(1) << bit_width(static_cast<_Ty>(_Value - 1)));
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    rotl(
+        _Ty _Value,
+        int _Shift) noexcept
+    {
+        constexpr int _Digits = numeric_limits<_Ty>::digits;
+        int _Count = _Shift % _Digits;
+
+        if (_Count == 0)
+            return _Value;
+        if (_Count < 0)
+            _Count += _Digits;
+        return static_cast<_Ty>((_Value << _Count) | (_Value >> (_Digits - _Count)));
+    }
+
+    template <_Rt_unsigned_integer _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    rotr(
+        _Ty _Value,
+        int _Shift) noexcept
+    {
+        constexpr int _Digits = numeric_limits<_Ty>::digits;
+        int _Count = _Shift % _Digits;
+
+        if (_Count == 0)
+            return _Value;
+        if (_Count < 0)
+            _Count += _Digits;
+        return static_cast<_Ty>((_Value >> _Count) | (_Value << (_Digits - _Count)));
+    }
+}

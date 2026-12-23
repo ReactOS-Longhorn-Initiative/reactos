@@ -1,0 +1,491 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <bitset>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/throw.h>
+#include <bit>
+#include <iosfwd>
+#include <string>
+
+namespace std
+{
+    template <size_t _Bits>
+    class bitset
+    {
+        using _Word = unsigned long long;
+
+        static constexpr size_t _Word_bits = 64;
+        static constexpr size_t _Words = _Bits == 0 ? 1 : (_Bits + _Word_bits - 1) / _Word_bits;
+
+        /* Bits of the last word that belong to the set; the rest are kept zero */
+        static constexpr _Word _Tail_mask =
+            _Bits % _Word_bits == 0 ? (_Bits == 0 ? 0 : ~_Word(0)) : (_Word(1) << (_Bits % _Word_bits)) - 1;
+
+    public:
+        class reference
+        {
+            friend class bitset;
+
+            reference(
+                bitset &_Owner,
+                size_t _Pos) noexcept : _Word_ptr(&_Owner._Store[_Pos / _Word_bits]), _Mask(_Word(1) << (_Pos % _Word_bits))
+            {
+            }
+
+        public:
+            reference(const reference &) = default;
+            ~reference() = default;
+
+            reference &
+            operator=(
+                bool _Value) noexcept
+            {
+                if (_Value)
+                    *_Word_ptr |= _Mask;
+                else
+                    *_Word_ptr &= ~_Mask;
+                return *this;
+            }
+
+            reference &
+            operator=(
+                const reference &_Other) noexcept
+            {
+                return *this = static_cast<bool>(_Other);
+            }
+
+            _RTCPP_NODISCARD bool operator~() const noexcept { return (*_Word_ptr & _Mask) == 0; }
+            operator bool() const noexcept { return (*_Word_ptr & _Mask) != 0; }
+
+            reference &
+            flip() noexcept
+            {
+                *_Word_ptr ^= _Mask;
+                return *this;
+            }
+
+        private:
+            _Word *_Word_ptr;
+            _Word _Mask;
+        };
+
+        /* Construction */
+
+        constexpr bitset() noexcept : _Store{}
+        {
+        }
+
+        constexpr bitset(
+            unsigned long long _Value) noexcept : _Store{}
+        {
+            if constexpr (_Bits != 0)
+                _Store[0] = _Words == 1 ? _Value & _Tail_mask : _Value;
+        }
+
+        template <class _Elem, class _Traits, class _Alloc>
+        explicit bitset(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text,
+            typename basic_string<_Elem, _Traits, _Alloc>::size_type _Pos = 0,
+            typename basic_string<_Elem, _Traits, _Alloc>::size_type _Count = basic_string<_Elem, _Traits, _Alloc>::npos,
+            _Elem _Zero = _Elem('0'),
+            _Elem _One = _Elem('1')) : _Store{}
+        {
+            if (_Pos > _Text.size())
+                _Rt_throw_out_of_range("bitset position past the end of the string");
+            const size_t _Left = _Text.size() - _Pos;
+            _Parse<_Traits>(_Text.data() + _Pos, _Count < _Left ? _Count : _Left, _Zero, _One);
+        }
+
+        template <class _Elem>
+        explicit bitset(
+            const _Elem *_Text,
+            typename basic_string<_Elem>::size_type _Count = basic_string<_Elem>::npos,
+            _Elem _Zero = _Elem('0'),
+            _Elem _One = _Elem('1')) : _Store{}
+        {
+            using _Traits = char_traits<_Elem>;
+            if (_Count == basic_string<_Elem>::npos)
+                _Count = _Traits::length(_Text);
+            _Parse<_Traits>(_Text, _Count, _Zero, _One);
+        }
+
+        /* Bitwise operations */
+
+        bitset &
+        operator&=(
+            const bitset &_Other) noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Store[_Index] &= _Other._Store[_Index];
+            return *this;
+        }
+
+        bitset &
+        operator|=(
+            const bitset &_Other) noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Store[_Index] |= _Other._Store[_Index];
+            return *this;
+        }
+
+        bitset &
+        operator^=(
+            const bitset &_Other) noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Store[_Index] ^= _Other._Store[_Index];
+            return *this;
+        }
+
+        bitset &
+        operator<<=(
+            size_t _Shift) noexcept
+        {
+            if (_Shift >= _Bits)
+                return reset();
+
+            const size_t _Word_shift = _Shift / _Word_bits;
+            const size_t _Bit_shift = _Shift % _Word_bits;
+            for (size_t _Index = _Words; _Index-- > 0;)
+            {
+                _Word _Value = 0;
+                if (_Index >= _Word_shift)
+                {
+                    const size_t _From = _Index - _Word_shift;
+                    _Value = _Store[_From] << _Bit_shift;
+                    if (_Bit_shift != 0 && _From > 0)
+                        _Value |= _Store[_From - 1] >> (_Word_bits - _Bit_shift);
+                }
+                _Store[_Index] = _Value;
+            }
+            _Trim();
+            return *this;
+        }
+
+        bitset &
+        operator>>=(
+            size_t _Shift) noexcept
+        {
+            if (_Shift >= _Bits)
+                return reset();
+
+            const size_t _Word_shift = _Shift / _Word_bits;
+            const size_t _Bit_shift = _Shift % _Word_bits;
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+            {
+                _Word _Value = 0;
+                const size_t _From = _Index + _Word_shift;
+                if (_From < _Words)
+                {
+                    _Value = _Store[_From] >> _Bit_shift;
+                    if (_Bit_shift != 0 && _From + 1 < _Words)
+                        _Value |= _Store[_From + 1] << (_Word_bits - _Bit_shift);
+                }
+                _Store[_Index] = _Value;
+            }
+            return *this;
+        }
+
+        _RTCPP_NODISCARD bitset
+        operator<<(
+            size_t _Shift) const noexcept
+        {
+            bitset _Result = *this;
+            _Result <<= _Shift;
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD bitset
+        operator>>(
+            size_t _Shift) const noexcept
+        {
+            bitset _Result = *this;
+            _Result >>= _Shift;
+            return _Result;
+        }
+
+        bitset &
+        set() noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Store[_Index] = ~_Word(0);
+            _Trim();
+            return *this;
+        }
+
+        bitset &
+        set(
+            size_t _Pos,
+            bool _Value = true)
+        {
+            _Check(_Pos, "bitset::set position out of range");
+            reference(*this, _Pos) = _Value;
+            return *this;
+        }
+
+        bitset &
+        reset() noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Store[_Index] = 0;
+            return *this;
+        }
+
+        bitset &
+        reset(
+            size_t _Pos)
+        {
+            _Check(_Pos, "bitset::reset position out of range");
+            reference(*this, _Pos) = false;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD bitset
+        operator~() const noexcept
+        {
+            bitset _Result = *this;
+            _Result.flip();
+            return _Result;
+        }
+
+        bitset &
+        flip() noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Store[_Index] = ~_Store[_Index];
+            _Trim();
+            return *this;
+        }
+
+        bitset &
+        flip(
+            size_t _Pos)
+        {
+            _Check(_Pos, "bitset::flip position out of range");
+            reference(*this, _Pos).flip();
+            return *this;
+        }
+
+        /* Element access */
+
+        _RTCPP_NODISCARD constexpr bool
+        operator[](
+            size_t _Pos) const
+        {
+            return ((_Store[_Pos / _Word_bits] >> (_Pos % _Word_bits)) & 1) != 0;
+        }
+
+        _RTCPP_NODISCARD reference
+        operator[](
+            size_t _Pos)
+        {
+            return reference(*this, _Pos);
+        }
+
+        _RTCPP_NODISCARD unsigned long
+        to_ulong() const
+        {
+            constexpr size_t _Long_bits = sizeof(unsigned long) * 8;
+            if (!_Fits(_Long_bits))
+                _Rt_throw_overflow_error("bitset does not fit in unsigned long");
+            return static_cast<unsigned long>(_Store[0]);
+        }
+
+        _RTCPP_NODISCARD unsigned long long
+        to_ullong() const
+        {
+            if (!_Fits(_Word_bits))
+                _Rt_throw_overflow_error("bitset does not fit in unsigned long long");
+            return _Store[0];
+        }
+
+        template <class _Elem = char, class _Traits = char_traits<_Elem>, class _Alloc = allocator<_Elem>>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc>
+        to_string(
+            _Elem _Zero = _Elem('0'),
+            _Elem _One = _Elem('1')) const
+        {
+            basic_string<_Elem, _Traits, _Alloc> _Text(_Bits, _Zero);
+            for (size_t _Pos = 0; _Pos < _Bits; ++_Pos)
+            {
+                if ((*this)[_Pos])
+                    _Traits::assign(_Text[_Bits - 1 - _Pos], _One);
+            }
+            return _Text;
+        }
+
+        _RTCPP_NODISCARD size_t
+        count() const noexcept
+        {
+            size_t _Total = 0;
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+                _Total += static_cast<size_t>(std::popcount(_Store[_Index]));
+            return _Total;
+        }
+
+        _RTCPP_NODISCARD constexpr size_t size() const noexcept { return _Bits; }
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            const bitset &_Other) const noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+            {
+                if (_Store[_Index] != _Other._Store[_Index])
+                    return false;
+            }
+            return true;
+        }
+
+        _RTCPP_NODISCARD bool
+        test(
+            size_t _Pos) const
+        {
+            _Check(_Pos, "bitset::test position out of range");
+            return (*this)[_Pos];
+        }
+
+        _RTCPP_NODISCARD bool
+        all() const noexcept
+        {
+            for (size_t _Index = 0; _Index + 1 < _Words; ++_Index)
+            {
+                if (_Store[_Index] != ~_Word(0))
+                    return false;
+            }
+            return _Store[_Words - 1] == _Tail_mask;
+        }
+
+        _RTCPP_NODISCARD bool
+        any() const noexcept
+        {
+            for (size_t _Index = 0; _Index < _Words; ++_Index)
+            {
+                if (_Store[_Index] != 0)
+                    return true;
+            }
+            return false;
+        }
+
+        _RTCPP_NODISCARD bool none() const noexcept { return !any(); }
+
+        /* For hash<bitset> */
+        _RTCPP_NODISCARD size_t
+        _Rt_hash() const noexcept
+        {
+            return _Rt_hash_bytes(_Store, sizeof(_Store));
+        }
+
+    private:
+        void
+        _Trim() noexcept
+        {
+            _Store[_Words - 1] &= _Tail_mask;
+        }
+
+        static void
+        _Check(
+            size_t _Pos,
+            const char *_Message)
+        {
+            if (_Pos >= _Bits)
+                _Rt_throw_out_of_range(_Message);
+        }
+
+        bool
+        _Fits(
+            size_t _Width) const noexcept
+        {
+            for (size_t _Index = 1; _Index < _Words; ++_Index)
+            {
+                if (_Store[_Index] != 0)
+                    return false;
+            }
+            return _Width >= _Word_bits || (_Store[0] >> _Width) == 0;
+        }
+
+        /* The last character read is bit 0; characters past the bit count are ignored */
+        template <class _Traits, class _Elem>
+        void
+        _Parse(
+            const _Elem *_Text,
+            size_t _Length,
+            _Elem _Zero,
+            _Elem _One)
+        {
+            for (size_t _Index = 0; _Index < _Length; ++_Index)
+            {
+                if (!_Traits::eq(_Text[_Index], _Zero) && !_Traits::eq(_Text[_Index], _One))
+                    _Rt_throw_invalid_argument("bitset string has a character that is neither zero nor one");
+            }
+
+            const size_t _Used = _Length < _Bits ? _Length : _Bits;
+            for (size_t _Pos = 0; _Pos < _Used; ++_Pos)
+            {
+                if (_Traits::eq(_Text[_Used - 1 - _Pos], _One))
+                    _Store[_Pos / _Word_bits] |= _Word(1) << (_Pos % _Word_bits);
+            }
+        }
+
+        _Word _Store[_Words];
+    };
+
+    template <size_t _Bits>
+    _RTCPP_NODISCARD bitset<_Bits>
+    operator&(
+        const bitset<_Bits> &_Left,
+        const bitset<_Bits> &_Right) noexcept
+    {
+        bitset<_Bits> _Result = _Left;
+        _Result &= _Right;
+        return _Result;
+    }
+
+    template <size_t _Bits>
+    _RTCPP_NODISCARD bitset<_Bits>
+    operator|(
+        const bitset<_Bits> &_Left,
+        const bitset<_Bits> &_Right) noexcept
+    {
+        bitset<_Bits> _Result = _Left;
+        _Result |= _Right;
+        return _Result;
+    }
+
+    template <size_t _Bits>
+    _RTCPP_NODISCARD bitset<_Bits>
+    operator^(
+        const bitset<_Bits> &_Left,
+        const bitset<_Bits> &_Right) noexcept
+    {
+        bitset<_Bits> _Result = _Left;
+        _Result ^= _Right;
+        return _Result;
+    }
+
+    /* Stream I/O, defined with the streams */
+    template <class _Elem, class _Traits, size_t _Bits>
+    basic_istream<_Elem, _Traits> &operator>>(basic_istream<_Elem, _Traits> &_Stream, bitset<_Bits> &_Value);
+
+    template <class _Elem, class _Traits, size_t _Bits>
+    basic_ostream<_Elem, _Traits> &operator<<(basic_ostream<_Elem, _Traits> &_Stream, const bitset<_Bits> &_Value);
+
+    template <size_t _Bits>
+    struct hash<bitset<_Bits>>
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            const bitset<_Bits> &_Value) const noexcept
+        {
+            return _Value._Rt_hash();
+        }
+    };
+}

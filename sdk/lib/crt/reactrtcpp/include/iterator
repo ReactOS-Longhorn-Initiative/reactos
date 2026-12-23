@@ -1,0 +1,2078 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <iterator>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/iterator_core.h>
+#include <rtcpp/pointer_traits.h>
+#include <rtcpp/range_access.h>
+#include <iosfwd>
+#include <compare>
+#include <concepts>
+#include <initializer_list>
+
+namespace std
+{
+    /* Deprecated base class, still part of C++20 */
+    template <class _Category, class _Ty, class _Distance = ptrdiff_t, class _Pointer = _Ty *, class _Reference = _Ty &>
+    struct iterator
+    {
+        using iterator_category = _Category;
+        using value_type = _Ty;
+        using difference_type = _Distance;
+        using pointer = _Pointer;
+        using reference = _Reference;
+    };
+
+    struct default_sentinel_t
+    {
+    };
+    inline constexpr default_sentinel_t default_sentinel{};
+
+    struct unreachable_sentinel_t
+    {
+        template <weakly_incrementable _Iter>
+        _RTCPP_NODISCARD friend constexpr bool
+        operator==(
+            unreachable_sentinel_t,
+            const _Iter &) noexcept
+        {
+            return false;
+        }
+    };
+    inline constexpr unreachable_sentinel_t unreachable_sentinel{};
+
+    /* C++17 primitives, dispatched on iterator_category */
+
+    template <class _Iter>
+    using _Rt_iter_category_t = typename iterator_traits<_Iter>::iterator_category;
+
+    template <class _Iter, class _Distance>
+    constexpr void
+    advance(
+        _Iter &_Where,
+        _Distance _Count)
+    {
+        using _Category = _Rt_iter_category_t<_Iter>;
+        auto _Steps = static_cast<typename iterator_traits<_Iter>::difference_type>(_Count);
+
+        if constexpr (is_base_of_v<random_access_iterator_tag, _Category>)
+        {
+            _Where += _Steps;
+        }
+        else
+        {
+            if constexpr (is_base_of_v<bidirectional_iterator_tag, _Category>)
+            {
+                for (; _Steps < 0; ++_Steps)
+                    --_Where;
+            }
+            for (; _Steps > 0; --_Steps)
+                ++_Where;
+        }
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr typename iterator_traits<_Iter>::difference_type
+    distance(
+        _Iter _First,
+        _Iter _Last)
+    {
+        if constexpr (is_base_of_v<random_access_iterator_tag, _Rt_iter_category_t<_Iter>>)
+        {
+            return _Last - _First;
+        }
+        else
+        {
+            typename iterator_traits<_Iter>::difference_type _Count = 0;
+            for (; _First != _Last; ++_First)
+                ++_Count;
+            return _Count;
+        }
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    next(
+        _Iter _Where,
+        typename iterator_traits<_Iter>::difference_type _Count = 1)
+    {
+        std::advance(_Where, _Count);
+        return _Where;
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    prev(
+        _Iter _Where,
+        typename iterator_traits<_Iter>::difference_type _Count = 1)
+    {
+        std::advance(_Where, -_Count);
+        return _Where;
+    }
+
+    /* ranges primitives */
+
+    namespace ranges
+    {
+        struct _Rt_advance_fn
+        {
+            template <input_or_output_iterator _Iter>
+            constexpr void
+            operator()(
+                _Iter &_Where,
+                iter_difference_t<_Iter> _Count) const
+            {
+                if constexpr (random_access_iterator<_Iter>)
+                {
+                    _Where += _Count;
+                }
+                else
+                {
+                    if constexpr (bidirectional_iterator<_Iter>)
+                    {
+                        for (; _Count < 0; ++_Count)
+                            --_Where;
+                    }
+                    for (; _Count > 0; --_Count)
+                        ++_Where;
+                }
+            }
+
+            template <input_or_output_iterator _Iter, sentinel_for<_Iter> _Sent>
+            constexpr void
+            operator()(
+                _Iter &_Where,
+                _Sent _Bound) const
+            {
+                if constexpr (assignable_from<_Iter &, _Sent>)
+                {
+                    _Where = static_cast<_Sent &&>(_Bound);
+                }
+                else if constexpr (sized_sentinel_for<_Sent, _Iter>)
+                {
+                    (*this)(_Where, _Bound - _Where);
+                }
+                else
+                {
+                    while (_Where != _Bound)
+                        ++_Where;
+                }
+            }
+
+            /* Returns the steps that could not be taken before reaching the bound */
+            template <input_or_output_iterator _Iter, sentinel_for<_Iter> _Sent>
+            constexpr iter_difference_t<_Iter>
+            operator()(
+                _Iter &_Where,
+                iter_difference_t<_Iter> _Count,
+                _Sent _Bound) const
+            {
+                if constexpr (sized_sentinel_for<_Sent, _Iter>)
+                {
+                    const auto _Distance = _Bound - _Where;
+                    if ((_Count < 0 && _Distance <= _Count) || (_Count > 0 && _Distance >= _Count) || _Count == 0)
+                    {
+                        (*this)(_Where, _Count);
+                        return 0;
+                    }
+                    (*this)(_Where, _Bound);
+                    return _Count - _Distance;
+                }
+                else
+                {
+                    for (; _Count > 0 && _Where != _Bound; --_Count)
+                        ++_Where;
+                    if constexpr (bidirectional_iterator<_Iter> && same_as<_Iter, _Sent>)
+                    {
+                        for (; _Count < 0 && _Where != _Bound; ++_Count)
+                            --_Where;
+                    }
+                    return _Count;
+                }
+            }
+        };
+
+        inline constexpr _Rt_advance_fn advance{};
+
+        struct _Rt_distance_fn
+        {
+            template <class _Iter, sentinel_for<_Iter> _Sent>
+                requires(!sized_sentinel_for<_Sent, _Iter>)
+            _RTCPP_NODISCARD constexpr iter_difference_t<_Iter>
+            operator()(
+                _Iter _First,
+                _Sent _Last) const
+            {
+                iter_difference_t<_Iter> _Count = 0;
+                for (; _First != _Last; ++_First)
+                    ++_Count;
+                return _Count;
+            }
+
+            template <class _Iter, sized_sentinel_for<decay_t<_Iter>> _Sent>
+            _RTCPP_NODISCARD constexpr iter_difference_t<decay_t<_Iter>>
+            operator()(
+                _Iter &&_First,
+                _Sent _Last) const
+            {
+                return _Last - static_cast<const decay_t<_Iter> &>(_First);
+            }
+
+            template <range _Range>
+            _RTCPP_NODISCARD constexpr range_difference_t<_Range>
+            operator()(
+                _Range &&_Values) const
+            {
+                if constexpr (sized_range<_Range>)
+                    return static_cast<range_difference_t<_Range>>(ranges::size(_Values));
+                else
+                    return (*this)(ranges::begin(_Values), ranges::end(_Values));
+            }
+        };
+
+        inline constexpr _Rt_distance_fn distance{};
+
+        struct _Rt_next_fn
+        {
+            template <input_or_output_iterator _Iter>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where) const
+            {
+                ++_Where;
+                return _Where;
+            }
+
+            template <input_or_output_iterator _Iter>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where,
+                iter_difference_t<_Iter> _Count) const
+            {
+                ranges::advance(_Where, _Count);
+                return _Where;
+            }
+
+            template <input_or_output_iterator _Iter, sentinel_for<_Iter> _Sent>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where,
+                _Sent _Bound) const
+            {
+                ranges::advance(_Where, _Bound);
+                return _Where;
+            }
+
+            template <input_or_output_iterator _Iter, sentinel_for<_Iter> _Sent>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where,
+                iter_difference_t<_Iter> _Count,
+                _Sent _Bound) const
+            {
+                ranges::advance(_Where, _Count, _Bound);
+                return _Where;
+            }
+        };
+
+        inline constexpr _Rt_next_fn next{};
+
+        struct _Rt_prev_fn
+        {
+            template <bidirectional_iterator _Iter>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where) const
+            {
+                --_Where;
+                return _Where;
+            }
+
+            template <bidirectional_iterator _Iter>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where,
+                iter_difference_t<_Iter> _Count) const
+            {
+                ranges::advance(_Where, -_Count);
+                return _Where;
+            }
+
+            template <bidirectional_iterator _Iter>
+            _RTCPP_NODISCARD constexpr _Iter
+            operator()(
+                _Iter _Where,
+                iter_difference_t<_Iter> _Count,
+                _Iter _Bound) const
+            {
+                ranges::advance(_Where, -_Count, _Bound);
+                return _Where;
+            }
+        };
+
+        inline constexpr _Rt_prev_fn prev{};
+    }
+
+    /* reverse_iterator */
+
+    template <class _Iter>
+    concept _Rt_has_arrow = is_pointer_v<_Iter> || requires(const _Iter &_Where) { _Where.operator->(); };
+
+    template <class _Iter>
+    class reverse_iterator
+    {
+    public:
+        using iterator_type = _Iter;
+        using iterator_concept = conditional_t<random_access_iterator<_Iter>, random_access_iterator_tag, bidirectional_iterator_tag>;
+        using iterator_category = conditional_t<derived_from<_Rt_iter_category_t<_Iter>, random_access_iterator_tag>,
+                                                random_access_iterator_tag, _Rt_iter_category_t<_Iter>>;
+        using value_type = iter_value_t<_Iter>;
+        using difference_type = iter_difference_t<_Iter>;
+        using pointer = typename iterator_traits<_Iter>::pointer;
+        using reference = iter_reference_t<_Iter>;
+
+        constexpr reverse_iterator() : current()
+        {
+        }
+
+        constexpr explicit reverse_iterator(
+            _Iter _Base) : current(static_cast<_Iter &&>(_Base))
+        {
+        }
+
+        template <class _Other>
+            requires(!is_same_v<_Other, _Iter> && convertible_to<const _Other &, _Iter>)
+        constexpr reverse_iterator(
+            const reverse_iterator<_Other> &_Source) : current(_Source.base())
+        {
+        }
+
+        template <class _Other>
+            requires(!is_same_v<_Other, _Iter> && convertible_to<const _Other &, _Iter> && assignable_from<_Iter &, const _Other &>)
+        constexpr reverse_iterator &
+        operator=(
+            const reverse_iterator<_Other> &_Source)
+        {
+            current = _Source.base();
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr _Iter base() const { return current; }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator*() const
+        {
+            _Iter _Temp = current;
+            return *--_Temp;
+        }
+
+        _RTCPP_NODISCARD constexpr pointer
+        operator->() const
+            requires _Rt_has_arrow<_Iter>
+        {
+            _Iter _Temp = current;
+            --_Temp;
+            if constexpr (is_pointer_v<_Iter>)
+                return _Temp;
+            else
+                return _Temp.operator->();
+        }
+
+        constexpr reverse_iterator &operator++() { --current; return *this; }
+        constexpr reverse_iterator operator++(int) { reverse_iterator _Old = *this; --current; return _Old; }
+        constexpr reverse_iterator &operator--() { ++current; return *this; }
+        constexpr reverse_iterator operator--(int) { reverse_iterator _Old = *this; ++current; return _Old; }
+
+        _RTCPP_NODISCARD constexpr reverse_iterator
+        operator+(
+            difference_type _Count) const
+        {
+            return reverse_iterator(current - _Count);
+        }
+
+        _RTCPP_NODISCARD constexpr reverse_iterator
+        operator-(
+            difference_type _Count) const
+        {
+            return reverse_iterator(current + _Count);
+        }
+
+        constexpr reverse_iterator &
+        operator+=(
+            difference_type _Count)
+        {
+            current -= _Count;
+            return *this;
+        }
+
+        constexpr reverse_iterator &
+        operator-=(
+            difference_type _Count)
+        {
+            current += _Count;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            difference_type _Index) const
+        {
+            return current[-_Index - 1];
+        }
+
+        _RTCPP_NODISCARD friend constexpr iter_rvalue_reference_t<_Iter>
+        iter_move(
+            const reverse_iterator &_Where) noexcept(is_nothrow_copy_constructible_v<_Iter> &&
+                                                    noexcept(ranges::iter_move(--declval<_Iter &>())))
+        {
+            _Iter _Temp = _Where.base();
+            return ranges::iter_move(--_Temp);
+        }
+
+        template <indirectly_swappable<_Iter> _Other>
+        friend constexpr void
+        iter_swap(
+            const reverse_iterator &_Left,
+            const reverse_iterator<_Other> &_Right) noexcept(is_nothrow_copy_constructible_v<_Iter> &&
+                                                            is_nothrow_copy_constructible_v<_Other> &&
+                                                            noexcept(ranges::iter_swap(--declval<_Iter &>(), --declval<_Other &>())))
+        {
+            _Iter _First = _Left.base();
+            _Other _Second = _Right.base();
+            ranges::iter_swap(--_First, --_Second);
+        }
+
+    protected:
+        _Iter current;
+    };
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left == _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() == _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left != _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator!=(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() != _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left > _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator<(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() > _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left < _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator>(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() < _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left >= _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator<=(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() >= _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left <= _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator>=(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() <= _Right.base();
+    }
+
+    template <class _Iter1, three_way_comparable_with<_Iter1> _Iter2>
+    _RTCPP_NODISCARD constexpr compare_three_way_result_t<_Iter1, _Iter2>
+    operator<=>(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right)
+    {
+        return _Right.base() <=> _Left.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr auto
+    operator-(
+        const reverse_iterator<_Iter1> &_Left,
+        const reverse_iterator<_Iter2> &_Right) -> decltype(_Right.base() - _Left.base())
+    {
+        return _Right.base() - _Left.base();
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr reverse_iterator<_Iter>
+    operator+(
+        iter_difference_t<_Iter> _Count,
+        const reverse_iterator<_Iter> &_Where)
+    {
+        return _Where + _Count;
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr reverse_iterator<_Iter>
+    make_reverse_iterator(
+        _Iter _Base)
+    {
+        return reverse_iterator<_Iter>(static_cast<_Iter &&>(_Base));
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires(!sized_sentinel_for<_Iter1, _Iter2>)
+    inline constexpr bool disable_sized_sentinel_for<reverse_iterator<_Iter1>, reverse_iterator<_Iter2>> = true;
+
+    /* Insert iterators */
+
+    template <class _Container>
+    class back_insert_iterator
+    {
+    public:
+        using iterator_category = output_iterator_tag;
+        using value_type = void;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = void;
+        using container_type = _Container;
+
+        constexpr back_insert_iterator() noexcept = default;
+
+        constexpr explicit back_insert_iterator(
+            _Container &_Target) noexcept : container(std::addressof(_Target))
+        {
+        }
+
+        constexpr back_insert_iterator &
+        operator=(
+            const typename _Container::value_type &_Value)
+        {
+            container->push_back(_Value);
+            return *this;
+        }
+
+        constexpr back_insert_iterator &
+        operator=(
+            typename _Container::value_type &&_Value)
+        {
+            container->push_back(static_cast<typename _Container::value_type &&>(_Value));
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr back_insert_iterator &operator*() { return *this; }
+        constexpr back_insert_iterator &operator++() { return *this; }
+        constexpr back_insert_iterator operator++(int) { return *this; }
+
+    protected:
+        _Container *container = nullptr;
+    };
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr back_insert_iterator<_Container>
+    back_inserter(
+        _Container &_Target)
+    {
+        return back_insert_iterator<_Container>(_Target);
+    }
+
+    template <class _Container>
+    class front_insert_iterator
+    {
+    public:
+        using iterator_category = output_iterator_tag;
+        using value_type = void;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = void;
+        using container_type = _Container;
+
+        constexpr front_insert_iterator() noexcept = default;
+
+        constexpr explicit front_insert_iterator(
+            _Container &_Target) noexcept : container(std::addressof(_Target))
+        {
+        }
+
+        constexpr front_insert_iterator &
+        operator=(
+            const typename _Container::value_type &_Value)
+        {
+            container->push_front(_Value);
+            return *this;
+        }
+
+        constexpr front_insert_iterator &
+        operator=(
+            typename _Container::value_type &&_Value)
+        {
+            container->push_front(static_cast<typename _Container::value_type &&>(_Value));
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr front_insert_iterator &operator*() { return *this; }
+        constexpr front_insert_iterator &operator++() { return *this; }
+        constexpr front_insert_iterator operator++(int) { return *this; }
+
+    protected:
+        _Container *container = nullptr;
+    };
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr front_insert_iterator<_Container>
+    front_inserter(
+        _Container &_Target)
+    {
+        return front_insert_iterator<_Container>(_Target);
+    }
+
+    template <class _Container>
+    class insert_iterator
+    {
+    public:
+        using iterator_category = output_iterator_tag;
+        using value_type = void;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = void;
+        using container_type = _Container;
+
+        insert_iterator() = default;
+
+        constexpr insert_iterator(
+            _Container &_Target,
+            ranges::iterator_t<_Container> _Where) : container(std::addressof(_Target)), iter(static_cast<ranges::iterator_t<_Container> &&>(_Where))
+        {
+        }
+
+        constexpr insert_iterator &
+        operator=(
+            const typename _Container::value_type &_Value)
+        {
+            iter = container->insert(iter, _Value);
+            ++iter;
+            return *this;
+        }
+
+        constexpr insert_iterator &
+        operator=(
+            typename _Container::value_type &&_Value)
+        {
+            iter = container->insert(iter, static_cast<typename _Container::value_type &&>(_Value));
+            ++iter;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr insert_iterator &operator*() { return *this; }
+        constexpr insert_iterator &operator++() { return *this; }
+        constexpr insert_iterator &operator++(int) { return *this; }
+
+    protected:
+        _Container *container = nullptr;
+        ranges::iterator_t<_Container> iter = ranges::iterator_t<_Container>();
+    };
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr insert_iterator<_Container>
+    inserter(
+        _Container &_Target,
+        ranges::iterator_t<_Container> _Where)
+    {
+        return insert_iterator<_Container>(_Target, static_cast<ranges::iterator_t<_Container> &&>(_Where));
+    }
+
+    /* move_iterator and move_sentinel */
+
+    template <semiregular _Sent>
+    class move_sentinel
+    {
+    public:
+        constexpr move_sentinel() : _Last()
+        {
+        }
+
+        constexpr explicit move_sentinel(
+            _Sent _Bound) : _Last(static_cast<_Sent &&>(_Bound))
+        {
+        }
+
+        template <class _Other>
+            requires convertible_to<const _Other &, _Sent>
+        constexpr move_sentinel(
+            const move_sentinel<_Other> &_Source) : _Last(_Source.base())
+        {
+        }
+
+        template <class _Other>
+            requires assignable_from<_Sent &, const _Other &>
+        constexpr move_sentinel &
+        operator=(
+            const move_sentinel<_Other> &_Source)
+        {
+            _Last = _Source.base();
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr _Sent base() const { return _Last; }
+
+    private:
+        _Sent _Last;
+    };
+
+    template <class _Iter>
+    struct _Rt_move_iterator_category
+    {
+    };
+
+    template <class _Iter>
+        requires requires { typename iterator_traits<_Iter>::iterator_category; }
+    struct _Rt_move_iterator_category<_Iter>
+    {
+        using iterator_category = conditional_t<derived_from<_Rt_iter_category_t<_Iter>, random_access_iterator_tag>,
+                                                random_access_iterator_tag, _Rt_iter_category_t<_Iter>>;
+    };
+
+    template <class _Iter>
+    class move_iterator : public _Rt_move_iterator_category<_Iter>
+    {
+    public:
+        using iterator_type = _Iter;
+        using iterator_concept = input_iterator_tag;
+        using value_type = iter_value_t<_Iter>;
+        using difference_type = iter_difference_t<_Iter>;
+        using pointer = _Iter;
+        using reference = iter_rvalue_reference_t<_Iter>;
+
+        constexpr move_iterator() : _Current()
+        {
+        }
+
+        constexpr explicit move_iterator(
+            _Iter _Base) : _Current(static_cast<_Iter &&>(_Base))
+        {
+        }
+
+        template <class _Other>
+            requires(!is_same_v<_Other, _Iter> && convertible_to<const _Other &, _Iter>)
+        constexpr move_iterator(
+            const move_iterator<_Other> &_Source) : _Current(_Source.base())
+        {
+        }
+
+        template <class _Other>
+            requires(!is_same_v<_Other, _Iter> && convertible_to<const _Other &, _Iter> && assignable_from<_Iter &, const _Other &>)
+        constexpr move_iterator &
+        operator=(
+            const move_iterator<_Other> &_Source)
+        {
+            _Current = _Source.base();
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr const _Iter &base() const & noexcept { return _Current; }
+        _RTCPP_NODISCARD constexpr _Iter base() && { return static_cast<_Iter &&>(_Current); }
+
+        _RTCPP_NODISCARD constexpr reference operator*() const { return ranges::iter_move(_Current); }
+
+        constexpr move_iterator &operator++() { ++_Current; return *this; }
+
+        constexpr auto
+        operator++(int)
+        {
+            if constexpr (forward_iterator<_Iter>)
+            {
+                move_iterator _Old = *this;
+                ++_Current;
+                return _Old;
+            }
+            else
+            {
+                ++_Current;
+            }
+        }
+
+        constexpr move_iterator &operator--() { --_Current; return *this; }
+        constexpr move_iterator operator--(int) { move_iterator _Old = *this; --_Current; return _Old; }
+
+        _RTCPP_NODISCARD constexpr move_iterator
+        operator+(
+            difference_type _Count) const
+        {
+            return move_iterator(_Current + _Count);
+        }
+
+        _RTCPP_NODISCARD constexpr move_iterator
+        operator-(
+            difference_type _Count) const
+        {
+            return move_iterator(_Current - _Count);
+        }
+
+        constexpr move_iterator &
+        operator+=(
+            difference_type _Count)
+        {
+            _Current += _Count;
+            return *this;
+        }
+
+        constexpr move_iterator &
+        operator-=(
+            difference_type _Count)
+        {
+            _Current -= _Count;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            difference_type _Index) const
+        {
+            return ranges::iter_move(_Current + _Index);
+        }
+
+        template <sentinel_for<_Iter> _Sent>
+        _RTCPP_NODISCARD friend constexpr bool
+        operator==(
+            const move_iterator &_Left,
+            const move_sentinel<_Sent> &_Right)
+        {
+            return _Left.base() == _Right.base();
+        }
+
+        template <sized_sentinel_for<_Iter> _Sent>
+        _RTCPP_NODISCARD friend constexpr iter_difference_t<_Iter>
+        operator-(
+            const move_sentinel<_Sent> &_Left,
+            const move_iterator &_Right)
+        {
+            return _Left.base() - _Right.base();
+        }
+
+        template <sized_sentinel_for<_Iter> _Sent>
+        _RTCPP_NODISCARD friend constexpr iter_difference_t<_Iter>
+        operator-(
+            const move_iterator &_Left,
+            const move_sentinel<_Sent> &_Right)
+        {
+            return _Left.base() - _Right.base();
+        }
+
+        _RTCPP_NODISCARD friend constexpr iter_rvalue_reference_t<_Iter>
+        iter_move(
+            const move_iterator &_Where) noexcept(noexcept(ranges::iter_move(_Where._Current)))
+        {
+            return ranges::iter_move(_Where._Current);
+        }
+
+        template <indirectly_swappable<_Iter> _Other>
+        friend constexpr void
+        iter_swap(
+            const move_iterator &_Left,
+            const move_iterator<_Other> &_Right) noexcept(noexcept(ranges::iter_swap(_Left._Current, _Right.base())))
+        {
+            ranges::iter_swap(_Left._Current, _Right.base());
+        }
+
+    private:
+        _Iter _Current;
+    };
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left == _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() == _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left < _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator<(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() < _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Right < _Left } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator>(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right)
+    {
+        return _Right < _Left;
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Right < _Left } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator<=(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right)
+    {
+        return !(_Right < _Left);
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires requires(const _Iter1 &_Left, const _Iter2 &_Right) {
+            { _Left < _Right } -> convertible_to<bool>;
+        }
+    _RTCPP_NODISCARD constexpr bool
+    operator>=(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right)
+    {
+        return !(_Left < _Right);
+    }
+
+    template <class _Iter1, three_way_comparable_with<_Iter1> _Iter2>
+    _RTCPP_NODISCARD constexpr compare_three_way_result_t<_Iter1, _Iter2>
+    operator<=>(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right)
+    {
+        return _Left.base() <=> _Right.base();
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr auto
+    operator-(
+        const move_iterator<_Iter1> &_Left,
+        const move_iterator<_Iter2> &_Right) -> decltype(_Left.base() - _Right.base())
+    {
+        return _Left.base() - _Right.base();
+    }
+
+    template <class _Iter>
+        requires requires(const _Iter &_Where, iter_difference_t<_Iter> _Count) {
+            { _Where + _Count } -> same_as<_Iter>;
+        }
+    _RTCPP_NODISCARD constexpr move_iterator<_Iter>
+    operator+(
+        iter_difference_t<_Iter> _Count,
+        const move_iterator<_Iter> &_Where)
+    {
+        return _Where + _Count;
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr move_iterator<_Iter>
+    make_move_iterator(
+        _Iter _Base)
+    {
+        return move_iterator<_Iter>(static_cast<_Iter &&>(_Base));
+    }
+
+    template <class _Iter1, class _Iter2>
+        requires(!sized_sentinel_for<_Iter1, _Iter2>)
+    inline constexpr bool disable_sized_sentinel_for<move_iterator<_Iter1>, move_iterator<_Iter2>> = true;
+
+    /* common_iterator: either an iterator or a sentinel, so a range can be given a common type */
+
+    template <input_or_output_iterator _Iter, sentinel_for<_Iter> _Sent>
+        requires(!same_as<_Iter, _Sent> && copyable<_Iter>)
+    class common_iterator
+    {
+        template <input_or_output_iterator _Iter2, sentinel_for<_Iter2> _Sent2>
+            requires(!same_as<_Iter2, _Sent2> && copyable<_Iter2>)
+        friend class common_iterator;
+
+        /* operator-> needs a proxy when the reference is a prvalue */
+        class _Arrow_proxy
+        {
+        public:
+            constexpr explicit _Arrow_proxy(
+                iter_reference_t<_Iter> &&_Value) : _Keep(static_cast<iter_reference_t<_Iter> &&>(_Value))
+            {
+            }
+
+            constexpr const iter_value_t<_Iter> *operator->() const noexcept { return std::addressof(_Keep); }
+
+        private:
+            iter_value_t<_Iter> _Keep;
+        };
+
+    public:
+        constexpr common_iterator()
+            requires default_initializable<_Iter>
+            : _Index(0)
+        {
+            std::construct_at(std::addressof(_Iterator));
+        }
+
+        constexpr common_iterator(
+            _Iter _Where) : _Index(0)
+        {
+            std::construct_at(std::addressof(_Iterator), static_cast<_Iter &&>(_Where));
+        }
+
+        constexpr common_iterator(
+            _Sent _Bound) : _Index(1)
+        {
+            std::construct_at(std::addressof(_Sentinel), static_cast<_Sent &&>(_Bound));
+        }
+
+        template <class _Iter2, class _Sent2>
+            requires convertible_to<const _Iter2 &, _Iter> && convertible_to<const _Sent2 &, _Sent>
+        constexpr common_iterator(
+            const common_iterator<_Iter2, _Sent2> &_Source) : _Index(_Source._Index)
+        {
+            if (_Index == 0)
+                std::construct_at(std::addressof(_Iterator), _Source._Iterator);
+            else
+                std::construct_at(std::addressof(_Sentinel), _Source._Sentinel);
+        }
+
+        constexpr common_iterator(
+            const common_iterator &_Source) : _Index(_Source._Index)
+        {
+            if (_Index == 0)
+                std::construct_at(std::addressof(_Iterator), _Source._Iterator);
+            else
+                std::construct_at(std::addressof(_Sentinel), _Source._Sentinel);
+        }
+
+        constexpr common_iterator &
+        operator=(
+            const common_iterator &_Source)
+        {
+            if (this != std::addressof(_Source))
+            {
+                if (_Index == _Source._Index)
+                {
+                    if (_Index == 0)
+                        _Iterator = _Source._Iterator;
+                    else
+                        _Sentinel = _Source._Sentinel;
+                }
+                else
+                {
+                    _Destroy();
+                    _Index = _Source._Index;
+                    if (_Index == 0)
+                        std::construct_at(std::addressof(_Iterator), _Source._Iterator);
+                    else
+                        std::construct_at(std::addressof(_Sentinel), _Source._Sentinel);
+                }
+            }
+            return *this;
+        }
+
+        template <class _Iter2, class _Sent2>
+            requires convertible_to<const _Iter2 &, _Iter> && convertible_to<const _Sent2 &, _Sent> &&
+                     assignable_from<_Iter &, const _Iter2 &> && assignable_from<_Sent &, const _Sent2 &>
+        constexpr common_iterator &
+        operator=(
+            const common_iterator<_Iter2, _Sent2> &_Source)
+        {
+            return *this = common_iterator(_Source);
+        }
+
+        constexpr ~common_iterator()
+        {
+            _Destroy();
+        }
+
+        _RTCPP_NODISCARD constexpr decltype(auto)
+        operator*()
+        {
+            _RTCPP_ASSERT(_Index == 0, "dereferencing a common_iterator that holds the sentinel");
+            return *_Iterator;
+        }
+
+        _RTCPP_NODISCARD constexpr decltype(auto)
+        operator*() const
+            requires _Rt_dereferenceable<const _Iter>
+        {
+            _RTCPP_ASSERT(_Index == 0, "dereferencing a common_iterator that holds the sentinel");
+            return *_Iterator;
+        }
+
+        _RTCPP_NODISCARD constexpr auto
+        operator->() const
+            requires indirectly_readable<const _Iter> &&
+                     (requires(const _Iter &_Where) { _Where.operator->(); } || is_reference_v<iter_reference_t<_Iter>> ||
+                      constructible_from<iter_value_t<_Iter>, iter_reference_t<_Iter>>)
+        {
+            if constexpr (is_pointer_v<_Iter> || requires(const _Iter &_Where) { _Where.operator->(); })
+                return _Iterator;
+            else if constexpr (is_reference_v<iter_reference_t<_Iter>>)
+                return std::addressof(*_Iterator);
+            else
+                return _Arrow_proxy(*_Iterator);
+        }
+
+        constexpr common_iterator &
+        operator++()
+        {
+            ++_Iterator;
+            return *this;
+        }
+
+        constexpr decltype(auto)
+        operator++(int)
+        {
+            if constexpr (forward_iterator<_Iter>)
+            {
+                common_iterator _Old = *this;
+                ++_Iterator;
+                return _Old;
+            }
+            else
+            {
+                return _Iterator++;
+            }
+        }
+
+        template <class _Iter2, sentinel_for<_Iter> _Sent2>
+            requires sentinel_for<_Sent, _Iter2>
+        _RTCPP_NODISCARD friend constexpr bool
+        operator==(
+            const common_iterator &_Left,
+            const common_iterator<_Iter2, _Sent2> &_Right)
+        {
+            if constexpr (equality_comparable_with<_Iter, _Iter2>)
+            {
+                if (_Left._Index == 0 && _Right._Index == 0)
+                    return _Left._Iterator == _Right._Iterator;
+            }
+            if (_Left._Index == _Right._Index)
+                return true;
+            if (_Left._Index == 0)
+                return _Left._Iterator == _Right._Sentinel;
+            return _Left._Sentinel == _Right._Iterator;
+        }
+
+        template <sized_sentinel_for<_Iter> _Iter2, sized_sentinel_for<_Iter> _Sent2>
+            requires sized_sentinel_for<_Sent, _Iter2>
+        _RTCPP_NODISCARD friend constexpr iter_difference_t<_Iter2>
+        operator-(
+            const common_iterator &_Left,
+            const common_iterator<_Iter2, _Sent2> &_Right)
+        {
+            if (_Left._Index == 1 && _Right._Index == 1)
+                return 0;
+            if (_Left._Index == 0 && _Right._Index == 0)
+                return _Left._Iterator - _Right._Iterator;
+            if (_Left._Index == 0)
+                return _Left._Iterator - _Right._Sentinel;
+            return _Left._Sentinel - _Right._Iterator;
+        }
+
+        _RTCPP_NODISCARD friend constexpr iter_rvalue_reference_t<_Iter>
+        iter_move(
+            const common_iterator &_Where) noexcept(noexcept(ranges::iter_move(declval<const _Iter &>())))
+            requires input_iterator<_Iter>
+        {
+            return ranges::iter_move(_Where._Iterator);
+        }
+
+        template <indirectly_swappable<_Iter> _Iter2, class _Sent2>
+        friend constexpr void
+        iter_swap(
+            const common_iterator &_Left,
+            const common_iterator<_Iter2, _Sent2> &_Right) noexcept(noexcept(ranges::iter_swap(declval<const _Iter &>(),
+                                                                                              declval<const _Iter2 &>())))
+        {
+            ranges::iter_swap(_Left._Iterator, _Right._Iterator);
+        }
+
+    private:
+        constexpr void
+        _Destroy() noexcept
+        {
+            if (_Index == 0)
+                std::destroy_at(std::addressof(_Iterator));
+            else
+                std::destroy_at(std::addressof(_Sentinel));
+        }
+
+        union
+        {
+            _Iter _Iterator;
+            _Sent _Sentinel;
+        };
+        unsigned char _Index;
+    };
+
+    template <class _Iter, class _Sent>
+    struct incrementable_traits<common_iterator<_Iter, _Sent>>
+    {
+        using difference_type = iter_difference_t<_Iter>;
+    };
+
+    template <class _Iter>
+    struct _Rt_common_iterator_pointer
+    {
+        using type = void;
+    };
+
+    template <class _Iter>
+        requires requires(const _Iter &_Where) { _Where.operator->(); }
+    struct _Rt_common_iterator_pointer<_Iter>
+    {
+        using type = decltype(declval<const _Iter &>().operator->());
+    };
+
+    template <input_iterator _Iter, class _Sent>
+    struct iterator_traits<common_iterator<_Iter, _Sent>>
+    {
+        using iterator_concept = conditional_t<forward_iterator<_Iter>, forward_iterator_tag, input_iterator_tag>;
+        using iterator_category = conditional_t<derived_from<_Rt_iter_category_t<_Iter>, forward_iterator_tag>,
+                                                forward_iterator_tag, input_iterator_tag>;
+        using value_type = iter_value_t<_Iter>;
+        using difference_type = iter_difference_t<_Iter>;
+        using pointer = conditional_t<is_pointer_v<_Iter>, _Iter, typename _Rt_common_iterator_pointer<_Iter>::type>;
+        using reference = iter_reference_t<_Iter>;
+    };
+
+    /* counted_iterator */
+
+    template <class _Iter>
+    struct _Rt_counted_value_type
+    {
+    };
+
+    template <indirectly_readable _Iter>
+    struct _Rt_counted_value_type<_Iter>
+    {
+        using value_type = iter_value_t<_Iter>;
+    };
+
+    template <class _Iter>
+    struct _Rt_counted_concept
+    {
+    };
+
+    template <class _Iter>
+        requires requires { typename _Iter::iterator_concept; }
+    struct _Rt_counted_concept<_Iter>
+    {
+        using iterator_concept = typename _Iter::iterator_concept;
+    };
+
+    template <class _Iter>
+    struct _Rt_counted_category
+    {
+    };
+
+    template <class _Iter>
+        requires requires { typename _Iter::iterator_category; }
+    struct _Rt_counted_category<_Iter>
+    {
+        using iterator_category = typename _Iter::iterator_category;
+    };
+
+    template <input_or_output_iterator _Iter>
+    class counted_iterator : public _Rt_counted_value_type<_Iter>,
+                             public _Rt_counted_concept<_Iter>,
+                             public _Rt_counted_category<_Iter>
+    {
+        template <input_or_output_iterator _Iter2>
+        friend class counted_iterator;
+
+    public:
+        using iterator_type = _Iter;
+        using difference_type = iter_difference_t<_Iter>;
+
+        constexpr counted_iterator()
+            requires default_initializable<_Iter>
+            : _Current(), _Length(0)
+        {
+        }
+
+        constexpr counted_iterator(
+            _Iter _Where,
+            iter_difference_t<_Iter> _Count) : _Current(static_cast<_Iter &&>(_Where)), _Length(_Count)
+        {
+            _RTCPP_ASSERT(_Count >= 0, "counted_iterator with a negative count");
+        }
+
+        template <class _Iter2>
+            requires convertible_to<const _Iter2 &, _Iter>
+        constexpr counted_iterator(
+            const counted_iterator<_Iter2> &_Source) : _Current(_Source._Current), _Length(_Source._Length)
+        {
+        }
+
+        template <class _Iter2>
+            requires assignable_from<_Iter &, const _Iter2 &>
+        constexpr counted_iterator &
+        operator=(
+            const counted_iterator<_Iter2> &_Source)
+        {
+            _Current = _Source._Current;
+            _Length = _Source._Length;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr const _Iter &base() const & noexcept { return _Current; }
+        _RTCPP_NODISCARD constexpr _Iter base() && { return static_cast<_Iter &&>(_Current); }
+        _RTCPP_NODISCARD constexpr iter_difference_t<_Iter> count() const noexcept { return _Length; }
+
+        _RTCPP_NODISCARD constexpr decltype(auto) operator*() { return *_Current; }
+
+        _RTCPP_NODISCARD constexpr decltype(auto)
+        operator*() const
+            requires _Rt_dereferenceable<const _Iter>
+        {
+            return *_Current;
+        }
+
+        _RTCPP_NODISCARD constexpr auto
+        operator->() const noexcept
+            requires contiguous_iterator<_Iter>
+        {
+            return std::to_address(_Current);
+        }
+
+        constexpr counted_iterator &
+        operator++()
+        {
+            ++_Current;
+            --_Length;
+            return *this;
+        }
+
+        constexpr decltype(auto)
+        operator++(int)
+        {
+            if constexpr (forward_iterator<_Iter>)
+            {
+                counted_iterator _Old = *this;
+                ++*this;
+                return _Old;
+            }
+            else
+            {
+                --_Length;
+                _RTCPP_TRY
+                {
+                    return _Current++;
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    ++_Length;
+                    _RTCPP_RETHROW;
+                }
+            }
+        }
+
+        constexpr counted_iterator &
+        operator--()
+            requires bidirectional_iterator<_Iter>
+        {
+            --_Current;
+            ++_Length;
+            return *this;
+        }
+
+        constexpr counted_iterator
+        operator--(int)
+            requires bidirectional_iterator<_Iter>
+        {
+            counted_iterator _Old = *this;
+            --*this;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD constexpr counted_iterator
+        operator+(
+            iter_difference_t<_Iter> _Count) const
+            requires random_access_iterator<_Iter>
+        {
+            return counted_iterator(_Current + _Count, _Length - _Count);
+        }
+
+        _RTCPP_NODISCARD friend constexpr counted_iterator
+        operator+(
+            iter_difference_t<_Iter> _Count,
+            const counted_iterator &_Where)
+            requires random_access_iterator<_Iter>
+        {
+            return _Where + _Count;
+        }
+
+        constexpr counted_iterator &
+        operator+=(
+            iter_difference_t<_Iter> _Count)
+            requires random_access_iterator<_Iter>
+        {
+            _Current += _Count;
+            _Length -= _Count;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr counted_iterator
+        operator-(
+            iter_difference_t<_Iter> _Count) const
+            requires random_access_iterator<_Iter>
+        {
+            return counted_iterator(_Current - _Count, _Length + _Count);
+        }
+
+        template <common_with<_Iter> _Iter2>
+        _RTCPP_NODISCARD friend constexpr iter_difference_t<_Iter2>
+        operator-(
+            const counted_iterator &_Left,
+            const counted_iterator<_Iter2> &_Right)
+        {
+            return _Right.count() - _Left._Length;
+        }
+
+        _RTCPP_NODISCARD friend constexpr iter_difference_t<_Iter>
+        operator-(
+            const counted_iterator &_Left,
+            default_sentinel_t)
+        {
+            return -_Left._Length;
+        }
+
+        _RTCPP_NODISCARD friend constexpr iter_difference_t<_Iter>
+        operator-(
+            default_sentinel_t,
+            const counted_iterator &_Right)
+        {
+            return _Right._Length;
+        }
+
+        constexpr counted_iterator &
+        operator-=(
+            iter_difference_t<_Iter> _Count)
+            requires random_access_iterator<_Iter>
+        {
+            _Current -= _Count;
+            _Length += _Count;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD constexpr decltype(auto)
+        operator[](
+            iter_difference_t<_Iter> _Index) const
+            requires random_access_iterator<_Iter>
+        {
+            return _Current[_Index];
+        }
+
+        template <common_with<_Iter> _Iter2>
+        _RTCPP_NODISCARD friend constexpr bool
+        operator==(
+            const counted_iterator &_Left,
+            const counted_iterator<_Iter2> &_Right)
+        {
+            return _Left._Length == _Right.count();
+        }
+
+        _RTCPP_NODISCARD friend constexpr bool
+        operator==(
+            const counted_iterator &_Left,
+            default_sentinel_t) noexcept
+        {
+            return _Left._Length == 0;
+        }
+
+        template <common_with<_Iter> _Iter2>
+        _RTCPP_NODISCARD friend constexpr strong_ordering
+        operator<=>(
+            const counted_iterator &_Left,
+            const counted_iterator<_Iter2> &_Right)
+        {
+            return _Right.count() <=> _Left._Length;
+        }
+
+        _RTCPP_NODISCARD friend constexpr iter_rvalue_reference_t<_Iter>
+        iter_move(
+            const counted_iterator &_Where) noexcept(noexcept(ranges::iter_move(_Where._Current)))
+            requires input_iterator<_Iter>
+        {
+            return ranges::iter_move(_Where._Current);
+        }
+
+        template <indirectly_swappable<_Iter> _Iter2>
+        friend constexpr void
+        iter_swap(
+            const counted_iterator &_Left,
+            const counted_iterator<_Iter2> &_Right) noexcept(noexcept(ranges::iter_swap(_Left._Current, _Right.base())))
+        {
+            ranges::iter_swap(_Left._Current, _Right.base());
+        }
+
+    private:
+        _Iter _Current;
+        iter_difference_t<_Iter> _Length;
+    };
+
+    template <input_iterator _Iter>
+    struct iterator_traits<counted_iterator<_Iter>> : iterator_traits<_Iter>
+    {
+        using pointer = conditional_t<contiguous_iterator<_Iter>, add_pointer_t<iter_reference_t<_Iter>>, void>;
+    };
+
+    /* Stream iterators; the stream classes come from <istream>, <ostream> and <streambuf> */
+
+    template <class _Ty, class _Elem = char, class _Traits = char_traits<_Elem>, class _Distance = ptrdiff_t>
+    class istream_iterator
+    {
+    public:
+        using iterator_category = input_iterator_tag;
+        using value_type = _Ty;
+        using difference_type = _Distance;
+        using pointer = const _Ty *;
+        using reference = const _Ty &;
+        using char_type = _Elem;
+        using traits_type = _Traits;
+        using istream_type = basic_istream<_Elem, _Traits>;
+
+        constexpr istream_iterator() : _Stream(nullptr), _Value()
+        {
+        }
+
+        constexpr istream_iterator(
+            default_sentinel_t) : istream_iterator()
+        {
+        }
+
+        istream_iterator(
+            istream_type &_Source) : _Stream(std::addressof(_Source)), _Value()
+        {
+            _Read();
+        }
+
+        istream_iterator(const istream_iterator &) = default;
+        ~istream_iterator() = default;
+        istream_iterator &operator=(const istream_iterator &) = default;
+
+        _RTCPP_NODISCARD const _Ty &operator*() const { return _Value; }
+        _RTCPP_NODISCARD const _Ty *operator->() const { return std::addressof(_Value); }
+
+        istream_iterator &
+        operator++()
+        {
+            _Read();
+            return *this;
+        }
+
+        istream_iterator
+        operator++(int)
+        {
+            istream_iterator _Old = *this;
+            _Read();
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const istream_iterator &_Left,
+            const istream_iterator &_Right)
+        {
+            return _Left._Stream == _Right._Stream;
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const istream_iterator &_Left,
+            default_sentinel_t)
+        {
+            return !_Left._Stream;
+        }
+
+    private:
+        void
+        _Read()
+        {
+            if (!(*_Stream >> _Value))
+                _Stream = nullptr;
+        }
+
+        istream_type *_Stream;
+        _Ty _Value;
+    };
+
+    template <class _Ty, class _Elem = char, class _Traits = char_traits<_Elem>>
+    class ostream_iterator
+    {
+    public:
+        using iterator_category = output_iterator_tag;
+        using value_type = void;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = void;
+        using char_type = _Elem;
+        using traits_type = _Traits;
+        using ostream_type = basic_ostream<_Elem, _Traits>;
+
+        constexpr ostream_iterator() noexcept = default;
+
+        ostream_iterator(
+            ostream_type &_Target,
+            const _Elem *_Delimiter = nullptr) : _Stream(std::addressof(_Target)), _Delim(_Delimiter)
+        {
+        }
+
+        ostream_iterator &
+        operator=(
+            const _Ty &_Value)
+        {
+            *_Stream << _Value;
+            if (_Delim)
+                *_Stream << _Delim;
+            return *this;
+        }
+
+        ostream_iterator &operator*() { return *this; }
+        ostream_iterator &operator++() { return *this; }
+        ostream_iterator &operator++(int) { return *this; }
+
+    private:
+        ostream_type *_Stream = nullptr;
+        const _Elem *_Delim = nullptr;
+    };
+
+    template <class _Elem, class _Traits>
+    class istreambuf_iterator
+    {
+    public:
+        using iterator_category = input_iterator_tag;
+        using value_type = _Elem;
+        using difference_type = typename _Traits::off_type;
+        using pointer = void;
+        using reference = _Elem;
+        using char_type = _Elem;
+        using traits_type = _Traits;
+        using int_type = typename _Traits::int_type;
+        using streambuf_type = basic_streambuf<_Elem, _Traits>;
+        using istream_type = basic_istream<_Elem, _Traits>;
+
+        /* Keeps the character a postfix increment read, as the standard requires */
+        class _Proxy
+        {
+        public:
+            _Elem operator*() const { return _Keep; }
+
+        private:
+            friend class istreambuf_iterator;
+
+            _Proxy(
+                _Elem _Value,
+                streambuf_type *_Buffer) : _Keep(_Value), _Source(_Buffer)
+            {
+            }
+
+            _Elem _Keep;
+            streambuf_type *_Source;
+        };
+
+        constexpr istreambuf_iterator() noexcept : _Buffer(nullptr)
+        {
+        }
+
+        constexpr istreambuf_iterator(
+            default_sentinel_t) noexcept : _Buffer(nullptr)
+        {
+        }
+
+        istreambuf_iterator(const istreambuf_iterator &) noexcept = default;
+        ~istreambuf_iterator() = default;
+
+        istreambuf_iterator(
+            istream_type &_Source) noexcept : _Buffer(_Source.rdbuf())
+        {
+        }
+
+        istreambuf_iterator(
+            streambuf_type *_Source) noexcept : _Buffer(_Source)
+        {
+        }
+
+        istreambuf_iterator(
+            const _Proxy &_Source) noexcept : _Buffer(_Source._Source)
+        {
+        }
+
+        istreambuf_iterator &operator=(const istreambuf_iterator &) noexcept = default;
+
+        _RTCPP_NODISCARD _Elem
+        operator*() const
+        {
+            return _Traits::to_char_type(_Buffer->sgetc());
+        }
+
+        istreambuf_iterator &
+        operator++()
+        {
+            _Buffer->sbumpc();
+            return *this;
+        }
+
+        _Proxy
+        operator++(int)
+        {
+            return _Proxy(_Traits::to_char_type(_Buffer->sbumpc()), _Buffer);
+        }
+
+        _RTCPP_NODISCARD bool
+        equal(
+            const istreambuf_iterator &_Other) const
+        {
+            return _At_end() == _Other._At_end();
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const istreambuf_iterator &_Left,
+            const istreambuf_iterator &_Right)
+        {
+            return _Left.equal(_Right);
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const istreambuf_iterator &_Left,
+            default_sentinel_t)
+        {
+            return _Left._At_end();
+        }
+
+    private:
+        bool
+        _At_end() const
+        {
+            if (_Buffer && _Traits::eq_int_type(_Buffer->sgetc(), _Traits::eof()))
+                _Buffer = nullptr;
+            return _Buffer == nullptr;
+        }
+
+        mutable streambuf_type *_Buffer;
+    };
+
+    template <class _Elem, class _Traits>
+    class ostreambuf_iterator
+    {
+    public:
+        using iterator_category = output_iterator_tag;
+        using value_type = void;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = void;
+        using char_type = _Elem;
+        using traits_type = _Traits;
+        using streambuf_type = basic_streambuf<_Elem, _Traits>;
+        using ostream_type = basic_ostream<_Elem, _Traits>;
+
+        constexpr ostreambuf_iterator() noexcept = default;
+
+        ostreambuf_iterator(
+            ostream_type &_Target) noexcept : _Buffer(_Target.rdbuf())
+        {
+        }
+
+        ostreambuf_iterator(
+            streambuf_type *_Target) noexcept : _Buffer(_Target)
+        {
+        }
+
+        ostreambuf_iterator &
+        operator=(
+            _Elem _Value)
+        {
+            if (_Buffer && _Traits::eq_int_type(_Buffer->sputc(_Value), _Traits::eof()))
+                _Failed_flag = true;
+            return *this;
+        }
+
+        ostreambuf_iterator &operator*() { return *this; }
+        ostreambuf_iterator &operator++() { return *this; }
+        ostreambuf_iterator &operator++(int) { return *this; }
+        _RTCPP_NODISCARD bool failed() const noexcept { return _Failed_flag; }
+
+    private:
+        streambuf_type *_Buffer = nullptr;
+        bool _Failed_flag = false;
+    };
+
+    /* Range access functions */
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    begin(
+        _Container &_Values) -> decltype(_Values.begin())
+    {
+        return _Values.begin();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    begin(
+        const _Container &_Values) -> decltype(_Values.begin())
+    {
+        return _Values.begin();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    end(
+        _Container &_Values) -> decltype(_Values.end())
+    {
+        return _Values.end();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    end(
+        const _Container &_Values) -> decltype(_Values.end())
+    {
+        return _Values.end();
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr _Ty *
+    begin(
+        _Ty (&_Array)[_Size]) noexcept
+    {
+        return _Array;
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr _Ty *
+    end(
+        _Ty (&_Array)[_Size]) noexcept
+    {
+        return _Array + _Size;
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    cbegin(
+        const _Container &_Values) noexcept(noexcept(std::begin(_Values))) -> decltype(std::begin(_Values))
+    {
+        return std::begin(_Values);
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    cend(
+        const _Container &_Values) noexcept(noexcept(std::end(_Values))) -> decltype(std::end(_Values))
+    {
+        return std::end(_Values);
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    rbegin(
+        _Container &_Values) -> decltype(_Values.rbegin())
+    {
+        return _Values.rbegin();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    rbegin(
+        const _Container &_Values) -> decltype(_Values.rbegin())
+    {
+        return _Values.rbegin();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    rend(
+        _Container &_Values) -> decltype(_Values.rend())
+    {
+        return _Values.rend();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    rend(
+        const _Container &_Values) -> decltype(_Values.rend())
+    {
+        return _Values.rend();
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr reverse_iterator<_Ty *>
+    rbegin(
+        _Ty (&_Array)[_Size])
+    {
+        return reverse_iterator<_Ty *>(_Array + _Size);
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr reverse_iterator<_Ty *>
+    rend(
+        _Ty (&_Array)[_Size])
+    {
+        return reverse_iterator<_Ty *>(_Array);
+    }
+
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr reverse_iterator<const _Elem *>
+    rbegin(
+        initializer_list<_Elem> _List)
+    {
+        return reverse_iterator<const _Elem *>(_List.end());
+    }
+
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr reverse_iterator<const _Elem *>
+    rend(
+        initializer_list<_Elem> _List)
+    {
+        return reverse_iterator<const _Elem *>(_List.begin());
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    crbegin(
+        const _Container &_Values) -> decltype(std::rbegin(_Values))
+    {
+        return std::rbegin(_Values);
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    crend(
+        const _Container &_Values) -> decltype(std::rend(_Values))
+    {
+        return std::rend(_Values);
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    size(
+        const _Container &_Values) -> decltype(_Values.size())
+    {
+        return _Values.size();
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr size_t
+    size(
+        const _Ty (&)[_Size]) noexcept
+    {
+        return _Size;
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    ssize(
+        const _Container &_Values) -> common_type_t<ptrdiff_t, make_signed_t<decltype(_Values.size())>>
+    {
+        return static_cast<common_type_t<ptrdiff_t, make_signed_t<decltype(_Values.size())>>>(_Values.size());
+    }
+
+    template <class _Ty, ptrdiff_t _Size>
+    _RTCPP_NODISCARD constexpr ptrdiff_t
+    ssize(
+        const _Ty (&)[_Size]) noexcept
+    {
+        return _Size;
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    empty(
+        const _Container &_Values) -> decltype(_Values.empty())
+    {
+        return _Values.empty();
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr bool
+    empty(
+        const _Ty (&)[_Size]) noexcept
+    {
+        return false;
+    }
+
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr bool
+    empty(
+        initializer_list<_Elem> _List) noexcept
+    {
+        return _List.size() == 0;
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    data(
+        _Container &_Values) -> decltype(_Values.data())
+    {
+        return _Values.data();
+    }
+
+    template <class _Container>
+    _RTCPP_NODISCARD constexpr auto
+    data(
+        const _Container &_Values) -> decltype(_Values.data())
+    {
+        return _Values.data();
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr _Ty *
+    data(
+        _Ty (&_Array)[_Size]) noexcept
+    {
+        return _Array;
+    }
+
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr const _Elem *
+    data(
+        initializer_list<_Elem> _List) noexcept
+    {
+        return _List.begin();
+    }
+}

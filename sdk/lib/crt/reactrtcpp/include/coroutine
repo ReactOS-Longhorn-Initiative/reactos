@@ -1,0 +1,208 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <coroutine>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <compare>
+
+namespace std
+{
+    template <class _Result, class = void>
+    struct _Rt_coroutine_traits {};
+
+    template <class _Result>
+    struct _Rt_coroutine_traits<_Result, void_t<typename _Result::promise_type>>
+    {
+        using promise_type = typename _Result::promise_type;
+    };
+
+    template <class _Result, class... _Args>
+    struct coroutine_traits : _Rt_coroutine_traits<_Result> {};
+
+    template <class _Promise = void>
+    struct coroutine_handle;
+
+    /* The frame address is all a handle carries; the compiler's builtins do the rest */
+    template <>
+    struct coroutine_handle<void>
+    {
+        constexpr coroutine_handle() noexcept = default;
+
+        constexpr coroutine_handle(
+            nullptr_t) noexcept
+        {
+        }
+
+        coroutine_handle &
+        operator=(
+            nullptr_t) noexcept
+        {
+            _Frame = nullptr;
+            return *this;
+        }
+
+        constexpr void *address() const noexcept { return _Frame; }
+
+        static constexpr coroutine_handle
+        from_address(
+            void *_Address) noexcept
+        {
+            coroutine_handle _Result;
+            _Result._Frame = _Address;
+            return _Result;
+        }
+
+        constexpr explicit operator bool() const noexcept { return _Frame != nullptr; }
+        bool done() const noexcept { return __builtin_coro_done(_Frame); }
+        void operator()() const { __builtin_coro_resume(_Frame); }
+        void resume() const { __builtin_coro_resume(_Frame); }
+        void destroy() const noexcept { __builtin_coro_destroy(_Frame); }
+
+    private:
+        void *_Frame = nullptr;
+    };
+
+    template <class _Promise>
+    struct coroutine_handle
+    {
+        constexpr coroutine_handle() noexcept = default;
+
+        constexpr coroutine_handle(
+            nullptr_t) noexcept
+        {
+        }
+
+        static coroutine_handle
+        from_promise(
+            _Promise &_Value) noexcept
+        {
+            coroutine_handle _Result;
+            _Result._Frame = __builtin_coro_promise(__builtin_addressof(_Value), alignof(_Promise), true);
+            return _Result;
+        }
+
+        coroutine_handle &
+        operator=(
+            nullptr_t) noexcept
+        {
+            _Frame = nullptr;
+            return *this;
+        }
+
+        constexpr void *address() const noexcept { return _Frame; }
+
+        static constexpr coroutine_handle
+        from_address(
+            void *_Address) noexcept
+        {
+            coroutine_handle _Result;
+            _Result._Frame = _Address;
+            return _Result;
+        }
+
+        constexpr operator coroutine_handle<>() const noexcept { return coroutine_handle<>::from_address(_Frame); }
+
+        constexpr explicit operator bool() const noexcept { return _Frame != nullptr; }
+        bool done() const noexcept { return __builtin_coro_done(_Frame); }
+        void operator()() const { __builtin_coro_resume(_Frame); }
+        void resume() const { __builtin_coro_resume(_Frame); }
+        void destroy() const noexcept { __builtin_coro_destroy(_Frame); }
+
+        _Promise &
+        promise() const noexcept
+        {
+            return *static_cast<_Promise *>(__builtin_coro_promise(_Frame, alignof(_Promise), false));
+        }
+
+    private:
+        void *_Frame = nullptr;
+    };
+
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        coroutine_handle<> _Left,
+        coroutine_handle<> _Right) noexcept
+    {
+        return _Left.address() == _Right.address();
+    }
+
+    _RTCPP_NODISCARD constexpr strong_ordering
+    operator<=>(
+        coroutine_handle<> _Left,
+        coroutine_handle<> _Right) noexcept
+    {
+        return compare_three_way()(_Left.address(), _Right.address());
+    }
+
+    template <class _Ty> struct hash;
+
+    template <class _Promise>
+    struct hash<coroutine_handle<_Promise>>
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            const coroutine_handle<_Promise> &_Handle) const noexcept
+        {
+            return reinterpret_cast<size_t>(_Handle.address());
+        }
+    };
+
+    struct noop_coroutine_promise
+    {
+    };
+
+    template <>
+    struct coroutine_handle<noop_coroutine_promise>
+    {
+        constexpr operator coroutine_handle<>() const noexcept { return coroutine_handle<>::from_address(_Frame); }
+
+        constexpr explicit operator bool() const noexcept { return true; }
+        constexpr bool done() const noexcept { return false; }
+        constexpr void operator()() const noexcept {}
+        constexpr void resume() const noexcept {}
+        constexpr void destroy() const noexcept {}
+
+        noop_coroutine_promise &
+        promise() const noexcept
+        {
+            return *static_cast<noop_coroutine_promise *>(__builtin_coro_promise(_Frame, alignof(noop_coroutine_promise), false));
+        }
+
+        constexpr void *address() const noexcept { return _Frame; }
+
+    private:
+        friend coroutine_handle noop_coroutine() noexcept;
+
+        coroutine_handle() noexcept = default;
+
+        void *_Frame = __builtin_coro_noop();
+    };
+
+    using noop_coroutine_handle = coroutine_handle<noop_coroutine_promise>;
+
+    _RTCPP_NODISCARD inline noop_coroutine_handle
+    noop_coroutine() noexcept
+    {
+        return noop_coroutine_handle();
+    }
+
+    struct suspend_never
+    {
+        constexpr bool await_ready() const noexcept { return true; }
+        constexpr void await_suspend(coroutine_handle<>) const noexcept {}
+        constexpr void await_resume() const noexcept {}
+    };
+
+    struct suspend_always
+    {
+        constexpr bool await_ready() const noexcept { return false; }
+        constexpr void await_suspend(coroutine_handle<>) const noexcept {}
+        constexpr void await_resume() const noexcept {}
+    };
+}

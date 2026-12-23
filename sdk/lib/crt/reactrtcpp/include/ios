@@ -1,0 +1,1077 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <ios>, which also holds basic_streambuf so both stay in step
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/char_traits.h>
+#include <rtcpp/locale_core.h>
+#include <rtcpp/throw.h>
+#include <iosfwd>
+#include <string>
+#include <system_error>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    enum class io_errc
+    {
+        stream = 1
+    };
+
+    template <>
+    struct is_error_code_enum<io_errc> : true_type
+    {
+    };
+
+    _RTCPP_NODISCARD const error_category &iostream_category() noexcept;
+
+    _RTCPP_NODISCARD inline error_code
+    make_error_code(
+        io_errc _Code) noexcept
+    {
+        return error_code(static_cast<int>(_Code), iostream_category());
+    }
+
+    _RTCPP_NODISCARD inline error_condition
+    make_error_condition(
+        io_errc _Code) noexcept
+    {
+        return error_condition(static_cast<int>(_Code), iostream_category());
+    }
+
+    class ios_base
+    {
+    public:
+        class failure : public system_error
+        {
+        public:
+            explicit failure(
+                const string &_Message,
+                const error_code &_Code = io_errc::stream) : system_error(_Code, _Message)
+            {
+            }
+
+            explicit failure(
+                const char *_Message,
+                const error_code &_Code = io_errc::stream) : system_error(_Code, _Message)
+            {
+            }
+        };
+
+        using fmtflags = int;
+        static constexpr fmtflags boolalpha = 0x0001;
+        static constexpr fmtflags dec = 0x0002;
+        static constexpr fmtflags fixed = 0x0004;
+        static constexpr fmtflags hex = 0x0008;
+        static constexpr fmtflags internal = 0x0010;
+        static constexpr fmtflags left = 0x0020;
+        static constexpr fmtflags oct = 0x0040;
+        static constexpr fmtflags right = 0x0080;
+        static constexpr fmtflags scientific = 0x0100;
+        static constexpr fmtflags showbase = 0x0200;
+        static constexpr fmtflags showpoint = 0x0400;
+        static constexpr fmtflags showpos = 0x0800;
+        static constexpr fmtflags skipws = 0x1000;
+        static constexpr fmtflags unitbuf = 0x2000;
+        static constexpr fmtflags uppercase = 0x4000;
+        static constexpr fmtflags adjustfield = left | right | internal;
+        static constexpr fmtflags basefield = dec | oct | hex;
+        static constexpr fmtflags floatfield = scientific | fixed;
+
+        using iostate = int;
+        static constexpr iostate goodbit = 0;
+        static constexpr iostate eofbit = 0x1;
+        static constexpr iostate failbit = 0x2;
+        static constexpr iostate badbit = 0x4;
+
+        using openmode = int;
+        static constexpr openmode in = 0x01;
+        static constexpr openmode out = 0x02;
+        static constexpr openmode ate = 0x04;
+        static constexpr openmode app = 0x08;
+        static constexpr openmode trunc = 0x10;
+        static constexpr openmode binary = 0x20;
+
+        using seekdir = int;
+        static constexpr seekdir beg = 0;
+        static constexpr seekdir cur = 1;
+        static constexpr seekdir end = 2;
+
+        class Init
+        {
+        public:
+            Init();
+            ~Init();
+            Init(const Init &) = default;
+            Init &operator=(const Init &) = default;
+        };
+
+        enum event
+        {
+            erase_event,
+            imbue_event,
+            copyfmt_event
+        };
+
+        using event_callback = void (*)(event, ios_base &, int);
+
+        _RTCPP_NODISCARD fmtflags flags() const { return _Flags; }
+
+        fmtflags
+        flags(
+            fmtflags _New)
+        {
+            const fmtflags _Old = _Flags;
+            _Flags = _New;
+            return _Old;
+        }
+
+        fmtflags
+        setf(
+            fmtflags _New)
+        {
+            const fmtflags _Old = _Flags;
+            _Flags |= _New;
+            return _Old;
+        }
+
+        fmtflags
+        setf(
+            fmtflags _New,
+            fmtflags _Mask)
+        {
+            const fmtflags _Old = _Flags;
+            _Flags = (_Flags & ~_Mask) | (_New & _Mask);
+            return _Old;
+        }
+
+        void
+        unsetf(
+            fmtflags _Mask)
+        {
+            _Flags &= ~_Mask;
+        }
+
+        _RTCPP_NODISCARD streamsize precision() const { return _Precision; }
+
+        streamsize
+        precision(
+            streamsize _New)
+        {
+            const streamsize _Old = _Precision;
+            _Precision = _New;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD streamsize width() const { return _Width; }
+
+        streamsize
+        width(
+            streamsize _New)
+        {
+            const streamsize _Old = _Width;
+            _Width = _New;
+            return _Old;
+        }
+
+        locale
+        imbue(
+            const locale &_Loc);
+
+        _RTCPP_NODISCARD locale getloc() const { return _Loc; }
+
+        static int xalloc();
+
+        long &
+        iword(
+            int _Index);
+
+        void *&
+        pword(
+            int _Index);
+
+        virtual ~ios_base();
+
+        void
+        register_callback(
+            event_callback _Callback,
+            int _Index);
+
+        ios_base(const ios_base &) = delete;
+        ios_base &operator=(const ios_base &) = delete;
+
+        static bool
+        sync_with_stdio(
+            bool _Sync = true);
+
+        /* Library internals shared with basic_ios */
+        _RTCPP_NODISCARD const locale &_Rt_locale() const noexcept { return _Loc; }
+
+    protected:
+        ios_base();
+
+        void
+        _Rt_init_base();
+
+        void
+        _Rt_set_state(
+            iostate _New,
+            bool _Rethrow);
+
+        void
+        _Rt_copy_base(
+            const ios_base &_Other);
+
+        void
+        _Rt_swap_base(
+            ios_base &_Other) noexcept;
+
+        void
+        _Rt_call_callbacks(
+            event _Event);
+
+        void _Rt_free_words() noexcept;
+
+        struct _Rt_callback
+        {
+            event_callback _Function;
+            int _Index;
+        };
+
+        fmtflags _Flags;
+        streamsize _Precision;
+        streamsize _Width;
+        iostate _State;
+        iostate _Except;
+        locale _Loc;
+        long *_Iwords;
+        void **_Pwords;
+        int _Word_count;
+        _Rt_callback *_Callbacks;
+        int _Callback_count;
+        long _Iword_dummy;
+        void *_Pword_dummy;
+    };
+
+    /* Stream positions carry the conversion state along with the offset */
+    template <class _State>
+    class fpos
+    {
+    public:
+        fpos(
+            streamoff _Off = 0) : _Offset(_Off), _St()
+        {
+        }
+
+        _RTCPP_NODISCARD _State state() const { return _St; }
+
+        void
+        state(
+            _State _New)
+        {
+            _St = _New;
+        }
+
+        operator streamoff() const { return _Offset; }
+
+        fpos &
+        operator+=(
+            streamoff _Off)
+        {
+            _Offset += _Off;
+            return *this;
+        }
+
+        fpos &
+        operator-=(
+            streamoff _Off)
+        {
+            _Offset -= _Off;
+            return *this;
+        }
+
+        _RTCPP_NODISCARD fpos
+        operator+(
+            streamoff _Off) const
+        {
+            fpos _Result = *this;
+            _Result += _Off;
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD fpos
+        operator-(
+            streamoff _Off) const
+        {
+            fpos _Result = *this;
+            _Result -= _Off;
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD streamoff
+        operator-(
+            const fpos &_Other) const
+        {
+            return _Offset - _Other._Offset;
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const fpos &_Left,
+            const fpos &_Right)
+        {
+            return _Left._Offset == _Right._Offset;
+        }
+
+        template <class _Int>
+            requires is_integral_v<_Int>
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const fpos &_Left,
+            _Int _Right)
+        {
+            return _Left._Offset == static_cast<streamoff>(_Right);
+        }
+
+    private:
+        streamoff _Offset;
+        _State _St;
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_streambuf
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        virtual ~basic_streambuf() = default;
+
+        locale
+        pubimbue(
+            const locale &_Loc)
+        {
+            locale _Old = _Buf_loc;
+            imbue(_Loc);
+            _Buf_loc = _Loc;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD locale getloc() const { return _Buf_loc; }
+
+        basic_streambuf *
+        pubsetbuf(
+            char_type *_Buffer,
+            streamsize _Count)
+        {
+            return setbuf(_Buffer, _Count);
+        }
+
+        pos_type
+        pubseekoff(
+            off_type _Off,
+            ios_base::seekdir _Way,
+            ios_base::openmode _Which = ios_base::in | ios_base::out)
+        {
+            return seekoff(_Off, _Way, _Which);
+        }
+
+        pos_type
+        pubseekpos(
+            pos_type _Pos,
+            ios_base::openmode _Which = ios_base::in | ios_base::out)
+        {
+            return seekpos(_Pos, _Which);
+        }
+
+        int pubsync() { return sync(); }
+
+        streamsize
+        in_avail()
+        {
+            if (_Gnext < _Gend)
+                return static_cast<streamsize>(_Gend - _Gnext);
+            return showmanyc();
+        }
+
+        int_type
+        snextc()
+        {
+            if (_Traits::eq_int_type(sbumpc(), _Traits::eof()))
+                return _Traits::eof();
+            return sgetc();
+        }
+
+        int_type
+        sbumpc()
+        {
+            if (_Gnext < _Gend)
+                return _Traits::to_int_type(*_Gnext++);
+            return uflow();
+        }
+
+        int_type
+        sgetc()
+        {
+            if (_Gnext < _Gend)
+                return _Traits::to_int_type(*_Gnext);
+            return underflow();
+        }
+
+        streamsize
+        sgetn(
+            char_type *_Dest,
+            streamsize _Count)
+        {
+            return xsgetn(_Dest, _Count);
+        }
+
+        int_type
+        sputbackc(
+            char_type _Char)
+        {
+            if (_Gbegin < _Gnext && _Traits::eq(_Char, _Gnext[-1]))
+                return _Traits::to_int_type(*--_Gnext);
+            return pbackfail(_Traits::to_int_type(_Char));
+        }
+
+        int_type
+        sungetc()
+        {
+            if (_Gbegin < _Gnext)
+                return _Traits::to_int_type(*--_Gnext);
+            return pbackfail(_Traits::eof());
+        }
+
+        int_type
+        sputc(
+            char_type _Char)
+        {
+            if (_Pnext < _Pend)
+            {
+                *_Pnext++ = _Char;
+                return _Traits::to_int_type(_Char);
+            }
+            return overflow(_Traits::to_int_type(_Char));
+        }
+
+        streamsize
+        sputn(
+            const char_type *_Source,
+            streamsize _Count)
+        {
+            return xsputn(_Source, _Count);
+        }
+
+    protected:
+        basic_streambuf() : _Gbegin(nullptr), _Gnext(nullptr), _Gend(nullptr), _Pbegin(nullptr), _Pnext(nullptr), _Pend(nullptr)
+        {
+        }
+
+        basic_streambuf(const basic_streambuf &) = default;
+        basic_streambuf &operator=(const basic_streambuf &) = default;
+
+        void
+        swap(
+            basic_streambuf &_Other)
+        {
+            std::swap(_Gbegin, _Other._Gbegin);
+            std::swap(_Gnext, _Other._Gnext);
+            std::swap(_Gend, _Other._Gend);
+            std::swap(_Pbegin, _Other._Pbegin);
+            std::swap(_Pnext, _Other._Pnext);
+            std::swap(_Pend, _Other._Pend);
+            std::swap(_Buf_loc, _Other._Buf_loc);
+        }
+
+        _RTCPP_NODISCARD char_type *eback() const { return _Gbegin; }
+        _RTCPP_NODISCARD char_type *gptr() const { return _Gnext; }
+        _RTCPP_NODISCARD char_type *egptr() const { return _Gend; }
+
+        void
+        gbump(
+            int _Count)
+        {
+            _Gnext += _Count;
+        }
+
+        void
+        setg(
+            char_type *_Begin,
+            char_type *_Next,
+            char_type *_End)
+        {
+            _Gbegin = _Begin;
+            _Gnext = _Next;
+            _Gend = _End;
+        }
+
+        _RTCPP_NODISCARD char_type *pbase() const { return _Pbegin; }
+        _RTCPP_NODISCARD char_type *pptr() const { return _Pnext; }
+        _RTCPP_NODISCARD char_type *epptr() const { return _Pend; }
+
+        void
+        pbump(
+            int _Count)
+        {
+            _Pnext += _Count;
+        }
+
+        void
+        setp(
+            char_type *_Begin,
+            char_type *_End)
+        {
+            _Pbegin = _Begin;
+            _Pnext = _Begin;
+            _Pend = _End;
+        }
+
+        virtual void
+        imbue(
+            const locale &)
+        {
+        }
+
+        virtual basic_streambuf *
+        setbuf(
+            char_type *,
+            streamsize)
+        {
+            return this;
+        }
+
+        virtual pos_type
+        seekoff(
+            off_type,
+            ios_base::seekdir,
+            ios_base::openmode = ios_base::in | ios_base::out)
+        {
+            return pos_type(off_type(-1));
+        }
+
+        virtual pos_type
+        seekpos(
+            pos_type,
+            ios_base::openmode = ios_base::in | ios_base::out)
+        {
+            return pos_type(off_type(-1));
+        }
+
+        virtual int sync() { return 0; }
+        virtual streamsize showmanyc() { return 0; }
+
+        virtual streamsize
+        xsgetn(
+            char_type *_Dest,
+            streamsize _Count)
+        {
+            streamsize _Done = 0;
+
+            while (_Done < _Count)
+            {
+                if (_Gnext < _Gend)
+                {
+                    streamsize _Chunk = static_cast<streamsize>(_Gend - _Gnext);
+                    if (_Chunk > _Count - _Done)
+                        _Chunk = _Count - _Done;
+                    _Traits::copy(_Dest + _Done, _Gnext, static_cast<size_t>(_Chunk));
+                    _Gnext += _Chunk;
+                    _Done += _Chunk;
+                    continue;
+                }
+
+                const int_type _Next = uflow();
+                if (_Traits::eq_int_type(_Next, _Traits::eof()))
+                    break;
+                _Dest[_Done++] = _Traits::to_char_type(_Next);
+            }
+            return _Done;
+        }
+
+        virtual int_type underflow() { return _Traits::eof(); }
+
+        virtual int_type
+        uflow()
+        {
+            if (_Traits::eq_int_type(underflow(), _Traits::eof()))
+                return _Traits::eof();
+            return _Traits::to_int_type(*_Gnext++);
+        }
+
+        virtual int_type
+        pbackfail(
+            int_type = _Traits::eof())
+        {
+            return _Traits::eof();
+        }
+
+        virtual streamsize
+        xsputn(
+            const char_type *_Source,
+            streamsize _Count)
+        {
+            streamsize _Done = 0;
+
+            while (_Done < _Count)
+            {
+                if (_Pnext < _Pend)
+                {
+                    streamsize _Chunk = static_cast<streamsize>(_Pend - _Pnext);
+                    if (_Chunk > _Count - _Done)
+                        _Chunk = _Count - _Done;
+                    _Traits::copy(_Pnext, _Source + _Done, static_cast<size_t>(_Chunk));
+                    _Pnext += _Chunk;
+                    _Done += _Chunk;
+                    continue;
+                }
+
+                if (_Traits::eq_int_type(overflow(_Traits::to_int_type(_Source[_Done])), _Traits::eof()))
+                    break;
+                ++_Done;
+            }
+            return _Done;
+        }
+
+        virtual int_type
+        overflow(
+            int_type = _Traits::eof())
+        {
+            return _Traits::eof();
+        }
+
+    private:
+        char_type *_Gbegin;
+        char_type *_Gnext;
+        char_type *_Gend;
+        char_type *_Pbegin;
+        char_type *_Pnext;
+        char_type *_Pend;
+        locale _Buf_loc;
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_ios : public ios_base
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        explicit operator bool() const { return !fail(); }
+        _RTCPP_NODISCARD bool operator!() const { return fail(); }
+
+        _RTCPP_NODISCARD iostate rdstate() const { return _State; }
+
+        void
+        clear(
+            iostate _New = goodbit)
+        {
+            _Rt_set_state(_Stream_buf ? _New : (_New | badbit), false);
+        }
+
+        void
+        setstate(
+            iostate _New)
+        {
+            clear(rdstate() | _New);
+        }
+
+        _RTCPP_NODISCARD bool good() const { return rdstate() == goodbit; }
+        _RTCPP_NODISCARD bool eof() const { return (rdstate() & eofbit) != 0; }
+        _RTCPP_NODISCARD bool fail() const { return (rdstate() & (failbit | badbit)) != 0; }
+        _RTCPP_NODISCARD bool bad() const { return (rdstate() & badbit) != 0; }
+
+        _RTCPP_NODISCARD iostate exceptions() const { return _Except; }
+
+        void
+        exceptions(
+            iostate _New)
+        {
+            _Except = _New;
+            clear(rdstate());
+        }
+
+        explicit basic_ios(
+            basic_streambuf<_Elem, _Traits> *_Buffer)
+        {
+            init(_Buffer);
+        }
+
+        ~basic_ios() override = default;
+
+        _RTCPP_NODISCARD basic_ostream<_Elem, _Traits> *tie() const { return _Tied; }
+
+        basic_ostream<_Elem, _Traits> *
+        tie(
+            basic_ostream<_Elem, _Traits> *_New)
+        {
+            basic_ostream<_Elem, _Traits> *const _Old = _Tied;
+            _Tied = _New;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD basic_streambuf<_Elem, _Traits> *rdbuf() const { return _Stream_buf; }
+
+        basic_streambuf<_Elem, _Traits> *
+        rdbuf(
+            basic_streambuf<_Elem, _Traits> *_New)
+        {
+            basic_streambuf<_Elem, _Traits> *const _Old = _Stream_buf;
+            _Stream_buf = _New;
+            clear();
+            return _Old;
+        }
+
+        basic_ios &
+        copyfmt(
+            const basic_ios &_Other)
+        {
+            if (this == &_Other)
+                return *this;
+
+            _Rt_call_callbacks(erase_event);
+            _Rt_copy_base(_Other);
+            _Tied = _Other._Tied;
+            _Fill = _Other._Fill;
+            _Fill_set = _Other._Fill_set;
+            _Ctype = _Other._Ctype;
+            _Rt_call_callbacks(copyfmt_event);
+            exceptions(_Other._Except);
+            return *this;
+        }
+
+        _RTCPP_NODISCARD char_type
+        fill() const
+        {
+            if (!_Fill_set)
+            {
+                _Fill = widen(' ');
+                _Fill_set = true;
+            }
+            return _Fill;
+        }
+
+        char_type
+        fill(
+            char_type _New)
+        {
+            const char_type _Old = fill();
+            _Fill = _New;
+            _Fill_set = true;
+            return _Old;
+        }
+
+        locale
+        imbue(
+            const locale &_Loc)
+        {
+            locale _Old = ios_base::imbue(_Loc);
+            _Rt_cache_ctype();
+            if (_Stream_buf)
+                _Stream_buf->pubimbue(_Loc);
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD char
+        narrow(
+            char_type _Char,
+            char _Default) const
+        {
+            return _Rt_ctype().narrow(_Char, _Default);
+        }
+
+        _RTCPP_NODISCARD char_type
+        widen(
+            char _Char) const
+        {
+            return _Rt_ctype().widen(_Char);
+        }
+
+        basic_ios(const basic_ios &) = delete;
+        basic_ios &operator=(const basic_ios &) = delete;
+
+        /* The ctype facet of the imbued locale; throws bad_cast when the locale has none */
+        _RTCPP_NODISCARD const std::ctype<_Elem> &
+        _Rt_ctype() const
+        {
+            if (!_Ctype)
+                _Rt_throw_bad_cast();
+            return *_Ctype;
+        }
+
+    protected:
+        basic_ios() : _Stream_buf(nullptr), _Tied(nullptr), _Fill(), _Fill_set(false), _Ctype(nullptr)
+        {
+        }
+
+        void
+        init(
+            basic_streambuf<_Elem, _Traits> *_Buffer)
+        {
+            _Rt_init_base();
+            _Stream_buf = _Buffer;
+            _Tied = nullptr;
+            _State = _Buffer ? goodbit : badbit;
+            _Fill_set = false;
+            _Rt_cache_ctype();
+        }
+
+        void
+        move(
+            basic_ios &_Other)
+        {
+            _Rt_swap_base(_Other);
+            _Tied = _Other._Tied;
+            _Other._Tied = nullptr;
+            _Fill = _Other._Fill;
+            _Fill_set = _Other._Fill_set;
+            _Rt_cache_ctype();
+            _Other._Rt_cache_ctype();
+            _Stream_buf = nullptr;
+        }
+
+        void
+        move(
+            basic_ios &&_Other)
+        {
+            move(_Other);
+        }
+
+        void
+        swap(
+            basic_ios &_Other) noexcept
+        {
+            _Rt_swap_base(_Other);
+            std::swap(_Tied, _Other._Tied);
+            std::swap(_Fill, _Other._Fill);
+            std::swap(_Fill_set, _Other._Fill_set);
+            std::swap(_Ctype, _Other._Ctype);
+        }
+
+        void
+        set_rdbuf(
+            basic_streambuf<_Elem, _Traits> *_Buffer)
+        {
+            _Stream_buf = _Buffer;
+        }
+
+    private:
+        void
+        _Rt_cache_ctype()
+        {
+            _Ctype = has_facet<std::ctype<_Elem>>(_Loc) ? &use_facet<std::ctype<_Elem>>(_Loc) : nullptr;
+        }
+
+        basic_streambuf<_Elem, _Traits> *_Stream_buf;
+        basic_ostream<_Elem, _Traits> *_Tied;
+        mutable _Elem _Fill;
+        mutable bool _Fill_set;
+        const std::ctype<_Elem> *_Ctype;
+    };
+
+    /* Manipulators */
+
+    inline ios_base &
+    boolalpha(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::boolalpha);
+        return _Stream;
+    }
+
+    inline ios_base &
+    noboolalpha(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::boolalpha);
+        return _Stream;
+    }
+
+    inline ios_base &
+    showbase(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::showbase);
+        return _Stream;
+    }
+
+    inline ios_base &
+    noshowbase(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::showbase);
+        return _Stream;
+    }
+
+    inline ios_base &
+    showpoint(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::showpoint);
+        return _Stream;
+    }
+
+    inline ios_base &
+    noshowpoint(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::showpoint);
+        return _Stream;
+    }
+
+    inline ios_base &
+    showpos(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::showpos);
+        return _Stream;
+    }
+
+    inline ios_base &
+    noshowpos(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::showpos);
+        return _Stream;
+    }
+
+    inline ios_base &
+    skipws(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::skipws);
+        return _Stream;
+    }
+
+    inline ios_base &
+    noskipws(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::skipws);
+        return _Stream;
+    }
+
+    inline ios_base &
+    uppercase(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::uppercase);
+        return _Stream;
+    }
+
+    inline ios_base &
+    nouppercase(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::uppercase);
+        return _Stream;
+    }
+
+    inline ios_base &
+    unitbuf(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::unitbuf);
+        return _Stream;
+    }
+
+    inline ios_base &
+    nounitbuf(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::unitbuf);
+        return _Stream;
+    }
+
+    inline ios_base &
+    internal(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::internal, ios_base::adjustfield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    left(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::left, ios_base::adjustfield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    right(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::right, ios_base::adjustfield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    dec(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::dec, ios_base::basefield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    hex(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::hex, ios_base::basefield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    oct(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::oct, ios_base::basefield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    fixed(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::fixed, ios_base::floatfield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    scientific(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::scientific, ios_base::floatfield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    hexfloat(
+        ios_base &_Stream)
+    {
+        _Stream.setf(ios_base::fixed | ios_base::scientific, ios_base::floatfield);
+        return _Stream;
+    }
+
+    inline ios_base &
+    defaultfloat(
+        ios_base &_Stream)
+    {
+        _Stream.unsetf(ios_base::floatfield);
+        return _Stream;
+    }
+}

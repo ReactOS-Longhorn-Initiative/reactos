@@ -1,0 +1,491 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <memory_resource>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/sync.h>
+#include <cstddef>
+#include <memory>
+#include <new>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    namespace pmr
+    {
+        class memory_resource
+        {
+            static constexpr size_t _Rt_max_align = alignof(max_align_t);
+
+        public:
+            memory_resource() = default;
+            memory_resource(const memory_resource &) = default;
+            virtual ~memory_resource();
+
+            memory_resource &operator=(const memory_resource &) = default;
+
+            _RTCPP_NODISCARD void *
+            allocate(
+                size_t _Bytes,
+                size_t _Alignment = _Rt_max_align)
+            {
+                return do_allocate(_Bytes, _Alignment);
+            }
+
+            void
+            deallocate(
+                void *_Pointer,
+                size_t _Bytes,
+                size_t _Alignment = _Rt_max_align)
+            {
+                do_deallocate(_Pointer, _Bytes, _Alignment);
+            }
+
+            _RTCPP_NODISCARD bool
+            is_equal(
+                const memory_resource &_Other) const noexcept
+            {
+                return do_is_equal(_Other);
+            }
+
+        private:
+            virtual void *do_allocate(size_t _Bytes, size_t _Alignment) = 0;
+            virtual void do_deallocate(void *_Pointer, size_t _Bytes, size_t _Alignment) = 0;
+            virtual bool do_is_equal(const memory_resource &_Other) const noexcept = 0;
+        };
+
+        _RTCPP_NODISCARD inline bool
+        operator==(
+            const memory_resource &_Left,
+            const memory_resource &_Right) noexcept
+        {
+            return &_Left == &_Right || _Left.is_equal(_Right);
+        }
+
+        _RTCPP_NODISCARD memory_resource *new_delete_resource() noexcept;
+        _RTCPP_NODISCARD memory_resource *null_memory_resource() noexcept;
+        memory_resource *set_default_resource(memory_resource *_Resource) noexcept;
+        _RTCPP_NODISCARD memory_resource *get_default_resource() noexcept;
+
+        template <class _Ty = byte>
+        class polymorphic_allocator
+        {
+        public:
+            using value_type = _Ty;
+
+            polymorphic_allocator() noexcept : _Resource(pmr::get_default_resource())
+            {
+            }
+
+            polymorphic_allocator(
+                memory_resource *_Source) : _Resource(_Source)
+            {
+                _RTCPP_ASSERT(_Source != nullptr, "polymorphic_allocator needs a memory resource");
+            }
+
+            polymorphic_allocator(const polymorphic_allocator &) = default;
+
+            template <class _Other>
+            polymorphic_allocator(
+                const polymorphic_allocator<_Other> &_Source) noexcept : _Resource(_Source.resource())
+            {
+            }
+
+            polymorphic_allocator &operator=(const polymorphic_allocator &) = delete;
+
+            _RTCPP_NODISCARD _Ty *
+            allocate(
+                size_t _Count)
+            {
+                if (_Count > static_cast<size_t>(-1) / sizeof(_Ty))
+                    _Rt_throw_bad_array_new_length();
+                return static_cast<_Ty *>(_Resource->allocate(_Count * sizeof(_Ty), alignof(_Ty)));
+            }
+
+            void
+            deallocate(
+                _Ty *_Pointer,
+                size_t _Count)
+            {
+                _Resource->deallocate(_Pointer, _Count * sizeof(_Ty), alignof(_Ty));
+            }
+
+            _RTCPP_NODISCARD void *
+            allocate_bytes(
+                size_t _Bytes,
+                size_t _Alignment = alignof(max_align_t))
+            {
+                return _Resource->allocate(_Bytes, _Alignment);
+            }
+
+            void
+            deallocate_bytes(
+                void *_Pointer,
+                size_t _Bytes,
+                size_t _Alignment = alignof(max_align_t))
+            {
+                _Resource->deallocate(_Pointer, _Bytes, _Alignment);
+            }
+
+            template <class _Object>
+            _RTCPP_NODISCARD _Object *
+            allocate_object(
+                size_t _Count = 1)
+            {
+                if (_Count > static_cast<size_t>(-1) / sizeof(_Object))
+                    _Rt_throw_bad_array_new_length();
+                return static_cast<_Object *>(allocate_bytes(_Count * sizeof(_Object), alignof(_Object)));
+            }
+
+            template <class _Object>
+            void
+            deallocate_object(
+                _Object *_Pointer,
+                size_t _Count = 1)
+            {
+                deallocate_bytes(_Pointer, _Count * sizeof(_Object), alignof(_Object));
+            }
+
+            template <class _Object, class... _Args>
+            _RTCPP_NODISCARD _Object *
+            new_object(
+                _Args &&..._Arguments)
+            {
+                _Object *const _Pointer = allocate_object<_Object>();
+
+                _RTCPP_TRY
+                {
+                    construct(_Pointer, std::forward<_Args>(_Arguments)...);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    deallocate_object(_Pointer);
+                    _RTCPP_RETHROW;
+                }
+                return _Pointer;
+            }
+
+            template <class _Object>
+            void
+            delete_object(
+                _Object *_Pointer)
+            {
+                std::destroy_at(_Pointer);
+                deallocate_object(_Pointer);
+            }
+
+            /* Uses-allocator construction, so pmr containers pass this resource down to their elements */
+            template <class _Object, class... _Args>
+            void
+            construct(
+                _Object *_Pointer,
+                _Args &&..._Arguments)
+            {
+                std::uninitialized_construct_using_allocator(_Pointer, *this, std::forward<_Args>(_Arguments)...);
+            }
+
+            template <class _Object>
+            void
+            destroy(
+                _Object *_Pointer)
+            {
+                std::destroy_at(_Pointer);
+            }
+
+            _RTCPP_NODISCARD polymorphic_allocator
+            select_on_container_copy_construction() const
+            {
+                return polymorphic_allocator();
+            }
+
+            _RTCPP_NODISCARD memory_resource *resource() const { return _Resource; }
+
+        private:
+            memory_resource *_Resource;
+        };
+
+        template <class _Left_type, class _Right_type>
+        _RTCPP_NODISCARD bool
+        operator==(
+            const polymorphic_allocator<_Left_type> &_Left,
+            const polymorphic_allocator<_Right_type> &_Right) noexcept
+        {
+            return *_Left.resource() == *_Right.resource();
+        }
+
+        struct pool_options
+        {
+            size_t max_blocks_per_chunk = 0;
+            size_t largest_required_pool_block = 0;
+        };
+
+        /* Pools hold blocks of 8 bytes up to 1 MiB in powers of two */
+        inline constexpr size_t _Rt_pool_min_shift = 3;
+        inline constexpr size_t _Rt_pool_max_shift = 20;
+        inline constexpr size_t _Rt_pool_slots = _Rt_pool_max_shift - _Rt_pool_min_shift + 1;
+
+        struct _Rt_pool
+        {
+            void *_Free = nullptr;
+            void *_Chunks = nullptr;
+            size_t _Next_blocks = 0;
+        };
+
+        class unsynchronized_pool_resource : public memory_resource
+        {
+        public:
+            unsynchronized_pool_resource(
+                const pool_options &_Options,
+                memory_resource *_Source);
+
+            unsynchronized_pool_resource() : unsynchronized_pool_resource(pool_options(), pmr::get_default_resource())
+            {
+            }
+
+            explicit unsynchronized_pool_resource(
+                memory_resource *_Source) : unsynchronized_pool_resource(pool_options(), _Source)
+            {
+            }
+
+            explicit unsynchronized_pool_resource(
+                const pool_options &_Options) : unsynchronized_pool_resource(_Options, pmr::get_default_resource())
+            {
+            }
+
+            unsynchronized_pool_resource(const unsynchronized_pool_resource &) = delete;
+            unsynchronized_pool_resource &operator=(const unsynchronized_pool_resource &) = delete;
+
+            ~unsynchronized_pool_resource() override;
+
+            void release();
+
+            _RTCPP_NODISCARD memory_resource *upstream_resource() const { return _Upstream; }
+            _RTCPP_NODISCARD pool_options options() const { return _Settings; }
+
+        protected:
+            void *do_allocate(size_t _Bytes, size_t _Alignment) override;
+            void do_deallocate(void *_Pointer, size_t _Bytes, size_t _Alignment) override;
+            bool do_is_equal(const memory_resource &_Other) const noexcept override;
+
+        private:
+            memory_resource *_Upstream;
+            pool_options _Settings;
+            size_t _Pool_count;
+            _Rt_pool _Pools[_Rt_pool_slots];
+            void *_Oversized = nullptr;
+        };
+
+        class synchronized_pool_resource : public memory_resource
+        {
+        public:
+            synchronized_pool_resource(
+                const pool_options &_Options,
+                memory_resource *_Source) : _Inner(_Options, _Source)
+            {
+            }
+
+            synchronized_pool_resource() : synchronized_pool_resource(pool_options(), pmr::get_default_resource())
+            {
+            }
+
+            explicit synchronized_pool_resource(
+                memory_resource *_Source) : synchronized_pool_resource(pool_options(), _Source)
+            {
+            }
+
+            explicit synchronized_pool_resource(
+                const pool_options &_Options) : synchronized_pool_resource(_Options, pmr::get_default_resource())
+            {
+            }
+
+            synchronized_pool_resource(const synchronized_pool_resource &) = delete;
+            synchronized_pool_resource &operator=(const synchronized_pool_resource &) = delete;
+
+            ~synchronized_pool_resource() override;
+
+            void release();
+
+            _RTCPP_NODISCARD memory_resource *upstream_resource() const { return _Inner.upstream_resource(); }
+            _RTCPP_NODISCARD pool_options options() const { return _Inner.options(); }
+
+        protected:
+            void *do_allocate(size_t _Bytes, size_t _Alignment) override;
+            void do_deallocate(void *_Pointer, size_t _Bytes, size_t _Alignment) override;
+            bool do_is_equal(const memory_resource &_Other) const noexcept override;
+
+        private:
+            unsynchronized_pool_resource _Inner;
+            _Rt_srw_storage _Lock;
+        };
+
+        class monotonic_buffer_resource : public memory_resource
+        {
+        public:
+            explicit monotonic_buffer_resource(
+                memory_resource *_Source) : monotonic_buffer_resource(nullptr, 0, 1024, _Source)
+            {
+            }
+
+            monotonic_buffer_resource(
+                size_t _Initial_size,
+                memory_resource *_Source) : monotonic_buffer_resource(nullptr, 0, _Initial_size, _Source)
+            {
+            }
+
+            monotonic_buffer_resource(
+                void *_Buffer,
+                size_t _Buffer_size,
+                memory_resource *_Source) : monotonic_buffer_resource(_Buffer, _Buffer_size, _Buffer_size * 2, _Source)
+            {
+            }
+
+            monotonic_buffer_resource() : monotonic_buffer_resource(pmr::get_default_resource())
+            {
+            }
+
+            explicit monotonic_buffer_resource(
+                size_t _Initial_size) : monotonic_buffer_resource(_Initial_size, pmr::get_default_resource())
+            {
+            }
+
+            monotonic_buffer_resource(
+                void *_Buffer,
+                size_t _Buffer_size) : monotonic_buffer_resource(_Buffer, _Buffer_size, pmr::get_default_resource())
+            {
+            }
+
+            monotonic_buffer_resource(const monotonic_buffer_resource &) = delete;
+            monotonic_buffer_resource &operator=(const monotonic_buffer_resource &) = delete;
+
+            ~monotonic_buffer_resource() override;
+
+            void release();
+
+            _RTCPP_NODISCARD memory_resource *upstream_resource() const { return _Upstream; }
+
+        protected:
+            void *do_allocate(size_t _Bytes, size_t _Alignment) override;
+            void do_deallocate(void *_Pointer, size_t _Bytes, size_t _Alignment) override;
+            bool do_is_equal(const memory_resource &_Other) const noexcept override;
+
+        private:
+            monotonic_buffer_resource(
+                void *_Buffer,
+                size_t _Buffer_size,
+                size_t _Next_size,
+                memory_resource *_Source) noexcept :
+                _Upstream(_Source), _Initial_buffer(_Buffer), _Initial_space(_Buffer_size),
+                _Initial_next(_Next_size == 0 ? 1 : _Next_size), _Current(static_cast<char *>(_Buffer)), _Space(_Buffer_size),
+                _Next_size(_Initial_next)
+            {
+                _RTCPP_ASSERT(_Source != nullptr, "monotonic_buffer_resource needs an upstream resource");
+            }
+
+            memory_resource *_Upstream;
+            void *_Initial_buffer;
+            size_t _Initial_space;
+            size_t _Initial_next;
+            char *_Current;
+            size_t _Space;
+            size_t _Next_size;
+            void *_Chunks = nullptr;
+        };
+    }
+}
+
+/* Aliases for the containers that exist; a container header can claim its alias by defining the guard first */
+#include <string>
+#include <vector>
+#include <deque>
+#include <list>
+#include <forward_list>
+#include <map>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace std
+{
+    namespace pmr
+    {
+#ifndef _RTCPP_PMR_STRING
+#define _RTCPP_PMR_STRING
+        template <class _Elem, class _Traits = char_traits<_Elem>>
+        using basic_string = std::basic_string<_Elem, _Traits, polymorphic_allocator<_Elem>>;
+
+        using string = basic_string<char>;
+        using u8string = basic_string<char8_t>;
+        using u16string = basic_string<char16_t>;
+        using u32string = basic_string<char32_t>;
+        using wstring = basic_string<wchar_t>;
+#endif
+
+#ifndef _RTCPP_PMR_VECTOR
+#define _RTCPP_PMR_VECTOR
+        template <class _Ty>
+        using vector = std::vector<_Ty, polymorphic_allocator<_Ty>>;
+#endif
+
+#ifndef _RTCPP_PMR_DEQUE
+#define _RTCPP_PMR_DEQUE
+        template <class _Ty>
+        using deque = std::deque<_Ty, polymorphic_allocator<_Ty>>;
+#endif
+
+#ifndef _RTCPP_PMR_LIST
+#define _RTCPP_PMR_LIST
+        template <class _Ty>
+        using list = std::list<_Ty, polymorphic_allocator<_Ty>>;
+#endif
+
+#ifndef _RTCPP_PMR_FORWARD_LIST
+#define _RTCPP_PMR_FORWARD_LIST
+        template <class _Ty>
+        using forward_list = std::forward_list<_Ty, polymorphic_allocator<_Ty>>;
+#endif
+
+#ifndef _RTCPP_PMR_MAP
+#define _RTCPP_PMR_MAP
+        template <class _Key, class _Ty, class _Compare = less<_Key>>
+        using map = std::map<_Key, _Ty, _Compare, polymorphic_allocator<pair<const _Key, _Ty>>>;
+
+        template <class _Key, class _Ty, class _Compare = less<_Key>>
+        using multimap = std::multimap<_Key, _Ty, _Compare, polymorphic_allocator<pair<const _Key, _Ty>>>;
+#endif
+
+#ifndef _RTCPP_PMR_SET
+#define _RTCPP_PMR_SET
+        template <class _Key, class _Compare = less<_Key>>
+        using set = std::set<_Key, _Compare, polymorphic_allocator<_Key>>;
+
+        template <class _Key, class _Compare = less<_Key>>
+        using multiset = std::multiset<_Key, _Compare, polymorphic_allocator<_Key>>;
+#endif
+
+#ifndef _RTCPP_PMR_UNORDERED_MAP
+#define _RTCPP_PMR_UNORDERED_MAP
+        template <class _Key, class _Ty, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>>
+        using unordered_map = std::unordered_map<_Key, _Ty, _Hash, _Pred, polymorphic_allocator<pair<const _Key, _Ty>>>;
+
+        template <class _Key, class _Ty, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>>
+        using unordered_multimap = std::unordered_multimap<_Key, _Ty, _Hash, _Pred, polymorphic_allocator<pair<const _Key, _Ty>>>;
+#endif
+
+#ifndef _RTCPP_PMR_UNORDERED_SET
+#define _RTCPP_PMR_UNORDERED_SET
+        template <class _Key, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>>
+        using unordered_set = std::unordered_set<_Key, _Hash, _Pred, polymorphic_allocator<_Key>>;
+
+        template <class _Key, class _Hash = hash<_Key>, class _Pred = equal_to<_Key>>
+        using unordered_multiset = std::unordered_multiset<_Key, _Hash, _Pred, polymorphic_allocator<_Key>>;
+#endif
+    }
+}

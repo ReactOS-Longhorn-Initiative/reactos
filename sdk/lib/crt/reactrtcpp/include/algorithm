@@ -1,0 +1,3270 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <algorithm>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/algorithm_base.h>
+#include <rtcpp/execution_policy.h>
+#include <rtcpp/random_bits.h>
+#include <rtcpp/subrange.h>
+#include <rtcpp/temporary_buffer.h>
+#include <rtcpp/uninitialized.h>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
+
+namespace std
+{
+    /* An iterator pair the shared implementations hand back, turned into a subrange or an iterator by callers */
+    template <class _Iter>
+    struct _Rt_span
+    {
+        _Iter _First;
+        _Iter _Last;
+    };
+
+    /* Non-modifying sequence operations */
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr bool
+    all_of(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (!_Test(*_First))
+                return false;
+        }
+        return true;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr bool
+    any_of(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (_Test(*_First))
+                return true;
+        }
+        return false;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr bool
+    none_of(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return !std::any_of(_First, _Last, _Test);
+    }
+
+    template <class _Iter, class _Fn>
+    constexpr _Fn
+    for_each(
+        _Iter _First,
+        _Iter _Last,
+        _Fn _Func)
+    {
+        for (; _First != _Last; ++_First)
+            _Func(*_First);
+        return _Func;
+    }
+
+    template <class _Iter, class _Size, class _Fn>
+    constexpr _Iter
+    for_each_n(
+        _Iter _First,
+        _Size _Count,
+        _Fn _Func)
+    {
+        for (long long _Remaining = std::_Rt_count_value(_Count); _Remaining > 0; --_Remaining, (void)++_First)
+            _Func(*_First);
+        return _First;
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr _Iter
+    find(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (*_First == _Value)
+                break;
+        }
+        return _First;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    find_if(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (_Test(*_First))
+                break;
+        }
+        return _First;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    find_if_not(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (!_Test(*_First))
+                break;
+        }
+        return _First;
+    }
+
+    /* First occurrence of [_First2, _Last2) in [_First1, _Last1); an empty span at the end when absent */
+    template <class _Iter1, class _Sent1, class _Iter2, class _Sent2, class _Pred, class _Proj1, class _Proj2>
+    constexpr _Rt_span<_Iter1>
+    _Rt_search(
+        _Iter1 _First1,
+        _Sent1 _Last1,
+        _Iter2 _First2,
+        _Sent2 _Last2,
+        _Pred &_Test,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        for (;; ++_First1)
+        {
+            _Iter1 _Scan1 = _First1;
+            _Iter2 _Scan2 = _First2;
+
+            for (;;)
+            {
+                if (_Scan2 == _Last2)
+                    return { _First1, _Scan1 };
+                if (_Scan1 == _Last1)
+                    return { _Scan1, _Scan1 };
+                if (!static_cast<bool>(std::_Rt_invoke(_Test, std::_Rt_invoke(_Projection1, *_Scan1),
+                                                       std::_Rt_invoke(_Projection2, *_Scan2))))
+                    break;
+                ++_Scan1;
+                ++_Scan2;
+            }
+        }
+    }
+
+    /* Last occurrence; an empty pattern matches at the end */
+    template <class _Iter1, class _Sent1, class _Iter2, class _Sent2, class _Pred, class _Proj1, class _Proj2>
+    constexpr _Rt_span<_Iter1>
+    _Rt_find_end(
+        _Iter1 _First1,
+        _Sent1 _Last1,
+        _Iter2 _First2,
+        _Sent2 _Last2,
+        _Pred &_Test,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        if (_First2 == _Last2)
+        {
+            _Iter1 _End = std::_Rt_last_iterator(static_cast<_Iter1 &&>(_First1), _Last1);
+            return { _End, _End };
+        }
+
+        _Rt_span<_Iter1> _Match = std::_Rt_search(_First1, _Last1, _First2, _Last2, _Test, _Projection1, _Projection2);
+        if (_Match._First == _Match._Last)
+            return _Match;
+
+        for (;;)
+        {
+            _First1 = _Match._First;
+            ++_First1;
+            _Rt_span<_Iter1> _Next = std::_Rt_search(_First1, _Last1, _First2, _Last2, _Test, _Projection1, _Projection2);
+            if (_Next._First == _Next._Last)
+                return _Match;
+            _Match = _Next;
+        }
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter1
+    find_end(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2,
+        _Pred _Test)
+    {
+        identity _Projection;
+        return std::_Rt_find_end(_First1, _Last1, _First2, _Last2, _Test, _Projection, _Projection)._First;
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr _Iter1
+    find_end(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2)
+    {
+        return std::find_end(_First1, _Last1, _First2, _Last2, equal_to<>());
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter1
+    find_first_of(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2,
+        _Pred _Test)
+    {
+        for (; _First1 != _Last1; ++_First1)
+        {
+            for (_Iter2 _Scan = _First2; _Scan != _Last2; ++_Scan)
+            {
+                if (_Test(*_First1, *_Scan))
+                    return _First1;
+            }
+        }
+        return _First1;
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr _Iter1
+    find_first_of(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2)
+    {
+        return std::find_first_of(_First1, _Last1, _First2, _Last2, equal_to<>());
+    }
+
+    template <class _Iter, class _Sent, class _Order>
+    constexpr _Iter
+    _Rt_adjacent_find(
+        _Iter _First,
+        _Sent _Last,
+        _Order _Same)
+    {
+        if (_First == _Last)
+            return _First;
+
+        _Iter _Next = _First;
+        while (++_Next != _Last)
+        {
+            if (_Same(*_First, *_Next))
+                return _First;
+            _First = _Next;
+        }
+        return _Next;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    adjacent_find(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return std::_Rt_adjacent_find(_First, _Last, std::_Rt_make_order(_Test));
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    adjacent_find(
+        _Iter _First,
+        _Iter _Last)
+    {
+        equal_to<> _Test;
+        return std::_Rt_adjacent_find(_First, _Last, std::_Rt_make_order(_Test));
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr typename iterator_traits<_Iter>::difference_type
+    count(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        typename iterator_traits<_Iter>::difference_type _Count = 0;
+        for (; _First != _Last; ++_First)
+        {
+            if (*_First == _Value)
+                ++_Count;
+        }
+        return _Count;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr typename iterator_traits<_Iter>::difference_type
+    count_if(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        typename iterator_traits<_Iter>::difference_type _Count = 0;
+        for (; _First != _Last; ++_First)
+        {
+            if (_Test(*_First))
+                ++_Count;
+        }
+        return _Count;
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr pair<_Iter1, _Iter2>
+    mismatch(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Pred _Test)
+    {
+        for (; _First1 != _Last1 && _Test(*_First1, *_First2); ++_First1, (void)++_First2)
+        {
+        }
+        return pair<_Iter1, _Iter2>(_First1, _First2);
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr pair<_Iter1, _Iter2>
+    mismatch(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2)
+    {
+        return std::mismatch(_First1, _Last1, _First2, equal_to<>());
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr pair<_Iter1, _Iter2>
+    mismatch(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2,
+        _Pred _Test)
+    {
+        for (; _First1 != _Last1 && _First2 != _Last2 && _Test(*_First1, *_First2); ++_First1, (void)++_First2)
+        {
+        }
+        return pair<_Iter1, _Iter2>(_First1, _First2);
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr pair<_Iter1, _Iter2>
+    mismatch(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2)
+    {
+        return std::mismatch(_First1, _Last1, _First2, _Last2, equal_to<>());
+    }
+
+    /* Counts each distinct value of the first range in both ranges, after the common prefix */
+    template <class _Iter1, class _Sent1, class _Iter2, class _Sent2, class _Pred, class _Proj1, class _Proj2>
+    constexpr bool
+    _Rt_is_permutation(
+        _Iter1 _First1,
+        _Sent1 _Last1,
+        _Iter2 _First2,
+        _Sent2 _Last2,
+        _Pred &_Test,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        for (; _First1 != _Last1 && _First2 != _Last2; ++_First1, (void)++_First2)
+        {
+            if (!static_cast<bool>(std::_Rt_invoke(_Test, std::_Rt_invoke(_Projection1, *_First1),
+                                                   std::_Rt_invoke(_Projection2, *_First2))))
+                break;
+        }
+        if (_First1 == _Last1)
+            return _First2 == _Last2;
+        if (_First2 == _Last2)
+            return false;
+        if (std::_Rt_distance(_First1, _Last1) != static_cast<iter_difference_t<_Iter1>>(std::_Rt_distance(_First2, _Last2)))
+            return false;
+
+        for (_Iter1 _Scan = _First1; _Scan != _Last1; ++_Scan)
+        {
+            auto &&_Key = std::_Rt_invoke(_Projection1, *_Scan);
+            bool _Counted = false;
+
+            for (_Iter1 _Earlier = _First1; _Earlier != _Scan; ++_Earlier)
+            {
+                if (static_cast<bool>(std::_Rt_invoke(_Test, std::_Rt_invoke(_Projection1, *_Earlier), _Key)))
+                {
+                    _Counted = true;
+                    break;
+                }
+            }
+            if (_Counted)
+                continue;
+
+            iter_difference_t<_Iter1> _Matches2 = 0;
+            for (_Iter2 _Other = _First2; _Other != _Last2; ++_Other)
+            {
+                if (static_cast<bool>(std::_Rt_invoke(_Test, _Key, std::_Rt_invoke(_Projection2, *_Other))))
+                    ++_Matches2;
+            }
+            if (_Matches2 == 0)
+                return false;
+
+            iter_difference_t<_Iter1> _Matches1 = 1;
+            _Iter1 _Later = _Scan;
+            for (++_Later; _Later != _Last1; ++_Later)
+            {
+                if (static_cast<bool>(std::_Rt_invoke(_Test, _Key, std::_Rt_invoke(_Projection1, *_Later))))
+                    ++_Matches1;
+            }
+            if (_Matches1 != _Matches2)
+                return false;
+        }
+        return true;
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr bool
+    is_permutation(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Pred _Test)
+    {
+        identity _Projection;
+        _Iter2 _Last2 = std::_Rt_next_n(_First2, static_cast<iter_difference_t<_Iter2>>(std::_Rt_distance(_First1, _Last1)));
+        return std::_Rt_is_permutation(_First1, _Last1, _First2, _Last2, _Test, _Projection, _Projection);
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr bool
+    is_permutation(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2)
+    {
+        return std::is_permutation(_First1, _Last1, _First2, equal_to<>());
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr bool
+    is_permutation(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2,
+        _Pred _Test)
+    {
+        identity _Projection;
+        return std::_Rt_is_permutation(_First1, _Last1, _First2, _Last2, _Test, _Projection, _Projection);
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr bool
+    is_permutation(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2)
+    {
+        return std::is_permutation(_First1, _Last1, _First2, _Last2, equal_to<>());
+    }
+
+    template <class _Iter1, class _Iter2, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter1
+    search(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2,
+        _Pred _Test)
+    {
+        identity _Projection;
+        return std::_Rt_search(_First1, _Last1, _First2, _Last2, _Test, _Projection, _Projection)._First;
+    }
+
+    template <class _Iter1, class _Iter2>
+    _RTCPP_NODISCARD constexpr _Iter1
+    search(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Iter2 _Last2)
+    {
+        return std::search(_First1, _Last1, _First2, _Last2, equal_to<>());
+    }
+
+    template <class _Iter, class _Searcher>
+    _RTCPP_NODISCARD constexpr _Iter
+    search(
+        _Iter _First,
+        _Iter _Last,
+        const _Searcher &_Engine)
+    {
+        return _Engine(_First, _Last).first;
+    }
+
+    /* First run of _Count elements matching _Value */
+    template <class _Iter, class _Sent, class _Ty, class _Pred, class _Proj>
+    constexpr _Rt_span<_Iter>
+    _Rt_search_n(
+        _Iter _First,
+        _Sent _Last,
+        iter_difference_t<_Iter> _Count,
+        const _Ty &_Value,
+        _Pred &_Test,
+        _Proj &_Projection)
+    {
+        if (_Count <= 0)
+            return { _First, _First };
+
+        for (; _First != _Last; ++_First)
+        {
+            if (!static_cast<bool>(std::_Rt_invoke(_Test, std::_Rt_invoke(_Projection, *_First), _Value)))
+                continue;
+
+            _Iter _Start = _First;
+            iter_difference_t<_Iter> _Run = 1;
+            for (;;)
+            {
+                if (_Run == _Count)
+                    return { _Start, ++_First };
+                if (++_First == _Last)
+                    return { _First, _First };
+                if (!static_cast<bool>(std::_Rt_invoke(_Test, std::_Rt_invoke(_Projection, *_First), _Value)))
+                    break;
+                ++_Run;
+            }
+        }
+        return { _First, _First };
+    }
+
+    template <class _Iter, class _Size, class _Ty, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    search_n(
+        _Iter _First,
+        _Iter _Last,
+        _Size _Count,
+        const _Ty &_Value,
+        _Pred _Test)
+    {
+        identity _Projection;
+        const auto _Run = static_cast<iter_difference_t<_Iter>>(std::_Rt_count_value(_Count));
+        return std::_Rt_search_n(_First, _Last, _Run, _Value, _Test, _Projection)._First;
+    }
+
+    template <class _Iter, class _Size, class _Ty>
+    _RTCPP_NODISCARD constexpr _Iter
+    search_n(
+        _Iter _First,
+        _Iter _Last,
+        _Size _Count,
+        const _Ty &_Value)
+    {
+        return std::search_n(_First, _Last, _Count, _Value, equal_to<>());
+    }
+
+    /* Modifying sequence operations */
+
+    template <class _In, class _Out, class _Pred>
+    constexpr _Out
+    copy_if(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (_Test(*_First))
+            {
+                *_Dest = *_First;
+                ++_Dest;
+            }
+        }
+        return _Dest;
+    }
+
+    template <class _In, class _Out, class _Fn>
+    constexpr _Out
+    transform(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        _Fn _Func)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+            *_Dest = _Func(*_First);
+        return _Dest;
+    }
+
+    template <class _In1, class _In2, class _Out, class _Fn>
+    constexpr _Out
+    transform(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _Out _Dest,
+        _Fn _Func)
+    {
+        for (; _First1 != _Last1; ++_First1, (void)++_First2, ++_Dest)
+            *_Dest = _Func(*_First1, *_First2);
+        return _Dest;
+    }
+
+    template <class _Iter, class _Ty>
+    constexpr void
+    replace(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Old,
+        const _Ty &_New)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (*_First == _Old)
+                *_First = _New;
+        }
+    }
+
+    template <class _Iter, class _Pred, class _Ty>
+    constexpr void
+    replace_if(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test,
+        const _Ty &_New)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (_Test(*_First))
+                *_First = _New;
+        }
+    }
+
+    template <class _In, class _Out, class _Ty>
+    constexpr _Out
+    replace_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        const _Ty &_Old,
+        const _Ty &_New)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+        {
+            if (*_First == _Old)
+                *_Dest = _New;
+            else
+                *_Dest = *_First;
+        }
+        return _Dest;
+    }
+
+    template <class _In, class _Out, class _Pred, class _Ty>
+    constexpr _Out
+    replace_copy_if(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        _Pred _Test,
+        const _Ty &_New)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+        {
+            if (_Test(*_First))
+                *_Dest = _New;
+            else
+                *_Dest = *_First;
+        }
+        return _Dest;
+    }
+
+    template <class _Iter, class _Gen>
+    constexpr void
+    generate(
+        _Iter _First,
+        _Iter _Last,
+        _Gen _Func)
+    {
+        for (; _First != _Last; ++_First)
+            *_First = _Func();
+    }
+
+    template <class _Iter, class _Size, class _Gen>
+    constexpr _Iter
+    generate_n(
+        _Iter _First,
+        _Size _Count,
+        _Gen _Func)
+    {
+        for (long long _Remaining = std::_Rt_count_value(_Count); _Remaining > 0; --_Remaining, (void)++_First)
+            *_First = _Func();
+        return _First;
+    }
+
+    /* Moves the kept elements forward; returns the new end and the end of the input */
+    template <class _Iter, class _Sent, class _Test>
+    constexpr _Rt_span<_Iter>
+    _Rt_remove_if(
+        _Iter _First,
+        _Sent _Last,
+        _Test _Drop)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (_Drop(*_First))
+                break;
+        }
+        if (_First == _Last)
+            return { _First, _First };
+
+        _Iter _Dest = _First;
+        for (++_First; _First != _Last; ++_First)
+        {
+            if (!_Drop(*_First))
+            {
+                *_Dest = ranges::iter_move(_First);
+                ++_Dest;
+            }
+        }
+        return { _Dest, _First };
+    }
+
+    template <class _Ty>
+    struct _Rt_equals_value
+    {
+        const _Ty &_Value;
+
+        template <class _Elem>
+        constexpr bool
+        operator()(
+            _Elem &&_Element) const
+        {
+            return static_cast<bool>(static_cast<_Elem &&>(_Element) == _Value);
+        }
+    };
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr _Iter
+    remove(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        return std::_Rt_remove_if(_First, _Last, _Rt_equals_value<_Ty>{ _Value })._First;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    remove_if(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return std::_Rt_remove_if(_First, _Last, std::_Rt_make_test(_Test))._First;
+    }
+
+    template <class _In, class _Out, class _Ty>
+    constexpr _Out
+    remove_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        const _Ty &_Value)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (!(*_First == _Value))
+            {
+                *_Dest = *_First;
+                ++_Dest;
+            }
+        }
+        return _Dest;
+    }
+
+    template <class _In, class _Out, class _Pred>
+    constexpr _Out
+    remove_copy_if(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (!_Test(*_First))
+            {
+                *_Dest = *_First;
+                ++_Dest;
+            }
+        }
+        return _Dest;
+    }
+
+    /* Keeps the first of each run of equivalent elements; returns the new end and the end of the input */
+    template <class _Iter, class _Sent, class _Order>
+    constexpr _Rt_span<_Iter>
+    _Rt_unique(
+        _Iter _First,
+        _Sent _Last,
+        _Order _Same)
+    {
+        _First = std::_Rt_adjacent_find(static_cast<_Iter &&>(_First), _Last, _Same);
+        if (_First == _Last)
+            return { _First, _First };
+
+        _Iter _Dest = _First;
+        ++_First;
+        while (++_First != _Last)
+        {
+            if (!_Same(*_Dest, *_First))
+                *++_Dest = ranges::iter_move(_First);
+        }
+        return { ++_Dest, _First };
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    unique(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return std::_Rt_unique(_First, _Last, std::_Rt_make_order(_Test))._First;
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    unique(
+        _Iter _First,
+        _Iter _Last)
+    {
+        equal_to<> _Test;
+        return std::_Rt_unique(_First, _Last, std::_Rt_make_order(_Test))._First;
+    }
+
+    /* unique_copy compares against the previous input, the last output or a saved copy, whichever it can read */
+    template <class _In, class _Out>
+    concept _Rt_unique_copy_reads_output =
+        (input_iterator<_Out> || _Rt_fwd_iter<_Out>) && same_as<iter_value_t<_In>, iter_value_t<_Out>>;
+
+    template <class _In, class _Sent, class _Out, class _Order>
+    constexpr ranges::in_out_result<_In, _Out>
+    _Rt_unique_copy(
+        _In _First,
+        _Sent _Last,
+        _Out _Dest,
+        _Order _Same)
+    {
+        if (_First == _Last)
+            return { static_cast<_In &&>(_First), static_cast<_Out &&>(_Dest) };
+
+        if constexpr (_Rt_fwd_iter<_In>)
+        {
+            _In _Kept = _First;
+            *_Dest = *_First;
+            ++_Dest;
+            while (++_First != _Last)
+            {
+                if (!_Same(*_Kept, *_First))
+                {
+                    *_Dest = *_First;
+                    ++_Dest;
+                    _Kept = _First;
+                }
+            }
+        }
+        else if constexpr (_Rt_unique_copy_reads_output<_In, _Out>)
+        {
+            *_Dest = *_First;
+            while (++_First != _Last)
+            {
+                if (!_Same(*_Dest, *_First))
+                    *++_Dest = *_First;
+            }
+            ++_Dest;
+        }
+        else
+        {
+            iter_value_t<_In> _Kept = *_First;
+            *_Dest = _Kept;
+            ++_Dest;
+            while (++_First != _Last)
+            {
+                if (!_Same(_Kept, *_First))
+                {
+                    _Kept = *_First;
+                    *_Dest = _Kept;
+                    ++_Dest;
+                }
+            }
+        }
+        return { static_cast<_In &&>(_First), static_cast<_Out &&>(_Dest) };
+    }
+
+    template <class _In, class _Out, class _Pred>
+    constexpr _Out
+    unique_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        _Pred _Test)
+    {
+        return std::_Rt_unique_copy(_First, _Last, _Dest, std::_Rt_make_order(_Test)).out;
+    }
+
+    template <class _In, class _Out>
+    constexpr _Out
+    unique_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest)
+    {
+        equal_to<> _Test;
+        return std::_Rt_unique_copy(_First, _Last, _Dest, std::_Rt_make_order(_Test)).out;
+    }
+
+    template <class _Iter>
+    constexpr void
+    _Rt_reverse(
+        _Iter _First,
+        _Iter _Last)
+    {
+        if constexpr (_Rt_ra_iter<_Iter>)
+        {
+            if (_First == _Last)
+                return;
+            for (--_Last; _First < _Last; ++_First, (void)--_Last)
+                ranges::iter_swap(_First, _Last);
+        }
+        else
+        {
+            for (; _First != _Last && _First != --_Last; ++_First)
+                ranges::iter_swap(_First, _Last);
+        }
+    }
+
+    template <class _Iter>
+    constexpr void
+    reverse(
+        _Iter _First,
+        _Iter _Last)
+    {
+        std::_Rt_reverse(_First, _Last);
+    }
+
+    template <class _In, class _Out>
+    constexpr _Out
+    reverse_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest)
+    {
+        while (_First != _Last)
+        {
+            --_Last;
+            *_Dest = *_Last;
+            ++_Dest;
+        }
+        return _Dest;
+    }
+
+    /* Returns where the element at _First ends up */
+    template <class _Iter>
+    constexpr _Iter
+    _Rt_rotate(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last)
+    {
+        if (_First == _Middle)
+            return _Last;
+        if (_Middle == _Last)
+            return _First;
+
+        if constexpr (_Rt_bidi_iter<_Iter>)
+        {
+            /* Reverse both halves, then reverse the whole range from both ends until one side runs out */
+            std::_Rt_reverse(_First, _Middle);
+            std::_Rt_reverse(_Middle, _Last);
+            while (_First != _Middle && _Middle != _Last)
+            {
+                --_Last;
+                ranges::iter_swap(_First, _Last);
+                ++_First;
+            }
+            if (_First == _Middle)
+            {
+                std::_Rt_reverse(_Middle, _Last);
+                return _Last;
+            }
+            std::_Rt_reverse(_First, _Middle);
+            return _First;
+        }
+        else
+        {
+            /* Swap blocks forward, shrinking the problem each time a block finishes */
+            _Iter _Next = _Middle;
+            do
+            {
+                ranges::iter_swap(_First, _Next);
+                ++_First;
+                ++_Next;
+                if (_First == _Middle)
+                    _Middle = _Next;
+            } while (_Next != _Last);
+
+            _Iter _Result = _First;
+            _Next = _Middle;
+            while (_Next != _Last)
+            {
+                ranges::iter_swap(_First, _Next);
+                ++_First;
+                ++_Next;
+                if (_First == _Middle)
+                    _Middle = _Next;
+                else if (_Next == _Last)
+                    _Next = _Middle;
+            }
+            return _Result;
+        }
+    }
+
+    template <class _Iter>
+    constexpr _Iter
+    rotate(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last)
+    {
+        return std::_Rt_rotate(_First, _Middle, _Last);
+    }
+
+    template <class _In, class _Out>
+    constexpr _Out
+    rotate_copy(
+        _In _First,
+        _In _Middle,
+        _In _Last,
+        _Out _Dest)
+    {
+        _Dest = std::_Rt_copy(_Middle, _Last, static_cast<_Out &&>(_Dest)).out;
+        return std::_Rt_copy(_First, _Middle, static_cast<_Out &&>(_Dest)).out;
+    }
+
+    template <class _Iter>
+    constexpr _Iter
+    shift_left(
+        _Iter _First,
+        _Iter _Last,
+        typename iterator_traits<_Iter>::difference_type _Count)
+    {
+        if (_Count <= 0)
+            return _Last;
+
+        _Iter _Source = _First;
+        if constexpr (_Rt_ra_iter<_Iter>)
+        {
+            if (_Count >= _Last - _First)
+                return _First;
+            _Source += _Count;
+        }
+        else
+        {
+            for (; _Count > 0; --_Count, (void)++_Source)
+            {
+                if (_Source == _Last)
+                    return _First;
+            }
+        }
+        return std::_Rt_move(_Source, _Last, _First).out;
+    }
+
+    template <class _Iter>
+    constexpr _Iter
+    shift_right(
+        _Iter _First,
+        _Iter _Last,
+        typename iterator_traits<_Iter>::difference_type _Count)
+    {
+        if (_Count <= 0)
+            return _First;
+
+        if constexpr (_Rt_bidi_iter<_Iter>)
+        {
+            _Iter _End = _Last;
+            if constexpr (_Rt_ra_iter<_Iter>)
+            {
+                if (_Count >= _Last - _First)
+                    return _Last;
+                _End -= _Count;
+            }
+            else
+            {
+                for (; _Count > 0; --_Count, (void)--_End)
+                {
+                    if (_End == _First)
+                        return _Last;
+                }
+            }
+            return std::_Rt_move_backward(_First, _End, _Last);
+        }
+        else
+        {
+            /* Forward only: the elements that move form the front part of a rotation */
+            const auto _Length = std::_Rt_distance(_First, _Last);
+            if (_Count >= _Length)
+                return _Last;
+            _Iter _Split = std::_Rt_next_n(_First, _Length - _Count);
+            std::_Rt_rotate(_First, _Split, _Last);
+            return std::_Rt_next_n(_First, _Count);
+        }
+    }
+
+    /* Selection sampling keeps input order; reservoir sampling handles single pass input */
+    template <class _In, class _Sent, class _Out, class _Gen>
+    _Out
+    _Rt_sample(
+        _In _First,
+        _Sent _Last,
+        _Out _Dest,
+        iter_difference_t<_In> _Wanted,
+        _Gen &_Generator)
+    {
+        if (_Wanted <= 0)
+            return _Dest;
+
+        if constexpr (_Rt_fwd_iter<_In>)
+        {
+            auto _Remaining = std::_Rt_distance(_First, _Last);
+            if (_Wanted > _Remaining)
+                _Wanted = _Remaining;
+
+            for (; _Wanted > 0; ++_First, (void)--_Remaining)
+            {
+                if (std::_Rt_uniform_below(_Generator, static_cast<unsigned long long>(_Remaining)) <
+                    static_cast<unsigned long long>(_Wanted))
+                {
+                    *_Dest = *_First;
+                    ++_Dest;
+                    --_Wanted;
+                }
+            }
+            return _Dest;
+        }
+        else
+        {
+            iter_difference_t<_In> _Taken = 0;
+            for (; _First != _Last && _Taken < _Wanted; ++_First, (void)++_Taken)
+                _Dest[static_cast<iter_difference_t<_Out>>(_Taken)] = *_First;
+            if (_Taken < _Wanted)
+                return _Dest + static_cast<iter_difference_t<_Out>>(_Taken);
+
+            for (iter_difference_t<_In> _Seen = _Taken; _First != _Last; ++_First, (void)++_Seen)
+            {
+                const auto _Slot = std::_Rt_uniform_below(_Generator, static_cast<unsigned long long>(_Seen) + 1);
+                if (_Slot < static_cast<unsigned long long>(_Wanted))
+                    _Dest[static_cast<iter_difference_t<_Out>>(_Slot)] = *_First;
+            }
+            return _Dest + static_cast<iter_difference_t<_Out>>(_Wanted);
+        }
+    }
+
+    template <class _In, class _Out, class _Size, class _Gen>
+    _Out
+    sample(
+        _In _First,
+        _In _Last,
+        _Out _Dest,
+        _Size _Count,
+        _Gen &&_Generator)
+    {
+        const auto _Wanted = static_cast<iter_difference_t<_In>>(std::_Rt_count_value(_Count));
+        return std::_Rt_sample(_First, _Last, _Dest, _Wanted, _Generator);
+    }
+
+    template <class _Iter, class _Gen>
+    void
+    _Rt_shuffle(
+        _Iter _First,
+        _Iter _Last,
+        _Gen &_Generator)
+    {
+        const iter_difference_t<_Iter> _Count = _Last - _First;
+        for (iter_difference_t<_Iter> _Index = _Count - 1; _Index > 0; --_Index)
+        {
+            const auto _Other = static_cast<iter_difference_t<_Iter>>(
+                std::_Rt_uniform_below(_Generator, static_cast<unsigned long long>(_Index) + 1));
+            if (_Other != _Index)
+                ranges::iter_swap(_First + _Index, _First + _Other);
+        }
+    }
+
+    template <class _Iter, class _Gen>
+    void
+    shuffle(
+        _Iter _First,
+        _Iter _Last,
+        _Gen &&_Generator)
+    {
+        std::_Rt_shuffle(_First, _Last, _Generator);
+    }
+
+    /* Partitions */
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr bool
+    is_partitioned(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        _First = std::find_if_not(_First, _Last, _Test);
+        return std::none_of(_First, _Last, _Test);
+    }
+
+    /* Returns the partition point and the end of the input */
+    template <class _Iter, class _Sent, class _Test>
+    constexpr _Rt_span<_Iter>
+    _Rt_partition(
+        _Iter _First,
+        _Sent _Last,
+        _Test _Keep)
+    {
+        if constexpr (_Rt_bidi_iter<_Iter>)
+        {
+            _Iter _End = std::_Rt_last_iterator(_First, _Last);
+            _Iter _Back = _End;
+            for (;;)
+            {
+                for (;;)
+                {
+                    if (_First == _Back)
+                        return { _First, _End };
+                    if (!_Keep(*_First))
+                        break;
+                    ++_First;
+                }
+                do
+                {
+                    --_Back;
+                    if (_First == _Back)
+                        return { _First, _End };
+                } while (!_Keep(*_Back));
+                ranges::iter_swap(_First, _Back);
+                ++_First;
+            }
+        }
+        else
+        {
+            for (;; ++_First)
+            {
+                if (_First == _Last)
+                    return { _First, _First };
+                if (!_Keep(*_First))
+                    break;
+            }
+
+            _Iter _Scan = _First;
+            for (++_Scan; _Scan != _Last; ++_Scan)
+            {
+                if (_Keep(*_Scan))
+                {
+                    ranges::iter_swap(_Scan, _First);
+                    ++_First;
+                }
+            }
+            return { _First, _Scan };
+        }
+    }
+
+    template <class _Iter, class _Pred>
+    constexpr _Iter
+    partition(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return std::_Rt_partition(_First, _Last, std::_Rt_make_test(_Test))._First;
+    }
+
+    /* Partitions [_First, _Last) of _Count elements through scratch storage; *_First is already known to fail */
+    template <class _Iter, class _Test>
+    _Iter
+    _Rt_stable_partition_buffer(
+        _Iter _First,
+        _Iter _Last,
+        iter_value_t<_Iter> *_Buffer,
+        _Test _Keep)
+    {
+        iter_value_t<_Iter> *_Used = _Buffer;
+        _Iter _Dest = _First;
+        _Iter _Scan = _First;
+
+        std::construct_at(_Used, ranges::iter_move(_Scan));
+        ++_Used;
+
+        _RTCPP_TRY
+        {
+            for (++_Scan; _Scan != _Last; ++_Scan)
+            {
+                if (_Keep(*_Scan))
+                {
+                    *_Dest = ranges::iter_move(_Scan);
+                    ++_Dest;
+                }
+                else
+                {
+                    std::construct_at(_Used, ranges::iter_move(_Scan));
+                    ++_Used;
+                }
+            }
+        }
+        _RTCPP_CATCH_ALL
+        {
+            /* The saved elements fill exactly the holes left between _Dest and _Scan */
+            for (iter_value_t<_Iter> *_Saved = _Buffer; _Saved != _Used; ++_Saved, (void)++_Dest)
+                *_Dest = static_cast<iter_value_t<_Iter> &&>(*_Saved);
+            std::destroy(_Buffer, _Used);
+            _RTCPP_RETHROW;
+        }
+
+        _Iter _Point = _Dest;
+        for (iter_value_t<_Iter> *_Saved = _Buffer; _Saved != _Used; ++_Saved, (void)++_Dest)
+            *_Dest = static_cast<iter_value_t<_Iter> &&>(*_Saved);
+        std::destroy(_Buffer, _Used);
+        return _Point;
+    }
+
+    /* *_First is known to fail the test, so every element is tested exactly once */
+    template <class _Iter, class _Test>
+    constexpr _Iter
+    _Rt_stable_partition_adaptive(
+        _Iter _First,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Count,
+        iter_value_t<_Iter> *_Buffer,
+        ptrdiff_t _Capacity,
+        _Test _Keep)
+    {
+        if (_Count <= _Capacity)
+            return std::_Rt_stable_partition_buffer(_First, _Last, _Buffer, _Keep);
+
+        if (_Count == 1)
+            return _First;
+
+        if (_Count == 2)
+        {
+            _Iter _Second = _First;
+            ++_Second;
+            if (_Keep(*_Second))
+            {
+                ranges::iter_swap(_First, _Second);
+                return _Second;
+            }
+            return _First;
+        }
+
+        const iter_difference_t<_Iter> _Half = _Count / 2;
+        _Iter _Middle = std::_Rt_next_n(_First, _Half);
+        _Iter _Left = std::_Rt_stable_partition_adaptive(_First, _Middle, _Half, _Buffer, _Capacity, _Keep);
+
+        _Iter _Right = _Middle;
+        iter_difference_t<_Iter> _Rest = _Count - _Half;
+        while (_Rest > 0 && _Keep(*_Right))
+        {
+            ++_Right;
+            --_Rest;
+        }
+        if (_Rest > 0)
+            _Right = std::_Rt_stable_partition_adaptive(_Right, _Last, _Rest, _Buffer, _Capacity, _Keep);
+
+        return std::_Rt_rotate(_Left, _Middle, _Right);
+    }
+
+    template <class _Iter, class _Test>
+    _Iter
+    _Rt_stable_partition_buffered(
+        _Iter _First,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Count,
+        _Test _Keep)
+    {
+        _Rt_temp_buffer<iter_value_t<_Iter>> _Scratch(static_cast<ptrdiff_t>(_Count));
+        return std::_Rt_stable_partition_adaptive(_First, _Last, _Count, _Scratch._Rt_data(), _Scratch._Rt_capacity(), _Keep);
+    }
+
+    template <class _Iter, class _Test>
+    constexpr _Iter
+    _Rt_stable_partition(
+        _Iter _First,
+        _Iter _Last,
+        _Test _Keep)
+    {
+        for (;; ++_First)
+        {
+            if (_First == _Last)
+                return _First;
+            if (!_Keep(*_First))
+                break;
+        }
+
+        const iter_difference_t<_Iter> _Count = std::_Rt_distance(_First, _Last);
+        if (!is_constant_evaluated())
+            return std::_Rt_stable_partition_buffered(_First, _Last, _Count, _Keep);
+        return std::_Rt_stable_partition_adaptive(_First, _Last, _Count, static_cast<iter_value_t<_Iter> *>(nullptr), 0, _Keep);
+    }
+
+    template <class _Iter, class _Pred>
+    constexpr _Iter
+    stable_partition(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return std::_Rt_stable_partition(_First, _Last, std::_Rt_make_test(_Test));
+    }
+
+    template <class _In, class _Out1, class _Out2, class _Pred>
+    constexpr pair<_Out1, _Out2>
+    partition_copy(
+        _In _First,
+        _In _Last,
+        _Out1 _True,
+        _Out2 _False,
+        _Pred _Test)
+    {
+        for (; _First != _Last; ++_First)
+        {
+            if (_Test(*_First))
+            {
+                *_True = *_First;
+                ++_True;
+            }
+            else
+            {
+                *_False = *_First;
+                ++_False;
+            }
+        }
+        return pair<_Out1, _Out2>(_True, _False);
+    }
+
+    template <class _Iter, class _Test>
+    constexpr _Iter
+    _Rt_partition_point(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        _Test _Keep)
+    {
+        while (_Count > 0)
+        {
+            const iter_difference_t<_Iter> _Half = _Count / 2;
+            _Iter _Middle = std::_Rt_next_n(_First, _Half);
+            if (_Keep(*_Middle))
+            {
+                _First = ++_Middle;
+                _Count -= _Half + 1;
+            }
+            else
+            {
+                _Count = _Half;
+            }
+        }
+        return _First;
+    }
+
+    template <class _Iter, class _Pred>
+    _RTCPP_NODISCARD constexpr _Iter
+    partition_point(
+        _Iter _First,
+        _Iter _Last,
+        _Pred _Test)
+    {
+        return std::_Rt_partition_point(_First, std::_Rt_distance(_First, _Last), std::_Rt_make_test(_Test));
+    }
+
+    /* Heap operations, a max heap with respect to the order */
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_sift_up(
+        _Iter _First,
+        iter_difference_t<_Iter> _Hole,
+        iter_difference_t<_Iter> _Top,
+        iter_value_t<_Iter> &&_Value,
+        _Order _Less)
+    {
+        while (_Hole > _Top)
+        {
+            const iter_difference_t<_Iter> _Parent = (_Hole - 1) / 2;
+            if (!_Less(*(_First + _Parent), _Value))
+                break;
+            *(_First + _Hole) = ranges::iter_move(_First + _Parent);
+            _Hole = _Parent;
+        }
+        *(_First + _Hole) = static_cast<iter_value_t<_Iter> &&>(_Value);
+    }
+
+    /* Walks the hole to a leaf along the larger children, then lets _Value rise back into place */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_sift_down(
+        _Iter _First,
+        iter_difference_t<_Iter> _Hole,
+        iter_difference_t<_Iter> _Count,
+        iter_value_t<_Iter> &&_Value,
+        _Order _Less)
+    {
+        const iter_difference_t<_Iter> _Top = _Hole;
+        iter_difference_t<_Iter> _Child = 2 * _Hole + 2;
+
+        while (_Child < _Count)
+        {
+            if (_Less(*(_First + _Child), *(_First + (_Child - 1))))
+                --_Child;
+            *(_First + _Hole) = ranges::iter_move(_First + _Child);
+            _Hole = _Child;
+            _Child = 2 * _Child + 2;
+        }
+        if (_Child == _Count)
+        {
+            *(_First + _Hole) = ranges::iter_move(_First + (_Child - 1));
+            _Hole = _Child - 1;
+        }
+        std::_Rt_sift_up(_First, _Hole, _Top, static_cast<iter_value_t<_Iter> &&>(_Value), _Less);
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_push_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        const iter_difference_t<_Iter> _Count = _Last - _First;
+        if (_Count > 1)
+        {
+            --_Last;
+            iter_value_t<_Iter> _Value = ranges::iter_move(_Last);
+            std::_Rt_sift_up(_First, _Count - 1, 0, static_cast<iter_value_t<_Iter> &&>(_Value), _Less);
+        }
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_pop_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        const iter_difference_t<_Iter> _Count = _Last - _First;
+        if (_Count > 1)
+        {
+            --_Last;
+            iter_value_t<_Iter> _Value = ranges::iter_move(_Last);
+            *_Last = ranges::iter_move(_First);
+            std::_Rt_sift_down(_First, 0, _Count - 1, static_cast<iter_value_t<_Iter> &&>(_Value), _Less);
+        }
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_make_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        const iter_difference_t<_Iter> _Count = _Last - _First;
+        for (iter_difference_t<_Iter> _Start = _Count / 2; _Start > 0;)
+        {
+            --_Start;
+            iter_value_t<_Iter> _Value = ranges::iter_move(_First + _Start);
+            std::_Rt_sift_down(_First, _Start, _Count, static_cast<iter_value_t<_Iter> &&>(_Value), _Less);
+        }
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_sort_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        for (; _Last - _First > 1; --_Last)
+            std::_Rt_pop_heap(_First, _Last, _Less);
+    }
+
+    template <class _Iter, class _Order>
+    constexpr _Iter
+    _Rt_is_heap_until(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        _Order _Less)
+    {
+        for (iter_difference_t<_Iter> _Child = 1; _Child < _Count; ++_Child)
+        {
+            if (_Less(*(_First + (_Child - 1) / 2), *(_First + _Child)))
+                return _First + _Child;
+        }
+        return _First + _Count;
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    push_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_push_heap(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    push_heap(
+        _Iter _First,
+        _Iter _Last)
+    {
+        std::push_heap(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    pop_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_pop_heap(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    pop_heap(
+        _Iter _First,
+        _Iter _Last)
+    {
+        std::pop_heap(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    make_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_make_heap(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    make_heap(
+        _Iter _First,
+        _Iter _Last)
+    {
+        std::make_heap(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    sort_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_sort_heap(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    sort_heap(
+        _Iter _First,
+        _Iter _Last)
+    {
+        std::sort_heap(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr _Iter
+    is_heap_until(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::_Rt_is_heap_until(_First, _Last - _First, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    is_heap_until(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::is_heap_until(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr bool
+    is_heap(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::is_heap_until(_First, _Last, _Comp) == _Last;
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr bool
+    is_heap(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::is_heap_until(_First, _Last, less<>()) == _Last;
+    }
+
+    /* Sorting */
+
+    template <class _Iter, class _Sent, class _Order>
+    constexpr _Iter
+    _Rt_is_sorted_until(
+        _Iter _First,
+        _Sent _Last,
+        _Order _Less)
+    {
+        if (_First == _Last)
+            return _First;
+
+        _Iter _Next = _First;
+        while (++_Next != _Last)
+        {
+            if (_Less(*_Next, *_First))
+                return _Next;
+            _First = _Next;
+        }
+        return _Next;
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr _Iter
+    is_sorted_until(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::_Rt_is_sorted_until(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    is_sorted_until(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::is_sorted_until(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr bool
+    is_sorted(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::is_sorted_until(_First, _Last, _Comp) == _Last;
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr bool
+    is_sorted(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::is_sorted_until(_First, _Last, less<>()) == _Last;
+    }
+
+    /* Below this many elements insertion sort beats partitioning */
+    inline constexpr ptrdiff_t _Rt_insertion_limit = 16;
+
+    /* Stable, so stable_sort uses it for short runs too */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_insertion_sort(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        if (_First == _Last)
+            return;
+
+        _Iter _Scan = _First;
+        for (++_Scan; _Scan != _Last; ++_Scan)
+        {
+            _Iter _Next = _Scan;
+            ++_Next;
+
+            if (_Less(*_Scan, *_First))
+            {
+                iter_value_t<_Iter> _Value = ranges::iter_move(_Scan);
+                std::_Rt_move_backward(_First, _Scan, _Next);
+                *_First = static_cast<iter_value_t<_Iter> &&>(_Value);
+            }
+            else
+            {
+                /* *_First is not greater than _Value, so the walk back stops in range */
+                iter_value_t<_Iter> _Value = ranges::iter_move(_Scan);
+                _Iter _Hole = _Scan;
+                _Iter _Prev = _Scan;
+
+                /* A throwing comparison puts the element back, so the range stays a permutation */
+                _RTCPP_TRY
+                {
+                    for (--_Prev; _Less(_Value, *_Prev); --_Prev)
+                    {
+                        *_Hole = ranges::iter_move(_Prev);
+                        _Hole = _Prev;
+                    }
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    *_Hole = static_cast<iter_value_t<_Iter> &&>(_Value);
+                    _RTCPP_RETHROW;
+                }
+                *_Hole = static_cast<iter_value_t<_Iter> &&>(_Value);
+            }
+        }
+    }
+
+    /* Moves the median of the three picks to *_First */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_median_to_first(
+        _Iter _First,
+        _Iter _Pick1,
+        _Iter _Pick2,
+        _Iter _Pick3,
+        _Order _Less)
+    {
+        if (_Less(*_Pick1, *_Pick2))
+        {
+            if (_Less(*_Pick2, *_Pick3))
+                ranges::iter_swap(_First, _Pick2);
+            else if (_Less(*_Pick1, *_Pick3))
+                ranges::iter_swap(_First, _Pick3);
+            else
+                ranges::iter_swap(_First, _Pick1);
+        }
+        else
+        {
+            if (_Less(*_Pick1, *_Pick3))
+                ranges::iter_swap(_First, _Pick1);
+            else if (_Less(*_Pick2, *_Pick3))
+                ranges::iter_swap(_First, _Pick3);
+            else
+                ranges::iter_swap(_First, _Pick2);
+        }
+    }
+
+    /*
+     * Hoare partition around the pivot at *_First. The median of three step leaves an element no less and one
+     * no greater than the pivot in range, so neither scan needs a bounds check.
+     */
+    template <class _Iter, class _Order>
+    constexpr _Iter
+    _Rt_partition_pivot(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        _Iter _Left = _First + 1;
+        _Iter _Right = _Last;
+
+        for (;;)
+        {
+            while (_Less(*_Left, *_First))
+                ++_Left;
+            --_Right;
+            while (_Less(*_First, *_Right))
+                --_Right;
+            if (!(_Left < _Right))
+                return _Left;
+            ranges::iter_swap(_Left, _Right);
+            ++_Left;
+        }
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_heap_sort(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        std::_Rt_make_heap(_First, _Last, _Less);
+        std::_Rt_sort_heap(_First, _Last, _Less);
+    }
+
+    template <class _Diff>
+    constexpr _Diff
+    _Rt_depth_limit(
+        _Diff _Count)
+    {
+        _Diff _Depth = 0;
+        for (; _Count > 1; _Count /= 2)
+            _Depth += 2;
+        return _Depth;
+    }
+
+    /* Quicksort that switches to heapsort past 2 log2(n) levels, leaving short runs for insertion sort */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_introsort_loop(
+        _Iter _First,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Depth,
+        _Order _Less)
+    {
+        while (_Last - _First > _Rt_insertion_limit)
+        {
+            if (_Depth == 0)
+            {
+                std::_Rt_heap_sort(_First, _Last, _Less);
+                return;
+            }
+            --_Depth;
+
+            std::_Rt_median_to_first(_First, _First + 1, _First + (_Last - _First) / 2, _Last - 1, _Less);
+            _Iter _Cut = std::_Rt_partition_pivot(_First, _Last, _Less);
+
+            /* Recursing on the smaller side bounds the stack at log2(n) frames */
+            if (_Cut - _First < _Last - _Cut)
+            {
+                std::_Rt_introsort_loop(_First, _Cut, _Depth, _Less);
+                _First = _Cut;
+            }
+            else
+            {
+                std::_Rt_introsort_loop(_Cut, _Last, _Depth, _Less);
+                _Last = _Cut;
+            }
+        }
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_sort(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        const iter_difference_t<_Iter> _Count = _Last - _First;
+        if (_Count < 2)
+            return;
+        std::_Rt_introsort_loop(_First, _Last, std::_Rt_depth_limit(_Count), _Less);
+        std::_Rt_insertion_sort(_First, _Last, _Less);
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    sort(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_sort(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    sort(
+        _Iter _First,
+        _Iter _Last)
+    {
+        less<> _Comp;
+        std::_Rt_sort(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    /* Bounds against an element value, used by the merges */
+    template <class _Iter, class _Ty, class _Order>
+    constexpr _Iter
+    _Rt_lower_bound_order(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        const _Ty &_Value,
+        _Order _Less)
+    {
+        while (_Count > 0)
+        {
+            const iter_difference_t<_Iter> _Half = _Count / 2;
+            _Iter _Middle = std::_Rt_next_n(_First, _Half);
+            if (_Less(*_Middle, _Value))
+            {
+                _First = ++_Middle;
+                _Count -= _Half + 1;
+            }
+            else
+            {
+                _Count = _Half;
+            }
+        }
+        return _First;
+    }
+
+    template <class _Iter, class _Ty, class _Order>
+    constexpr _Iter
+    _Rt_upper_bound_order(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        const _Ty &_Value,
+        _Order _Less)
+    {
+        while (_Count > 0)
+        {
+            const iter_difference_t<_Iter> _Half = _Count / 2;
+            _Iter _Middle = std::_Rt_next_n(_First, _Half);
+            if (!_Less(_Value, *_Middle))
+            {
+                _First = ++_Middle;
+                _Count -= _Half + 1;
+            }
+            else
+            {
+                _Count = _Half;
+            }
+        }
+        return _First;
+    }
+
+    /* Merges a left run of _Count1 elements moved out to _Buffer with the right run still in place */
+    template <class _Iter, class _Order>
+    void
+    _Rt_merge_buffer_forward(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        iter_value_t<_Iter> *_Buffer,
+        _Order _Less)
+    {
+        using _Value = iter_value_t<_Iter>;
+        _Value *_Used = _Buffer;
+
+        for (_Iter _Scan = _First; _Scan != _Middle; ++_Scan, (void)++_Used)
+            std::construct_at(_Used, ranges::iter_move(_Scan));
+
+        _Value *_Left = _Buffer;
+        _Iter _Right = _Middle;
+        _Iter _Dest = _First;
+
+        _RTCPP_TRY
+        {
+            while (_Left != _Used && _Right != _Last)
+            {
+                if (_Less(*_Right, *_Left))
+                {
+                    *_Dest = ranges::iter_move(_Right);
+                    ++_Right;
+                }
+                else
+                {
+                    *_Dest = static_cast<_Value &&>(*_Left);
+                    ++_Left;
+                }
+                ++_Dest;
+            }
+        }
+        _RTCPP_CATCH_ALL
+        {
+            /* What is left in the buffer fills exactly the holes between _Dest and _Right */
+            for (; _Left != _Used; ++_Left, (void)++_Dest)
+                *_Dest = static_cast<_Value &&>(*_Left);
+            std::destroy(_Buffer, _Used);
+            _RTCPP_RETHROW;
+        }
+
+        for (; _Left != _Used; ++_Left, (void)++_Dest)
+            *_Dest = static_cast<_Value &&>(*_Left);
+        std::destroy(_Buffer, _Used);
+    }
+
+    /* Merges with the right run moved out to _Buffer, filling from the back */
+    template <class _Iter, class _Order>
+    void
+    _Rt_merge_buffer_backward(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        iter_value_t<_Iter> *_Buffer,
+        _Order _Less)
+    {
+        using _Value = iter_value_t<_Iter>;
+        _Value *_Used = _Buffer;
+
+        for (_Iter _Scan = _Middle; _Scan != _Last; ++_Scan, (void)++_Used)
+            std::construct_at(_Used, ranges::iter_move(_Scan));
+
+        _Value *_Right = _Used;
+        _Iter _Left = _Middle;
+        _Iter _Dest = _Last;
+
+        _RTCPP_TRY
+        {
+            while (_Right != _Buffer && _Left != _First)
+            {
+                _Iter _Prev = _Left;
+                --_Prev;
+                if (_Less(*(_Right - 1), *_Prev))
+                {
+                    *--_Dest = ranges::iter_move(_Prev);
+                    _Left = _Prev;
+                }
+                else
+                {
+                    --_Right;
+                    *--_Dest = static_cast<_Value &&>(*_Right);
+                }
+            }
+        }
+        _RTCPP_CATCH_ALL
+        {
+            while (_Right != _Buffer)
+                *--_Dest = static_cast<_Value &&>(*--_Right);
+            std::destroy(_Buffer, _Used);
+            _RTCPP_RETHROW;
+        }
+
+        while (_Right != _Buffer)
+            *--_Dest = static_cast<_Value &&>(*--_Right);
+        std::destroy(_Buffer, _Used);
+    }
+
+    /*
+     * Merges two sorted runs, through the buffer when the shorter run fits, otherwise by splitting the longer
+     * run, rotating the middle pieces into place and merging both halves (O(n log n) without memory).
+     */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_merge_adaptive(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Count1,
+        iter_difference_t<_Iter> _Count2,
+        iter_value_t<_Iter> *_Buffer,
+        ptrdiff_t _Capacity,
+        _Order _Less)
+    {
+        for (;;)
+        {
+            if (_Count2 == 0)
+                return;
+
+            /* Leading elements already in place need no work */
+            while (_Count1 > 0 && !_Less(*_Middle, *_First))
+            {
+                ++_First;
+                --_Count1;
+            }
+            if (_Count1 == 0)
+                return;
+
+            if (_Count1 <= _Count2 && _Count1 <= _Capacity)
+            {
+                std::_Rt_merge_buffer_forward(_First, _Middle, _Last, _Buffer, _Less);
+                return;
+            }
+            if (_Count2 <= _Capacity)
+            {
+                std::_Rt_merge_buffer_backward(_First, _Middle, _Last, _Buffer, _Less);
+                return;
+            }
+            if (_Count1 == 1 && _Count2 == 1)
+            {
+                ranges::iter_swap(_First, _Middle);
+                return;
+            }
+
+            _Iter _Cut1;
+            _Iter _Cut2;
+            iter_difference_t<_Iter> _Count11;
+            iter_difference_t<_Iter> _Count22;
+
+            if (_Count1 >= _Count2)
+            {
+                _Count11 = _Count1 / 2;
+                _Cut1 = std::_Rt_next_n(_First, _Count11);
+                _Cut2 = std::_Rt_lower_bound_order(_Middle, _Count2, *_Cut1, _Less);
+                _Count22 = std::_Rt_distance(_Middle, _Cut2);
+            }
+            else
+            {
+                _Count22 = _Count2 / 2;
+                _Cut2 = std::_Rt_next_n(_Middle, _Count22);
+                _Cut1 = std::_Rt_upper_bound_order(_First, _Count1, *_Cut2, _Less);
+                _Count11 = std::_Rt_distance(_First, _Cut1);
+            }
+
+            _Iter _New_middle = std::_Rt_rotate(_Cut1, _Middle, _Cut2);
+            std::_Rt_merge_adaptive(_First, _Cut1, _New_middle, _Count11, _Count22, _Buffer, _Capacity, _Less);
+
+            _First = _New_middle;
+            _Middle = _Cut2;
+            _Count1 -= _Count11;
+            _Count2 -= _Count22;
+        }
+    }
+
+    template <class _Iter, class _Order>
+    void
+    _Rt_inplace_merge_buffered(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Count1,
+        iter_difference_t<_Iter> _Count2,
+        _Order _Less)
+    {
+        _Rt_temp_buffer<iter_value_t<_Iter>> _Scratch(static_cast<ptrdiff_t>(_Count1 < _Count2 ? _Count1 : _Count2));
+        std::_Rt_merge_adaptive(_First, _Middle, _Last, _Count1, _Count2, _Scratch._Rt_data(), _Scratch._Rt_capacity(), _Less);
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_inplace_merge(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        _Order _Less)
+    {
+        if (_First == _Middle || _Middle == _Last)
+            return;
+
+        const iter_difference_t<_Iter> _Count1 = std::_Rt_distance(_First, _Middle);
+        const iter_difference_t<_Iter> _Count2 = std::_Rt_distance(_Middle, _Last);
+        if (!is_constant_evaluated())
+            std::_Rt_inplace_merge_buffered(_First, _Middle, _Last, _Count1, _Count2, _Less);
+        else
+            std::_Rt_merge_adaptive(_First, _Middle, _Last, _Count1, _Count2, static_cast<iter_value_t<_Iter> *>(nullptr), 0, _Less);
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    inplace_merge(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_inplace_merge(_First, _Middle, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    inplace_merge(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last)
+    {
+        less<> _Comp;
+        std::_Rt_inplace_merge(_First, _Middle, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    /* Merge sort over random access iterators; merges go through the buffer when it is big enough */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_stable_sort_with(
+        _Iter _First,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Count,
+        iter_value_t<_Iter> *_Buffer,
+        ptrdiff_t _Capacity,
+        _Order _Less)
+    {
+        if (_Count <= _Rt_insertion_limit)
+        {
+            std::_Rt_insertion_sort(_First, _Last, _Less);
+            return;
+        }
+
+        const iter_difference_t<_Iter> _Half = _Count / 2;
+        _Iter _Middle = _First + _Half;
+        std::_Rt_stable_sort_with(_First, _Middle, _Half, _Buffer, _Capacity, _Less);
+        std::_Rt_stable_sort_with(_Middle, _Last, _Count - _Half, _Buffer, _Capacity, _Less);
+        if (_Less(*_Middle, *(_Middle - 1)))
+            std::_Rt_merge_adaptive(_First, _Middle, _Last, _Half, _Count - _Half, _Buffer, _Capacity, _Less);
+    }
+
+    template <class _Iter, class _Order>
+    void
+    _Rt_stable_sort_buffered(
+        _Iter _First,
+        _Iter _Last,
+        iter_difference_t<_Iter> _Count,
+        _Order _Less)
+    {
+        _Rt_temp_buffer<iter_value_t<_Iter>> _Scratch(static_cast<ptrdiff_t>(_Count - _Count / 2));
+        std::_Rt_stable_sort_with(_First, _Last, _Count, _Scratch._Rt_data(), _Scratch._Rt_capacity(), _Less);
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_stable_sort(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        const iter_difference_t<_Iter> _Count = _Last - _First;
+        if (_Count < 2)
+            return;
+        if (_Count > _Rt_insertion_limit && !is_constant_evaluated())
+            std::_Rt_stable_sort_buffered(_First, _Last, _Count, _Less);
+        else
+            std::_Rt_stable_sort_with(_First, _Last, _Count, static_cast<iter_value_t<_Iter> *>(nullptr), 0, _Less);
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    stable_sort(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_stable_sort(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    stable_sort(
+        _Iter _First,
+        _Iter _Last)
+    {
+        less<> _Comp;
+        std::_Rt_stable_sort(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_partial_sort(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        _Order _Less)
+    {
+        if (_First == _Middle)
+            return;
+
+        std::_Rt_make_heap(_First, _Middle, _Less);
+        const iter_difference_t<_Iter> _Count = _Middle - _First;
+        for (_Iter _Scan = _Middle; _Scan != _Last; ++_Scan)
+        {
+            if (_Less(*_Scan, *_First))
+            {
+                iter_value_t<_Iter> _Value = ranges::iter_move(_Scan);
+                *_Scan = ranges::iter_move(_First);
+                std::_Rt_sift_down(_First, 0, _Count, static_cast<iter_value_t<_Iter> &&>(_Value), _Less);
+            }
+        }
+        std::_Rt_sort_heap(_First, _Middle, _Less);
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    partial_sort(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_partial_sort(_First, _Middle, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    partial_sort(
+        _Iter _First,
+        _Iter _Middle,
+        _Iter _Last)
+    {
+        less<> _Comp;
+        std::_Rt_partial_sort(_First, _Middle, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    /* Keeps the best elements seen so far in a heap over the output */
+    template <class _In, class _Sent, class _Out, class _Compare, class _Proj1, class _Proj2>
+    constexpr ranges::in_out_result<_In, _Out>
+    _Rt_partial_sort_copy(
+        _In _First,
+        _Sent _Last,
+        _Out _Dest_first,
+        _Out _Dest_last,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        if (_Dest_first == _Dest_last)
+            return { std::_Rt_last_iterator(static_cast<_In &&>(_First), _Last), _Dest_first };
+
+        const auto _Order = std::_Rt_make_order(_Comp, _Projection2);
+        _Out _Dest = _Dest_first;
+        for (; _First != _Last && _Dest != _Dest_last; ++_First, (void)++_Dest)
+            *_Dest = *_First;
+
+        std::_Rt_make_heap(_Dest_first, _Dest, _Order);
+        const iter_difference_t<_Out> _Count = _Dest - _Dest_first;
+        for (; _First != _Last; ++_First)
+        {
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection1, *_First),
+                                                  std::_Rt_invoke(_Projection2, *_Dest_first))))
+            {
+                *_Dest_first = *_First;
+                iter_value_t<_Out> _Value = ranges::iter_move(_Dest_first);
+                std::_Rt_sift_down(_Dest_first, 0, _Count, static_cast<iter_value_t<_Out> &&>(_Value), _Order);
+            }
+        }
+        std::_Rt_sort_heap(_Dest_first, _Dest, _Order);
+        return { static_cast<_In &&>(_First), static_cast<_Out &&>(_Dest) };
+    }
+
+    template <class _In, class _Out, class _Compare>
+    constexpr _Out
+    partial_sort_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest_first,
+        _Out _Dest_last,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_partial_sort_copy(_First, _Last, _Dest_first, _Dest_last, _Comp, _Projection, _Projection).out;
+    }
+
+    template <class _In, class _Out>
+    constexpr _Out
+    partial_sort_copy(
+        _In _First,
+        _In _Last,
+        _Out _Dest_first,
+        _Out _Dest_last)
+    {
+        return std::partial_sort_copy(_First, _Last, _Dest_first, _Dest_last, less<>());
+    }
+
+    /* Quickselect with the same partition as sort, falling back to heapsort when it degrades */
+    template <class _Iter, class _Order>
+    constexpr void
+    _Rt_nth_element(
+        _Iter _First,
+        _Iter _Nth,
+        _Iter _Last,
+        _Order _Less)
+    {
+        if (_Nth == _Last)
+            return;
+
+        iter_difference_t<_Iter> _Depth = std::_Rt_depth_limit(_Last - _First);
+        while (_Last - _First > 3)
+        {
+            if (_Depth == 0)
+            {
+                std::_Rt_heap_sort(_First, _Last, _Less);
+                return;
+            }
+            --_Depth;
+
+            std::_Rt_median_to_first(_First, _First + 1, _First + (_Last - _First) / 2, _Last - 1, _Less);
+            _Iter _Cut = std::_Rt_partition_pivot(_First, _Last, _Less);
+            if (_Nth < _Cut)
+                _Last = _Cut;
+            else
+                _First = _Cut;
+        }
+        std::_Rt_insertion_sort(_First, _Last, _Less);
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr void
+    nth_element(
+        _Iter _First,
+        _Iter _Nth,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        std::_Rt_nth_element(_First, _Nth, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr void
+    nth_element(
+        _Iter _First,
+        _Iter _Nth,
+        _Iter _Last)
+    {
+        less<> _Comp;
+        std::_Rt_nth_element(_First, _Nth, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    /* Binary search on partitioned ranges */
+
+    template <class _Iter, class _Ty, class _Compare, class _Proj>
+    constexpr _Iter
+    _Rt_lower_bound(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        const _Ty &_Value,
+        _Compare &_Comp,
+        _Proj &_Projection)
+    {
+        while (_Count > 0)
+        {
+            const iter_difference_t<_Iter> _Half = _Count / 2;
+            _Iter _Middle = std::_Rt_next_n(_First, _Half);
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection, *_Middle), _Value)))
+            {
+                _First = ++_Middle;
+                _Count -= _Half + 1;
+            }
+            else
+            {
+                _Count = _Half;
+            }
+        }
+        return _First;
+    }
+
+    template <class _Iter, class _Ty, class _Compare, class _Proj>
+    constexpr _Iter
+    _Rt_upper_bound(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        const _Ty &_Value,
+        _Compare &_Comp,
+        _Proj &_Projection)
+    {
+        while (_Count > 0)
+        {
+            const iter_difference_t<_Iter> _Half = _Count / 2;
+            _Iter _Middle = std::_Rt_next_n(_First, _Half);
+            if (!static_cast<bool>(std::_Rt_invoke(_Comp, _Value, std::_Rt_invoke(_Projection, *_Middle))))
+            {
+                _First = ++_Middle;
+                _Count -= _Half + 1;
+            }
+            else
+            {
+                _Count = _Half;
+            }
+        }
+        return _First;
+    }
+
+    template <class _Iter, class _Ty, class _Compare, class _Proj>
+    constexpr _Rt_span<_Iter>
+    _Rt_equal_range(
+        _Iter _First,
+        iter_difference_t<_Iter> _Count,
+        const _Ty &_Value,
+        _Compare &_Comp,
+        _Proj &_Projection)
+    {
+        while (_Count > 0)
+        {
+            const iter_difference_t<_Iter> _Half = _Count / 2;
+            _Iter _Middle = std::_Rt_next_n(_First, _Half);
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection, *_Middle), _Value)))
+            {
+                _First = ++_Middle;
+                _Count -= _Half + 1;
+            }
+            else if (static_cast<bool>(std::_Rt_invoke(_Comp, _Value, std::_Rt_invoke(_Projection, *_Middle))))
+            {
+                _Count = _Half;
+            }
+            else
+            {
+                _Iter _Low = std::_Rt_lower_bound(_First, _Half, _Value, _Comp, _Projection);
+                _Iter _High = std::_Rt_upper_bound(++_Middle, _Count - _Half - 1, _Value, _Comp, _Projection);
+                return { _Low, _High };
+            }
+        }
+        return { _First, _First };
+    }
+
+    template <class _Iter, class _Ty, class _Compare>
+    _RTCPP_NODISCARD constexpr _Iter
+    lower_bound(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_lower_bound(_First, std::_Rt_distance(_First, _Last), _Value, _Comp, _Projection);
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr _Iter
+    lower_bound(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        return std::lower_bound(_First, _Last, _Value, less<>());
+    }
+
+    template <class _Iter, class _Ty, class _Compare>
+    _RTCPP_NODISCARD constexpr _Iter
+    upper_bound(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_upper_bound(_First, std::_Rt_distance(_First, _Last), _Value, _Comp, _Projection);
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr _Iter
+    upper_bound(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        return std::upper_bound(_First, _Last, _Value, less<>());
+    }
+
+    template <class _Iter, class _Ty, class _Compare>
+    _RTCPP_NODISCARD constexpr pair<_Iter, _Iter>
+    equal_range(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        const _Rt_span<_Iter> _Found = std::_Rt_equal_range(_First, std::_Rt_distance(_First, _Last), _Value, _Comp, _Projection);
+        return pair<_Iter, _Iter>(_Found._First, _Found._Last);
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr pair<_Iter, _Iter>
+    equal_range(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        return std::equal_range(_First, _Last, _Value, less<>());
+    }
+
+    template <class _Iter, class _Ty, class _Compare>
+    _RTCPP_NODISCARD constexpr bool
+    binary_search(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value,
+        _Compare _Comp)
+    {
+        _First = std::lower_bound(_First, _Last, _Value, _Comp);
+        return _First != _Last && !_Comp(_Value, *_First);
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr bool
+    binary_search(
+        _Iter _First,
+        _Iter _Last,
+        const _Ty &_Value)
+    {
+        return std::binary_search(_First, _Last, _Value, less<>());
+    }
+
+    /* Merge and set operations on sorted ranges; equal elements come from the first range first */
+
+    template <class _In1, class _Sent1, class _In2, class _Sent2, class _Out, class _Compare, class _Proj1, class _Proj2>
+    constexpr ranges::in_in_out_result<_In1, _In2, _Out>
+    _Rt_merge(
+        _In1 _First1,
+        _Sent1 _Last1,
+        _In2 _First2,
+        _Sent2 _Last2,
+        _Out _Dest,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        while (_First1 != _Last1 && _First2 != _Last2)
+        {
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection2, *_First2),
+                                                  std::_Rt_invoke(_Projection1, *_First1))))
+            {
+                *_Dest = *_First2;
+                ++_First2;
+            }
+            else
+            {
+                *_Dest = *_First1;
+                ++_First1;
+            }
+            ++_Dest;
+        }
+        auto _Tail1 = std::_Rt_copy(static_cast<_In1 &&>(_First1), _Last1, static_cast<_Out &&>(_Dest));
+        auto _Tail2 = std::_Rt_copy(static_cast<_In2 &&>(_First2), _Last2, static_cast<_Out &&>(_Tail1.out));
+        return { static_cast<_In1 &&>(_Tail1.in), static_cast<_In2 &&>(_Tail2.in), static_cast<_Out &&>(_Tail2.out) };
+    }
+
+    template <class _In1, class _In2, class _Out, class _Compare>
+    constexpr _Out
+    merge(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_merge(_First1, _Last1, _First2, _Last2, _Dest, _Comp, _Projection, _Projection).out;
+    }
+
+    template <class _In1, class _In2, class _Out>
+    constexpr _Out
+    merge(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest)
+    {
+        return std::merge(_First1, _Last1, _First2, _Last2, _Dest, less<>());
+    }
+
+    template <class _In1, class _Sent1, class _In2, class _Sent2, class _Compare, class _Proj1, class _Proj2>
+    constexpr bool
+    _Rt_includes(
+        _In1 _First1,
+        _Sent1 _Last1,
+        _In2 _First2,
+        _Sent2 _Last2,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        for (; _First2 != _Last2; ++_First1)
+        {
+            if (_First1 == _Last1)
+                return false;
+            auto &&_Key2 = std::_Rt_invoke(_Projection2, *_First2);
+            auto &&_Key1 = std::_Rt_invoke(_Projection1, *_First1);
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, _Key2, _Key1)))
+                return false;
+            if (!static_cast<bool>(std::_Rt_invoke(_Comp, _Key1, _Key2)))
+                ++_First2;
+        }
+        return true;
+    }
+
+    template <class _In1, class _In2, class _Compare>
+    _RTCPP_NODISCARD constexpr bool
+    includes(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_includes(_First1, _Last1, _First2, _Last2, _Comp, _Projection, _Projection);
+    }
+
+    template <class _In1, class _In2>
+    _RTCPP_NODISCARD constexpr bool
+    includes(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2)
+    {
+        return std::includes(_First1, _Last1, _First2, _Last2, less<>());
+    }
+
+    template <class _In1, class _Sent1, class _In2, class _Sent2, class _Out, class _Compare, class _Proj1, class _Proj2>
+    constexpr ranges::in_in_out_result<_In1, _In2, _Out>
+    _Rt_set_union(
+        _In1 _First1,
+        _Sent1 _Last1,
+        _In2 _First2,
+        _Sent2 _Last2,
+        _Out _Dest,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        while (_First1 != _Last1 && _First2 != _Last2)
+        {
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection1, *_First1),
+                                                  std::_Rt_invoke(_Projection2, *_First2))))
+            {
+                *_Dest = *_First1;
+                ++_First1;
+            }
+            else if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection2, *_First2),
+                                                       std::_Rt_invoke(_Projection1, *_First1))))
+            {
+                *_Dest = *_First2;
+                ++_First2;
+            }
+            else
+            {
+                *_Dest = *_First1;
+                ++_First1;
+                ++_First2;
+            }
+            ++_Dest;
+        }
+        auto _Tail1 = std::_Rt_copy(static_cast<_In1 &&>(_First1), _Last1, static_cast<_Out &&>(_Dest));
+        auto _Tail2 = std::_Rt_copy(static_cast<_In2 &&>(_First2), _Last2, static_cast<_Out &&>(_Tail1.out));
+        return { static_cast<_In1 &&>(_Tail1.in), static_cast<_In2 &&>(_Tail2.in), static_cast<_Out &&>(_Tail2.out) };
+    }
+
+    template <class _In1, class _In2, class _Out, class _Compare>
+    constexpr _Out
+    set_union(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_set_union(_First1, _Last1, _First2, _Last2, _Dest, _Comp, _Projection, _Projection).out;
+    }
+
+    template <class _In1, class _In2, class _Out>
+    constexpr _Out
+    set_union(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest)
+    {
+        return std::set_union(_First1, _Last1, _First2, _Last2, _Dest, less<>());
+    }
+
+    template <class _In1, class _Sent1, class _In2, class _Sent2, class _Out, class _Compare, class _Proj1, class _Proj2>
+    constexpr ranges::in_in_out_result<_In1, _In2, _Out>
+    _Rt_set_intersection(
+        _In1 _First1,
+        _Sent1 _Last1,
+        _In2 _First2,
+        _Sent2 _Last2,
+        _Out _Dest,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        while (_First1 != _Last1 && _First2 != _Last2)
+        {
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection1, *_First1),
+                                                  std::_Rt_invoke(_Projection2, *_First2))))
+            {
+                ++_First1;
+            }
+            else if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection2, *_First2),
+                                                       std::_Rt_invoke(_Projection1, *_First1))))
+            {
+                ++_First2;
+            }
+            else
+            {
+                *_Dest = *_First1;
+                ++_Dest;
+                ++_First1;
+                ++_First2;
+            }
+        }
+        return { static_cast<_In1 &&>(_First1), static_cast<_In2 &&>(_First2), static_cast<_Out &&>(_Dest) };
+    }
+
+    template <class _In1, class _In2, class _Out, class _Compare>
+    constexpr _Out
+    set_intersection(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_set_intersection(_First1, _Last1, _First2, _Last2, _Dest, _Comp, _Projection, _Projection).out;
+    }
+
+    template <class _In1, class _In2, class _Out>
+    constexpr _Out
+    set_intersection(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest)
+    {
+        return std::set_intersection(_First1, _Last1, _First2, _Last2, _Dest, less<>());
+    }
+
+    template <class _In1, class _Sent1, class _In2, class _Sent2, class _Out, class _Compare, class _Proj1, class _Proj2>
+    constexpr ranges::in_out_result<_In1, _Out>
+    _Rt_set_difference(
+        _In1 _First1,
+        _Sent1 _Last1,
+        _In2 _First2,
+        _Sent2 _Last2,
+        _Out _Dest,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        while (_First1 != _Last1 && _First2 != _Last2)
+        {
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection1, *_First1),
+                                                  std::_Rt_invoke(_Projection2, *_First2))))
+            {
+                *_Dest = *_First1;
+                ++_Dest;
+                ++_First1;
+            }
+            else
+            {
+                if (!static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection2, *_First2),
+                                                       std::_Rt_invoke(_Projection1, *_First1))))
+                    ++_First1;
+                ++_First2;
+            }
+        }
+        return std::_Rt_copy(static_cast<_In1 &&>(_First1), _Last1, static_cast<_Out &&>(_Dest));
+    }
+
+    template <class _In1, class _In2, class _Out, class _Compare>
+    constexpr _Out
+    set_difference(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_set_difference(_First1, _Last1, _First2, _Last2, _Dest, _Comp, _Projection, _Projection).out;
+    }
+
+    template <class _In1, class _In2, class _Out>
+    constexpr _Out
+    set_difference(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest)
+    {
+        return std::set_difference(_First1, _Last1, _First2, _Last2, _Dest, less<>());
+    }
+
+    template <class _In1, class _Sent1, class _In2, class _Sent2, class _Out, class _Compare, class _Proj1, class _Proj2>
+    constexpr ranges::in_in_out_result<_In1, _In2, _Out>
+    _Rt_set_symmetric_difference(
+        _In1 _First1,
+        _Sent1 _Last1,
+        _In2 _First2,
+        _Sent2 _Last2,
+        _Out _Dest,
+        _Compare &_Comp,
+        _Proj1 &_Projection1,
+        _Proj2 &_Projection2)
+    {
+        while (_First1 != _Last1 && _First2 != _Last2)
+        {
+            if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection1, *_First1),
+                                                  std::_Rt_invoke(_Projection2, *_First2))))
+            {
+                *_Dest = *_First1;
+                ++_Dest;
+                ++_First1;
+            }
+            else if (static_cast<bool>(std::_Rt_invoke(_Comp, std::_Rt_invoke(_Projection2, *_First2),
+                                                       std::_Rt_invoke(_Projection1, *_First1))))
+            {
+                *_Dest = *_First2;
+                ++_Dest;
+                ++_First2;
+            }
+            else
+            {
+                ++_First1;
+                ++_First2;
+            }
+        }
+        auto _Tail1 = std::_Rt_copy(static_cast<_In1 &&>(_First1), _Last1, static_cast<_Out &&>(_Dest));
+        auto _Tail2 = std::_Rt_copy(static_cast<_In2 &&>(_First2), _Last2, static_cast<_Out &&>(_Tail1.out));
+        return { static_cast<_In1 &&>(_Tail1.in), static_cast<_In2 &&>(_Tail2.in), static_cast<_Out &&>(_Tail2.out) };
+    }
+
+    template <class _In1, class _In2, class _Out, class _Compare>
+    constexpr _Out
+    set_symmetric_difference(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest,
+        _Compare _Comp)
+    {
+        identity _Projection;
+        return std::_Rt_set_symmetric_difference(_First1, _Last1, _First2, _Last2, _Dest, _Comp, _Projection, _Projection).out;
+    }
+
+    template <class _In1, class _In2, class _Out>
+    constexpr _Out
+    set_symmetric_difference(
+        _In1 _First1,
+        _In1 _Last1,
+        _In2 _First2,
+        _In2 _Last2,
+        _Out _Dest)
+    {
+        return std::set_symmetric_difference(_First1, _Last1, _First2, _Last2, _Dest, less<>());
+    }
+
+    /* Minimum and maximum elements */
+
+    template <class _Iter, class _Sent, class _Order>
+    constexpr _Iter
+    _Rt_min_element(
+        _Iter _First,
+        _Sent _Last,
+        _Order _Less)
+    {
+        if (_First == _Last)
+            return _First;
+
+        _Iter _Best = _First;
+        while (++_First != _Last)
+        {
+            if (_Less(*_First, *_Best))
+                _Best = _First;
+        }
+        return _Best;
+    }
+
+    template <class _Iter, class _Sent, class _Order>
+    constexpr _Iter
+    _Rt_max_element(
+        _Iter _First,
+        _Sent _Last,
+        _Order _Less)
+    {
+        if (_First == _Last)
+            return _First;
+
+        _Iter _Best = _First;
+        while (++_First != _Last)
+        {
+            if (_Less(*_Best, *_First))
+                _Best = _First;
+        }
+        return _Best;
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr _Iter
+    min_element(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::_Rt_min_element(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    min_element(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::min_element(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr _Iter
+    max_element(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::_Rt_max_element(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr _Iter
+    max_element(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::max_element(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    _RTCPP_NODISCARD constexpr pair<_Iter, _Iter>
+    minmax_element(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        const auto _Result = std::_Rt_minmax_element(_First, _Last, std::_Rt_make_order(_Comp));
+        return pair<_Iter, _Iter>(_Result.min, _Result.max);
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr pair<_Iter, _Iter>
+    minmax_element(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::minmax_element(_First, _Last, less<>());
+    }
+
+    /* Permutations */
+
+    template <class _Iter, class _Order>
+    constexpr bool
+    _Rt_next_permutation(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        _Iter _Scan = _Last;
+        if (_First == _Last || _First == --_Scan)
+            return false;
+
+        for (;;)
+        {
+            _Iter _After = _Scan;
+            --_Scan;
+            if (_Less(*_Scan, *_After))
+            {
+                _Iter _Swap = _Last;
+                do
+                {
+                    --_Swap;
+                } while (!_Less(*_Scan, *_Swap));
+                ranges::iter_swap(_Scan, _Swap);
+                std::_Rt_reverse(_After, _Last);
+                return true;
+            }
+            if (_Scan == _First)
+            {
+                std::_Rt_reverse(_First, _Last);
+                return false;
+            }
+        }
+    }
+
+    template <class _Iter, class _Order>
+    constexpr bool
+    _Rt_prev_permutation(
+        _Iter _First,
+        _Iter _Last,
+        _Order _Less)
+    {
+        _Iter _Scan = _Last;
+        if (_First == _Last || _First == --_Scan)
+            return false;
+
+        for (;;)
+        {
+            _Iter _After = _Scan;
+            --_Scan;
+            if (_Less(*_After, *_Scan))
+            {
+                _Iter _Swap = _Last;
+                do
+                {
+                    --_Swap;
+                } while (!_Less(*_Swap, *_Scan));
+                ranges::iter_swap(_Scan, _Swap);
+                std::_Rt_reverse(_After, _Last);
+                return true;
+            }
+            if (_Scan == _First)
+            {
+                std::_Rt_reverse(_First, _Last);
+                return false;
+            }
+        }
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr bool
+    next_permutation(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::_Rt_next_permutation(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr bool
+    next_permutation(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::next_permutation(_First, _Last, less<>());
+    }
+
+    template <class _Iter, class _Compare>
+    constexpr bool
+    prev_permutation(
+        _Iter _First,
+        _Iter _Last,
+        _Compare _Comp)
+    {
+        return std::_Rt_prev_permutation(_First, _Last, std::_Rt_make_order(_Comp));
+    }
+
+    template <class _Iter>
+    constexpr bool
+    prev_permutation(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::prev_permutation(_First, _Last, less<>());
+    }
+}
+
+#include <rtcpp/ranges_algorithm.h>
+#include <rtcpp/policy_algorithm.h>

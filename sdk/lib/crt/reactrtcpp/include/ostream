@@ -1,0 +1,719 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <ostream>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/locale_num.h>
+#include <exception>
+#include <ios>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <type_traits>
+
+namespace std
+{
+    /* What the emit manipulators need from basic_syncbuf, whatever its allocator */
+    template <class _Elem, class _Traits>
+    class _Rt_syncbuf_control : public basic_streambuf<_Elem, _Traits>
+    {
+    public:
+        virtual void
+        _Rt_emit_on_sync(
+            bool _Enable) noexcept = 0;
+
+        virtual bool _Rt_emit_now() = 0;
+    };
+
+    struct _Rt_no_init_tag
+    {
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_ostream : virtual public basic_ios<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        explicit basic_ostream(
+            basic_streambuf<_Elem, _Traits> *_Buffer)
+        {
+            this->init(_Buffer);
+        }
+
+        ~basic_ostream() override = default;
+
+        class sentry
+        {
+        public:
+            explicit sentry(
+                basic_ostream &_Target) : _Stream(_Target), _Ok(false)
+            {
+                if (_Target.good())
+                {
+                    basic_ostream *const _Tied = _Target.tie();
+                    if (_Tied && _Tied != &_Target)
+                        _Tied->flush();
+                }
+                _Ok = _Target.good();
+            }
+
+            ~sentry()
+            {
+                if ((_Stream.flags() & ios_base::unitbuf) && !uncaught_exceptions() && _Stream.good())
+                {
+                    _RTCPP_TRY
+                    {
+                        if (_Stream.rdbuf()->pubsync() == -1)
+                            _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, false);
+                    }
+                    _RTCPP_CATCH_ALL
+                    {
+                    }
+                }
+            }
+
+            explicit operator bool() const { return _Ok; }
+
+            sentry(const sentry &) = delete;
+            sentry &operator=(const sentry &) = delete;
+
+        private:
+            basic_ostream &_Stream;
+            bool _Ok;
+        };
+
+        basic_ostream &
+        operator<<(
+            basic_ostream &(*_Manip)(basic_ostream &))
+        {
+            return _Manip(*this);
+        }
+
+        basic_ostream &
+        operator<<(
+            basic_ios<_Elem, _Traits> &(*_Manip)(basic_ios<_Elem, _Traits> &))
+        {
+            _Manip(*this);
+            return *this;
+        }
+
+        basic_ostream &
+        operator<<(
+            ios_base &(*_Manip)(ios_base &))
+        {
+            _Manip(*this);
+            return *this;
+        }
+
+        basic_ostream &
+        operator<<(
+            bool _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            short _Value)
+        {
+            const ios_base::fmtflags _Base = this->flags() & ios_base::basefield;
+
+            if (_Base == ios_base::oct || _Base == ios_base::hex)
+                return _Rt_put_number(static_cast<long>(static_cast<unsigned short>(_Value)));
+            return _Rt_put_number(static_cast<long>(_Value));
+        }
+
+        basic_ostream &
+        operator<<(
+            unsigned short _Value)
+        {
+            return _Rt_put_number(static_cast<unsigned long>(_Value));
+        }
+
+        basic_ostream &
+        operator<<(
+            int _Value)
+        {
+            const ios_base::fmtflags _Base = this->flags() & ios_base::basefield;
+
+            if (_Base == ios_base::oct || _Base == ios_base::hex)
+                return _Rt_put_number(static_cast<unsigned long>(static_cast<unsigned int>(_Value)));
+            return _Rt_put_number(static_cast<long>(_Value));
+        }
+
+        basic_ostream &
+        operator<<(
+            unsigned int _Value)
+        {
+            return _Rt_put_number(static_cast<unsigned long>(_Value));
+        }
+
+        basic_ostream &
+        operator<<(
+            long _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            unsigned long _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            long long _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            unsigned long long _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            float _Value)
+        {
+            return _Rt_put_number(static_cast<double>(_Value));
+        }
+
+        basic_ostream &
+        operator<<(
+            double _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            long double _Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            const void *_Value)
+        {
+            return _Rt_put_number(_Value);
+        }
+
+        basic_ostream &
+        operator<<(
+            nullptr_t)
+        {
+            const _Elem _Text[] = { this->widen('n'), this->widen('u'), this->widen('l'), this->widen('l'),
+                                    this->widen('p'), this->widen('t'), this->widen('r') };
+            return _Rt_insert_padded(*this, _Text, 7);
+        }
+
+        basic_ostream &
+        operator<<(
+            basic_streambuf<_Elem, _Traits> *_Source)
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+            const sentry _Ok(*this);
+
+            if (!_Source)
+            {
+                this->setstate(ios_base::badbit);
+                return *this;
+            }
+            if (!_Ok)
+                return *this;
+
+            bool _Copied = false;
+            _RTCPP_TRY
+            {
+                for (;;)
+                {
+                    int_type _Char;
+
+                    _RTCPP_TRY
+                    {
+                        _Char = _Source->sgetc();
+                    }
+                    _RTCPP_CATCH_ALL
+                    {
+                        this->_Rt_set_state(this->rdstate() | ios_base::failbit, true);
+                        return *this;
+                    }
+
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        break;
+                    if (_Traits::eq_int_type(this->rdbuf()->sputc(_Traits::to_char_type(_Char)), _Traits::eof()))
+                        break;
+                    _Copied = true;
+                    _Source->sbumpc();
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+            }
+
+            if (!_Copied)
+                _Err |= ios_base::failbit;
+            this->setstate(_Err);
+            return *this;
+        }
+
+        basic_ostream &
+        put(
+            char_type _Char)
+        {
+            const sentry _Ok(*this);
+
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    if (_Traits::eq_int_type(this->rdbuf()->sputc(_Char), _Traits::eof()))
+                        this->setstate(ios_base::badbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            else
+            {
+                this->setstate(ios_base::badbit);
+            }
+            return *this;
+        }
+
+        basic_ostream &
+        write(
+            const char_type *_Text,
+            streamsize _Count)
+        {
+            const sentry _Ok(*this);
+
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    if (this->rdbuf()->sputn(_Text, _Count) != _Count)
+                        this->setstate(ios_base::badbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            else
+            {
+                this->setstate(ios_base::badbit);
+            }
+            return *this;
+        }
+
+        basic_ostream &
+        flush()
+        {
+            if (!this->rdbuf())
+                return *this;
+
+            const sentry _Ok(*this);
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    if (this->rdbuf()->pubsync() == -1)
+                        this->setstate(ios_base::badbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            return *this;
+        }
+
+        pos_type
+        tellp()
+        {
+            if (this->fail())
+                return pos_type(off_type(-1));
+            return this->rdbuf()->pubseekoff(0, ios_base::cur, ios_base::out);
+        }
+
+        basic_ostream &
+        seekp(
+            pos_type _Pos)
+        {
+            if (!this->fail() && this->rdbuf()->pubseekpos(_Pos, ios_base::out) == pos_type(off_type(-1)))
+                this->setstate(ios_base::failbit);
+            return *this;
+        }
+
+        basic_ostream &
+        seekp(
+            off_type _Off,
+            ios_base::seekdir _Way)
+        {
+            if (!this->fail() && this->rdbuf()->pubseekoff(_Off, _Way, ios_base::out) == pos_type(off_type(-1)))
+                this->setstate(ios_base::failbit);
+            return *this;
+        }
+
+        /* Pads _Count characters to the field width and writes them; the character inserters share it */
+        static basic_ostream &
+        _Rt_insert_padded(
+            basic_ostream &_Stream,
+            const _Elem *_Text,
+            size_t _Count)
+        {
+            const sentry _Ok(_Stream);
+
+            if (!_Ok)
+                return _Stream;
+
+            _RTCPP_TRY
+            {
+                const streamsize _Width = _Stream.width();
+                streamsize _Pad = _Width > 0 && static_cast<size_t>(_Width) > _Count ? _Width - static_cast<streamsize>(_Count) : 0;
+                basic_streambuf<_Elem, _Traits> *const _Buffer = _Stream.rdbuf();
+                const bool _Left = (_Stream.flags() & ios_base::adjustfield) == ios_base::left;
+                const _Elem _Fill = _Stream.fill();
+                bool _Failed = false;
+
+                if (!_Left)
+                {
+                    for (; _Pad > 0 && !_Failed; --_Pad)
+                        _Failed = _Traits::eq_int_type(_Buffer->sputc(_Fill), _Traits::eof());
+                }
+                if (!_Failed && _Buffer->sputn(_Text, static_cast<streamsize>(_Count)) != static_cast<streamsize>(_Count))
+                    _Failed = true;
+                for (; _Pad > 0 && !_Failed; --_Pad)
+                    _Failed = _Traits::eq_int_type(_Buffer->sputc(_Fill), _Traits::eof());
+
+                _Stream.width(0);
+                if (_Failed)
+                    _Stream.setstate(ios_base::badbit);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+            return _Stream;
+        }
+
+        /* Library internal: lets the sentry and the free inserters reach the state setter */
+        using ios_base::_Rt_set_state;
+
+    protected:
+        basic_ostream(
+            _Rt_no_init_tag)
+        {
+        }
+
+        basic_ostream(const basic_ostream &) = delete;
+
+        basic_ostream(
+            basic_ostream &&_Other)
+        {
+            this->move(_Other);
+        }
+
+        basic_ostream &operator=(const basic_ostream &) = delete;
+
+        basic_ostream &
+        operator=(
+            basic_ostream &&_Other)
+        {
+            swap(_Other);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_ostream &_Other)
+        {
+            basic_ios<_Elem, _Traits>::swap(_Other);
+        }
+
+    private:
+        template <class _Ty>
+        basic_ostream &
+        _Rt_put_number(
+            _Ty _Value)
+        {
+            using _Facet = num_put<_Elem, ostreambuf_iterator<_Elem, _Traits>>;
+            const sentry _Ok(*this);
+
+            if (_Ok)
+            {
+                ios_base::iostate _Err = ios_base::goodbit;
+
+                _RTCPP_TRY
+                {
+                    const _Facet &_Put = use_facet<_Facet>(this->_Rt_locale());
+                    if (_Put.put(ostreambuf_iterator<_Elem, _Traits>(*this), *this, this->fill(), _Value).failed())
+                        _Err |= ios_base::badbit;
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+                this->setstate(_Err);
+            }
+            return *this;
+        }
+    };
+
+    /* Character inserters */
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Elem _Char)
+    {
+        return basic_ostream<_Elem, _Traits>::_Rt_insert_padded(_Stream, &_Char, 1);
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        char _Char)
+    {
+        const _Elem _Wide = _Stream.widen(_Char);
+        return basic_ostream<_Elem, _Traits>::_Rt_insert_padded(_Stream, &_Wide, 1);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &
+    operator<<(
+        basic_ostream<char, _Traits> &_Stream,
+        char _Char)
+    {
+        return basic_ostream<char, _Traits>::_Rt_insert_padded(_Stream, &_Char, 1);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &
+    operator<<(
+        basic_ostream<char, _Traits> &_Stream,
+        signed char _Char)
+    {
+        return _Stream << static_cast<char>(_Char);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &
+    operator<<(
+        basic_ostream<char, _Traits> &_Stream,
+        unsigned char _Char)
+    {
+        return _Stream << static_cast<char>(_Char);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, wchar_t) = delete;
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, char8_t) = delete;
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, char16_t) = delete;
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, char32_t) = delete;
+    template <class _Traits>
+    basic_ostream<wchar_t, _Traits> &operator<<(basic_ostream<wchar_t, _Traits> &, char8_t) = delete;
+    template <class _Traits>
+    basic_ostream<wchar_t, _Traits> &operator<<(basic_ostream<wchar_t, _Traits> &, char16_t) = delete;
+    template <class _Traits>
+    basic_ostream<wchar_t, _Traits> &operator<<(basic_ostream<wchar_t, _Traits> &, char32_t) = delete;
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const _Elem *_Text)
+    {
+        return basic_ostream<_Elem, _Traits>::_Rt_insert_padded(_Stream, _Text, _Traits::length(_Text));
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const char *_Text)
+    {
+        const size_t _Count = char_traits<char>::length(_Text);
+        basic_string<_Elem, _Traits> _Wide;
+
+        _Wide.resize(_Count);
+        for (size_t _Index = 0; _Index < _Count; ++_Index)
+            _Wide[_Index] = _Stream.widen(_Text[_Index]);
+        return basic_ostream<_Elem, _Traits>::_Rt_insert_padded(_Stream, _Wide.data(), _Count);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &
+    operator<<(
+        basic_ostream<char, _Traits> &_Stream,
+        const char *_Text)
+    {
+        return basic_ostream<char, _Traits>::_Rt_insert_padded(_Stream, _Text, _Traits::length(_Text));
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &
+    operator<<(
+        basic_ostream<char, _Traits> &_Stream,
+        const signed char *_Text)
+    {
+        return _Stream << reinterpret_cast<const char *>(_Text);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &
+    operator<<(
+        basic_ostream<char, _Traits> &_Stream,
+        const unsigned char *_Text)
+    {
+        return _Stream << reinterpret_cast<const char *>(_Text);
+    }
+
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, const wchar_t *) = delete;
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, const char8_t *) = delete;
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, const char16_t *) = delete;
+    template <class _Traits>
+    basic_ostream<char, _Traits> &operator<<(basic_ostream<char, _Traits> &, const char32_t *) = delete;
+    template <class _Traits>
+    basic_ostream<wchar_t, _Traits> &operator<<(basic_ostream<wchar_t, _Traits> &, const char8_t *) = delete;
+    template <class _Traits>
+    basic_ostream<wchar_t, _Traits> &operator<<(basic_ostream<wchar_t, _Traits> &, const char16_t *) = delete;
+    template <class _Traits>
+    basic_ostream<wchar_t, _Traits> &operator<<(basic_ostream<wchar_t, _Traits> &, const char32_t *) = delete;
+
+    /* String inserters declared by <string_view> and <string> */
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        basic_string_view<_Elem, _Traits> _View)
+    {
+        return basic_ostream<_Elem, _Traits>::_Rt_insert_padded(_Stream, _View.data(), _View.size());
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const basic_string<_Elem, _Traits, _Alloc> &_Text)
+    {
+        return basic_ostream<_Elem, _Traits>::_Rt_insert_padded(_Stream, _Text.data(), _Text.size());
+    }
+
+    /* Inserting into an rvalue stream */
+    template <class _Ostream, class _Ty>
+        requires(!is_reference_v<_Ostream>) && is_convertible_v<_Ostream *, ios_base *> &&
+                requires(_Ostream &_Stream, const _Ty &_Value) { _Stream << _Value; }
+    _Ostream &&
+    operator<<(
+        _Ostream &&_Stream,
+        const _Ty &_Value)
+    {
+        _Stream << _Value;
+        return std::move(_Stream);
+    }
+
+    /* Manipulators */
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    endl(
+        basic_ostream<_Elem, _Traits> &_Stream)
+    {
+        _Stream.put(_Stream.widen('\n'));
+        _Stream.flush();
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    ends(
+        basic_ostream<_Elem, _Traits> &_Stream)
+    {
+        _Stream.put(_Elem());
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    flush(
+        basic_ostream<_Elem, _Traits> &_Stream)
+    {
+        _Stream.flush();
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    emit_on_flush(
+        basic_ostream<_Elem, _Traits> &_Stream)
+    {
+        if (auto *_Sync = dynamic_cast<_Rt_syncbuf_control<_Elem, _Traits> *>(_Stream.rdbuf()))
+            _Sync->_Rt_emit_on_sync(true);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    noemit_on_flush(
+        basic_ostream<_Elem, _Traits> &_Stream)
+    {
+        if (auto *_Sync = dynamic_cast<_Rt_syncbuf_control<_Elem, _Traits> *>(_Stream.rdbuf()))
+            _Sync->_Rt_emit_on_sync(false);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    flush_emit(
+        basic_ostream<_Elem, _Traits> &_Stream)
+    {
+        _Stream.flush();
+        if (auto *_Sync = dynamic_cast<_Rt_syncbuf_control<_Elem, _Traits> *>(_Stream.rdbuf()))
+        {
+            const typename basic_ostream<_Elem, _Traits>::sentry _Ok(_Stream);
+
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    if (!_Sync->_Rt_emit_now())
+                        _Stream.setstate(ios_base::badbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+                }
+            }
+        }
+        return _Stream;
+    }
+}

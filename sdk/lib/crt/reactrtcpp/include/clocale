@@ -1,0 +1,18 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <clocale>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <locale.h>
+
+namespace std
+{
+    using ::lconv;
+    using ::setlocale;
+    using ::localeconv;
+}

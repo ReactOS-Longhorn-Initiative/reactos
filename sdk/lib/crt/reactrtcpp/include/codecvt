@@ -1,0 +1,373 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <codecvt> (deprecated in C++17, still part of C++20)
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/locale_core.h>
+#include <cwchar>
+#include <type_traits>
+
+namespace std
+{
+    enum codecvt_mode
+    {
+        consume_header = 4,
+        generate_header = 2,
+        little_endian = 1
+    };
+
+    /* State bits: the low 16 hold a pending low surrogate, these record the byte order mark */
+    inline constexpr int _Rt_cvt_header_done = 0x40000000;
+    inline constexpr int _Rt_cvt_little_seen = 0x20000000;
+
+    /* Shared body of the three facets: overrides every virtual of codecvt<_Elem, char, mbstate_t> */
+    template <class _Elem, unsigned long _Max_code, codecvt_mode _Mode, int _Form>
+    class _Rt_unicode_codecvt : public codecvt<_Elem, char, mbstate_t>
+    {
+    public:
+        using intern_type = _Elem;
+        using extern_type = char;
+        using state_type = mbstate_t;
+        using result = codecvt_base::result;
+
+        explicit _Rt_unicode_codecvt(
+            size_t _Refs = 0) : codecvt<_Elem, char, mbstate_t>(_Refs)
+        {
+        }
+
+        ~_Rt_unicode_codecvt() override = default;
+
+    protected:
+        /* 0: UTF-8 outside, UCS-2 or UCS-4 inside; 1: UTF-16 bytes outside; 2: UTF-8 outside, UTF-16 inside */
+        static constexpr bool _Wide_units = sizeof(_Elem) >= 4;
+        static constexpr char32_t _Limit = _Max_code < 0x10FFFF ? static_cast<char32_t>(_Max_code) : 0x10FFFF;
+
+        result
+        do_out(
+            state_type &_St,
+            const _Elem *_From,
+            const _Elem *_From_end,
+            const _Elem *&_From_next,
+            char *_To,
+            char *_To_end,
+            char *&_To_next) const override
+        {
+            if ((_Mode & generate_header) && !(_St & _Rt_cvt_header_done))
+            {
+                const int _Bom_size = _Form == 1 ? 2 : 3;
+                if (_To_end - _To < _Bom_size)
+                {
+                    _From_next = _From;
+                    _To_next = _To;
+                    return codecvt_base::partial;
+                }
+                if constexpr (_Form == 1)
+                    _Rt_put_unit(_To, 0xFEFF);
+                else
+                {
+                    *_To++ = static_cast<char>(0xEF);
+                    *_To++ = static_cast<char>(0xBB);
+                    *_To++ = static_cast<char>(0xBF);
+                }
+                _St |= _Rt_cvt_header_done;
+            }
+
+            if constexpr (_Form == 0 && _Wide_units)
+                return _Rt_utf32_to_utf8(_From, _From_end, _From_next, _To, _To_end, _To_next, _Limit);
+            else if constexpr (_Form == 0)
+                return _Rt_utf16_to_utf8(_From, _From_end, _From_next, _To, _To_end, _To_next, _Limit < 0xFFFF ? _Limit : 0xFFFF, true);
+            else if constexpr (_Form == 2)
+                return _Rt_utf16_to_utf8(_From, _From_end, _From_next, _To, _To_end, _To_next, _Limit, false);
+            else
+                return _Rt_out_bytes(_From, _From_end, _From_next, _To, _To_end, _To_next);
+        }
+
+        result
+        do_in(
+            state_type &_St,
+            const char *_From,
+            const char *_From_end,
+            const char *&_From_next,
+            _Elem *_To,
+            _Elem *_To_end,
+            _Elem *&_To_next) const override
+        {
+            if ((_Mode & consume_header) && !(_St & _Rt_cvt_header_done))
+            {
+                const size_t _Avail = static_cast<size_t>(_From_end - _From);
+                if constexpr (_Form == 1)
+                {
+                    if (_Avail < 2)
+                    {
+                        _From_next = _From;
+                        _To_next = _To;
+                        return _Avail == 0 ? codecvt_base::ok : codecvt_base::partial;
+                    }
+                    const unsigned char _B0 = static_cast<unsigned char>(_From[0]);
+                    const unsigned char _B1 = static_cast<unsigned char>(_From[1]);
+                    if (_B0 == 0xFE && _B1 == 0xFF)
+                        _From += 2;
+                    else if (_B0 == 0xFF && _B1 == 0xFE)
+                    {
+                        _From += 2;
+                        _St |= _Rt_cvt_little_seen;
+                    }
+                }
+                else
+                {
+                    static constexpr unsigned char _Bom[3] = { 0xEF, 0xBB, 0xBF };
+                    size_t _Match = 0;
+                    while (_Match < 3 && _Match < _Avail && static_cast<unsigned char>(_From[_Match]) == _Bom[_Match])
+                        ++_Match;
+                    if (_Match == 3)
+                        _From += 3;
+                    else if (_Match == _Avail)
+                    {
+                        _From_next = _From;
+                        _To_next = _To;
+                        return _Avail == 0 ? codecvt_base::ok : codecvt_base::partial;
+                    }
+                }
+                _St |= _Rt_cvt_header_done;
+            }
+
+            if constexpr (_Form == 0 && _Wide_units)
+            {
+                return _Rt_utf8_to_utf32(_From, _From_end, _From_next, _To, _To_end, _To_next, _Limit);
+            }
+            else if constexpr (_Form == 0 || _Form == 2)
+            {
+                int _Pending = _St & 0xFFFF;
+                const char32_t _Unit_limit = _Form == 0 ? (_Limit < 0xFFFF ? _Limit : 0xFFFF) : _Limit;
+                const result _Result = _Rt_utf8_to_utf16(_Pending, _From, _From_end, _From_next, _To, _To_end, _To_next, _Unit_limit, _Form == 0);
+                _St = (_St & ~0xFFFF) | _Pending;
+                return _Result;
+            }
+            else
+            {
+                return _Rt_in_bytes(_St, _From, _From_end, _From_next, _To, _To_end, _To_next);
+            }
+        }
+
+        result
+        do_unshift(
+            state_type &,
+            char *_To,
+            char *,
+            char *&_To_next) const override
+        {
+            _To_next = _To;
+            return codecvt_base::noconv;
+        }
+
+        int do_encoding() const noexcept override { return 0; }
+        bool do_always_noconv() const noexcept override { return false; }
+
+        int
+        do_length(
+            state_type &_St,
+            const char *_From,
+            const char *_End,
+            size_t _Max) const override
+        {
+            const char *const _Start = _From;
+
+            while (_Max > 0 && _From != _End)
+            {
+                _Elem _Buffer[64];
+                _Elem *_Out = _Buffer;
+                const char *_Next = _From;
+                const size_t _Room = _Max < 64 ? _Max : 64;
+
+                do_in(_St, _From, _End, _Next, _Buffer, _Buffer + _Room, _Out);
+                if (_Next == _From && _Out == _Buffer)
+                    break;
+                _Max -= static_cast<size_t>(_Out - _Buffer);
+                _From = _Next;
+            }
+            return static_cast<int>(_From - _Start);
+        }
+
+        int
+        do_max_length() const noexcept override
+        {
+            const int _Header = (_Mode & consume_header) ? (_Form == 1 ? 2 : 3) : 0;
+            return 4 + _Header;
+        }
+
+    private:
+        /* UTF-16 as bytes in either order */
+        result
+        _Rt_out_bytes(
+            const _Elem *_From,
+            const _Elem *_From_end,
+            const _Elem *&_From_next,
+            char *_To,
+            char *_To_end,
+            char *&_To_next) const
+        {
+            result _Result = codecvt_base::ok;
+            while (_From != _From_end)
+            {
+                const char32_t _Code = static_cast<char32_t>(*_From);
+                if (_Code > _Limit || (_Code >= 0xD800 && _Code <= 0xDFFF))
+                {
+                    _Result = codecvt_base::error;
+                    break;
+                }
+                const int _Need = _Code >= 0x10000 ? 4 : 2;
+                if (_To_end - _To < _Need)
+                {
+                    _Result = codecvt_base::partial;
+                    break;
+                }
+                if (_Code >= 0x10000)
+                {
+                    const char32_t _Rest = _Code - 0x10000;
+                    _Rt_put_unit(_To, static_cast<unsigned int>(0xD800 + (_Rest >> 10)));
+                    _Rt_put_unit(_To, static_cast<unsigned int>(0xDC00 + (_Rest & 0x3FF)));
+                }
+                else
+                {
+                    _Rt_put_unit(_To, static_cast<unsigned int>(_Code));
+                }
+                ++_From;
+            }
+            _From_next = _From;
+            _To_next = _To;
+            return _Result;
+        }
+
+        result
+        _Rt_in_bytes(
+            state_type &_St,
+            const char *_From,
+            const char *_From_end,
+            const char *&_From_next,
+            _Elem *_To,
+            _Elem *_To_end,
+            _Elem *&_To_next) const
+        {
+            const bool _Little = (_Mode & little_endian) || (_St & _Rt_cvt_little_seen);
+            result _Result = codecvt_base::ok;
+            while (_From != _From_end)
+            {
+                if (_To == _To_end)
+                {
+                    _Result = codecvt_base::partial;
+                    break;
+                }
+                if (_From_end - _From < 2)
+                {
+                    _Result = codecvt_base::partial;
+                    break;
+                }
+
+                char32_t _Code = _Rt_get_unit(_From, _Little);
+                int _Used = 2;
+                if (_Code >= 0xD800 && _Code <= 0xDBFF && _Wide_units)
+                {
+                    if (_From_end - _From < 4)
+                    {
+                        _Result = codecvt_base::partial;
+                        break;
+                    }
+                    const char32_t _Low = _Rt_get_unit(_From + 2, _Little);
+                    if (_Low < 0xDC00 || _Low > 0xDFFF)
+                    {
+                        _Result = codecvt_base::error;
+                        break;
+                    }
+                    _Code = 0x10000 + ((_Code - 0xD800) << 10) + (_Low - 0xDC00);
+                    _Used = 4;
+                }
+                else if (_Code >= 0xDC00 && _Code <= 0xDFFF)
+                {
+                    _Result = codecvt_base::error;
+                    break;
+                }
+
+                if (_Code > _Limit)
+                {
+                    _Result = codecvt_base::error;
+                    break;
+                }
+                *_To++ = static_cast<_Elem>(_Code);
+                _From += _Used;
+            }
+            _From_next = _From;
+            _To_next = _To;
+            return _Result;
+        }
+
+        void
+        _Rt_put_unit(
+            char *&_To,
+            unsigned int _Unit) const
+        {
+            const char _High = static_cast<char>((_Unit >> 8) & 0xFF);
+            const char _Low = static_cast<char>(_Unit & 0xFF);
+            if constexpr ((_Mode & little_endian) != 0)
+            {
+                *_To++ = _Low;
+                *_To++ = _High;
+            }
+            else
+            {
+                *_To++ = _High;
+                *_To++ = _Low;
+            }
+        }
+
+        static char32_t
+        _Rt_get_unit(
+            const char *_From,
+            bool _Little)
+        {
+            const char32_t _B0 = static_cast<unsigned char>(_From[0]);
+            const char32_t _B1 = static_cast<unsigned char>(_From[1]);
+            return _Little ? (_B1 << 8 | _B0) : (_B0 << 8 | _B1);
+        }
+    };
+
+    template <class _Elem, unsigned long _Max_code = 0x10ffff, codecvt_mode _Mode = static_cast<codecvt_mode>(0)>
+    class codecvt_utf8 : public _Rt_unicode_codecvt<_Elem, _Max_code, _Mode, 0>
+    {
+    public:
+        explicit codecvt_utf8(
+            size_t _Refs = 0) : _Rt_unicode_codecvt<_Elem, _Max_code, _Mode, 0>(_Refs)
+        {
+        }
+
+        ~codecvt_utf8() override = default;
+    };
+
+    template <class _Elem, unsigned long _Max_code = 0x10ffff, codecvt_mode _Mode = static_cast<codecvt_mode>(0)>
+    class codecvt_utf16 : public _Rt_unicode_codecvt<_Elem, _Max_code, _Mode, 1>
+    {
+    public:
+        explicit codecvt_utf16(
+            size_t _Refs = 0) : _Rt_unicode_codecvt<_Elem, _Max_code, _Mode, 1>(_Refs)
+        {
+        }
+
+        ~codecvt_utf16() override = default;
+    };
+
+    template <class _Elem, unsigned long _Max_code = 0x10ffff, codecvt_mode _Mode = static_cast<codecvt_mode>(0)>
+    class codecvt_utf8_utf16 : public _Rt_unicode_codecvt<_Elem, _Max_code, _Mode, 2>
+    {
+    public:
+        explicit codecvt_utf8_utf16(
+            size_t _Refs = 0) : _Rt_unicode_codecvt<_Elem, _Max_code, _Mode, 2>(_Refs)
+        {
+        }
+
+        ~codecvt_utf8_utf16() override = default;
+    };
+}

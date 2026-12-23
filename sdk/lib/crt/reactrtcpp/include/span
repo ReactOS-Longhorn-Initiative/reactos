@@ -1,0 +1,255 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <span>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/range_access.h>
+#include <rtcpp/wrap_iterator.h>
+#include <array>
+#include <cstddef>
+#include <iterator>
+
+namespace std
+{
+    inline constexpr size_t dynamic_extent = static_cast<size_t>(-1);
+
+    template <class _Ty, size_t _Extent = dynamic_extent>
+    class span;
+
+    template <class _Ty> inline constexpr bool _Rt_is_span = false;
+    template <class _Ty, size_t _Extent> inline constexpr bool _Rt_is_span<span<_Ty, _Extent>> = true;
+
+    template <class _Ty> inline constexpr bool _Rt_is_std_array = false;
+    template <class _Ty, size_t _Size> inline constexpr bool _Rt_is_std_array<array<_Ty, _Size>> = true;
+
+    /* Element type conversions span allows: only adding qualifiers */
+    template <class _From, class _To>
+    concept _Rt_span_compatible = is_convertible_v<_From (*)[], _To (*)[]>;
+
+    /* The size of a span, stored only when the extent is dynamic */
+    template <size_t _Extent>
+    struct _Rt_span_size
+    {
+        constexpr _Rt_span_size() noexcept = default;
+        constexpr explicit _Rt_span_size(size_t) noexcept {}
+        static constexpr size_t _Get() noexcept { return _Extent; }
+    };
+
+    template <>
+    struct _Rt_span_size<dynamic_extent>
+    {
+        constexpr _Rt_span_size() noexcept = default;
+        constexpr explicit _Rt_span_size(size_t _Count) noexcept : _Value(_Count) {}
+        constexpr size_t _Get() const noexcept { return _Value; }
+
+        size_t _Value = 0;
+    };
+
+    template <class _Ty, size_t _Extent>
+    class span : private _Rt_span_size<_Extent>
+    {
+        using _Size_base = _Rt_span_size<_Extent>;
+
+    public:
+        using element_type = _Ty;
+        using value_type = remove_cv_t<_Ty>;
+        using size_type = size_t;
+        using difference_type = ptrdiff_t;
+        using pointer = _Ty *;
+        using const_pointer = const _Ty *;
+        using reference = _Ty &;
+        using const_reference = const _Ty &;
+        using iterator = _Rt_wrap_iterator<_Ty, span>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+
+        static constexpr size_type extent = _Extent;
+
+        constexpr span() noexcept
+            requires(_Extent == 0 || _Extent == dynamic_extent)
+        = default;
+
+        template <contiguous_iterator _Iter>
+            requires _Rt_span_compatible<remove_reference_t<iter_reference_t<_Iter>>, _Ty>
+        constexpr explicit(_Extent != dynamic_extent) span(
+            _Iter _First,
+            size_type _Count) : _Size_base(_Count), _Data(std::to_address(_First))
+        {
+            _RTCPP_ASSERT(_Extent == dynamic_extent || _Count == _Extent, "span size does not match its extent");
+        }
+
+        template <contiguous_iterator _Iter, sized_sentinel_for<_Iter> _Sent>
+            requires _Rt_span_compatible<remove_reference_t<iter_reference_t<_Iter>>, _Ty> &&
+                     (!is_convertible_v<_Sent, size_t>)
+        constexpr explicit(_Extent != dynamic_extent) span(
+            _Iter _First,
+            _Sent _Last) : _Size_base(static_cast<size_type>(_Last - _First)), _Data(std::to_address(_First))
+        {
+            _RTCPP_ASSERT(_Extent == dynamic_extent || static_cast<size_type>(_Last - _First) == _Extent,
+                          "span size does not match its extent");
+        }
+
+        template <size_t _Count>
+            requires(_Extent == dynamic_extent || _Count == _Extent)
+        constexpr span(
+            type_identity_t<element_type> (&_Values)[_Count]) noexcept : _Size_base(_Count), _Data(_Values)
+        {
+        }
+
+        template <class _Other, size_t _Count>
+            requires(_Extent == dynamic_extent || _Count == _Extent) && _Rt_span_compatible<_Other, _Ty>
+        constexpr span(
+            array<_Other, _Count> &_Values) noexcept : _Size_base(_Count), _Data(_Values.data())
+        {
+        }
+
+        template <class _Other, size_t _Count>
+            requires(_Extent == dynamic_extent || _Count == _Extent) && _Rt_span_compatible<const _Other, _Ty>
+        constexpr span(
+            const array<_Other, _Count> &_Values) noexcept : _Size_base(_Count), _Data(_Values.data())
+        {
+        }
+
+        template <class _Range>
+            requires ranges::contiguous_range<_Range> && ranges::sized_range<_Range> &&
+                     (ranges::borrowed_range<_Range> || is_const_v<element_type>) && (!_Rt_is_span<remove_cvref_t<_Range>>) &&
+                     (!_Rt_is_std_array<remove_cvref_t<_Range>>) && (!is_array_v<remove_cvref_t<_Range>>) &&
+                     _Rt_span_compatible<remove_reference_t<ranges::range_reference_t<_Range>>, _Ty>
+        constexpr explicit(_Extent != dynamic_extent) span(
+            _Range &&_Values) : _Size_base(static_cast<size_type>(ranges::size(_Values))), _Data(ranges::data(_Values))
+        {
+            _RTCPP_ASSERT(_Extent == dynamic_extent || ranges::size(_Values) == _Extent, "span size does not match its extent");
+        }
+
+        constexpr span(const span &_Other) noexcept = default;
+
+        template <class _Other, size_t _Other_extent>
+            requires(_Extent == dynamic_extent || _Other_extent == dynamic_extent || _Extent == _Other_extent) &&
+                    _Rt_span_compatible<_Other, _Ty>
+        constexpr explicit(_Extent != dynamic_extent && _Other_extent == dynamic_extent) span(
+            const span<_Other, _Other_extent> &_Source) noexcept : _Size_base(_Source.size()), _Data(_Source.data())
+        {
+        }
+
+        ~span() noexcept = default;
+        constexpr span &operator=(const span &_Other) noexcept = default;
+
+        template <size_t _Count>
+        _RTCPP_NODISCARD constexpr span<_Ty, _Count>
+        first() const noexcept
+        {
+            static_assert(_Count <= _Extent, "first<N> beyond the extent");
+            return span<_Ty, _Count>(_Data, _Count);
+        }
+
+        template <size_t _Count>
+        _RTCPP_NODISCARD constexpr span<_Ty, _Count>
+        last() const noexcept
+        {
+            static_assert(_Count <= _Extent, "last<N> beyond the extent");
+            return span<_Ty, _Count>(_Data + (size() - _Count), _Count);
+        }
+
+        template <size_t _Offset, size_t _Count = dynamic_extent>
+        _RTCPP_NODISCARD constexpr auto
+        subspan() const noexcept
+        {
+            static_assert(_Offset <= _Extent && (_Count == dynamic_extent || _Count <= _Extent - _Offset), "subspan beyond the extent");
+            constexpr size_t _Result_extent = _Count != dynamic_extent ? _Count : (_Extent != dynamic_extent ? _Extent - _Offset : dynamic_extent);
+            return span<_Ty, _Result_extent>(_Data + _Offset, _Count == dynamic_extent ? size() - _Offset : _Count);
+        }
+
+        _RTCPP_NODISCARD constexpr span<_Ty, dynamic_extent>
+        first(
+            size_type _Count) const noexcept
+        {
+            return span<_Ty, dynamic_extent>(_Data, _Count);
+        }
+
+        _RTCPP_NODISCARD constexpr span<_Ty, dynamic_extent>
+        last(
+            size_type _Count) const noexcept
+        {
+            return span<_Ty, dynamic_extent>(_Data + (size() - _Count), _Count);
+        }
+
+        _RTCPP_NODISCARD constexpr span<_Ty, dynamic_extent>
+        subspan(
+            size_type _Offset,
+            size_type _Count = dynamic_extent) const noexcept
+        {
+            return span<_Ty, dynamic_extent>(_Data + _Offset, _Count == dynamic_extent ? size() - _Offset : _Count);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return _Size_base::_Get(); }
+        _RTCPP_NODISCARD constexpr size_type size_bytes() const noexcept { return size() * sizeof(element_type); }
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return size() == 0; }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            size_type _Index) const noexcept
+        {
+            _RTCPP_ASSERT(_Index < size(), "span index out of range");
+            return _Data[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference front() const noexcept { return _Data[0]; }
+        _RTCPP_NODISCARD constexpr reference back() const noexcept { return _Data[size() - 1]; }
+        _RTCPP_NODISCARD constexpr pointer data() const noexcept { return _Data; }
+
+        _RTCPP_NODISCARD constexpr iterator begin() const noexcept { return iterator(_Data); }
+        _RTCPP_NODISCARD constexpr iterator end() const noexcept { return iterator(_Data + size()); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rbegin() const noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rend() const noexcept { return reverse_iterator(begin()); }
+
+    private:
+        pointer _Data = nullptr;
+    };
+
+    template <contiguous_iterator _Iter, class _End>
+    span(_Iter, _End) -> span<remove_reference_t<iter_reference_t<_Iter>>>;
+
+    template <class _Ty, size_t _Count>
+    span(_Ty (&)[_Count]) -> span<_Ty, _Count>;
+
+    template <class _Ty, size_t _Count>
+    span(array<_Ty, _Count> &) -> span<_Ty, _Count>;
+
+    template <class _Ty, size_t _Count>
+    span(const array<_Ty, _Count> &) -> span<const _Ty, _Count>;
+
+    template <ranges::contiguous_range _Range>
+    span(_Range &&) -> span<remove_reference_t<ranges::range_reference_t<_Range>>>;
+
+    namespace ranges
+    {
+        template <class _Ty, size_t _Extent>
+        inline constexpr bool enable_borrowed_range<span<_Ty, _Extent>> = true;
+
+        template <class _Ty, size_t _Extent>
+        inline constexpr bool enable_view<span<_Ty, _Extent>> = true;
+    }
+
+    template <class _Ty, size_t _Extent>
+    _RTCPP_NODISCARD span<const byte, _Extent == dynamic_extent ? dynamic_extent : sizeof(_Ty) * _Extent>
+    as_bytes(
+        span<_Ty, _Extent> _Values) noexcept
+    {
+        using _Result = span<const byte, _Extent == dynamic_extent ? dynamic_extent : sizeof(_Ty) * _Extent>;
+        return _Result(reinterpret_cast<const byte *>(_Values.data()), _Values.size_bytes());
+    }
+
+    template <class _Ty, size_t _Extent>
+        requires(!is_const_v<_Ty>)
+    _RTCPP_NODISCARD span<byte, _Extent == dynamic_extent ? dynamic_extent : sizeof(_Ty) * _Extent>
+    as_writable_bytes(
+        span<_Ty, _Extent> _Values) noexcept
+    {
+        using _Result = span<byte, _Extent == dynamic_extent ? dynamic_extent : sizeof(_Ty) * _Extent>;
+        return _Result(reinterpret_cast<byte *>(_Values.data()), _Values.size_bytes());
+    }
+}

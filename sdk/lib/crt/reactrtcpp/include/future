@@ -1,0 +1,1167 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <future>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/sync.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/allocator_arg.h>
+#include <atomic>
+#include <chrono>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <system_error>
+#include <thread>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    enum class future_errc
+    {
+        broken_promise = 1,
+        future_already_retrieved,
+        promise_already_satisfied,
+        no_state
+    };
+
+    enum class launch
+    {
+        async = 1,
+        deferred = 2
+    };
+
+    _RTCPP_NODISCARD constexpr launch
+    operator&(
+        launch _Left,
+        launch _Right) noexcept
+    {
+        return static_cast<launch>(static_cast<int>(_Left) & static_cast<int>(_Right));
+    }
+
+    _RTCPP_NODISCARD constexpr launch
+    operator|(
+        launch _Left,
+        launch _Right) noexcept
+    {
+        return static_cast<launch>(static_cast<int>(_Left) | static_cast<int>(_Right));
+    }
+
+    _RTCPP_NODISCARD constexpr launch
+    operator^(
+        launch _Left,
+        launch _Right) noexcept
+    {
+        return static_cast<launch>(static_cast<int>(_Left) ^ static_cast<int>(_Right));
+    }
+
+    _RTCPP_NODISCARD constexpr launch
+    operator~(
+        launch _Value) noexcept
+    {
+        return static_cast<launch>(~static_cast<int>(_Value) & 3);
+    }
+
+    constexpr launch &operator&=(launch &_Left, launch _Right) noexcept { return _Left = _Left & _Right; }
+    constexpr launch &operator|=(launch &_Left, launch _Right) noexcept { return _Left = _Left | _Right; }
+    constexpr launch &operator^=(launch &_Left, launch _Right) noexcept { return _Left = _Left ^ _Right; }
+
+    enum class future_status
+    {
+        ready,
+        timeout,
+        deferred
+    };
+
+    template <>
+    struct is_error_code_enum<future_errc> : true_type
+    {
+    };
+
+    _RTCPP_NODISCARD const error_category &future_category() noexcept;
+
+    _RTCPP_NODISCARD inline error_code
+    make_error_code(
+        future_errc _Code) noexcept
+    {
+        return error_code(static_cast<int>(_Code), future_category());
+    }
+
+    _RTCPP_NODISCARD inline error_condition
+    make_error_condition(
+        future_errc _Code) noexcept
+    {
+        return error_condition(static_cast<int>(_Code), future_category());
+    }
+
+    class future_error : public logic_error
+    {
+    public:
+        explicit future_error(
+            future_errc _Code) : logic_error(make_error_code(_Code).message()), _Value(make_error_code(_Code))
+        {
+        }
+
+        _RTCPP_NODISCARD const error_code &code() const noexcept { return _Value; }
+
+    private:
+        error_code _Value;
+    };
+
+    template <class _Ty>
+    class future;
+
+    template <class _Ty>
+    class shared_future;
+
+    template <class _Ty>
+    class promise;
+
+    template <class _Signature>
+    class packaged_task;
+
+    /* What a shared state holds once satisfied: a value, a reference or nothing */
+    template <class _Ty>
+    class _Rt_future_storage
+    {
+    public:
+        _Rt_future_storage() noexcept
+        {
+        }
+
+        ~_Rt_future_storage()
+        {
+            if (_Has)
+                reinterpret_cast<_Ty *>(_Buffer)->~_Ty();
+        }
+
+        template <class... _Args>
+        void
+        _Emplace(
+            _Args &&..._Arguments)
+        {
+            ::new (static_cast<void *>(_Buffer)) _Ty(std::forward<_Args>(_Arguments)...);
+            _Has = true;
+        }
+
+        _RTCPP_NODISCARD _Ty &_Get() noexcept { return *reinterpret_cast<_Ty *>(_Buffer); }
+
+    private:
+        alignas(_Ty) unsigned char _Buffer[sizeof(_Ty)];
+        bool _Has = false;
+    };
+
+    template <class _Ty>
+    class _Rt_future_storage<_Ty &>
+    {
+    public:
+        void
+        _Emplace(
+            _Ty &_Target) noexcept
+        {
+            _Pointer = __builtin_addressof(_Target);
+        }
+
+        _RTCPP_NODISCARD _Ty &_Get() noexcept { return *_Pointer; }
+
+    private:
+        _Ty *_Pointer = nullptr;
+    };
+
+    template <>
+    class _Rt_future_storage<void>
+    {
+    public:
+        void
+        _Emplace() noexcept
+        {
+        }
+
+        void
+        _Get() noexcept
+        {
+        }
+    };
+
+    /*
+     * The shared state. _Satisfied means a result is stored; _Ready means waiters may see it, which the
+     * at_thread_exit forms delay until the thread ends.
+     */
+    class _Rt_future_state_base
+    {
+    public:
+        _Rt_future_state_base() noexcept = default;
+        _Rt_future_state_base(const _Rt_future_state_base &) = delete;
+        _Rt_future_state_base &operator=(const _Rt_future_state_base &) = delete;
+
+        void _Add_reference() noexcept { _References.fetch_add(1); }
+
+        void
+        _Release() noexcept
+        {
+            if (_References.fetch_sub(1) == 1)
+                _Destroy();
+        }
+
+        void
+        _Wait()
+        {
+            if (_Deferred)
+                _Start_deferred();
+
+            _Rt_srw_guard _Hold(_Lock);
+            while (!_Ready)
+                (void)_Rt_cv_wait(&_Became_ready, &_Lock, _Rt_infinite_wait, false);
+        }
+
+        template <class _Clock, class _Duration>
+        future_status
+        _Wait_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            _Rt_srw_guard _Hold(_Lock);
+
+            if (!_Ready && _Deferred)
+                return future_status::deferred;
+            return _Rt_cv_wait_until(&_Became_ready, &_Lock, _Deadline, [this] { return _Ready; }) ? future_status::ready
+                                                                                                   : future_status::timeout;
+        }
+
+        void
+        _Set_exception(
+            exception_ptr _Error,
+            bool _At_thread_exit = false)
+        {
+            if (_At_thread_exit)
+                _Arm_thread_exit();
+
+            _Rt_srw_guard _Hold(_Lock);
+            _Check_unsatisfied();
+            _Exception = std::move(_Error);
+            _Mark_satisfied(_At_thread_exit);
+        }
+
+        /* A promise or task going away unsatisfied leaves broken_promise behind */
+        void
+        _Abandon() noexcept
+        {
+            _Rt_srw_guard _Hold(_Lock);
+
+            if (_Satisfied)
+                return;
+            _Exception = std::make_exception_ptr(future_error(future_errc::broken_promise));
+            _Mark_satisfied(false);
+        }
+
+        void
+        _Mark_retrieved()
+        {
+            _Rt_srw_guard _Hold(_Lock);
+
+            if (_Retrieved)
+                _Rt_throw_future_error(static_cast<int>(future_errc::future_already_retrieved));
+            _Retrieved = true;
+        }
+
+        _RTCPP_NODISCARD bool
+        _Is_satisfied() noexcept
+        {
+            _Rt_srw_guard _Hold(_Lock);
+            return _Satisfied;
+        }
+
+        /* Valid once _Wait returned */
+        void
+        _Rethrow_if_failed() const
+        {
+            if (_Exception)
+                std::rethrow_exception(_Exception);
+        }
+
+    protected:
+        virtual ~_Rt_future_state_base() = default;
+
+        virtual void
+        _Destroy() noexcept
+        {
+            delete this;
+        }
+
+        virtual void
+        _Run_deferred()
+        {
+        }
+
+        void
+        _Check_unsatisfied() const
+        {
+            if (_Satisfied)
+                _Rt_throw_future_error(static_cast<int>(future_errc::promise_already_satisfied));
+        }
+
+        /* Caller holds _Lock */
+        void
+        _Mark_satisfied(
+            bool _At_thread_exit) noexcept
+        {
+            _Satisfied = true;
+            if (!_At_thread_exit)
+            {
+                _Ready = true;
+                _Rt_cv_notify_all(&_Became_ready);
+            }
+        }
+
+        /* Registered before the result is stored; it only publishes a result that exists by then */
+        void
+        _Arm_thread_exit()
+        {
+            _Add_reference();
+            _RTCPP_TRY
+            {
+                _Rt_at_thread_exit(&_Rt_future_state_base::_Ready_at_exit, this);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Release();
+                _RTCPP_RETHROW;
+            }
+        }
+
+        static void
+        _Ready_at_exit(
+            void *_Context)
+        {
+            _Rt_future_state_base *_State = static_cast<_Rt_future_state_base *>(_Context);
+
+            _Rt_srw_lock(&_State->_Lock);
+            if (_State->_Satisfied && !_State->_Ready)
+            {
+                _State->_Ready = true;
+                _Rt_cv_notify_all(&_State->_Became_ready);
+            }
+            _Rt_srw_unlock(&_State->_Lock);
+            _State->_Release();
+        }
+
+        void
+        _Start_deferred()
+        {
+            bool _First;
+
+            _Rt_srw_lock(&_Lock);
+            _First = !_Deferred_started;
+            _Deferred_started = true;
+            _Rt_srw_unlock(&_Lock);
+
+            if (_First)
+                _Run_deferred();
+        }
+
+        atomic<long> _References{1};
+        _Rt_srw_storage _Lock;
+        _Rt_cv_storage _Became_ready;
+        bool _Ready = false;
+        bool _Satisfied = false;
+        bool _Retrieved = false;
+        bool _Deferred = false;
+        bool _Deferred_started = false;
+        exception_ptr _Exception;
+    };
+
+    template <class _Ty>
+    class _Rt_future_state : public _Rt_future_state_base
+    {
+    public:
+        template <class... _Args>
+        void
+        _Set_value(
+            bool _At_thread_exit,
+            _Args &&..._Arguments)
+        {
+            if (_At_thread_exit)
+                _Arm_thread_exit();
+
+            _Rt_srw_guard _Hold(_Lock);
+            _Check_unsatisfied();
+            _Result._Emplace(std::forward<_Args>(_Arguments)...);
+            _Mark_satisfied(_At_thread_exit);
+        }
+
+        /* Runs _Fn and stores what it returns or throws */
+        template <class _Callable>
+        void
+        _Set_from_call(
+            _Callable &&_Fn,
+            bool _At_thread_exit = false)
+        {
+            _RTCPP_TRY
+            {
+                if constexpr (is_void_v<_Ty>)
+                {
+                    std::forward<_Callable>(_Fn)();
+                    _Set_value(_At_thread_exit);
+                }
+                else
+                {
+                    _Set_value(_At_thread_exit, std::forward<_Callable>(_Fn)());
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Set_exception(std::current_exception(), _At_thread_exit);
+            }
+        }
+
+        decltype(auto) _Value() noexcept { return _Result._Get(); }
+
+    protected:
+        _Rt_future_storage<_Ty> _Result;
+    };
+
+    /* Releases a state reference when the scope ends */
+    struct _Rt_state_release
+    {
+        _Rt_future_state_base *_State;
+
+        ~_Rt_state_release()
+        {
+            _State->_Release();
+        }
+    };
+
+    /* Common members of future and shared_future */
+    template <class _Ty>
+    class _Rt_future_base
+    {
+    public:
+        _RTCPP_NODISCARD bool valid() const noexcept { return _State != nullptr; }
+
+        void
+        wait() const
+        {
+            _Checked()->_Wait();
+        }
+
+        template <class _Rep, class _Period>
+        future_status
+        wait_for(
+            const chrono::duration<_Rep, _Period> &_Rel) const
+        {
+            return _Checked()->_Wait_until(_Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Clock, class _Duration>
+        future_status
+        wait_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline) const
+        {
+            return _Checked()->_Wait_until(_Deadline);
+        }
+
+    protected:
+        _Rt_future_base() noexcept = default;
+
+        explicit _Rt_future_base(
+            _Rt_future_state<_Ty> *_Shared) noexcept : _State(_Shared)
+        {
+        }
+
+        _Rt_future_state<_Ty> *
+        _Checked() const
+        {
+            if (!_State)
+                _Rt_throw_future_error(static_cast<int>(future_errc::no_state));
+            return _State;
+        }
+
+        _Rt_future_state<_Ty> *_State = nullptr;
+    };
+
+    template <class _Ty>
+    class future : public _Rt_future_base<_Ty>
+    {
+        using _Base = _Rt_future_base<_Ty>;
+
+    public:
+        future() noexcept = default;
+
+        future(
+            future &&_Other) noexcept : _Base(std::exchange(_Other._State, nullptr))
+        {
+        }
+
+        future &
+        operator=(
+            future &&_Other) noexcept
+        {
+            future(std::move(_Other))._Swap(*this);
+            return *this;
+        }
+
+        future(const future &) = delete;
+        future &operator=(const future &) = delete;
+
+        ~future()
+        {
+            if (this->_State)
+                this->_State->_Release();
+        }
+
+        _RTCPP_NODISCARD shared_future<_Ty> share() noexcept;
+
+        /* Leaves the future invalid; the reference it held goes away with the scope */
+        _Ty
+        get()
+        {
+            _Rt_future_state<_Ty> *_Shared = this->_Checked();
+            _Rt_state_release _Drop{_Shared};
+
+            this->_State = nullptr;
+            _Shared->_Wait();
+            _Shared->_Rethrow_if_failed();
+            if constexpr (is_void_v<_Ty>)
+                return;
+            else if constexpr (is_reference_v<_Ty>)
+                return _Shared->_Value();
+            else
+                return static_cast<_Ty &&>(_Shared->_Value());
+        }
+
+        explicit future(
+            _Rt_future_state<_Ty> *_Shared) noexcept : _Base(_Shared)
+        {
+        }
+
+        _Rt_future_state<_Ty> *_Rt_detach() noexcept { return std::exchange(this->_State, nullptr); }
+
+    private:
+        void
+        _Swap(
+            future &_Other) noexcept
+        {
+            std::swap(this->_State, _Other._State);
+        }
+    };
+
+    template <class _Ty>
+    class shared_future : public _Rt_future_base<_Ty>
+    {
+        using _Base = _Rt_future_base<_Ty>;
+
+    public:
+        shared_future() noexcept = default;
+
+        shared_future(
+            const shared_future &_Other) noexcept : _Base(_Other._State)
+        {
+            if (this->_State)
+                this->_State->_Add_reference();
+        }
+
+        shared_future(
+            future<_Ty> &&_Other) noexcept : _Base(_Other._Rt_detach())
+        {
+        }
+
+        shared_future(
+            shared_future &&_Other) noexcept : _Base(std::exchange(_Other._State, nullptr))
+        {
+        }
+
+        ~shared_future()
+        {
+            if (this->_State)
+                this->_State->_Release();
+        }
+
+        shared_future &
+        operator=(
+            const shared_future &_Other) noexcept
+        {
+            shared_future(_Other)._Swap(*this);
+            return *this;
+        }
+
+        shared_future &
+        operator=(
+            shared_future &&_Other) noexcept
+        {
+            shared_future(std::move(_Other))._Swap(*this);
+            return *this;
+        }
+
+        decltype(auto)
+        get() const
+        {
+            _Rt_future_state<_Ty> *_Shared = this->_Checked();
+
+            _Shared->_Wait();
+            _Shared->_Rethrow_if_failed();
+            if constexpr (is_void_v<_Ty>)
+                return;
+            else if constexpr (is_reference_v<_Ty>)
+                return static_cast<_Ty>(_Shared->_Value());
+            else
+                return static_cast<const _Ty &>(_Shared->_Value());
+        }
+
+    private:
+        void
+        _Swap(
+            shared_future &_Other) noexcept
+        {
+            std::swap(this->_State, _Other._State);
+        }
+    };
+
+    template <class _Ty>
+    shared_future<_Ty>
+    future<_Ty>::share() noexcept
+    {
+        return shared_future<_Ty>(std::move(*this));
+    }
+
+    /* A state made through a user allocator frees itself with a rebound copy of it */
+    template <class _Ty, class _Alloc>
+    class _Rt_future_state_alloc : public _Rt_future_state<_Ty>
+    {
+        using _Self_alloc = typename allocator_traits<_Alloc>::template rebind_alloc<_Rt_future_state_alloc>;
+
+    public:
+        explicit _Rt_future_state_alloc(
+            const _Alloc &_Allocator) : _Owner(_Allocator)
+        {
+        }
+
+        static _Rt_future_state<_Ty> *
+        _Create(
+            const _Alloc &_Allocator)
+        {
+            _Self_alloc _Rebound(_Allocator);
+            _Rt_future_state_alloc *_Memory = allocator_traits<_Self_alloc>::allocate(_Rebound, 1);
+
+            _RTCPP_TRY
+            {
+                ::new (static_cast<void *>(_Memory)) _Rt_future_state_alloc(_Allocator);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                allocator_traits<_Self_alloc>::deallocate(_Rebound, _Memory, 1);
+                _RTCPP_RETHROW;
+            }
+            return _Memory;
+        }
+
+    protected:
+        void
+        _Destroy() noexcept override
+        {
+            _Self_alloc _Rebound(_Owner);
+
+            this->~_Rt_future_state_alloc();
+            allocator_traits<_Self_alloc>::deallocate(_Rebound, this, 1);
+        }
+
+    private:
+        _Self_alloc _Owner;
+    };
+
+    /* Everything promise does apart from set_value, which differs for R, R& and void */
+    template <class _Ty>
+    class _Rt_promise_base
+    {
+    public:
+        _Rt_promise_base() : _State(new _Rt_future_state<_Ty>)
+        {
+        }
+
+        template <class _Alloc>
+        _Rt_promise_base(
+            allocator_arg_t,
+            const _Alloc &_Allocator) : _State(_Rt_future_state_alloc<_Ty, _Alloc>::_Create(_Allocator))
+        {
+        }
+
+        _Rt_promise_base(
+            _Rt_promise_base &&_Other) noexcept : _State(std::exchange(_Other._State, nullptr))
+        {
+        }
+
+        _Rt_promise_base(const _Rt_promise_base &) = delete;
+        _Rt_promise_base &operator=(const _Rt_promise_base &) = delete;
+
+        ~_Rt_promise_base()
+        {
+            if (_State)
+            {
+                _State->_Abandon();
+                _State->_Release();
+            }
+        }
+
+        _RTCPP_NODISCARD future<_Ty>
+        get_future()
+        {
+            _Checked()->_Mark_retrieved();
+            _State->_Add_reference();
+            return future<_Ty>(_State);
+        }
+
+        void
+        set_exception(
+            exception_ptr _Error)
+        {
+            _Checked()->_Set_exception(std::move(_Error));
+        }
+
+        void
+        set_exception_at_thread_exit(
+            exception_ptr _Error)
+        {
+            _Checked()->_Set_exception(std::move(_Error), true);
+        }
+
+    protected:
+        void
+        _Swap(
+            _Rt_promise_base &_Other) noexcept
+        {
+            std::swap(_State, _Other._State);
+        }
+
+        _Rt_future_state<_Ty> *
+        _Checked() const
+        {
+            if (!_State)
+                _Rt_throw_future_error(static_cast<int>(future_errc::no_state));
+            return _State;
+        }
+
+        _Rt_future_state<_Ty> *_State;
+    };
+
+    template <class _Ty>
+    class promise : public _Rt_promise_base<_Ty>
+    {
+        using _Base = _Rt_promise_base<_Ty>;
+
+    public:
+        using _Base::_Base;
+
+        promise() = default;
+        promise(promise &&) noexcept = default;
+
+        promise &
+        operator=(
+            promise &&_Other) noexcept
+        {
+            promise(std::move(_Other)).swap(*this);
+            return *this;
+        }
+
+        void
+        swap(
+            promise &_Other) noexcept
+        {
+            this->_Swap(_Other);
+        }
+
+        void
+        set_value(
+            const _Ty &_Value)
+        {
+            this->_Checked()->_Set_value(false, _Value);
+        }
+
+        void
+        set_value(
+            _Ty &&_Value)
+        {
+            this->_Checked()->_Set_value(false, std::move(_Value));
+        }
+
+        void
+        set_value_at_thread_exit(
+            const _Ty &_Value)
+        {
+            this->_Checked()->_Set_value(true, _Value);
+        }
+
+        void
+        set_value_at_thread_exit(
+            _Ty &&_Value)
+        {
+            this->_Checked()->_Set_value(true, std::move(_Value));
+        }
+    };
+
+    template <class _Ty>
+    class promise<_Ty &> : public _Rt_promise_base<_Ty &>
+    {
+        using _Base = _Rt_promise_base<_Ty &>;
+
+    public:
+        using _Base::_Base;
+
+        promise() = default;
+        promise(promise &&) noexcept = default;
+
+        promise &
+        operator=(
+            promise &&_Other) noexcept
+        {
+            promise(std::move(_Other)).swap(*this);
+            return *this;
+        }
+
+        void
+        swap(
+            promise &_Other) noexcept
+        {
+            this->_Swap(_Other);
+        }
+
+        void
+        set_value(
+            _Ty &_Value)
+        {
+            this->_Checked()->_Set_value(false, _Value);
+        }
+
+        void
+        set_value_at_thread_exit(
+            _Ty &_Value)
+        {
+            this->_Checked()->_Set_value(true, _Value);
+        }
+    };
+
+    template <>
+    class promise<void> : public _Rt_promise_base<void>
+    {
+        using _Base = _Rt_promise_base<void>;
+
+    public:
+        using _Base::_Base;
+
+        promise() = default;
+        promise(promise &&) noexcept = default;
+
+        promise &
+        operator=(
+            promise &&_Other) noexcept
+        {
+            promise(std::move(_Other)).swap(*this);
+            return *this;
+        }
+
+        void
+        swap(
+            promise &_Other) noexcept
+        {
+            this->_Swap(_Other);
+        }
+
+        void set_value() { this->_Checked()->_Set_value(false); }
+        void set_value_at_thread_exit() { this->_Checked()->_Set_value(true); }
+    };
+
+    template <class _Ty>
+    void
+    swap(
+        promise<_Ty> &_Left,
+        promise<_Ty> &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Alloc>
+    struct uses_allocator<promise<_Ty>, _Alloc> : true_type
+    {
+    };
+
+    /* packaged_task state: the stored callable sits beside the result */
+    template <class _Result, class... _Args>
+    class _Rt_task_state_base : public _Rt_future_state<_Result>
+    {
+    public:
+        virtual _Result _Call(_Args &&..._Arguments) = 0;
+        virtual _Rt_task_state_base *_Renew() = 0;
+    };
+
+    template <class _Callable, class _Result, class... _Args>
+    class _Rt_task_state : public _Rt_task_state_base<_Result, _Args...>
+    {
+    public:
+        template <class _Init>
+        explicit _Rt_task_state(
+            _Init &&_Fn) : _Target(std::forward<_Init>(_Fn))
+        {
+        }
+
+        _Result
+        _Call(
+            _Args &&..._Arguments) override
+        {
+            if constexpr (is_void_v<_Result>)
+                (void)std::invoke(_Target, std::forward<_Args>(_Arguments)...);
+            else
+                return std::invoke(_Target, std::forward<_Args>(_Arguments)...);
+        }
+
+        _Rt_task_state_base<_Result, _Args...> *
+        _Renew() override
+        {
+            return new _Rt_task_state(std::move(_Target));
+        }
+
+    private:
+        _Callable _Target;
+    };
+
+    template <class _Result, class... _Args>
+    class packaged_task<_Result(_Args...)>
+    {
+        using _State_base = _Rt_task_state_base<_Result, _Args...>;
+
+    public:
+        packaged_task() noexcept = default;
+
+        template <class _Callable>
+            requires(!is_same_v<remove_cvref_t<_Callable>, packaged_task>)
+        explicit packaged_task(
+            _Callable &&_Fn)
+            : _State(new _Rt_task_state<decay_t<_Callable>, _Result, _Args...>(std::forward<_Callable>(_Fn)))
+        {
+            static_assert(is_invocable_r_v<_Result, decay_t<_Callable> &, _Args...>, "packaged_task callable has the wrong signature");
+        }
+
+        packaged_task(const packaged_task &) = delete;
+        packaged_task &operator=(const packaged_task &) = delete;
+
+        packaged_task(
+            packaged_task &&_Other) noexcept : _State(std::exchange(_Other._State, nullptr))
+        {
+        }
+
+        packaged_task &
+        operator=(
+            packaged_task &&_Other) noexcept
+        {
+            packaged_task(std::move(_Other)).swap(*this);
+            return *this;
+        }
+
+        ~packaged_task()
+        {
+            if (_State)
+            {
+                _State->_Abandon();
+                _State->_Release();
+            }
+        }
+
+        void
+        swap(
+            packaged_task &_Other) noexcept
+        {
+            std::swap(_State, _Other._State);
+        }
+
+        _RTCPP_NODISCARD bool valid() const noexcept { return _State != nullptr; }
+
+        _RTCPP_NODISCARD future<_Result>
+        get_future()
+        {
+            _Checked()->_Mark_retrieved();
+            _State->_Add_reference();
+            return future<_Result>(_State);
+        }
+
+        void
+        operator()(
+            _Args... _Arguments)
+        {
+            _Run(false, std::forward<_Args>(_Arguments)...);
+        }
+
+        void
+        make_ready_at_thread_exit(
+            _Args... _Arguments)
+        {
+            _Run(true, std::forward<_Args>(_Arguments)...);
+        }
+
+        void
+        reset()
+        {
+            _State_base *_Fresh = _Checked()->_Renew();
+
+            _State->_Abandon();
+            _State->_Release();
+            _State = _Fresh;
+        }
+
+    private:
+        void
+        _Run(
+            bool _At_thread_exit,
+            _Args &&..._Arguments)
+        {
+            _State_base *_Shared = _Checked();
+
+            if (_Shared->_Is_satisfied())
+                _Rt_throw_future_error(static_cast<int>(future_errc::promise_already_satisfied));
+            _Shared->_Set_from_call([&]() -> _Result { return _Shared->_Call(std::forward<_Args>(_Arguments)...); }, _At_thread_exit);
+        }
+
+        _State_base *
+        _Checked() const
+        {
+            if (!_State)
+                _Rt_throw_future_error(static_cast<int>(future_errc::no_state));
+            return _State;
+        }
+
+        _State_base *_State = nullptr;
+    };
+
+    template <class _Result, class... _Args>
+    void
+    swap(
+        packaged_task<_Result(_Args...)> &_Left,
+        packaged_task<_Result(_Args...)> &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+
+    /* Signature of a callable object's single operator(), for the packaged_task deduction guide */
+    template <class _Member>
+    struct _Rt_call_signature
+    {
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...)> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) const> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) &> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) const &> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) noexcept> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) const noexcept> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) & noexcept> { using type = _Result(_Args...); };
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_call_signature<_Result (_Class::*)(_Args...) const & noexcept> { using type = _Result(_Args...); };
+
+    template <class _Result, class... _Args>
+    packaged_task(_Result (*)(_Args...)) -> packaged_task<_Result(_Args...)>;
+
+    template <class _Callable>
+    packaged_task(_Callable) -> packaged_task<typename _Rt_call_signature<decltype(&_Callable::operator())>::type>;
+
+    /* async */
+
+    template <class _Ty>
+    class _Rt_async_state : public _Rt_future_state<_Ty>
+    {
+    public:
+        thread _Worker;
+
+    protected:
+        /* The last future blocks until the worker is done */
+        void
+        _Destroy() noexcept override
+        {
+            if (_Worker.joinable())
+            {
+                if (_Worker.get_id() == this_thread::get_id())
+                    _Worker.detach();
+                else
+                    _Worker.join();
+            }
+            delete this;
+        }
+    };
+
+    template <class _Ty, class _Tuple>
+    class _Rt_deferred_state : public _Rt_future_state<_Ty>
+    {
+    public:
+        template <class... _Values>
+        explicit _Rt_deferred_state(
+            _Values &&..._Arguments) : _Stored(std::forward<_Values>(_Arguments)...)
+        {
+            this->_Deferred = true;
+        }
+
+    protected:
+        void
+        _Run_deferred() override
+        {
+            this->_Set_from_call([this]() -> _Ty {
+                return std::apply([](auto &&..._Values) -> _Ty { return std::invoke(static_cast<decltype(_Values) &&>(_Values)...); },
+                                  std::move(_Stored));
+            });
+        }
+
+    private:
+        _Tuple _Stored;
+    };
+
+    template <class _Ty, class _Callable, class... _Args>
+    void
+    _Rt_async_body(
+        _Rt_future_state<_Ty> *_State,
+        _Callable &&_Fn,
+        _Args &&..._Arguments)
+    {
+        _State->_Set_from_call([&]() -> _Ty { return std::invoke(std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...); });
+    }
+
+    template <class _Callable, class... _Args>
+    _RTCPP_NODISCARD future<invoke_result_t<decay_t<_Callable>, decay_t<_Args>...>>
+    async(
+        launch _Policy,
+        _Callable &&_Fn,
+        _Args &&..._Arguments)
+    {
+        using _Result = invoke_result_t<decay_t<_Callable>, decay_t<_Args>...>;
+
+        if ((_Policy & launch::async) == launch::async)
+        {
+            _Rt_async_state<_Result> *_State = new _Rt_async_state<_Result>;
+            future<_Result> _Owner(_State);
+
+            /* The state must not be freed by a failed start while the future still points at it */
+            _State->_Worker = thread(&_Rt_async_body<_Result, decay_t<_Callable>, decay_t<_Args>...>, static_cast<_Rt_future_state<_Result> *>(_State),
+                                     std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...);
+            return _Owner;
+        }
+
+        using _Tuple = tuple<decay_t<_Callable>, decay_t<_Args>...>;
+        return future<_Result>(new _Rt_deferred_state<_Result, _Tuple>(std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...));
+    }
+
+    template <class _Callable, class... _Args>
+    _RTCPP_NODISCARD future<invoke_result_t<decay_t<_Callable>, decay_t<_Args>...>>
+    async(
+        _Callable &&_Fn,
+        _Args &&..._Arguments)
+    {
+        return std::async(launch::async | launch::deferred, std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...);
+    }
+}

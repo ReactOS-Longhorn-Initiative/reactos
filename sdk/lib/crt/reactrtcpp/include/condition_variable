@@ -1,0 +1,349 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <condition_variable>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/sync.h>
+#include <chrono>
+#include <memory>
+#include <mutex>
+#include <stop_token>
+
+namespace std
+{
+    enum class cv_status
+    {
+        no_timeout,
+        timeout
+    };
+
+    /* Sleeps directly on the slim lock inside std::mutex */
+    class condition_variable
+    {
+    public:
+        using native_handle_type = void *;
+
+        constexpr condition_variable() noexcept = default;
+        ~condition_variable() = default;
+        condition_variable(const condition_variable &) = delete;
+        condition_variable &operator=(const condition_variable &) = delete;
+
+        void notify_one() noexcept { _Rt_cv_notify_one(&_Cv); }
+        void notify_all() noexcept { _Rt_cv_notify_all(&_Cv); }
+
+        void
+        wait(
+            unique_lock<mutex> &_Lock)
+        {
+            (void)_Rt_cv_wait(&_Cv, _Lock.mutex()->_Rt_lock(), _Rt_infinite_wait, false);
+        }
+
+        template <class _Pred>
+        void
+        wait(
+            unique_lock<mutex> &_Lock,
+            _Pred _Done)
+        {
+            while (!_Done())
+                wait(_Lock);
+        }
+
+        template <class _Clock, class _Duration>
+        cv_status
+        wait_until(
+            unique_lock<mutex> &_Lock,
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            const auto _Now = _Clock::now();
+
+            if (_Now >= _Deadline)
+                return cv_status::timeout;
+
+            /* A wake counts as no_timeout even if spurious; a timeout is confirmed against the clock */
+            if (_Rt_cv_wait(&_Cv, _Lock.mutex()->_Rt_lock(), _Rt_wait_milliseconds(_Deadline - _Now), false))
+                return cv_status::no_timeout;
+            return _Clock::now() >= _Deadline ? cv_status::timeout : cv_status::no_timeout;
+        }
+
+        template <class _Clock, class _Duration, class _Pred>
+        bool
+        wait_until(
+            unique_lock<mutex> &_Lock,
+            const chrono::time_point<_Clock, _Duration> &_Deadline,
+            _Pred _Done)
+        {
+            while (!_Done())
+            {
+                if (wait_until(_Lock, _Deadline) == cv_status::timeout)
+                    return _Done();
+            }
+            return true;
+        }
+
+        template <class _Rep, class _Period>
+        cv_status
+        wait_for(
+            unique_lock<mutex> &_Lock,
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return wait_until(_Lock, _Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Rep, class _Period, class _Pred>
+        bool
+        wait_for(
+            unique_lock<mutex> &_Lock,
+            const chrono::duration<_Rep, _Period> &_Rel,
+            _Pred _Done)
+        {
+            return wait_until(_Lock, _Rt_steady_deadline(_Rel), static_cast<_Pred &&>(_Done));
+        }
+
+        _RTCPP_NODISCARD native_handle_type native_handle() noexcept { return &_Cv; }
+
+    private:
+        _Rt_cv_storage _Cv;
+    };
+
+    /*
+     * condition_variable_any keeps its own slim lock and condition variable in a shared block. A waiter
+     * holds a reference while it sleeps, so destroying the object right after notify_all is safe.
+     */
+    struct _Rt_cv_any_state
+    {
+        _Rt_srw_storage _Lock;
+        _Rt_cv_storage _Cv;
+    };
+
+    /* Drops a held slim lock on scope exit unless _Release already did */
+    struct _Rt_srw_release
+    {
+        _Rt_srw_storage *_Held;
+
+        void
+        _Release() noexcept
+        {
+            _Rt_srw_unlock(_Held);
+            _Held = nullptr;
+        }
+
+        ~_Rt_srw_release()
+        {
+            if (_Held)
+                _Rt_srw_unlock(_Held);
+        }
+    };
+
+    /* Relocks the user lock on every exit path once it has been dropped */
+    template <class _Lock>
+    struct _Rt_relock
+    {
+        _Lock &_Target;
+
+        ~_Rt_relock()
+        {
+            _Target.lock();
+        }
+    };
+
+    class condition_variable_any
+    {
+    public:
+        condition_variable_any() : _State(std::make_shared<_Rt_cv_any_state>())
+        {
+        }
+
+        ~condition_variable_any() = default;
+        condition_variable_any(const condition_variable_any &) = delete;
+        condition_variable_any &operator=(const condition_variable_any &) = delete;
+
+        void
+        notify_one() noexcept
+        {
+            _Rt_srw_lock(&_State->_Lock);
+            _Rt_cv_notify_one(&_State->_Cv);
+            _Rt_srw_unlock(&_State->_Lock);
+        }
+
+        void
+        notify_all() noexcept
+        {
+            _Rt_srw_lock(&_State->_Lock);
+            _Rt_cv_notify_all(&_State->_Cv);
+            _Rt_srw_unlock(&_State->_Lock);
+        }
+
+        template <class _Lock>
+        void
+        wait(
+            _Lock &_User)
+        {
+            (void)_Wait_for_ms(_User, _Rt_infinite_wait);
+        }
+
+        template <class _Lock, class _Pred>
+        void
+        wait(
+            _Lock &_User,
+            _Pred _Done)
+        {
+            while (!_Done())
+                wait(_User);
+        }
+
+        template <class _Lock, class _Clock, class _Duration>
+        cv_status
+        wait_until(
+            _Lock &_User,
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            const auto _Now = _Clock::now();
+
+            if (_Now >= _Deadline)
+                return cv_status::timeout;
+            if (_Wait_for_ms(_User, _Rt_wait_milliseconds(_Deadline - _Now)))
+                return cv_status::no_timeout;
+            return _Clock::now() >= _Deadline ? cv_status::timeout : cv_status::no_timeout;
+        }
+
+        template <class _Lock, class _Clock, class _Duration, class _Pred>
+        bool
+        wait_until(
+            _Lock &_User,
+            const chrono::time_point<_Clock, _Duration> &_Deadline,
+            _Pred _Done)
+        {
+            while (!_Done())
+            {
+                if (wait_until(_User, _Deadline) == cv_status::timeout)
+                    return _Done();
+            }
+            return true;
+        }
+
+        template <class _Lock, class _Rep, class _Period>
+        cv_status
+        wait_for(
+            _Lock &_User,
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return wait_until(_User, _Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Lock, class _Rep, class _Period, class _Pred>
+        bool
+        wait_for(
+            _Lock &_User,
+            const chrono::duration<_Rep, _Period> &_Rel,
+            _Pred _Done)
+        {
+            return wait_until(_User, _Rt_steady_deadline(_Rel), static_cast<_Pred &&>(_Done));
+        }
+
+        /* Interruptible waits: a stop request wakes the waiter through a stop_callback */
+        template <class _Lock, class _Pred>
+        bool
+        wait(
+            _Lock &_User,
+            stop_token _Token,
+            _Pred _Done)
+        {
+            return _Wait_stoppable(_User, _Token, _Done, (chrono::steady_clock::time_point::max)());
+        }
+
+        template <class _Lock, class _Clock, class _Duration, class _Pred>
+        bool
+        wait_until(
+            _Lock &_User,
+            stop_token _Token,
+            const chrono::time_point<_Clock, _Duration> &_Deadline,
+            _Pred _Done)
+        {
+            return _Wait_stoppable(_User, _Token, _Done, _Deadline);
+        }
+
+        template <class _Lock, class _Rep, class _Period, class _Pred>
+        bool
+        wait_for(
+            _Lock &_User,
+            stop_token _Token,
+            const chrono::duration<_Rep, _Period> &_Rel,
+            _Pred _Done)
+        {
+            return _Wait_stoppable(_User, _Token, _Done, _Rt_steady_deadline(_Rel));
+        }
+
+    private:
+        /* Drops the user lock only once the internal lock is held, so no notify slips between */
+        template <class _Lock>
+        bool
+        _Wait_for_ms(
+            _Lock &_User,
+            unsigned long _Milliseconds)
+        {
+            const shared_ptr<_Rt_cv_any_state> _Keep = _State;
+            bool _Woken;
+
+            _Rt_srw_lock(&_Keep->_Lock);
+            {
+                _Rt_srw_release _Internal{&_Keep->_Lock};
+                _User.unlock();
+                _Rt_relock<_Lock> _Relock{_User};
+                _Woken = _Rt_cv_wait(&_Keep->_Cv, &_Keep->_Lock, _Milliseconds, false);
+                _Internal._Release();
+            }
+            return _Woken;
+        }
+
+        template <class _Lock, class _Pred, class _Clock, class _Duration>
+        bool
+        _Wait_stoppable(
+            _Lock &_User,
+            const stop_token &_Token,
+            _Pred &_Done,
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            const shared_ptr<_Rt_cv_any_state> _Keep = _State;
+            _Rt_cv_any_state *_Raw = _Keep.get();
+            auto _Wake = [_Raw]() noexcept {
+                _Rt_srw_lock(&_Raw->_Lock);
+                _Rt_cv_notify_all(&_Raw->_Cv);
+                _Rt_srw_unlock(&_Raw->_Lock);
+            };
+            stop_callback<decltype(_Wake)> _On_stop(_Token, _Wake);
+
+            while (!_Done())
+            {
+                const auto _Now = _Clock::now();
+                if (_Now >= _Deadline)
+                    return _Done();
+
+                /* The stop check sits under the internal lock, the same lock the callback takes */
+                _Rt_srw_lock(&_Keep->_Lock);
+                if (_Token.stop_requested())
+                {
+                    _Rt_srw_unlock(&_Keep->_Lock);
+                    return _Done();
+                }
+                {
+                    _Rt_srw_release _Internal{&_Keep->_Lock};
+                    _User.unlock();
+                    _Rt_relock<_Lock> _Relock{_User};
+                    (void)_Rt_cv_wait(&_Keep->_Cv, &_Keep->_Lock, _Rt_wait_milliseconds(_Deadline - _Now), false);
+                    _Internal._Release();
+                }
+            }
+            return true;
+        }
+
+        shared_ptr<_Rt_cv_any_state> _State;
+    };
+
+    /* Unlocks and notifies when the calling thread exits */
+    void notify_all_at_thread_exit(condition_variable &_Cond, unique_lock<mutex> _Lock);
+}

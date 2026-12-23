@@ -1,0 +1,947 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <sstream>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <istream>
+#include <memory>
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    /* What qualifies as an allocator for the str(allocator) members */
+    template <class _Ty>
+    concept _Rt_allocator_like = requires(_Ty &_Alloc_value) {
+        typename _Ty::value_type;
+        _Alloc_value.allocate(size_t{});
+    };
+
+    /*
+     * The string is the buffer: its size is the whole buffer and only [data, high water mark) is
+     * content. Positions are kept as pointers into it and rebuilt from offsets when it moves.
+     */
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_stringbuf : public basic_streambuf<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+        using allocator_type = _Alloc;
+
+        basic_stringbuf() : basic_stringbuf(ios_base::in | ios_base::out)
+        {
+        }
+
+        explicit basic_stringbuf(
+            ios_base::openmode _Which) : _Mode(_Which), _High(nullptr)
+        {
+            _Rt_init(0);
+        }
+
+        explicit basic_stringbuf(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text,
+            ios_base::openmode _Which = ios_base::in | ios_base::out) : _Mode(_Which), _Str(_Text), _High(nullptr)
+        {
+            _Rt_init(_Str.size());
+        }
+
+        explicit basic_stringbuf(
+            const _Alloc &_Allocator) : basic_stringbuf(ios_base::in | ios_base::out, _Allocator)
+        {
+        }
+
+        basic_stringbuf(
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : _Mode(_Which), _Str(_Allocator), _High(nullptr)
+        {
+            _Rt_init(0);
+        }
+
+        explicit basic_stringbuf(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text,
+            ios_base::openmode _Which = ios_base::in | ios_base::out) : _Mode(_Which), _Str(std::move(_Text)), _High(nullptr)
+        {
+            _Rt_init(_Str.size());
+        }
+
+        template <class _Salloc>
+        basic_stringbuf(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            const _Alloc &_Allocator) : basic_stringbuf(_Text, ios_base::in | ios_base::out, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+        basic_stringbuf(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : _Mode(_Which), _Str(_Text.data(), _Text.size(), _Allocator), _High(nullptr)
+        {
+            _Rt_init(_Str.size());
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        explicit basic_stringbuf(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which = ios_base::in | ios_base::out) : _Mode(_Which), _Str(_Text.data(), _Text.size()), _High(nullptr)
+        {
+            _Rt_init(_Str.size());
+        }
+
+        basic_stringbuf(const basic_stringbuf &) = delete;
+
+        basic_stringbuf(
+            basic_stringbuf &&_Other) : basic_streambuf<_Elem, _Traits>(_Other), _Mode(_Other._Mode), _High(nullptr)
+        {
+            const _Rt_marks _Marks = _Other._Rt_save();
+            _Str = std::move(_Other._Str);
+            _Rt_restore(_Marks);
+            _Other._Rt_reset();
+        }
+
+        basic_stringbuf(
+            basic_stringbuf &&_Other,
+            const _Alloc &_Allocator) : basic_streambuf<_Elem, _Traits>(_Other), _Mode(_Other._Mode), _Str(_Allocator), _High(nullptr)
+        {
+            const _Rt_marks _Marks = _Other._Rt_save();
+            _Str = std::move(_Other._Str);
+            _Rt_restore(_Marks);
+            _Other._Rt_reset();
+        }
+
+        ~basic_stringbuf() override = default;
+
+        basic_stringbuf &operator=(const basic_stringbuf &) = delete;
+
+        basic_stringbuf &
+        operator=(
+            basic_stringbuf &&_Other)
+        {
+            if (this != &_Other)
+            {
+                const _Rt_marks _Marks = _Other._Rt_save();
+                basic_streambuf<_Elem, _Traits>::operator=(_Other);
+                _Mode = _Other._Mode;
+                _Str = std::move(_Other._Str);
+                _Rt_restore(_Marks);
+                _Other._Rt_reset();
+            }
+            return *this;
+        }
+
+        void
+        swap(
+            basic_stringbuf &_Other) noexcept(allocator_traits<_Alloc>::propagate_on_container_swap::value ||
+                                              allocator_traits<_Alloc>::is_always_equal::value)
+        {
+            const _Rt_marks _Mine = _Rt_save();
+            const _Rt_marks _Theirs = _Other._Rt_save();
+
+            basic_streambuf<_Elem, _Traits>::swap(_Other);
+            std::swap(_Mode, _Other._Mode);
+            _Str.swap(_Other._Str);
+            _Rt_restore(_Theirs);
+            _Other._Rt_restore(_Mine);
+        }
+
+        _RTCPP_NODISCARD allocator_type get_allocator() const noexcept { return _Str.get_allocator(); }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc>
+        str() const &
+        {
+            const basic_string_view<_Elem, _Traits> _Content = view();
+            return basic_string<_Elem, _Traits, _Alloc>(_Content.data(), _Content.size(), _Str.get_allocator());
+        }
+
+        template <class _Salloc>
+            requires _Rt_allocator_like<_Salloc>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Salloc>
+        str(
+            const _Salloc &_Allocator) const
+        {
+            const basic_string_view<_Elem, _Traits> _Content = view();
+            return basic_string<_Elem, _Traits, _Salloc>(_Content.data(), _Content.size(), _Allocator);
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc>
+        str() &&
+        {
+            const basic_string_view<_Elem, _Traits> _Content = view();
+            const size_t _Offset = _Content.empty() ? 0 : static_cast<size_t>(_Content.data() - _Str.data());
+            basic_string<_Elem, _Traits, _Alloc> _Result = std::move(_Str);
+
+            _Result.resize(_Offset + _Content.size());
+            if (_Offset)
+                _Result.erase(0, _Offset);
+            _Str.clear();
+            _Rt_init(0);
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD basic_string_view<_Elem, _Traits>
+        view() const noexcept
+        {
+            if (_Mode & ios_base::out)
+            {
+                if (!this->pbase())
+                    return basic_string_view<_Elem, _Traits>();
+                _Elem *const _End = _High && _High > this->pptr() ? _High : this->pptr();
+                return basic_string_view<_Elem, _Traits>(this->pbase(), static_cast<size_t>(_End - this->pbase()));
+            }
+            if ((_Mode & ios_base::in) && this->eback())
+                return basic_string_view<_Elem, _Traits>(this->eback(), static_cast<size_t>(this->egptr() - this->eback()));
+            return basic_string_view<_Elem, _Traits>();
+        }
+
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text)
+        {
+            _Str = _Text;
+            _Rt_init(_Str.size());
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text)
+        {
+            _Str.assign(_Text.data(), _Text.size());
+            _Rt_init(_Str.size());
+        }
+
+        void
+        str(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text)
+        {
+            _Str = std::move(_Text);
+            _Rt_init(_Str.size());
+        }
+
+    protected:
+        int_type
+        underflow() override
+        {
+            if (!(_Mode & ios_base::in) || !this->gptr())
+                return _Traits::eof();
+
+            _Rt_update_high();
+            if (_High && this->egptr() < _High)
+                this->setg(this->eback(), this->gptr(), _High);
+            if (this->gptr() < this->egptr())
+                return _Traits::to_int_type(*this->gptr());
+            return _Traits::eof();
+        }
+
+        int_type
+        pbackfail(
+            int_type _Char = _Traits::eof()) override
+        {
+            if (!this->gptr() || this->eback() >= this->gptr())
+                return _Traits::eof();
+
+            if (_Traits::eq_int_type(_Char, _Traits::eof()))
+            {
+                this->gbump(-1);
+                return _Traits::not_eof(_Char);
+            }
+            if (_Traits::eq(_Traits::to_char_type(_Char), this->gptr()[-1]))
+            {
+                this->gbump(-1);
+                return _Char;
+            }
+            if (_Mode & ios_base::out)
+            {
+                this->gbump(-1);
+                *this->gptr() = _Traits::to_char_type(_Char);
+                return _Char;
+            }
+            return _Traits::eof();
+        }
+
+        int_type
+        overflow(
+            int_type _Char = _Traits::eof()) override
+        {
+            if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                return _Traits::not_eof(_Char);
+            if (!(_Mode & ios_base::out))
+                return _Traits::eof();
+
+            if (this->pptr() == this->epptr())
+            {
+                const _Rt_marks _Marks = _Rt_save();
+                size_t _Grown = _Str.size() < 16 ? 32 : _Str.size() * 2;
+
+                if (_Grown > _Str.max_size())
+                    _Grown = _Str.max_size();
+                if (_Grown <= _Str.size())
+                    return _Traits::eof();
+
+                _RTCPP_TRY
+                {
+                    _Str.resize(_Grown);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    return _Traits::eof();
+                }
+                _Rt_restore(_Marks);
+            }
+
+            *this->pptr() = _Traits::to_char_type(_Char);
+            this->pbump(1);
+            _Rt_update_high();
+            if ((_Mode & ios_base::in) && this->egptr() < _High)
+                this->setg(this->eback(), this->gptr(), _High);
+            return _Char;
+        }
+
+        basic_streambuf<_Elem, _Traits> *
+        setbuf(
+            _Elem *,
+            streamsize) override
+        {
+            return this;
+        }
+
+        pos_type
+        seekoff(
+            off_type _Off,
+            ios_base::seekdir _Way,
+            ios_base::openmode _Which = ios_base::in | ios_base::out) override
+        {
+            const bool _In = (_Which & ios_base::in) != 0;
+            const bool _Out = (_Which & ios_base::out) != 0;
+
+            _Rt_update_high();
+            if ((!_In && !_Out) || (_In && _Out && _Way == ios_base::cur))
+                return pos_type(off_type(-1));
+
+            const off_type _Size = _High ? static_cast<off_type>(_High - _Str.data()) : 0;
+            off_type _New;
+
+            if (_Way == ios_base::beg)
+                _New = 0;
+            else if (_Way == ios_base::cur && _In)
+                _New = this->gptr() ? static_cast<off_type>(this->gptr() - this->eback()) : 0;
+            else if (_Way == ios_base::cur)
+                _New = this->pptr() ? static_cast<off_type>(this->pptr() - this->pbase()) : 0;
+            else if (_Way == ios_base::end)
+                _New = _Size;
+            else
+                return pos_type(off_type(-1));
+
+            _New += _Off;
+            if (_New < 0 || _New > _Size)
+                return pos_type(off_type(-1));
+            if ((_In && !this->gptr() && _New != 0) || (_Out && !this->pptr() && _New != 0))
+                return pos_type(off_type(-1));
+
+            if (_In && this->gptr())
+                this->setg(this->eback(), this->eback() + _New, _High > this->egptr() ? _High : this->egptr());
+            if (_Out && this->pptr())
+            {
+                this->setp(this->pbase(), this->epptr());
+                _Rt_pbump(_New);
+            }
+            return pos_type(_New);
+        }
+
+        pos_type
+        seekpos(
+            pos_type _Pos,
+            ios_base::openmode _Which = ios_base::in | ios_base::out) override
+        {
+            return seekoff(off_type(_Pos), ios_base::beg, _Which);
+        }
+
+        streamsize
+        showmanyc() override
+        {
+            if (!(_Mode & ios_base::in) || !this->gptr())
+                return -1;
+
+            _Rt_update_high();
+            if (_High && this->egptr() < _High)
+                this->setg(this->eback(), this->gptr(), _High);
+            const streamsize _Avail = static_cast<streamsize>(this->egptr() - this->gptr());
+            return _Avail > 0 ? _Avail : -1;
+        }
+
+    private:
+        /* Offsets of every position, so the pointers can be rebuilt over a new buffer */
+        struct _Rt_marks
+        {
+            ptrdiff_t _Gnext = -1;
+            ptrdiff_t _Gend = -1;
+            ptrdiff_t _Pnext = -1;
+            ptrdiff_t _High_mark = -1;
+            bool _Have_get = false;
+            bool _Have_put = false;
+        };
+
+        _Rt_marks
+        _Rt_save() const
+        {
+            _Rt_marks _Marks;
+            const _Elem *const _Base = _Str.data();
+
+            if (this->eback())
+            {
+                _Marks._Have_get = true;
+                _Marks._Gnext = this->gptr() - _Base;
+                _Marks._Gend = this->egptr() - _Base;
+            }
+            if (this->pbase())
+            {
+                _Marks._Have_put = true;
+                _Marks._Pnext = this->pptr() - _Base;
+            }
+            _Marks._High_mark = _High ? _High - _Base : 0;
+            if (_Marks._Have_put && _Marks._Pnext > _Marks._High_mark)
+                _Marks._High_mark = _Marks._Pnext;
+            return _Marks;
+        }
+
+        void
+        _Rt_restore(
+            const _Rt_marks &_Marks)
+        {
+            _Elem *const _Base = _Str.data();
+
+            _High = _Base + _Marks._High_mark;
+            if (_Marks._Have_get)
+                this->setg(_Base, _Base + _Marks._Gnext, _Base + _Marks._Gend);
+            else
+                this->setg(nullptr, nullptr, nullptr);
+            if (_Marks._Have_put)
+            {
+                this->setp(_Base, _Base + _Str.size());
+                _Rt_pbump(_Marks._Pnext);
+            }
+            else
+            {
+                this->setp(nullptr, nullptr);
+            }
+        }
+
+        void
+        _Rt_reset()
+        {
+            _Str.clear();
+            _Rt_init(0);
+        }
+
+        void
+        _Rt_pbump(
+            off_type _Count)
+        {
+            while (_Count > INT_MAX)
+            {
+                this->pbump(INT_MAX);
+                _Count -= INT_MAX;
+            }
+            this->pbump(static_cast<int>(_Count));
+        }
+
+        void
+        _Rt_update_high()
+        {
+            if (this->pptr() && (!_High || this->pptr() > _High))
+                _High = this->pptr();
+        }
+
+        /* Lays the pointers over a buffer whose first _Content characters are the text */
+        void
+        _Rt_init(
+            size_t _Content)
+        {
+            if (_Mode & ios_base::out)
+            {
+                /* Use the spare capacity as put area */
+                _Str.resize(_Str.capacity() > _Content ? _Str.capacity() : _Content);
+            }
+
+            _Elem *const _Base = _Str.data();
+            _High = _Base + _Content;
+            if (_Mode & ios_base::in)
+                this->setg(_Base, _Base, _Base + _Content);
+            else
+                this->setg(nullptr, nullptr, nullptr);
+
+            if (_Mode & ios_base::out)
+            {
+                this->setp(_Base, _Base + _Str.size());
+                if (_Mode & (ios_base::app | ios_base::ate))
+                    _Rt_pbump(static_cast<off_type>(_Content));
+            }
+            else
+            {
+                this->setp(nullptr, nullptr);
+            }
+        }
+
+        ios_base::openmode _Mode;
+        basic_string<_Elem, _Traits, _Alloc> _Str;
+        _Elem *_High;
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    void
+    swap(
+        basic_stringbuf<_Elem, _Traits, _Alloc> &_Left,
+        basic_stringbuf<_Elem, _Traits, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_istringstream : public basic_istream<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+        using allocator_type = _Alloc;
+
+        basic_istringstream() : basic_istringstream(ios_base::in)
+        {
+        }
+
+        explicit basic_istringstream(
+            ios_base::openmode _Which) : basic_istream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Which | ios_base::in)
+        {
+        }
+
+        explicit basic_istringstream(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text,
+            ios_base::openmode _Which = ios_base::in) : basic_istream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which | ios_base::in)
+        {
+        }
+
+        basic_istringstream(
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : basic_istream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Which | ios_base::in, _Allocator)
+        {
+        }
+
+        explicit basic_istringstream(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text,
+            ios_base::openmode _Which = ios_base::in)
+            : basic_istream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(std::move(_Text), _Which | ios_base::in)
+        {
+        }
+
+        template <class _Salloc>
+        basic_istringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            const _Alloc &_Allocator) : basic_istringstream(_Text, ios_base::in, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+        basic_istringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : basic_istream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which | ios_base::in, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        explicit basic_istringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which = ios_base::in) : basic_istream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which | ios_base::in)
+        {
+        }
+
+        basic_istringstream(const basic_istringstream &) = delete;
+
+        basic_istringstream(
+            basic_istringstream &&_Other) : basic_istream<_Elem, _Traits>(std::move(_Other)), _Buf(std::move(_Other._Buf))
+        {
+            basic_istream<_Elem, _Traits>::set_rdbuf(std::addressof(_Buf));
+        }
+
+        basic_istringstream &operator=(const basic_istringstream &) = delete;
+
+        basic_istringstream &
+        operator=(
+            basic_istringstream &&_Other)
+        {
+            basic_istream<_Elem, _Traits>::operator=(std::move(_Other));
+            _Buf = std::move(_Other._Buf);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_istringstream &_Other)
+        {
+            basic_istream<_Elem, _Traits>::swap(_Other);
+            _Buf.swap(_Other._Buf);
+        }
+
+        _RTCPP_NODISCARD basic_stringbuf<_Elem, _Traits, _Alloc> *
+        rdbuf() const
+        {
+            return const_cast<basic_stringbuf<_Elem, _Traits, _Alloc> *>(std::addressof(_Buf));
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc> str() const & { return _Buf.str(); }
+
+        template <class _Salloc>
+            requires _Rt_allocator_like<_Salloc>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Salloc>
+        str(
+            const _Salloc &_Allocator) const
+        {
+            return _Buf.str(_Allocator);
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc> str() && { return std::move(_Buf).str(); }
+        _RTCPP_NODISCARD basic_string_view<_Elem, _Traits> view() const noexcept { return _Buf.view(); }
+
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text)
+        {
+            _Buf.str(_Text);
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text)
+        {
+            _Buf.str(_Text);
+        }
+
+        void
+        str(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text)
+        {
+            _Buf.str(std::move(_Text));
+        }
+
+    private:
+        basic_stringbuf<_Elem, _Traits, _Alloc> _Buf;
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    void
+    swap(
+        basic_istringstream<_Elem, _Traits, _Alloc> &_Left,
+        basic_istringstream<_Elem, _Traits, _Alloc> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_ostringstream : public basic_ostream<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+        using allocator_type = _Alloc;
+
+        basic_ostringstream() : basic_ostringstream(ios_base::out)
+        {
+        }
+
+        explicit basic_ostringstream(
+            ios_base::openmode _Which) : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Which | ios_base::out)
+        {
+        }
+
+        explicit basic_ostringstream(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text,
+            ios_base::openmode _Which = ios_base::out) : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which | ios_base::out)
+        {
+        }
+
+        basic_ostringstream(
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Which | ios_base::out, _Allocator)
+        {
+        }
+
+        explicit basic_ostringstream(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text,
+            ios_base::openmode _Which = ios_base::out)
+            : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(std::move(_Text), _Which | ios_base::out)
+        {
+        }
+
+        template <class _Salloc>
+        basic_ostringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            const _Alloc &_Allocator) : basic_ostringstream(_Text, ios_base::out, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+        basic_ostringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which | ios_base::out, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        explicit basic_ostringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which = ios_base::out) : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which | ios_base::out)
+        {
+        }
+
+        basic_ostringstream(const basic_ostringstream &) = delete;
+
+        basic_ostringstream(
+            basic_ostringstream &&_Other) : basic_ostream<_Elem, _Traits>(std::move(_Other)), _Buf(std::move(_Other._Buf))
+        {
+            basic_ostream<_Elem, _Traits>::set_rdbuf(std::addressof(_Buf));
+        }
+
+        basic_ostringstream &operator=(const basic_ostringstream &) = delete;
+
+        basic_ostringstream &
+        operator=(
+            basic_ostringstream &&_Other)
+        {
+            basic_ostream<_Elem, _Traits>::operator=(std::move(_Other));
+            _Buf = std::move(_Other._Buf);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_ostringstream &_Other)
+        {
+            basic_ostream<_Elem, _Traits>::swap(_Other);
+            _Buf.swap(_Other._Buf);
+        }
+
+        _RTCPP_NODISCARD basic_stringbuf<_Elem, _Traits, _Alloc> *
+        rdbuf() const
+        {
+            return const_cast<basic_stringbuf<_Elem, _Traits, _Alloc> *>(std::addressof(_Buf));
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc> str() const & { return _Buf.str(); }
+
+        template <class _Salloc>
+            requires _Rt_allocator_like<_Salloc>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Salloc>
+        str(
+            const _Salloc &_Allocator) const
+        {
+            return _Buf.str(_Allocator);
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc> str() && { return std::move(_Buf).str(); }
+        _RTCPP_NODISCARD basic_string_view<_Elem, _Traits> view() const noexcept { return _Buf.view(); }
+
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text)
+        {
+            _Buf.str(_Text);
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text)
+        {
+            _Buf.str(_Text);
+        }
+
+        void
+        str(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text)
+        {
+            _Buf.str(std::move(_Text));
+        }
+
+    private:
+        basic_stringbuf<_Elem, _Traits, _Alloc> _Buf;
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    void
+    swap(
+        basic_ostringstream<_Elem, _Traits, _Alloc> &_Left,
+        basic_ostringstream<_Elem, _Traits, _Alloc> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_stringstream : public basic_iostream<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+        using allocator_type = _Alloc;
+
+        basic_stringstream() : basic_stringstream(ios_base::out | ios_base::in)
+        {
+        }
+
+        explicit basic_stringstream(
+            ios_base::openmode _Which) : basic_iostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Which)
+        {
+        }
+
+        explicit basic_stringstream(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text,
+            ios_base::openmode _Which = ios_base::out | ios_base::in) : basic_iostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which)
+        {
+        }
+
+        basic_stringstream(
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : basic_iostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Which, _Allocator)
+        {
+        }
+
+        explicit basic_stringstream(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text,
+            ios_base::openmode _Which = ios_base::out | ios_base::in)
+            : basic_iostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(std::move(_Text), _Which)
+        {
+        }
+
+        template <class _Salloc>
+        basic_stringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            const _Alloc &_Allocator) : basic_stringstream(_Text, ios_base::out | ios_base::in, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+        basic_stringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which,
+            const _Alloc &_Allocator) : basic_iostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which, _Allocator)
+        {
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        explicit basic_stringstream(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text,
+            ios_base::openmode _Which = ios_base::out | ios_base::in) : basic_iostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Text, _Which)
+        {
+        }
+
+        basic_stringstream(const basic_stringstream &) = delete;
+
+        basic_stringstream(
+            basic_stringstream &&_Other) : basic_iostream<_Elem, _Traits>(std::move(_Other)), _Buf(std::move(_Other._Buf))
+        {
+            basic_iostream<_Elem, _Traits>::set_rdbuf(std::addressof(_Buf));
+        }
+
+        basic_stringstream &operator=(const basic_stringstream &) = delete;
+
+        basic_stringstream &
+        operator=(
+            basic_stringstream &&_Other)
+        {
+            basic_iostream<_Elem, _Traits>::operator=(std::move(_Other));
+            _Buf = std::move(_Other._Buf);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_stringstream &_Other)
+        {
+            basic_iostream<_Elem, _Traits>::swap(_Other);
+            _Buf.swap(_Other._Buf);
+        }
+
+        _RTCPP_NODISCARD basic_stringbuf<_Elem, _Traits, _Alloc> *
+        rdbuf() const
+        {
+            return const_cast<basic_stringbuf<_Elem, _Traits, _Alloc> *>(std::addressof(_Buf));
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc> str() const & { return _Buf.str(); }
+
+        template <class _Salloc>
+            requires _Rt_allocator_like<_Salloc>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Salloc>
+        str(
+            const _Salloc &_Allocator) const
+        {
+            return _Buf.str(_Allocator);
+        }
+
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc> str() && { return std::move(_Buf).str(); }
+        _RTCPP_NODISCARD basic_string_view<_Elem, _Traits> view() const noexcept { return _Buf.view(); }
+
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Alloc> &_Text)
+        {
+            _Buf.str(_Text);
+        }
+
+        template <class _Salloc>
+            requires(!is_same_v<_Salloc, _Alloc>)
+        void
+        str(
+            const basic_string<_Elem, _Traits, _Salloc> &_Text)
+        {
+            _Buf.str(_Text);
+        }
+
+        void
+        str(
+            basic_string<_Elem, _Traits, _Alloc> &&_Text)
+        {
+            _Buf.str(std::move(_Text));
+        }
+
+    private:
+        basic_stringbuf<_Elem, _Traits, _Alloc> _Buf;
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    void
+    swap(
+        basic_stringstream<_Elem, _Traits, _Alloc> &_Left,
+        basic_stringstream<_Elem, _Traits, _Alloc> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+}

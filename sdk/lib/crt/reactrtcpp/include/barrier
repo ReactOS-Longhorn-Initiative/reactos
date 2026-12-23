@@ -1,0 +1,121 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <barrier>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <atomic>
+#include <cstddef>
+#include <limits>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    struct _Rt_empty_completion
+    {
+        void
+        operator()() noexcept
+        {
+        }
+    };
+
+    /*
+     * _Remaining counts down the arrivals of the current phase. The last arrival runs the completion,
+     * resets _Remaining from _Expected (less any drops), then advances _Phase, which releases the waiters.
+     */
+    template <class _Completion = _Rt_empty_completion>
+    class barrier
+    {
+        static_assert(is_nothrow_invocable_v<_Completion &>, "barrier completion must be invocable without throwing");
+
+    public:
+        class arrival_token
+        {
+        public:
+            arrival_token(arrival_token &&) noexcept = default;
+            arrival_token &operator=(arrival_token &&) noexcept = default;
+
+        private:
+            friend class barrier;
+
+            explicit arrival_token(
+                unsigned long _Seen) noexcept : _Phase(_Seen)
+            {
+            }
+
+            unsigned long _Phase;
+        };
+
+        _RTCPP_NODISCARD static constexpr ptrdiff_t(max)() noexcept { return (numeric_limits<ptrdiff_t>::max)(); }
+
+        constexpr explicit barrier(
+            ptrdiff_t _Count,
+            _Completion _Fn = _Completion())
+            : _Completion_fn(static_cast<_Completion &&>(_Fn)), _Expected(_Count), _Remaining(_Count)
+        {
+            _RTCPP_ASSERT(_Count >= 0, "barrier needs a non negative count");
+        }
+
+        ~barrier() = default;
+        barrier(const barrier &) = delete;
+        barrier &operator=(const barrier &) = delete;
+
+        _RTCPP_NODISCARD arrival_token
+        arrive(
+            ptrdiff_t _Update = 1)
+        {
+            const unsigned long _Seen = _Phase.load(memory_order::acquire);
+
+            _Arrive(_Update);
+            return arrival_token(_Seen);
+        }
+
+        void
+        wait(
+            arrival_token &&_Token) const
+        {
+            while (_Phase.load(memory_order::acquire) == _Token._Phase)
+                _Phase.wait(_Token._Phase, memory_order::acquire);
+        }
+
+        void
+        arrive_and_wait()
+        {
+            wait(arrive());
+        }
+
+        void
+        arrive_and_drop()
+        {
+            _Expected.fetch_sub(1, memory_order::relaxed);
+            _Arrive(1);
+        }
+
+    private:
+        void
+        _Arrive(
+            ptrdiff_t _Update)
+        {
+            const ptrdiff_t _Left = _Remaining.fetch_sub(_Update, memory_order::acq_rel) - _Update;
+
+            _RTCPP_ASSERT(_Left >= 0, "barrier phase got more arrivals than expected");
+            if (_Left != 0)
+                return;
+
+            _Completion_fn();
+            _Remaining.store(_Expected.load(memory_order::relaxed), memory_order::relaxed);
+            _Phase.fetch_add(1, memory_order::release);
+            _Phase.notify_all();
+        }
+
+        _RTCPP_NO_UNIQUE_ADDRESS _Completion _Completion_fn;
+        atomic<ptrdiff_t> _Expected;
+        atomic<ptrdiff_t> _Remaining;
+        atomic<unsigned long> _Phase;
+    };
+}

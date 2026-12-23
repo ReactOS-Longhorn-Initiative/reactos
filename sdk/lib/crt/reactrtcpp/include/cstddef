@@ -1,0 +1,128 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cstddef>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/integral.h>
+#include <stddef.h>
+
+namespace std
+{
+    using max_align_t = double;
+
+    enum class byte : unsigned char
+    {
+    };
+
+    template <class _Int>
+    concept _Rt_byte_integral = _Rt_is_integral<_Int>;
+
+    template <class _Int>
+        requires _Rt_byte_integral<_Int>
+    constexpr byte &
+    operator<<=(
+        byte &_Value,
+        _Int _Shift) noexcept
+    {
+        return _Value = static_cast<byte>(static_cast<unsigned char>(static_cast<unsigned int>(_Value) << _Shift));
+    }
+
+    template <class _Int>
+        requires _Rt_byte_integral<_Int>
+    constexpr byte
+    operator<<(
+        byte _Value,
+        _Int _Shift) noexcept
+    {
+        return static_cast<byte>(static_cast<unsigned char>(static_cast<unsigned int>(_Value) << _Shift));
+    }
+
+    template <class _Int>
+        requires _Rt_byte_integral<_Int>
+    constexpr byte &
+    operator>>=(
+        byte &_Value,
+        _Int _Shift) noexcept
+    {
+        return _Value = static_cast<byte>(static_cast<unsigned char>(static_cast<unsigned int>(_Value) >> _Shift));
+    }
+
+    template <class _Int>
+        requires _Rt_byte_integral<_Int>
+    constexpr byte
+    operator>>(
+        byte _Value,
+        _Int _Shift) noexcept
+    {
+        return static_cast<byte>(static_cast<unsigned char>(static_cast<unsigned int>(_Value) >> _Shift));
+    }
+
+    constexpr byte &
+    operator|=(
+        byte &_Left,
+        byte _Right) noexcept
+    {
+        return _Left = static_cast<byte>(static_cast<unsigned char>(_Left) | static_cast<unsigned char>(_Right));
+    }
+
+    constexpr byte
+    operator|(
+        byte _Left,
+        byte _Right) noexcept
+    {
+        return static_cast<byte>(static_cast<unsigned char>(_Left) | static_cast<unsigned char>(_Right));
+    }
+
+    constexpr byte &
+    operator&=(
+        byte &_Left,
+        byte _Right) noexcept
+    {
+        return _Left = static_cast<byte>(static_cast<unsigned char>(_Left) & static_cast<unsigned char>(_Right));
+    }
+
+    constexpr byte
+    operator&(
+        byte _Left,
+        byte _Right) noexcept
+    {
+        return static_cast<byte>(static_cast<unsigned char>(_Left) & static_cast<unsigned char>(_Right));
+    }
+
+    constexpr byte &
+    operator^=(
+        byte &_Left,
+        byte _Right) noexcept
+    {
+        return _Left = static_cast<byte>(static_cast<unsigned char>(_Left) ^ static_cast<unsigned char>(_Right));
+    }
+
+    constexpr byte
+    operator^(
+        byte _Left,
+        byte _Right) noexcept
+    {
+        return static_cast<byte>(static_cast<unsigned char>(_Left) ^ static_cast<unsigned char>(_Right));
+    }
+
+    constexpr byte
+    operator~(
+        byte _Value) noexcept
+    {
+        return static_cast<byte>(static_cast<unsigned char>(~static_cast<unsigned int>(_Value)));
+    }
+
+    template <class _Int>
+        requires _Rt_byte_integral<_Int>
+    constexpr _Int
+    to_integer(
+        byte _Value) noexcept
+    {
+        return static_cast<_Int>(_Value);
+    }
+}
