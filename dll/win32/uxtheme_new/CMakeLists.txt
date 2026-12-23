@@ -39,6 +39,8 @@ list(APPEND SOURCE
     src/api/CurrentVisualStyle.cpp
     src/api/Stream.cpp
     src/api/BufferedPaint.cpp
+    src/api/DarkMode.cpp
+    src/api/ImmersiveColor.cpp
     src/api/UxCtrl.cpp
     src/api/Draw.cpp
     src/api/HitTest.cpp
