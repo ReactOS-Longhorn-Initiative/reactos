@@ -12,6 +12,8 @@ void UxThemeApiTerm(void);
 void UxDecodeTerm(void);
 void UxBufferedPaintProcessAttach(void);
 void UxBufferedPaintProcessDetach(void);
+void UxCtrlProcessAttach(void);
+void UxCtrlProcessDetach(void);
 extern "C" void UxNcInitSystem(HINSTANCE hInst);
 extern "C" void UxNcUnInitSystem(void);
 
@@ -28,6 +30,7 @@ BOOL WINAPI DllMain(HINSTANCE hInstDLL, DWORD fdwReason, LPVOID lpvReserved)
 
         UxThemeApiInit();
         UxBufferedPaintProcessAttach();
+        UxCtrlProcessAttach();
 
         UxNcInitSystem(hInstDLL);
         break;
@@ -37,6 +40,7 @@ BOOL WINAPI DllMain(HINSTANCE hInstDLL, DWORD fdwReason, LPVOID lpvReserved)
             break;
 
         UxNcUnInitSystem();
+        UxCtrlProcessDetach();
         UxBufferedPaintProcessDetach();
         UxThemeApiTerm();
         UxDecodeTerm();

@@ -118,6 +118,18 @@ typedef enum {
 
 #define HAS_MENU(hwnd,style)  ((((style) & (WS_CHILD | WS_POPUP)) != WS_CHILD) && GetMenu(hwnd))
 
+/* Window property holding the WTNCA_* bits set through SetWindowThemeAttribute */
+#define UX_PROP_NCATTRIBUTES 0xA914
+
+#ifndef WTNCA_NODRAWCAPTION
+#define WTNCA_NODRAWCAPTION     0x00000001
+#define WTNCA_NODRAWICON        0x00000002
+#define WTNCA_NOSYSMENU         0x00000004
+#define WTNCA_NOMIRRORHELP      0x00000008
+#endif
+
+#define UxGetNcAttributes(hWnd) ((DWORD)(ULONG_PTR)GetPropW((hWnd), (LPCWSTR)MAKEINTATOM(UX_PROP_NCATTRIBUTES)))
+
 #define BUTTON_GAP_SIZE 2
 #define MENU_BAR_ITEMS_SPACE (12)
 
