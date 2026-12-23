@@ -51,7 +51,7 @@
     {                                                                                       \
         return RosuiClassInfo<ClassName, BaseClassName, StandardCreator<ClassName>>::Register( \
             ROSUI_GLOBAL_CLASS,                                                               \
-            L#ClassName,                                                                    \
+            _CRT_WIDE(#ClassName),                                                          \
             PropertyTable,                                                                  \
             PropertyCount,                                                                  \
             TRUE);                                                                          \
