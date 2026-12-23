@@ -14,3 +14,4 @@ function(reactui_target _target)
 endfunction()
 
 add_subdirectory(duser)
+add_subdirectory(dui70)
