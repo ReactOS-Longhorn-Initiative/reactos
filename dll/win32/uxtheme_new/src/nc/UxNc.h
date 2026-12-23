@@ -82,6 +82,7 @@ typedef struct _DRAW_CONTEXT
     HTHEME hPrevTheme;
     WINDOWINFO wi;
     BOOL Active;
+    BOOL DarkFrame;
     HRGN hRgn;
     int CaptionHeight;
 
