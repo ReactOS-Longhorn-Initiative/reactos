@@ -4,12 +4,6 @@ remove_definitions(-D_WIN32_WINNT=0x502 -DWINVER=0x502)
 include_directories(${REACTOS_SOURCE_DIR}/sdk/include/reactos/subsys)
 add_subdirectory(wine)
 
-if(DLL_EXPORT_VERSION GREATER_EQUAL 0x601)
-    set(KERNELBASE_NAME kernelbase)
-else()
-    set(KERNELBASE_NAME kernelbase_ros)
-endif()
-
 add_definitions(
     -D_KERNEL32_
     -D_KERNELBASE_)
