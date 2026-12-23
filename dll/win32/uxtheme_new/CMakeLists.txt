@@ -38,6 +38,8 @@ list(APPEND SOURCE
     src/api/CurrentVisualStyle.cpp
     src/api/Stream.cpp
     src/api/BufferedPaint.cpp
+    src/api/UxCtrl.cpp
+    src/api/Draw.cpp
     src/api/Panning.cpp
     src/api/Stubs.cpp)
 
