@@ -158,6 +158,7 @@ typedef struct
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
     HTHEME   hTheme;     /* theme of a plain tip, NULL for balloons and unthemed tips */
     BOOL     bThemeRgn;  /* the window region came from the theme */
+    UINT_PTR uTitleIcon; /* icon value given with the title */
 #endif
 
     TTTOOL_INFO *tools;
@@ -1884,11 +1885,115 @@ TOOLTIPS_SetTitleT (TOOLTIPS_INFO *infoPtr, UINT_PTR uTitleIcon, LPCWSTR pszTitl
         infoPtr->hTitleIcon = hTooltipIcons[uTitleIcon];
     else
         infoPtr->hTitleIcon = CopyIcon((HICON)uTitleIcon);
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    infoPtr->uTitleIcon = uTitleIcon;
+#endif
 
     TRACE("icon = %p\n", infoPtr->hTitleIcon);
 
     return TRUE;
 }
+
+#ifdef __REACTOS__
+/**
+ * @brief Converts between a text rectangle and the tip window rectangle that holds it.
+ */
+static LRESULT
+TOOLTIPS_AdjustRect(
+    _In_ const TOOLTIPS_INFO *infoPtr,
+    _In_ BOOL bLarger,
+    _Inout_opt_ RECT *prc)
+{
+    DWORD dwStyle = GetWindowLongW(infoPtr->hwndSelf, GWL_STYLE);
+    RECT rcMargin = infoPtr->rcMargin;
+    RECT rcFrame;
+    INT iInset;
+
+#if __WINE_COMCTL32_VERSION == 6
+    if (!(dwStyle & TTS_BALLOON))
+        TOOLTIPS_GetTextMargins(infoPtr, &rcMargin);
+#endif
+    if (!prc)
+        return FALSE;
+
+    iInset = (dwStyle & TTS_BALLOON) ? BALLOON_TEXT_MARGIN : NORMAL_TEXT_MARGIN;
+    rcFrame.left = -(rcMargin.left + iInset);
+    rcFrame.top = -(rcMargin.top + iInset);
+    rcFrame.right = rcMargin.right + iInset - 1;
+    rcFrame.bottom = rcMargin.bottom + iInset - 1;
+    AdjustWindowRectEx(&rcFrame, dwStyle, GetMenu(infoPtr->hwndSelf) != NULL,
+                       GetWindowLongW(infoPtr->hwndSelf, GWL_EXSTYLE));
+
+    if (bLarger)
+    {
+        prc->left += rcFrame.left;
+        prc->top += rcFrame.top;
+        prc->right += rcFrame.right;
+        prc->bottom += rcFrame.bottom;
+    }
+    else
+    {
+        prc->left -= rcFrame.left;
+        prc->top -= rcFrame.top;
+        prc->right -= rcFrame.right;
+        prc->bottom -= rcFrame.bottom;
+    }
+    return TRUE;
+}
+#endif
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/**
+ * @brief Shows the tip of the tool under the last message position right away.
+ */
+static LRESULT
+TOOLTIPS_Popup(
+    _Inout_ TOOLTIPS_INFO *infoPtr)
+{
+    DWORD dwPos = GetMessagePos();
+    POINT pt;
+    HWND hwndTool;
+    INT nTool;
+
+    pt.x = (SHORT)LOWORD(dwPos);
+    pt.y = (SHORT)HIWORD(dwPos);
+    hwndTool = (HWND)SendMessageW(infoPtr->hwndSelf, TTM_WINDOWFROMPOINT, 0, (LPARAM)&pt);
+    if (!hwndTool)
+        return FALSE;
+
+    ScreenToClient(hwndTool, &pt);
+    nTool = TOOLTIPS_GetToolFromPoint(infoPtr, hwndTool, &pt);
+    if (nTool == -1 || !infoPtr->bActive)
+        return FALSE;
+
+    KillTimer(infoPtr->hwndSelf, ID_TIMERSHOW);
+    if (infoPtr->nCurrentTool != -1 && infoPtr->nCurrentTool != nTool)
+        TOOLTIPS_Hide(infoPtr);
+
+    infoPtr->nTool = nTool;
+    TOOLTIPS_Show(infoPtr, FALSE);
+    return TRUE;
+}
+
+/**
+ * @brief Copies the title and its icon value into a TTGETTITLE.
+ */
+static LRESULT
+TOOLTIPS_GetTitle(
+    _In_ const TOOLTIPS_INFO *infoPtr,
+    _In_ WPARAM wParam,
+    _Inout_opt_ TTGETTITLE *pTitle)
+{
+    if (wParam || !pTitle || pTitle->dwSize != sizeof(*pTitle))
+        return FALSE;
+    if (!pTitle->cch || !pTitle->pszTitle || !infoPtr->pszTitle)
+        return FALSE;
+
+    lstrcpynW(pTitle->pszTitle, infoPtr->pszTitle, pTitle->cch);
+    pTitle->uTitleBitmap = (UINT)infoPtr->uTitleIcon;
+    return TRUE;
+}
+#endif
 
 static LRESULT
 TOOLTIPS_SetToolInfoT (TOOLTIPS_INFO *infoPtr, const TTTOOLINFOW *ti, BOOL isW)
@@ -2396,6 +2501,18 @@ TOOLTIPS_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	case TTM_GETMARGIN:
 	    return TOOLTIPS_GetMargin (infoPtr, (LPRECT)lParam);
+
+#ifdef __REACTOS__
+	case TTM_ADJUSTRECT:
+	    return TOOLTIPS_AdjustRect(infoPtr, (BOOL)wParam, (RECT *)lParam);
+#endif
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+	case TTM_POPUP:
+	    return TOOLTIPS_Popup(infoPtr);
+
+	case TTM_GETTITLE:
+	    return TOOLTIPS_GetTitle(infoPtr, wParam, (TTGETTITLE *)lParam);
+#endif
 
 	case TTM_GETMAXTIPWIDTH:
 	    return TOOLTIPS_GetMaxTipWidth (infoPtr);
