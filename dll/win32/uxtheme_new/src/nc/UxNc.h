@@ -121,7 +121,6 @@ typedef enum {
 #define BUTTON_GAP_SIZE 2
 #define MENU_BAR_ITEMS_SPACE (12)
 
-#define SCROLL_TIMER   0
 #define SCROLL_ARROW_THUMB_OVERLAP 0
 #define SCROLL_FIRST_DELAY   200
 #define SCROLL_REPEAT_DELAY  50
