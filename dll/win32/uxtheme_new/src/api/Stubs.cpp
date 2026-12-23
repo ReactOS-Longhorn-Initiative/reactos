@@ -10,15 +10,6 @@
 #include <uxundoc.h>
 
 extern "C" {
-HRESULT WINAPI GetThemeTransitionDuration(HTHEME hTheme, int iPartId, int iStateIdFrom,
-                                          int iStateIdTo, int iPropId, DWORD* pdwDuration)
-{
-    UXSTUB();
-    (void)hTheme; (void)iPartId; (void)iStateIdFrom; (void)iStateIdTo;
-    (void)iPropId; (void)pdwDuration;
-    return E_NOTIMPL;
-}
-
 HRESULT WINAPI EnableTheming(BOOL fEnable)
 {
     UXSTUB();
