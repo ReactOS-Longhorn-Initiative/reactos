@@ -280,9 +280,9 @@ public:
     virtual ProviderProxyCall GetProxyCreator();
     virtual long __stdcall QueryInterface(_In_ const GUID& InterfaceId, _Outptr_ void** Object);
     virtual unsigned long __stdcall Release();
-    virtual long __stdcall SetValue(_In_ const unsigned short* NewValue);
+    virtual long __stdcall SetValue(_In_z_ LPCWSTR NewValue);
     virtual long __stdcall get_IsReadOnly(_Out_ int* IsReadOnly);
-    virtual long __stdcall get_Value(_Outptr_ unsigned short** Result);
+    virtual long __stdcall get_Value(_Out_ BSTR* CurrentValue);
 };
 
 class UILIB_API ValueProxy : IProxy
@@ -301,8 +301,8 @@ protected:
 
 private:
     long GetIsReadOnly(_Out_ int* IsReadOnly);
-    long GetValue(_Outptr_ unsigned short** Result);
-    long SetValue(_In_ const unsigned short* NewValue);
+    long GetValue(_Out_ BSTR* CurrentValue);
+    long SetValue(_In_z_ LPCWSTR NewValue);
 };
 
 } // namespace DirectUI
