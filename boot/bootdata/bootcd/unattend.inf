@@ -84,7 +84,6 @@ InstallationType = 0
 ;[Env]
 ;WINETEST_PLATFORM=reactos
 
-; Enable this section to enable the default ReactOS theme.
-;[Shell]
-;DefaultThemesOff = no
-;CustomDefaultThemeFile = "%WINDIR%\Resources\Themes\Lautus\lautus.msstyles"
+[Shell]
+DefaultThemesOff = no
+CustomDefaultThemeFile = "%WINDIR%\Resources\Themes\Orbit\Orbit.msstyles"
