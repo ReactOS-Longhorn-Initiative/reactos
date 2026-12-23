@@ -60,6 +60,7 @@ typedef struct _WND_DATA
     BOOL HasThemeRgn;
     BOOL UpdatingRgn;
     BOOL DirtyThemeRegion;
+    BOOL DwmNcRendering;
     HBRUSH hTabBackgroundBrush;
     HBITMAP hTabBackgroundBmp;
 
@@ -169,6 +170,15 @@ void UXTHEME_LoadTheme(BOOL bLoad);
 HRESULT UXTHEME_LoadImage(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
                           const RECT *pRect, BOOL glyph, HBITMAP *phBitmap,
                           RECT *pRectDst, BOOL *pfHasAlpha);
+
+void UxDarkModeHookInit(void);
+BOOL UxDarkModeSettingChange(_In_ HWND hWnd, _In_ LPARAM lParam);
+HBRUSH UxDarkDialogCtlColor(_In_ HWND hwndDlg, _In_ UINT uMsg, _In_ HDC hdc);
+BOOL UxDarkDialogActive(_In_ HWND hwndDlg);
+
+ULONG WINAPI GetImmersiveUserColorSetPreference(_In_ BOOL fForceReload, _In_ BOOL fSkipCheckOnFail);
+ULONG WINAPI GetImmersiveColorFromColorSetEx(_In_ ULONG ColorSet, _In_ ULONG Type,
+                                             _In_ BOOL fIgnoreHighContrast, _In_ ULONG CacheMode);
 
 void UxNcInitSystem(HINSTANCE hInst);
 void UxNcUnInitSystem(void);
