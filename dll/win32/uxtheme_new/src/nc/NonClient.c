@@ -12,6 +12,39 @@
 #define NC_PREVIEW_MSGBOX_OFFSET_X -29
 #define NC_PREVIEW_MSGBOX_OFFSET_Y 71
 
+#ifndef SBP_SIZEBOXBKGND
+#define SBP_SIZEBOXBKGND 11
+#endif
+
+/* Composition attribute win32k keeps DWMWA_USE_IMMERSIVE_DARK_MODE in */
+#define UXNC_WCA_DARKMODECOLORS 26
+
+typedef struct _UXNC_WCA_DATA
+{
+    DWORD Attrib;
+    PVOID pvData;
+    SIZE_T cbData;
+} UXNC_WCA_DATA, *PUXNC_WCA_DATA;
+
+typedef BOOL (WINAPI *PFN_UXNC_GETWCA)(HWND hWnd, PUXNC_WCA_DATA pData);
+
+/* Immersive color types a dark frame is drawn with */
+#define UXNC_COLOR_DARKTEXT             292
+#define UXNC_COLOR_DARKCAPTIONINACTIVE  303
+#define UXNC_COLOR_DARKCAPTIONACTIVE    312
+#define UXNC_COLOR_DARKBORDERACTIVE     315
+#define UXNC_COLOR_DARKBORDERINACTIVE   316
+
+/* Caption button fills over a dark caption */
+#define UXNC_BTN_HOT_ALPHA              15
+#define UXNC_BTN_PRESSED_ALPHA          11
+#define UXNC_CLOSE_HOT_COLOR            RGB(196, 43, 28)
+#define UXNC_CLOSE_PRESSED_COLOR        RGB(195, 43, 27)
+#define UXNC_CLOSE_PRESSED_ALPHA        229
+
+/* Text and glyphs of an inactive dark frame keep this much of their color */
+#define UXNC_INACTIVE_ALPHA             102
+
 static BOOL
 IsWindowActive(HWND hWnd, DWORD ExStyle)
 {
@@ -85,6 +118,93 @@ UserGetWindowIcon(PDRAW_CONTEXT pcontext)
     return hIcon;
 }
 
+/* Mixes Alpha / 255 of crFore into crBack */
+static
+COLORREF
+UxNcBlendColor(
+    _In_ COLORREF crBack,
+    _In_ COLORREF crFore,
+    _In_ UINT Alpha)
+{
+    UINT Keep = 255 - Alpha;
+
+    return RGB((GetRValue(crBack) * Keep + GetRValue(crFore) * Alpha + 127) / 255,
+               (GetGValue(crBack) * Keep + GetGValue(crFore) * Alpha + 127) / 255,
+               (GetBValue(crBack) * Keep + GetBValue(crFore) * Alpha + 127) / 255);
+}
+
+static
+COLORREF
+UxNcImmersiveColor(
+    _In_ ULONG Type)
+{
+    ULONG ColorSet = GetImmersiveUserColorSetPreference(FALSE, FALSE);
+
+    /* Immersive colors carry their alpha in the top byte */
+    return GetImmersiveColorFromColorSetEx(ColorSet, Type, FALSE, 0) & 0x00FFFFFF;
+}
+
+/* Whether the frame follows DWMWA_USE_IMMERSIVE_DARK_MODE, which high contrast overrides */
+static
+BOOL
+UxNcUsesDarkFrame(
+    _In_ HWND hWnd)
+{
+    static PFN_UXNC_GETWCA pfnGetAttribute;
+    static BOOL fResolved;
+    HIGHCONTRASTW hc;
+    UXNC_WCA_DATA Data;
+    DWORD Dark = 0;
+    DWORD LastError;
+
+    if (!fResolved)
+    {
+        HMODULE hUser32 = GetModuleHandleW(L"user32.dll");
+
+        if (hUser32)
+            pfnGetAttribute = (PFN_UXNC_GETWCA)GetProcAddress(hUser32, "GetWindowCompositionAttribute");
+        fResolved = TRUE;
+    }
+    if (!pfnGetAttribute)
+        return FALSE;
+
+    Data.Attrib = UXNC_WCA_DARKMODECOLORS;
+    Data.pvData = &Dark;
+    Data.cbData = sizeof(Dark);
+    LastError = GetLastError();
+    if (!pfnGetAttribute(hWnd, &Data))
+        Dark = 0;
+    SetLastError(LastError);
+    if (!Dark)
+        return FALSE;
+
+    hc.cbSize = sizeof(hc);
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON))
+        return FALSE;
+    return TRUE;
+}
+
+static
+COLORREF
+UxNcDarkCaptionColor(
+    _In_ PDRAW_CONTEXT pcontext)
+{
+    return UxNcImmersiveColor(pcontext->Active ? UXNC_COLOR_DARKCAPTIONACTIVE : UXNC_COLOR_DARKCAPTIONINACTIVE);
+}
+
+static
+VOID
+UxNcFillSolid(
+    _In_ HDC hDC,
+    _In_ const RECT *prc,
+    _In_ COLORREF Color)
+{
+    COLORREF OldColor = SetBkColor(hDC, Color);
+
+    ExtTextOutW(hDC, 0, 0, ETO_OPAQUE, prc, NULL, 0, NULL);
+    SetBkColor(hDC, OldColor);
+}
+
 HRESULT WINAPI ThemeDrawCaptionText(PDRAW_CONTEXT pcontext, RECT* pRect, int iPartId, int iStateId)
 {
     HRESULT hr;
@@ -130,17 +250,40 @@ HRESULT WINAPI ThemeDrawCaptionText(PDRAW_CONTEXT pcontext, RECT* pRect, int iPa
     else if (align == CA_RIGHT)
         drawStyles |= DT_RIGHT;
 
-    oldTextColor = SetTextColor(pcontext->hDC, textColor);
-    DrawThemeText(pcontext->theme,
-                  pcontext->hDC,
-                  iPartId,
-                  iStateId,
-                  pszText,
-                  len - 1,
-                  drawStyles,
-                  0,
-                  pRect);
-    SetTextColor(pcontext->hDC, oldTextColor);
+    if (pcontext->DarkFrame)
+    {
+        DTTOPTS Options = { sizeof(Options) };
+
+        /* Light text on the dark caption, faded toward the caption while inactive */
+        Options.dwFlags = DTT_TEXTCOLOR;
+        Options.crText = UxNcImmersiveColor(UXNC_COLOR_DARKTEXT);
+        if (!pcontext->Active)
+            Options.crText = UxNcBlendColor(UxNcDarkCaptionColor(pcontext), Options.crText, UXNC_INACTIVE_ALPHA);
+
+        DrawThemeTextEx(pcontext->theme,
+                        pcontext->hDC,
+                        iPartId,
+                        iStateId,
+                        pszText,
+                        len - 1,
+                        drawStyles,
+                        pRect,
+                        &Options);
+    }
+    else
+    {
+        oldTextColor = SetTextColor(pcontext->hDC, textColor);
+        DrawThemeText(pcontext->theme,
+                      pcontext->hDC,
+                      iPartId,
+                      iStateId,
+                      pszText,
+                      len - 1,
+                      drawStyles,
+                      0,
+                      pRect);
+        SetTextColor(pcontext->hDC, oldTextColor);
+    }
 
     if (hFont)
     {
@@ -165,15 +308,18 @@ ThemeInitDrawContext(PDRAW_CONTEXT pcontext,
     pcontext->Active = IsWindowActive(hWnd, pcontext->wi.dwExStyle);
     pcontext->theme = GetNCCaptionTheme(hWnd, pcontext->wi.dwStyle);
     pcontext->scrolltheme = GetNCScrollbarTheme(hWnd, pcontext->wi.dwStyle);
+    pcontext->DarkFrame = pcontext->theme && !(pcontext->wi.dwStyle & WS_CHILD) && UxNcUsesDarkFrame(hWnd);
 
     pcontext->CaptionHeight = pcontext->wi.cyWindowBorders;
     pcontext->CaptionHeight += GetSystemMetrics(pcontext->wi.dwExStyle & WS_EX_TOOLWINDOW ? SM_CYSMCAPTION : SM_CYCAPTION );
 
+    /* Only a region made here is ours to delete; a WM_NCPAINT region stays its sender's */
+    pcontext->hRgn = NULL;
     if (hRgn <= (HRGN)1)
     {
         hRgn = CreateRectRgnIndirect(&pcontext->wi.rcWindow);
+        pcontext->hRgn = hRgn;
     }
-    pcontext->hRgn = hRgn;
 
     pcontext->hDC = GetDCEx(hWnd, hRgn, DCX_WINDOW | DCX_INTERSECTRGN | DCX_USESTYLE | DCX_KEEPCLIPRGN);
 }
@@ -219,6 +365,7 @@ static void ThemeCalculateCaptionButtonsPosEx(WINDOWINFO* wi, HWND hWnd, HTHEME 
     INT captionBtnWidth, captionBtnHeight, iPartId, i;
     RECT rcCurrent;
     SIZE ButtonSize;
+    INT widthDip, heightDip;
 
     /* First of all check if we have something to do here */
     style = GetWindowLongW(hWnd, GWL_STYLE);
@@ -248,7 +395,38 @@ static void ThemeCalculateCaptionButtonsPosEx(WINDOWINFO* wi, HWND hWnd, HTHEME 
 
     iPartId = wi->dwExStyle & WS_EX_TOOLWINDOW ? WP_SMALLCLOSEBUTTON : WP_CLOSEBUTTON;
 
-    GetThemePartSize(htheme, NULL, iPartId, 0, NULL, TS_MIN, &ButtonSize);
+    if (iPartId == WP_CLOSEBUTTON &&
+        SUCCEEDED(GetThemeInt(htheme, iPartId, 0, TMT_WIDTH, &widthDip)) &&
+        SUCCEEDED(GetThemeInt(htheme, iPartId, 0, TMT_HEIGHT, &heightDip)) &&
+        widthDip > 0 && widthDip <= 128 && heightDip > 0 && heightDip <= 64)
+    {
+        HDC dc = GetDC(hWnd);
+        INT dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+        INT right, inset = MulDiv(8, dpi, 96);
+        INT width = MulDiv(widthDip, dpi, 96);
+        INT caption = (INT)wi->cyWindowBorders + GetSystemMetrics(SM_CYCAPTION);
+        INT height = min(caption, MulDiv(heightDip, dpi, 96));
+        INT top = (caption - height) / 2;
+        POINT offset;
+        if (dc)
+            ReleaseDC(hWnd, dc);
+        if (SUCCEEDED(GetThemePosition(htheme, iPartId, 0, TMT_OFFSET, &offset)))
+        {
+            inset = -MulDiv(offset.x, dpi, 96);
+            top = max(top, min(MulDiv(offset.y, dpi, 96), caption - height - 1));
+        }
+        right = wi->rcWindow.right - wi->rcWindow.left - max((INT)wi->cxWindowBorders, inset);
+        for (i = CLOSEBUTTON; i <= HELPBUTTON; i++)
+        {
+            SetRect(&pwndData->rcCaptionButtons[i], right - width, top, right, top + height);
+            right -= width;
+        }
+        return;
+    }
+
+    /* TS_MIN is the content margin size, so the button shape comes from MINSIZE or the image */
+    if (FAILED(GetThemePosition(htheme, iPartId, 0, TMT_MINSIZE, (POINT *)&ButtonSize)))
+        GetThemePartSize(htheme, NULL, iPartId, 0, NULL, TS_TRUE, &ButtonSize);
 
     captionBtnWidth = MulDiv(ButtonSize.cx, buttonHeight, ButtonSize.cy);
 
@@ -277,6 +455,132 @@ void ThemeCalculateCaptionButtonsPos(HWND hWnd, HTHEME htheme)
     btnHeight = GetSystemMetrics(wi.dwExStyle & WS_EX_TOOLWINDOW ? SM_CYSMSIZE : SM_CYSIZE);
 
     ThemeCalculateCaptionButtonsPosEx(&wi, hWnd, htheme, btnHeight);
+}
+
+/* The window part the caption background is drawn with */
+static int
+ThemeGetCaptionPart(
+    _In_ PDRAW_CONTEXT pcontext)
+{
+    if (pcontext->wi.dwStyle & WS_MINIMIZE)
+        return WP_MINCAPTION;
+    if (pcontext->wi.dwExStyle & WS_EX_TOOLWINDOW)
+        return WP_SMALLCAPTION;
+    if (pcontext->wi.dwStyle & WS_MAXIMIZE)
+        return WP_MAXCAPTION;
+    return WP_CAPTION;
+}
+
+/* The glyph of a caption button, on a 10 by 10 grid at 96 DPI */
+static
+VOID
+UxNcDrawDarkGlyph(
+    _In_ HDC hDC,
+    _In_ const RECT *prcButton,
+    _In_ INT iPartId,
+    _In_ COLORREF Color)
+{
+    INT Dpi = GetDeviceCaps(hDC, LOGPIXELSY);
+    INT Size = MulDiv(10, Dpi, 96);
+    INT Radius = MulDiv(3, Dpi, 96);
+    INT x = prcButton->left + (prcButton->right - prcButton->left - Size) / 2;
+    INT y = prcButton->top + (prcButton->bottom - prcButton->top - Size) / 2;
+    HPEN hPen = CreatePen(PS_SOLID, max(1, MulDiv(1, Dpi, 96)), Color);
+    HGDIOBJ hOldPen, hOldBrush;
+    POINT Back[4];
+
+    if (!hPen)
+        return;
+
+    hOldPen = SelectObject(hDC, hPen);
+    hOldBrush = SelectObject(hDC, GetStockObject(NULL_BRUSH));
+
+    switch (iPartId)
+    {
+        case WP_CLOSEBUTTON:
+        case WP_SMALLCLOSEBUTTON:
+            MoveToEx(hDC, x, y, NULL);
+            LineTo(hDC, x + Size, y + Size);
+            MoveToEx(hDC, x + Size - 1, y, NULL);
+            LineTo(hDC, x - 1, y + Size);
+            break;
+
+        case WP_MAXBUTTON:
+            RoundRect(hDC, x, y, x + Size, y + Size, Radius, Radius);
+            break;
+
+        case WP_MINBUTTON:
+            MoveToEx(hDC, x, y + Size / 2, NULL);
+            LineTo(hDC, x + Size, y + Size / 2);
+            break;
+
+        case WP_RESTOREBUTTON:
+            RoundRect(hDC, x, y + MulDiv(2, Dpi, 96), x + MulDiv(8, Dpi, 96), y + Size, Radius, Radius);
+            Back[0].x = x + MulDiv(2, Dpi, 96);
+            Back[0].y = y;
+            Back[1].x = x + MulDiv(8, Dpi, 96);
+            Back[1].y = y;
+            Back[2].x = x + MulDiv(9, Dpi, 96);
+            Back[2].y = y + MulDiv(1, Dpi, 96);
+            Back[3].x = Back[2].x;
+            Back[3].y = y + MulDiv(8, Dpi, 96);
+            Polyline(hDC, Back, ARRAYSIZE(Back));
+            break;
+    }
+
+    SelectObject(hDC, hOldBrush);
+    SelectObject(hDC, hOldPen);
+    DeleteObject(hPen);
+}
+
+/* A caption button the way the compositor draws it on a dark frame */
+static
+VOID
+UxNcDrawDarkCaptionButton(
+    _In_ PDRAW_CONTEXT pcontext,
+    _In_ const RECT *prcButton,
+    _In_ INT iPartId,
+    _In_ INT iStateId)
+{
+    COLORREF Caption = UxNcDarkCaptionColor(pcontext);
+    COLORREF White = UxNcImmersiveColor(UXNC_COLOR_DARKTEXT);
+    COLORREF Back = Caption;
+    BOOL IsClose = (iPartId == WP_CLOSEBUTTON || iPartId == WP_SMALLCLOSEBUTTON);
+    BOOL Hot = (iStateId == BUTTON_HOT || iStateId == BUTTON_INACTIVE_HOT);
+    BOOL Pressed = (iStateId == BUTTON_PRESSED || iStateId == BUTTON_INACTIVE_PRESSED);
+    BOOL Disabled = (iStateId == BUTTON_DISABLED || iStateId == BUTTON_INACTIVE_DISABLED);
+    UINT GlyphAlpha;
+    RECT rcFill;
+
+    UxNcFillSolid(pcontext->hDC, prcButton, Caption);
+
+    if (IsClose && Hot)
+        Back = UXNC_CLOSE_HOT_COLOR;
+    else if (IsClose && Pressed)
+        Back = UxNcBlendColor(Caption, UXNC_CLOSE_PRESSED_COLOR, UXNC_CLOSE_PRESSED_ALPHA);
+    else if (Hot)
+        Back = UxNcBlendColor(Caption, White, UXNC_BTN_HOT_ALPHA);
+    else if (Pressed)
+        Back = UxNcBlendColor(Caption, White, UXNC_BTN_PRESSED_ALPHA);
+
+    if (Back != Caption)
+    {
+        rcFill = *prcButton;
+
+        /* The minimize, maximize and help fills leave a pixel of caption around them */
+        if (!IsClose)
+            InflateRect(&rcFill, -1, -1);
+        UxNcFillSolid(pcontext->hDC, &rcFill, Back);
+    }
+
+    if (Hot || Pressed || pcontext->Active)
+        GlyphAlpha = 255;
+    else
+        GlyphAlpha = UXNC_INACTIVE_ALPHA;
+    if (Disabled)
+        GlyphAlpha /= 5;
+
+    UxNcDrawDarkGlyph(pcontext->hDC, prcButton, iPartId, UxNcBlendColor(Back, White, GlyphAlpha));
 }
 
 static void
@@ -337,6 +641,33 @@ ThemeDrawCaptionButton(PDRAW_CONTEXT pcontext,
     if (prcCurrent)
         prcCurrent->right = pwndData->rcCaptionButtons[buttonId].left;
 
+    if (pcontext->DarkFrame)
+    {
+        UxNcDrawDarkCaptionButton(pcontext, &pwndData->rcCaptionButtons[buttonId], iPartId, iStateId);
+        return;
+    }
+
+    if (!prcCurrent)
+    {
+        /* A hover redraw lands on the last state, which shows through a see-through button */
+        RECT rcCaption = { 0, 0, pcontext->wi.rcWindow.right - pcontext->wi.rcWindow.left, pcontext->CaptionHeight };
+
+        DrawThemeBackground(pcontext->theme,
+                            pcontext->hDC,
+                            ThemeGetCaptionPart(pcontext),
+                            pcontext->Active ? FS_ACTIVE : FS_INACTIVE,
+                            &rcCaption,
+                            &pwndData->rcCaptionButtons[buttonId]);
+    }
+
+    if (iPartId == WP_CLOSEBUTTON && !(pcontext->wi.dwStyle & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)))
+    {
+        /* A second set of states supplies both outer edges on a lone close button. */
+        INT count;
+        if (SUCCEEDED(GetThemeInt(pcontext->theme, iPartId, 0, TMT_IMAGECOUNT, &count)) &&
+            count == 2 * BUTTON_INACTIVE_DISABLED)
+            iStateId += BUTTON_INACTIVE_DISABLED;
+    }
     DrawThemeBackground(pcontext->theme, pcontext->hDC, iPartId, iStateId, &pwndData->rcCaptionButtons[buttonId], NULL);
 }
 
@@ -373,35 +704,33 @@ ThemeDrawCaption(PDRAW_CONTEXT pcontext, RECT* prcCurrent)
     RECT rcPart;
     int iPart, iState;
     HICON hIcon;
+    DWORD dwNcAttributes = UxGetNcAttributes(pcontext->hWnd);
 
     // See also win32ss/user/ntuser/nonclient.c!UserDrawCaptionBar
     // and win32ss/user/ntuser/nonclient.c!UserDrawCaption
-    if ((pcontext->wi.dwStyle & WS_SYSMENU) && !(pcontext->wi.dwExStyle & WS_EX_TOOLWINDOW))
+    if ((pcontext->wi.dwStyle & WS_SYSMENU) && !(pcontext->wi.dwExStyle & WS_EX_TOOLWINDOW) &&
+        !(dwNcAttributes & WTNCA_NODRAWICON))
         hIcon = UserGetWindowIcon(pcontext);
     else
         hIcon = NULL;
 
     /* Get the caption part and state id */
-    if (pcontext->wi.dwStyle & WS_MINIMIZE)
-        iPart = WP_MINCAPTION;
-    else if (pcontext->wi.dwExStyle & WS_EX_TOOLWINDOW)
-        iPart = WP_SMALLCAPTION;
-    else if (pcontext->wi.dwStyle & WS_MAXIMIZE)
-        iPart = WP_MAXCAPTION;
-    else
-        iPart = WP_CAPTION;
-
+    iPart = ThemeGetCaptionPart(pcontext);
     iState = pcontext->Active ? FS_ACTIVE : FS_INACTIVE;
 
     /* Draw the caption background */
     rcPart = *prcCurrent;
     rcPart.bottom = rcPart.top + pcontext->CaptionHeight;
     prcCurrent->top = rcPart.bottom;
-    DrawThemeBackground(pcontext->theme, pcontext->hDC,iPart,iState,&rcPart,NULL);
+    if (pcontext->DarkFrame)
+        UxNcFillSolid(pcontext->hDC, &rcPart, UxNcDarkCaptionColor(pcontext));
+    else
+        DrawThemeBackground(pcontext->theme, pcontext->hDC,iPart,iState,&rcPart,NULL);
 
-    /* Add a padding around the objects of the caption */
-    InflateRect(&rcPart, -(int)pcontext->wi.cyWindowBorders-BUTTON_GAP_SIZE,
-                         -(int)pcontext->wi.cyWindowBorders-BUTTON_GAP_SIZE);
+    /* The objects sit in the band under the top border, which ends at the client area */
+    rcPart.left += pcontext->wi.cxWindowBorders + BUTTON_GAP_SIZE;
+    rcPart.right -= pcontext->wi.cxWindowBorders + BUTTON_GAP_SIZE;
+    rcPart.top += pcontext->wi.cyWindowBorders;
 
     /* Draw the caption buttons */
     if (pcontext->wi.dwStyle & WS_SYSMENU)
@@ -414,21 +743,70 @@ ThemeDrawCaption(PDRAW_CONTEXT pcontext, RECT* prcCurrent)
         ThemeDrawCaptionButton(pcontext, &rcPart, HELPBUTTON, iState);
     }
 
-    rcPart.top += 3 ;
-
     /* Draw the icon */
     if (hIcon)
     {
         int IconHeight = GetSystemMetrics(SM_CYSMICON);
         int IconWidth = GetSystemMetrics(SM_CXSMICON);
-        DrawIconEx(pcontext->hDC, rcPart.left, rcPart.top , hIcon, IconWidth, IconHeight, 0, NULL, DI_NORMAL);
+        int IconTop = rcPart.top + (rcPart.bottom - rcPart.top - IconHeight) / 2;
+
+        DrawIconEx(pcontext->hDC, rcPart.left, IconTop, hIcon, IconWidth, IconHeight, 0, NULL, DI_NORMAL);
         rcPart.left += IconWidth + 4;
     }
 
     rcPart.right -= 4;
 
     /* Draw the caption */
-    ThemeDrawCaptionText(pcontext, &rcPart, iPart, iState);
+    if (!(dwNcAttributes & WTNCA_NODRAWCAPTION))
+        ThemeDrawCaptionText(pcontext, &rcPart, iPart, iState);
+}
+
+/* Dark frames are one color with a thin outline along the window shape */
+static
+VOID
+UxNcDrawDarkBorders(
+    _In_ PDRAW_CONTEXT pcontext,
+    _Inout_ RECT *prcCurrent)
+{
+    RECT rcWindow = { 0, 0, pcontext->wi.rcWindow.right - pcontext->wi.rcWindow.left,
+                      pcontext->wi.rcWindow.bottom - pcontext->wi.rcWindow.top };
+    RECT rcPart;
+    COLORREF Caption = UxNcDarkCaptionColor(pcontext);
+    HBRUSH hbrOutline;
+    HRGN hrgnWindow;
+
+    rcPart = *prcCurrent;
+    rcPart.top = rcPart.bottom - pcontext->wi.cyWindowBorders;
+    prcCurrent->bottom = rcPart.top;
+    UxNcFillSolid(pcontext->hDC, &rcPart, Caption);
+
+    rcPart = *prcCurrent;
+    rcPart.right = rcPart.left + pcontext->wi.cxWindowBorders;
+    prcCurrent->left = rcPart.right;
+    UxNcFillSolid(pcontext->hDC, &rcPart, Caption);
+
+    rcPart = *prcCurrent;
+    rcPart.left = rcPart.right - pcontext->wi.cxWindowBorders;
+    prcCurrent->right = rcPart.left;
+    UxNcFillSolid(pcontext->hDC, &rcPart, Caption);
+
+    if (pcontext->wi.dwStyle & WS_MAXIMIZE)
+        return;
+
+    hbrOutline = CreateSolidBrush(UxNcImmersiveColor(pcontext->Active ? UXNC_COLOR_DARKBORDERACTIVE :
+                                                                        UXNC_COLOR_DARKBORDERINACTIVE));
+    if (!hbrOutline)
+        return;
+
+    hrgnWindow = CreateRectRgn(0, 0, 0, 0);
+    if (hrgnWindow && GetWindowRgn(pcontext->hWnd, hrgnWindow) > NULLREGION)
+        FrameRgn(pcontext->hDC, hrgnWindow, hbrOutline, 1, 1);
+    else
+        FrameRect(pcontext->hDC, &rcWindow, hbrOutline);
+
+    if (hrgnWindow)
+        DeleteObject(hrgnWindow);
+    DeleteObject(hbrOutline);
 }
 
 static void
@@ -436,6 +814,12 @@ ThemeDrawBorders(PDRAW_CONTEXT pcontext, RECT* prcCurrent)
 {
     RECT rcPart;
     int iState = pcontext->Active ? FS_ACTIVE : FS_INACTIVE;
+
+    if (pcontext->DarkFrame)
+    {
+        UxNcDrawDarkBorders(pcontext, prcCurrent);
+        return;
+    }
 
     /* Draw the bottom border */
     rcPart = *prcCurrent;
@@ -538,6 +922,7 @@ static void ThemeDrawScrollBarsGrip(PDRAW_CONTEXT pcontext, RECT* prcCurrent)
     HWND hwndParent;
     RECT ParentClientRect;
     DWORD ParentStyle;
+    COLORREF CornerColor;
 
     rcPart = *prcCurrent;
 
@@ -548,7 +933,16 @@ static void ThemeDrawScrollBarsGrip(PDRAW_CONTEXT pcontext, RECT* prcCurrent)
 
     rcPart.top = rcPart.bottom - GetSystemMetrics(SM_CYHSCROLL);
 
-    FillRect(pcontext->hDC, &rcPart, GetSysColorBrush(COLOR_BTNFACE));
+    /* The corner takes the scroll bar class color, so dark scroll bars get a dark corner */
+    if (pcontext->scrolltheme &&
+        SUCCEEDED(GetThemeColor(pcontext->scrolltheme, SBP_SIZEBOXBKGND, 0, TMT_FILLCOLOR, &CornerColor)))
+    {
+        UxNcFillSolid(pcontext->hDC, &rcPart, CornerColor);
+    }
+    else
+    {
+        FillRect(pcontext->hDC, &rcPart, GetSysColorBrush(COLOR_BTNFACE));
+    }
 
     hwndParent = GetParent(pcontext->hWnd);
     GetClientRect(hwndParent, &ParentClientRect);
@@ -558,7 +952,7 @@ static void ThemeDrawScrollBarsGrip(PDRAW_CONTEXT pcontext, RECT* prcCurrent)
     {
         int iState;
         if (pcontext->wi.dwExStyle & WS_EX_LEFTSCROLLBAR)
-            iState = pcontext->wi.dwExStyle & WS_EX_LEFTSCROLLBAR;
+            iState = SZB_LEFTALIGN;
         else
             iState = SZB_RIGHTALIGN;
         DrawThemeBackground(pcontext->scrolltheme, pcontext->hDC, SBP_SIZEBOX, iState, &rcPart, NULL);
@@ -919,7 +1313,7 @@ DefWndNCHitTest(HWND hWnd, POINT Point)
                         return HTMINBUTTON;
                 }
             }
-            if (Point.x < WindowRect.left)
+            if (Point.x < WindowRect.left && !(UxGetNcAttributes(hWnd) & WTNCA_NOSYSMENU))
                 return HTSYSMENU;
             return HTCAPTION;
         }
@@ -1268,6 +1662,7 @@ HRESULT WINAPI DrawNCPreview(HDC hDC,
 
     /* Draw inactive preview window */
     context.Active = FALSE;
+    context.DarkFrame = FALSE;
     SetWindowResourceText(hwndDummy, IDS_INACTIVEWIN);
     DrawWindowForNCPreview(hDC, &context, rcAdjPreview.left, rcAdjPreview.top, rcAdjPreview.right - 17, rcAdjPreview.bottom - 20, COLOR_WINDOW, NULL);
 
