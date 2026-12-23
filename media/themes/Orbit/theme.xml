@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<visualstyle language="1033" mincolordepth="15" classranges="true">
+    <documentation>
+        <Name>Orbit</Name>
+        <DisplayName>Orbit</DisplayName>
+        <ToolTip>Orbit for ReactOS</ToolTip>
+        <Company>ReactOS</Company>
+        <Author>ReactOS</Author>
+        <Copyright>ReactOS contributors</Copyright>
+        <Url>https://reactos.org</Url>
+        <Version>1.0</Version>
+        <Description>Blue glass, silver controls and a two-column Start menu</Description>
+        <LastUpdated>2026</LastUpdated>
+    </documentation>
+
+    <size name="NormalSize">
+        <DisplayName>Normal</DisplayName>
+        <ToolTip>Normal size</ToolTip>
+    </size>
+    <size name="Default"/>
+    <color name="NormalColor">
+        <DisplayName>Orbit</DisplayName>
+        <ToolTip>Orbit blue</ToolTip>
+    </color>
+    <variant name="Normal" size="NormalSize" color="NormalColor"/>
+
+    <include file="colors.xml"/>
+    <include file="controls.xml"/>
+    <include file="frame.xml"/>
+    <include file="menu.xml"/>
+    <include file="explorer.xml"/>
+    <include file="start.xml"/>
+    <include file="taskbar.xml"/>
+    <include file="dark.xml"/>
+    <include file="animations.xml"/>
+</visualstyle>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Basic caption button. Button is the name of its image. -->
+<fragment>
+    <Width type="INT">$(CaptionButtonWidth)</Width>
+    <Height type="INT">$(CaptionButtonHeight)</Height>
+    <Offset>$(CaptionButtonOffset)</Offset>
+    <Transparent>true</Transparent>
+    <BgType>ImageFile</BgType>
+    <ImageFile>../images/caption/$(Button).png</ImageFile>
+    <ImageCount>8</ImageCount>
+    <ImageLayout>Vertical</ImageLayout>
+    <SizingType>Stretch</SizingType>
+    <SizingMargins>3, 3, 3, 3</SizingMargins>
+</fragment>

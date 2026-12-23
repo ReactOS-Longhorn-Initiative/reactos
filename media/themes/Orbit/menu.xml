@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menus and flyouts. -->
+<fragment>
+    <class name="CommonPlaces::MenuBand">
+        <TextColor>#4B4B4B</TextColor>
+        <part name="Seperator">
+            <Transparent>true</Transparent>
+            <ImageFile>images/menu/common-places-menu-band-seperator.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <ContentMargins>10, 0, 3, 0</ContentMargins>
+            <FillColorHint>#D3D3C8</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="Communications::Menu" base="Menu">
+        <part name="BarItem">
+            <TextColor>#FFFFFF</TextColor>
+            <state name="Hot">
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+            <state name="Pushed">
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#F0F0F0</TextColor>
+            </state>
+            <state name="DisabledHot">
+                <TextColor>#F0F0F0</TextColor>
+            </state>
+            <state name="DisabledPushed">
+                <TextColor>#F0F0F0</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="Composited::TrayNotifyFlyout" base="TrayNotifyFlyout">
+        <Composited>true</Composited>
+        <part id="2">
+            <ImageFile>images/menu/composited-tray-notify-flyout-2.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="ExplorerMenu::MenuBand">
+        <part name="Seperator">
+            <Transparent>true</Transparent>
+            <ImageFile>images/menu/common-places-menu-band-seperator.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <ContentMargins>0, 0, 3, 0</ContentMargins>
+            <FillColorHint>#D3D3C8</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="Flyout" base="FlyoutStyle">
+        <part name="Divider">
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/menu/flyout-divider.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="Window">
+            <BgType>ImageFile</BgType>
+            <ImageFile>images/flyout/window.png</ImageFile>
+            <SizingType>Stretch</SizingType>
+            <SizingMargins>4, 4, 4, 0</SizingMargins>
+            <ContentMargins>8, 8, 9, 5</ContentMargins>
+        </part>
+        <part name="LinkArea">
+            <ImageFile>images/flyout/links.png</ImageFile>
+            <SizingMargins>4, 4, 1, 4</SizingMargins>
+            <ContentMargins>16, 16, 9, 12</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="FlyoutStyle">
+        <part name="Header">
+            <Font>Segoe UI, 10, Quality:ClearType</Font>
+            <TextColor>#575757</TextColor>
+        </part>
+        <part name="Body">
+            <Font>$(UiFont)</Font>
+            <TextColor>#575757</TextColor>
+            <state name="Emphasized">
+                <TextColor>#000000</TextColor>
+            </state>
+        </part>
+        <part name="Label">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+            <state name="Emphasized">
+                <TextColor>#1370AB</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+        <part name="Link">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+            <state name="Hover">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+            </state>
+        </part>
+        <part name="Window">
+            <BorderSize>0</BorderSize>
+            <FillColorHint>#FFFFFF</FillColorHint>
+        </part>
+        <part name="LinkArea">
+            <FillColorHint>#F0F0F0</FillColorHint>
+        </part>
+        <part name="LinkHeader">
+            <Font>Segoe UI, 10, Quality:ClearType</Font>
+            <TextColor>#0066CC</TextColor>
+            <state name="Hover">
+                <Font>Segoe UI, 10, Quality:ClearType</Font>
+            </state>
+        </part>
+    </class>
+
+    <class name="Media::Menu" base="Menu">
+        <part name="BarItem">
+            <TextColor>#FFFFFF</TextColor>
+            <state name="Hot">
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+            <state name="Pushed">
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#F0F0F0</TextColor>
+            </state>
+            <state name="DisabledHot">
+                <TextColor>#F0F0F0</TextColor>
+            </state>
+            <state name="DisabledPushed">
+                <TextColor>#F0F0F0</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="Menu" base="MenuStyle">
+        <part name="BarBackground">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/menu/menu-bar-background.png</ImageFile>
+            <SizingMargins>1, 1, 9, 15</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="BarItem">
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>6</ImageCount>
+            <BorderSize>4</BorderSize>
+            <ImageFile>images/menu/menu-bar-item.png</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>7, 7, 3, 3</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state name="Hot">
+                <TextColor>#000000</TextColor>
+            </state>
+            <state name="Pushed">
+                <TextColor>#000000</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="DisabledHot">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="DisabledPushed">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+        <part name="PopupBackground">
+            <BgType>BorderFill</BgType>
+            <BorderSize>0</BorderSize>
+            <FillColor>$(MenuFill)</FillColor>
+        </part>
+        <part name="PopupBorders">
+            <BgType>BorderFill</BgType>
+            <BorderSize>1</BorderSize>
+            <BorderColor>$(MenuBorder)</BorderColor>
+            <FillColor>$(MenuBorderFill)</FillColor>
+        </part>
+        <part name="PopupCheck">
+            <ImageCount>4</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/menu/menu-popup-check-96.png</ImageFile1>
+            <ImageFile2>images/menu/menu-popup-check-120.png</ImageFile2>
+            <ContentMargins>3, 3, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="PopupCheckBackground">
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/menu/menu-popup-check-background.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>0, 6, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="PopupGutter">
+            <BgType>BorderFill</BgType>
+            <!-- Leaves room for an icon in every row -->
+            <MinSize>26, 22</MinSize>
+            <BorderSize>0</BorderSize>
+            <BorderColor>$(MenuGutterBorder)</BorderColor>
+            <FillColor>$(MenuGutter)</FillColor>
+        </part>
+        <part name="PopupItem">
+            <BgType>None</BgType>
+            <TextColor>$(MenuText)</TextColor>
+            <state name="Hot">
+                <BgType>ImageFile</BgType>
+                <ImageFile>images/explorer/selection.png</ImageFile>
+                <SizingType>Stretch</SizingType>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <TextColor>$(MenuTextHot)</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>$(MenuTextDisabled)</TextColor>
+            </state>
+            <state name="DisabledHot">
+                <BgType>ImageFile</BgType>
+                <ImageFile>images/explorer/selection-inactive.png</ImageFile>
+                <SizingType>Stretch</SizingType>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <TextColor>$(MenuTextDisabledHot)</TextColor>
+            </state>
+        </part>
+        <part name="PopupSeparator">
+            <BgType>BorderFill</BgType>
+            <BorderSize>0</BorderSize>
+            <FillColor>$(MenuSeparator)</FillColor>
+        </part>
+        <part name="PopupSubmenu">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/menu/menu-popup-submenu.png</ImageFile>
+            <ContentMargins>2, 7, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SystemClose">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/menu/menu-system-close.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SystemMaximize">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/menu/menu-system-maximize.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SystemMinimize">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/menu/menu-system-maximize.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SystemRestore">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/menu/menu-system-restore.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="MenuStyle">
+        <part name="BarBackground">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="PopupBackground">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="PopupGutter">
+            <FillColorHint>#F0F0F0</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TrayNotifyFlyout">
+        <BgType>None</BgType>
+        <part id="1">
+            <HotTracking>#000000</HotTracking>
+            <BorderSize>0</BorderSize>
+            <ContentMargins>5, 4, 5, 5</ContentMargins>
+            <FillColor>#FFFFFF</FillColor>
+            <TextColor>#000000</TextColor>
+            <BgType>BorderFill</BgType>
+        </part>
+        <part id="2">
+            <ImageFile>images/menu/composited-tray-notify-flyout-2.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="Composited::Flyout" base="Flyout">
+        <Composited>true</Composited>
+    </class>
+</fragment>
