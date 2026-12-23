@@ -1,0 +1,13 @@
+BODY	{  color: #000000; }
+H1   { color: #2563EB; }
+#stepnum	{ color: #2563EB; }
+
+/* NOTE: Table cell backgrounds cannot be spec'd in style sheets, hence */
+/*   there is additional luna formatting code in the "HelpLA_lib.js" file in */
+/*   the User Accounts Learn Abouts topic */
+TD.headerFont  { color: #FFFFFF; }
+
+A:link      { color: "#2563EB"; text-decoration:none; }
+A:visited 	{ color: "#2563EB"; text-decoration:none; }
+A:active 	{ color: "#2563EB";  cursor:hand; text-decoration:none; }
+A:hover 	{ color: "#2563EB";  cursor:hand; text-decoration:"underline"; }

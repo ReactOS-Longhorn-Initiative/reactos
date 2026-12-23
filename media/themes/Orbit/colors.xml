@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Band matches ORBIT_BAND in colors.h, which ExplorerFrame uses. -->
+<fragment>
+    <define name="UiFont" value="Segoe UI, 9, Quality:ClearType"/>
+
+    <define name="Band" value="#205D86"/>
+    <define name="BandText" value="#FFFFFF"/>
+    <define name="BandTextDisabled" value="#B8D8EE"/>
+    <define name="Desktop" value="#084361"/>
+    <define name="InactiveCaptionText" value="#273D50"/>
+
+    <define name="NavPane" value="#EAF4FA"/>
+    <define name="StartTree" value="#F8FBFF"/>
+    <define name="StartTreeText" value="#000000"/>
+
+    <define name="MenuFill" value="#F8FBFE"/>
+    <define name="MenuBorderFill" value="#FBFDFF"/>
+    <define name="MenuBorder" value="#52738A"/>
+    <define name="MenuGutter" value="#EAF3F9"/>
+    <define name="MenuGutterBorder" value="#CDDEE9"/>
+    <define name="MenuSeparator" value="#D2E0EA"/>
+    <define name="MenuText" value="#132F42"/>
+    <define name="MenuTextHot" value="#082B46"/>
+    <define name="MenuTextDisabled" value="#798792"/>
+    <define name="MenuTextDisabledHot" value="#727F88"/>
+
+    <!-- Glass tints, opacity first -->
+    <define name="GlassActive" value="0x50B2D6E2"/>
+    <define name="GlassInactive" value="0x429DBBCB"/>
+    <define name="GlassMaxActive" value="0x6333617A"/>
+    <define name="GlassMaxInactive" value="0x59375B72"/>
+</fragment>

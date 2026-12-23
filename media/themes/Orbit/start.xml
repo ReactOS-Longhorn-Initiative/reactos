@@ -1,0 +1,1038 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Start button and the Start menu. -->
+<fragment>
+    <class name="StartBottom::Button">
+        <Transparent>true</Transparent>
+        <MirrorImage>false</MirrorImage>
+        <UniformSizing>true</UniformSizing>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <MinDpi3>144</MinDpi3>
+        <MinDpi4>192</MinDpi4>
+        <ImageFile1>images/start/orb-96.png</ImageFile1>
+        <ImageFile2>images/start/orb-120.png</ImageFile2>
+        <ImageFile3>images/start/orb-144.png</ImageFile3>
+        <ImageFile4>images/start/orb-192.png</ImageFile4>
+        <SizingMargins>0, 0, 0, 0</SizingMargins>
+        <ContentMargins>0, 0, 7, 8</ContentMargins>
+        <FillColorHint>#4A9949</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+        <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+    </class>
+
+    <class name="StartMenu::ListView" base="Explorer::ListView">
+        <GlowColor>#000000</GlowColor>
+        <part name="Listitem">
+            <BgType>None</BgType>
+        </part>
+        <part name="GroupHeader">
+            <Font>$(UiFont)</Font>
+            <Heading1Font>Segoe UI, 9, Quality:ClearType</Heading1Font>
+            <Heading2Font>Segoe UI, 9, Quality:ClearType</Heading2Font>
+            <BodyFont>Segoe UI, 9, Quality:ClearType</BodyFont>
+            <Heading1TextColor>#1D4ED8</Heading1TextColor>
+            <Heading2TextColor>#000000</Heading2TextColor>
+            <BodyTextColor>#000000</BodyTextColor>
+        </part>
+        <part name="GroupHeaderLine">
+            <ImageCount>16</ImageCount>
+            <ImageFile>images/explorer/items-view-list-view-group-header-line.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="StartMenu::MenuBand">
+        <TextColor>#4B4B4B</TextColor>
+        <part name="NewAppButton">
+            <Transparent>true</Transparent>
+            <ImageFile>images/start/start-menu-menu-band-new-app-button.png</ImageFile>
+            <SizingMargins>2, 2, 0, 0</SizingMargins>
+            <ContentMargins>8, 0, 2, 0</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <FillColorHint>#EDAB03</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Seperator">
+            <Transparent>true</Transparent>
+            <ImageFile>images/menu/common-places-menu-band-seperator.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <ContentMargins>10, 0, 3, 0</ContentMargins>
+            <FillColorHint>#D3D3C8</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="StartMenu::Toolbar">
+        <Font>$(UiFont)</Font>
+        <ImageFile>images/start/start-menu-toolbar.png</ImageFile>
+        <SizingMargins>28, 2, 1, 1</SizingMargins>
+        <ContentMargins>0, 2, 0, 0</ContentMargins>
+        <TextColor>#000000</TextColor>
+        <FillColorHint>#000000</FillColorHint>
+        <AccentColorHint>#F0F1F5</AccentColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Tile</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/start/start-menu-toolbar-button.png</ImageFile>
+            <SizingMargins>0, 1, 4, 15</SizingMargins>
+            <ContentMargins>4, 4, 1, 1</ContentMargins>
+            <FillColorHint>#000000</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="StartMenuComposited::EmptyMarkup" base="EmptyMarkup">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+    </class>
+
+    <class name="StartMenuComposited::Link" base="Link">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part id="1">
+            <Font>$(UiFont)</Font>
+            <state id="2">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+            </state>
+        </part>
+    </class>
+
+    <class name="StartMenuComposited::ListView" base="StartMenu::ListView">
+        <CompositedOpaque>true</CompositedOpaque>
+        <TextGlowSize>0</TextGlowSize>
+        <GlowColor>#FFFFFF</GlowColor>
+    </class>
+
+    <class name="StartMenuCompositedMFU::ListView" base="ListView">
+        <CompositedOpaque>true</CompositedOpaque>
+        <TextGlowSize>0</TextGlowSize>
+        <GlowColor>#FFFFFF</GlowColor>
+        <part name="Listitem">
+            <BgType>None</BgType>
+        </part>
+    </class>
+
+    <!-- All Programs -->
+    <class name="StartMenuHover::TreeView" base="Explorer::TreeView">
+        <Color>#F4F4F4</Color>
+        <TextColor>$(StartTreeText)</TextColor>
+        <FillColor>$(StartTree)</FillColor>
+        <part name="TreeItem">
+            <state name="Hot">
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+    </class>
+
+    <class name="StartMenuHoverComposited::TreeView" base="StartMenuHover::TreeView">
+        <CompositedOpaque>true</CompositedOpaque>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>$(StartTreeText)</TextColor>
+        <FillColor>$(StartTree)</FillColor>
+    </class>
+
+    <class name="StartMenuKeyBoard::TreeView" base="Explorer::TreeView">
+        <Color>#F4F4F4</Color>
+        <TextColor>$(StartTreeText)</TextColor>
+        <FillColor>$(StartTree)</FillColor>
+    </class>
+
+    <class name="StartMenuKeyBoardComposited::TreeView" base="StartMenuKeyBoard::TreeView">
+        <CompositedOpaque>true</CompositedOpaque>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>$(StartTreeText)</TextColor>
+        <FillColor>$(StartTree)</FillColor>
+    </class>
+
+    <class name="StartMenuPlaceListComposited::ListView" base="ListView">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <part name="Listitem">
+            <BgType>None</BgType>
+        </part>
+        <part name="GroupHeader">
+            <Font>$(UiFont)</Font>
+            <Heading1Font>Segoe UI, 9, Quality:ClearType</Heading1Font>
+            <Heading2Font>Segoe UI, 9, Quality:ClearType</Heading2Font>
+            <BodyFont>Segoe UI, 9, Quality:ClearType</BodyFont>
+            <Heading1TextColor>#1D4ED8</Heading1TextColor>
+            <Heading2TextColor>#000000</Heading2TextColor>
+            <BodyTextColor>#000000</BodyTextColor>
+        </part>
+        <part name="GroupHeaderLine">
+            <ImageCount>16</ImageCount>
+            <ImageFile>images/explorer/items-view-list-view-group-header-line.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="StartMiddle::Button">
+        <Transparent>true</Transparent>
+        <MirrorImage>false</MirrorImage>
+        <UniformSizing>true</UniformSizing>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <MinDpi3>144</MinDpi3>
+        <MinDpi4>192</MinDpi4>
+        <ImageFile1>images/start/orb-96.png</ImageFile1>
+        <ImageFile2>images/start/orb-120.png</ImageFile2>
+        <ImageFile3>images/start/orb-144.png</ImageFile3>
+        <ImageFile4>images/start/orb-192.png</ImageFile4>
+        <SizingMargins>0, 0, 0, 0</SizingMargins>
+        <ContentMargins>0, 0, 7, 8</ContentMargins>
+        <FillColorHint>#4A9949</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+        <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+    </class>
+
+    <class name="StartPanel">
+        <BgType>None</BgType>
+        <DefaultPaneSize>0, 0, 406, 440</DefaultPaneSize>
+        <part name="UserPane">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <ImageFile>images/start/start-panel-user-pane.png</ImageFile>
+            <SizingMargins>8, 8, 8, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <FillColorHint>#4E4E4E</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <UserPicture>true</UserPicture>
+            <DefaultPaneSize>0, 0, 145, 75</DefaultPaneSize>
+        </part>
+        <part name="MorePrograms">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <HotTracking>#000000</HotTracking>
+            <ImageFile>images/start/start-panel-more-programs.png</ImageFile>
+            <SizingMargins>13, 6, 4, 18</SizingMargins>
+            <ContentMargins>11, 4, 3, 4</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <DefaultPaneSize>0, 0, 261, 30</DefaultPaneSize>
+        </part>
+        <part name="MoreProgramsArrow">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/start/start-panel-more-programs-arrow-96.png</ImageFile1>
+            <ImageFile2>images/start/start-panel-more-programs-arrow-120.png</ImageFile2>
+            <FillColorHint>#6CCF6C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <state name="Hot">
+                <Transparent>true</Transparent>
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/start/start-panel-more-programs-arrow-96.png</ImageFile1>
+                <ImageFile2>images/start/start-panel-more-programs-arrow-120.png</ImageFile2>
+                <FillColorHint>#6BEF6B</FillColorHint>
+                <BgType>ImageFile</BgType>
+                <SizingType>TrueSize</SizingType>
+                <ImageSelectType>Dpi</ImageSelectType>
+            </state>
+        </part>
+        <part name="ProgList">
+            <CaptionText>#5A5A5A</CaptionText>
+            <HotTracking>#282828</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/start-panel-prog-list.png</ImageFile>
+            <SizingMargins>13, 6, 13, 0</SizingMargins>
+            <ContentMargins>9, 2, 11, 0</ContentMargins>
+            <TextColor>#282828</TextColor>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 383</DefaultPaneSize>
+        </part>
+        <part name="ProgListSeparator">
+            <ImageFile>images/start/start-panel-prog-list-separator.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part name="PlacesList">
+            <HotTracking>#FFFFFF</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/start-panel-places-list.png</ImageFile>
+            <SizingMargins>0, 7, 7, 2</SizingMargins>
+            <ContentMargins>5, 4, 0, 0</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <BgType repeat="true">ImageFile</BgType>
+            <ImageLayout>Horizontal</ImageLayout>
+            <DefaultPaneSize>0, 0, 145, 332</DefaultPaneSize>
+        </part>
+        <part name="PlacesListSeparator">
+            <ImageFile>images/start/start-panel-places-list-separator.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part name="Logoff">
+            <HotTracking>#FFFFFF</HotTracking>
+            <ImageFile>images/start/start-panel-logoff.png</ImageFile>
+            <SizingMargins>2, 2, 0, 2</SizingMargins>
+            <ContentMargins>5, 2, 2, 6</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <FillColorHint>#01001A</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <BgType repeat="true">ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 145, 33</DefaultPaneSize>
+        </part>
+        <part name="LogoffButtons">
+            <Transparent>true</Transparent>
+            <ImageFile>images/start/start-panel-logoff-buttons.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <state name="Hot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/start/start-panel-logoff-buttons-hot.png</ImageFile>
+                <BgType>ImageFile</BgType>
+                <SizingType>TrueSize</SizingType>
+            </state>
+        </part>
+        <part name="UserPicture">
+            <ImageFile>images/start/start-panel-user-picture.png</ImageFile>
+            <SizingMargins>10, 10, 12, 12</SizingMargins>
+            <ContentMargins>9, 7, 8, 7</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 64, 64</DefaultPaneSize>
+        </part>
+        <part id="12">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/start/start-panel-12.png</ImageFile>
+            <SizingMargins>2, 2, 11, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#929292</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="13">
+            <InfoText>#000000</InfoText>
+            <InfoBk>#FFE599</InfoBk>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/start-panel-prog-list.png</ImageFile>
+            <SizingMargins>13, 6, 13, 0</SizingMargins>
+            <ContentMargins>9, 2, 11, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 383</DefaultPaneSize>
+        </part>
+        <part id="15">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <ImageFile>images/start/start-panel-15.png</ImageFile>
+            <SizingMargins>10, 3, 8, 11</SizingMargins>
+            <ContentMargins>7, 0, 6, 7</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 37</DefaultPaneSize>
+        </part>
+        <part id="16">
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/start-panel-prog-list.png</ImageFile>
+            <SizingMargins>13, 6, 13, 0</SizingMargins>
+            <ContentMargins>11, 4, 13, 0</ContentMargins>
+            <FillColor>#F4F4F4</FillColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 383</DefaultPaneSize>
+        </part>
+        <part id="17">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/start/start-panel-17-96.png</ImageFile1>
+            <ImageFile2>images/start/start-panel-17-120.png</ImageFile2>
+            <FillColorHint>#6CCF6C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <state id="2">
+                <Transparent>true</Transparent>
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/start/start-panel-17-96.png</ImageFile1>
+                <ImageFile2>images/start/start-panel-17-120.png</ImageFile2>
+                <FillColorHint>#6BEF6B</FillColorHint>
+                <BgType>ImageFile</BgType>
+                <SizingType>TrueSize</SizingType>
+                <ImageSelectType>Dpi</ImageSelectType>
+            </state>
+        </part>
+        <part id="18">
+            <HotTracking>#F5F5F5</HotTracking>
+            <ImageFile>images/start/start-panel-more-programs.png</ImageFile>
+            <SizingMargins>13, 6, 4, 18</SizingMargins>
+            <ContentMargins>11, 4, 3, 4</ContentMargins>
+            <FillColor>#F4F4F4</FillColor>
+            <TextColor>#021571</TextColor>
+            <BgType>ImageFile</BgType>
+            <DefaultPaneSize>0, 0, 261, 20</DefaultPaneSize>
+        </part>
+        <part id="19">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/start/start-panel-19.png</ImageFile>
+            <GlyphImageFile>images/start/start-panel-19-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="StartPanelComposited::StartPanel" base="StartPanel">
+        <Composited>true</Composited>
+        <part name="MorePrograms">
+            <ImageFile>images/start/start-panel-composited-start-panel-more-programs.png</ImageFile>
+            <SizingMargins>13, 6, 4, 18</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="ProgList">
+            <Transparent>true</Transparent>
+            <ImageFile>images/start/start-panel-composited-start-panel-prog-list.png</ImageFile>
+            <SizingMargins>13, 6, 13, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="ProgListSeparator">
+            <ImageFile>images/start/start-panel-prog-list-separator.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part name="PlacesList">
+            <ImageFile>images/start/start-panel-composited-start-panel-places-list.png</ImageFile>
+            <SizingMargins>0, 7, 7, 2</SizingMargins>
+            <ContentMargins>3, 5, 0, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="PlacesListSeparator">
+            <ImageFile>images/start/start-panel-composited-start-panel-places-list-separator.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part id="13">
+            <Transparent>false</Transparent>
+            <ImageFile>images/start/start-panel-composited-start-panel-prog-list.png</ImageFile>
+            <SizingMargins>13, 6, 13, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="15">
+            <ImageFile>images/start/start-panel-composited-start-panel-15.png</ImageFile>
+            <SizingMargins>10, 3, 8, 11</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="16">
+            <Transparent>false</Transparent>
+            <ImageFile>images/start/start-panel-composited-start-panel-prog-list.png</ImageFile>
+            <SizingMargins>13, 6, 13, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="18">
+            <ImageFile>images/start/start-panel-composited-start-panel-more-programs.png</ImageFile>
+            <SizingMargins>13, 6, 4, 18</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="StartPanelComposited::StartPanelPriv" base="StartPanelPriv">
+        <Composited>true</Composited>
+        <!-- All Programs -->
+        <part id="2">
+            <ImageFile>images/start/glass/all-programs.png</ImageFile>
+            <SizingMargins>9, 2, 30, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="3">
+            <ImageFile>images/start/glass/all-programs.png</ImageFile>
+            <SizingMargins>9, 2, 30, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <!-- Program list -->
+        <part id="6">
+            <ImageFile>images/start/glass/programs.png</ImageFile>
+            <SizingMargins>13, 6, 11, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="7">
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-7.png</ImageFile>
+            <SizingMargins>13, 2, 11, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="8">
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-8.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <!-- Places and its separators -->
+        <part id="9">
+            <ImageFile>images/start/glass/places.png</ImageFile>
+            <SizingMargins>0, 8, 8, 0</SizingMargins>
+            <ContentMargins>3, 5, 0, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="10">
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-10.png</ImageFile>
+            <SizingMargins>1, 12, 11, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="11">
+            <ImageFile>images/start/separator.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part id="12">
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-12.png</ImageFile>
+            <SizingMargins>0, 0, 9, 9</SizingMargins>
+            <ContentMargins>5, 4, 5, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="13">
+            <ImageFile>images/menu/composited-tray-notify-flyout-2.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <!-- Log off -->
+        <part id="14">
+            <ImageFile>images/start/glass/log-off.png</ImageFile>
+            <SizingMargins>0, 2, 10, 43</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="15">
+            <ImageFile>images/start/glass/log-off-search.png</ImageFile>
+            <SizingMargins>0, 13, 10, 43</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="17">
+            <ImageFile>images/start/glass/programs.png</ImageFile>
+            <SizingMargins>13, 6, 11, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <!-- Search box -->
+        <part id="18">
+            <ImageFile>images/start/glass/search-box.png</ImageFile>
+            <SizingMargins>24, 19, 23, 29</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="19">
+            <ImageFile>images/start/glass/search-box.png</ImageFile>
+            <SizingMargins>24, 21, 23, 29</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <!-- Search results and the row below them -->
+        <part id="20">
+            <ImageFile>images/start/glass/results.png</ImageFile>
+            <SizingMargins>13, 13, 13, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="22">
+            <ImageFile>images/start/glass/results-footer.png</ImageFile>
+            <SizingMargins>9, 9, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="StartPanelCompositedBottom::StartPanel" base="StartPanelComposited::StartPanel">
+        <part name="UserPane">
+            <DefaultPaneSize>0, 0, 145, 44</DefaultPaneSize>
+        </part>
+        <part name="PlacesList">
+            <DefaultPaneSize>0, 0, 145, 363</DefaultPaneSize>
+        </part>
+    </class>
+
+    <class name="StartPanelCompositedBottom::StartPanelPriv" base="StartPanelComposited::StartPanelPriv">
+        <part id="1">
+            <DefaultPaneSize>0, 0, 175, 44</DefaultPaneSize>
+        </part>
+        <part id="9">
+            <DefaultPaneSize>0, 0, 180, 363</DefaultPaneSize>
+        </part>
+    </class>
+
+    <class name="StartPanelPriv">
+        <BgType>None</BgType>
+        <DefaultPaneSize>0, 0, 441, 440</DefaultPaneSize>
+        <!-- User picture -->
+        <part id="1">
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <UserPicture>true</UserPicture>
+            <DefaultPaneSize>0, 0, 175, 75</DefaultPaneSize>
+        </part>
+        <!-- All Programs -->
+        <part id="2">
+            <Font>Segoe UI, 9, Bold, Quality:ClearType</Font>
+            <HotTracking>#000000</HotTracking>
+            <ImageFile>images/start/basic/all-programs.png</ImageFile>
+            <SizingMargins>9, 2, 30, 0</SizingMargins>
+            <ContentMargins>11, 4, 3, 4</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 30</DefaultPaneSize>
+        </part>
+        <part id="3">
+            <Font>Segoe UI, 9, Bold, Quality:ClearType</Font>
+            <HotTracking>#000000</HotTracking>
+            <ImageFile>images/start/basic/all-programs.png</ImageFile>
+            <SizingMargins>9, 2, 30, 0</SizingMargins>
+            <ContentMargins>11, 4, 3, 4</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 30</DefaultPaneSize>
+        </part>
+        <part id="4">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/start/start-panel-priv-4-96.png</ImageFile1>
+            <ImageFile2>images/start/start-panel-priv-4-120.png</ImageFile2>
+            <ImageFile3>images/start/start-panel-priv-4-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part id="5">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/start/start-panel-priv-5-96.png</ImageFile1>
+            <ImageFile2>images/start/start-panel-priv-5-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <!-- Program list -->
+        <part id="6">
+            <HotTracking>#282828</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/basic/programs.png</ImageFile>
+            <SizingMargins>12, 6, 11, 0</SizingMargins>
+            <ContentMargins>9, 2, 11, 0</ContentMargins>
+            <TextColor>#282828</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 383</DefaultPaneSize>
+        </part>
+        <part id="7">
+            <HotTracking>#282828</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-7.png</ImageFile>
+            <SizingMargins>13, 2, 11, 0</SizingMargins>
+            <ContentMargins>9, 2, 11, 0</ContentMargins>
+            <TextColor>#282828</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 383</DefaultPaneSize>
+        </part>
+        <part id="8">
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-8.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <!-- Places and its separators -->
+        <!-- Places -->
+        <part id="9">
+            <HotTracking>#FFFFFF</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>1</AlphaThreshold>
+            <ImageFile>images/start/basic/places.png</ImageFile>
+            <SizingMargins>0, 8, 8, 0</SizingMargins>
+            <ContentMargins>5, 4, 0, 0</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Horizontal</ImageLayout>
+            <DefaultPaneSize>0, 0, 180, 332</DefaultPaneSize>
+        </part>
+        <part id="10">
+            <HotTracking>#454545</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>1</AlphaThreshold>
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-10.png</ImageFile>
+            <SizingMargins>1, 12, 11, 0</SizingMargins>
+            <ContentMargins>11, 11, 13, 0</ContentMargins>
+            <TextColor>#454545</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 230, 332</DefaultPaneSize>
+        </part>
+        <part id="11">
+            <ImageFile>images/start/separator.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part id="12">
+            <HotTracking>#000000</HotTracking>
+            <ImageFile>images/start/start-panel-composited-start-panel-priv-12.png</ImageFile>
+            <SizingMargins>0, 0, 9, 9</SizingMargins>
+            <ContentMargins>5, 4, 5, 5</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 170, 332</DefaultPaneSize>
+        </part>
+        <part id="13">
+            <ImageFile>images/menu/composited-tray-notify-flyout-2.png</ImageFile>
+            <SizingMargins>0, 0, 5, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <!-- Log off -->
+        <part id="14">
+            <HotTracking>#FFFFFF</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>0</AlphaThreshold>
+            <ImageFile>images/start/basic/log-off.png</ImageFile>
+            <SizingMargins>0, 2, 0, 2</SizingMargins>
+            <ContentMargins>5, 2, 15, 15</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 180, 54</DefaultPaneSize>
+        </part>
+        <part id="15">
+            <HotTracking>#1C1C20</HotTracking>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>0</AlphaThreshold>
+            <ImageFile>images/start/basic/log-off-search.png</ImageFile>
+            <SizingMargins>0, 13, 10, 43</SizingMargins>
+            <ContentMargins>5, 2, 15, 15</ContentMargins>
+            <TextColor>#1C1C20</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 180, 54</DefaultPaneSize>
+        </part>
+        <part id="16">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/start/start-panel-priv-16.png</ImageFile>
+            <SizingMargins>2, 2, 11, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="17">
+            <InfoText>#000000</InfoText>
+            <InfoBk>#FFE599</InfoBk>
+            <Transparent>true</Transparent>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/basic/programs.png</ImageFile>
+            <SizingMargins>12, 6, 11, 0</SizingMargins>
+            <ContentMargins>9, 2, 11, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 383</DefaultPaneSize>
+        </part>
+        <!-- Search box -->
+        <part id="18">
+            <Font>Segoe UI, 9, Bold, Quality:ClearType</Font>
+            <ImageFile>images/start/basic/search-box.png</ImageFile>
+            <SizingMargins>24, 19, 23, 29</SizingMargins>
+            <ContentMargins>16, 12, 15, 15</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 54</DefaultPaneSize>
+        </part>
+        <part id="19">
+            <Font>Segoe UI, 9, Bold, Quality:ClearType</Font>
+            <ImageFile>images/start/basic/search-box.png</ImageFile>
+            <SizingMargins>23, 21, 23, 29</SizingMargins>
+            <ContentMargins>16, 12, 15, 15</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 261, 54</DefaultPaneSize>
+        </part>
+        <!-- Search results and the row below them, both columns wide -->
+        <part id="20">
+            <Transparent>true</Transparent>
+            <AlphaThreshold>10</AlphaThreshold>
+            <ImageFile>images/start/basic/results.png</ImageFile>
+            <SizingMargins>13, 13, 11, 0</SizingMargins>
+            <ContentMargins>11, 11, 13, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 441, 383</DefaultPaneSize>
+        </part>
+        <part id="21">
+            <Transparent>true</Transparent>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/start/start-panel-priv-21-96.png</ImageFile1>
+            <ImageFile2>images/start/start-panel-priv-21-120.png</ImageFile2>
+            <ImageFile3>images/start/start-panel-priv-21-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part id="22">
+            <HotTracking>#1C1C20</HotTracking>
+            <ImageFile>images/start/basic/results-footer.png</ImageFile>
+            <SizingMargins>9, 9, 0, 0</SizingMargins>
+            <ContentMargins>11, 11, 3, 4</ContentMargins>
+            <TextColor>#1D4ED8</TextColor>
+            <BgType>ImageFile</BgType>
+            <DefaultPaneSize>0, 0, 441, 50</DefaultPaneSize>
+        </part>
+        <part id="23">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile>images/start/start-panel-priv-23.png</ImageFile>
+            <ImageFile1>images/start/start-panel-priv-23-96.png</ImageFile1>
+            <ImageFile2>images/start/start-panel-priv-23-120.png</ImageFile2>
+            <ImageFile3>images/start/start-panel-priv-23-144.png</ImageFile3>
+            <SizingMargins>1, 4, 4, 4</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <!-- The log off button and its arrow look the same while searching -->
+        <part id="24">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile>##StartPanelPriv.23.ImageFile</ImageFile>
+            <ImageFile1>##StartPanelPriv.23.ImageFile1</ImageFile1>
+            <ImageFile2>##StartPanelPriv.23.ImageFile2</ImageFile2>
+            <ImageFile3>##StartPanelPriv.23.ImageFile3</ImageFile3>
+            <SizingMargins>##StartPanelPriv.23.SizingMargins</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part id="25">
+            <Width>16</Width>
+        </part>
+        <part id="26">
+            <Width>5</Width>
+            <Height>2</Height>
+        </part>
+        <part id="27">
+            <Width>4</Width>
+            <Height>10</Height>
+        </part>
+        <part id="28">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-28.png</ImageFile>
+            <SizingMargins>3, 2, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="29">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-29.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="30">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <Width>26</Width>
+            <ImageFile>images/start/start-panel-priv-30.png</ImageFile>
+            <SizingMargins>1, 2, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="31">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-31.png</ImageFile>
+            <SizingMargins>1, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="32">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-29.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="33">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-28.png</ImageFile>
+            <SizingMargins>3, 2, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="34">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-30.png</ImageFile>
+            <SizingMargins>1, 2, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="35">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/start/start-panel-priv-31.png</ImageFile>
+            <SizingMargins>1, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="36">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/start/start-panel-priv-36.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="37">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/start/start-panel-priv-37.png</ImageFile>
+            <SizingMargins>4, 3, 4, 4</SizingMargins>
+            <ContentMargins>8, 8, 2, 3</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="38">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>##StartPanelPriv.37.ImageFile</ImageFile>
+            <SizingMargins>4, 3, 4, 4</SizingMargins>
+            <ContentMargins>8, 8, 2, 3</ContentMargins>
+            <TextColor>##StartPanelPriv.37.TextColor</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="StartTop::Button">
+        <Transparent>true</Transparent>
+        <MirrorImage>false</MirrorImage>
+        <UniformSizing>true</UniformSizing>
+        <ImageCount>3</ImageCount>
+        <TrueSizeStretchMark>50</TrueSizeStretchMark>
+        <MinDpi1>96</MinDpi1>
+        <MinDpi2>120</MinDpi2>
+        <MinDpi3>144</MinDpi3>
+        <MinDpi4>192</MinDpi4>
+        <ImageFile1>images/start/orb-96.png</ImageFile1>
+        <ImageFile2>images/start/orb-120.png</ImageFile2>
+        <ImageFile3>images/start/orb-144.png</ImageFile3>
+        <ImageFile4>images/start/orb-192.png</ImageFile4>
+        <SizingMargins>0, 0, 0, 0</SizingMargins>
+        <ContentMargins>0, 0, 7, 8</ContentMargins>
+        <FillColorHint>#4A9949</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <ImageSelectType>Dpi</ImageSelectType>
+        <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+    </class>
+
+    <class name="TopMatch::ListView" base="Explorer::ListView">
+        <GlowColor>#000000</GlowColor>
+        <part name="Listitem">
+            <state name="SelectedNotFocus">
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+    </class>
+
+    <class name="TopMatchComposited::ListView" base="TopMatch::ListView">
+        <CompositedOpaque>true</CompositedOpaque>
+        <TextGlowSize>0</TextGlowSize>
+        <GlowColor>#FFFFFF</GlowColor>
+    </class>
+
+    <class name="StartPanelBottom::StartPanelPriv" base="StartPanelPriv">
+        <part id="1">
+            <DefaultPaneSize>0, 0, 175, 75</DefaultPaneSize>
+        </part>
+        <part id="9">
+            <DefaultPaneSize>0, 0, 180, 332</DefaultPaneSize>
+        </part>
+    </class>
+</fragment>
