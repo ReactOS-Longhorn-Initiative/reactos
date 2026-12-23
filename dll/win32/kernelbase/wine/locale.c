@@ -49,7 +49,6 @@ WINE_DEFAULT_DEBUG_CHANNEL(nls);
 #define strcasecmp _stricmp
 #define wcslwr _wcslwr
 #define CP_UNIXCP CP_ACP
-extern UNICODE_STRING BaseWindowsSystemDirectory;
 
 NTSYSAPI NTSTATUS  WINAPI RtlGetLocaleFileMappingAddress(void**,LCID*,LARGE_INTEGER*);
 NTSYSAPI NTSTATUS  WINAPI RtlNormalizeString(ULONG,const WCHAR*,INT,WCHAR*,INT*);
@@ -5242,6 +5241,7 @@ DWORD WINAPI DECLSPEC_HOTPATCH EnumDynamicTimeZoneInformation( const DWORD index
                                                                DYNAMIC_TIME_ZONE_INFORMATION *info )
 #else
 DWORD WINAPI DECLSPEC_HOTPATCH EnumDynamicTimeZoneInformation( DWORD index,
+#endif
                                                                DYNAMIC_TIME_ZONE_INFORMATION *info )
 #endif
 {
