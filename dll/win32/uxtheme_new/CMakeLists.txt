@@ -37,6 +37,7 @@ list(APPEND SOURCE
     src/api/WindowTheme.cpp
     src/api/CurrentVisualStyle.cpp
     src/api/Stream.cpp
+    src/api/BufferedPaint.cpp
     src/api/Stubs.cpp)
 
 file(GLOB uxtheme_rc_deps ${CMAKE_CURRENT_SOURCE_DIR}/lang/*.rc)
