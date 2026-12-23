@@ -238,6 +238,8 @@ HANIMATIONBUFFER WINAPI BeginBufferedAnimation(HWND, HDC, const RECT *,
 BOOL WINAPI BufferedPaintRenderAnimation(HWND, HDC);
 HRESULT WINAPI BufferedPaintStopAllAnimations(HWND);
 HRESULT WINAPI EndBufferedAnimation(HANIMATIONBUFFER, BOOL);
+HRESULT WINAPI GetThemeTransitionDuration(HTHEME, int, int, int, int, DWORD *);
+BOOL WINAPI IsCompositionActive(VOID);
 #endif
 
 #ifdef __cplusplus
