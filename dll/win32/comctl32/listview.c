@@ -372,6 +372,11 @@ typedef struct tagLISTVIEW_INFO
   INT cyGroupBottom;
   RECT rcGroupLabelMargin;
   LVGROUPMETRICS groupMetrics;
+
+  /* work areas, in the same coordinates as icon positions */
+  INT nWorkAreas;
+  RECT rcWorkAreas[LV_MAX_WORKAREAS];
+  INT iCurrWorkArea;        /* area currIconPos walks through */
 #endif
   HBITMAP hBkBitmap;
 
@@ -3242,6 +3247,31 @@ static DWORD LISTVIEW_MapIndexToId(const LISTVIEW_INFO *infoPtr, INT iItem)
     return lpItem->id->id;
 }
 
+#ifdef __REACTOS__
+/***
+ * DESCRIPTION:
+ * Retrieves the rectangle new icon positions are laid out in.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [O] lprc : will get the layout rectangle
+ *
+ * RETURN:
+ * None
+ */
+static void
+LISTVIEW_GetPlacementArea(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _Out_ RECT *lprc)
+{
+    if (infoPtr->nWorkAreas > 0)
+        *lprc = infoPtr->rcWorkAreas[infoPtr->iCurrWorkArea];
+    else
+        SetRect(lprc, 0, 0, infoPtr->rcList.right - infoPtr->rcList.left,
+                infoPtr->rcList.bottom - infoPtr->rcList.top);
+}
+#endif
+
 /***
  * DESCRIPTION:
  * Returns the current icon position, and advances it along the top.
@@ -3261,6 +3291,18 @@ static void LISTVIEW_NextIconPosTop(LISTVIEW_INFO *infoPtr, LPPOINT lpPos, INT n
 static void LISTVIEW_NextIconPosTop(LISTVIEW_INFO *infoPtr, LPPOINT lpPos)
 #endif
 {
+#ifdef __REACTOS__
+    RECT rcArea;
+
+    LISTVIEW_GetPlacementArea(infoPtr, &rcArea);
+    *lpPos = infoPtr->currIconPos;
+
+    infoPtr->currIconPos.x += infoPtr->nItemWidth;
+    if (infoPtr->currIconPos.x + infoPtr->nItemWidth <= rcArea.right) return;
+
+    infoPtr->currIconPos.x  = rcArea.left;
+    infoPtr->currIconPos.y += infoPtr->nItemHeight;
+#else
     INT nListWidth = infoPtr->rcList.right - infoPtr->rcList.left;
     
     *lpPos = infoPtr->currIconPos;
@@ -3270,6 +3312,7 @@ static void LISTVIEW_NextIconPosTop(LISTVIEW_INFO *infoPtr, LPPOINT lpPos)
 
     infoPtr->currIconPos.x  = 0;
     infoPtr->currIconPos.y += infoPtr->nItemHeight;
+#endif
 }
 
     
@@ -3292,6 +3335,18 @@ static void LISTVIEW_NextIconPosLeft(LISTVIEW_INFO *infoPtr, LPPOINT lpPos, INT 
 static void LISTVIEW_NextIconPosLeft(LISTVIEW_INFO *infoPtr, LPPOINT lpPos)
 #endif
 {
+#ifdef __REACTOS__
+    RECT rcArea;
+
+    LISTVIEW_GetPlacementArea(infoPtr, &rcArea);
+    *lpPos = infoPtr->currIconPos;
+
+    infoPtr->currIconPos.y += infoPtr->nItemHeight;
+    if (infoPtr->currIconPos.y + infoPtr->nItemHeight <= rcArea.bottom) return;
+
+    infoPtr->currIconPos.x += infoPtr->nItemWidth;
+    infoPtr->currIconPos.y  = rcArea.top;
+#else
     INT nListHeight = infoPtr->rcList.bottom - infoPtr->rcList.top;
     
     *lpPos = infoPtr->currIconPos;
@@ -3301,6 +3356,7 @@ static void LISTVIEW_NextIconPosLeft(LISTVIEW_INFO *infoPtr, LPPOINT lpPos)
 
     infoPtr->currIconPos.x += infoPtr->nItemWidth;
     infoPtr->currIconPos.y  = 0;
+#endif
 }
 
 
@@ -3320,15 +3376,19 @@ static void LISTVIEW_NextIconPosLeft(LISTVIEW_INFO *infoPtr, LPPOINT lpPos)
  */
 static void LISTVIEW_NextIconPosSnap(LISTVIEW_INFO *infoPtr, LPPOINT lpPos, INT nItem)
 {
-    INT nListHeight = infoPtr->rcList.bottom - infoPtr->rcList.top;
-    INT nListWidth = infoPtr->rcList.right - infoPtr->rcList.left;
-    INT nMaxColumns = nListWidth / infoPtr->nItemWidth;
-    INT nMaxRows = nListHeight / infoPtr->nItemHeight;
+    INT nListHeight, nListWidth, nMaxColumns, nMaxRows;
     POINT oldPosition;
+    RECT rcArea;
 
-    // get the existing x and y position and then snap to the closest grid square
-    oldPosition.x = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosX, nItem);
-    oldPosition.y = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosY, nItem);
+    LISTVIEW_GetPlacementArea(infoPtr, &rcArea);
+    nListWidth = rcArea.right - rcArea.left;
+    nListHeight = rcArea.bottom - rcArea.top;
+    nMaxColumns = nListWidth / infoPtr->nItemWidth;
+    nMaxRows = nListHeight / infoPtr->nItemHeight;
+
+    // get the existing x and y position relative to the area and then snap to the closest grid square
+    oldPosition.x = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosX, nItem) - rcArea.left;
+    oldPosition.y = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosY, nItem) - rcArea.top;
 
     // FIXME: This could should deal with multiple icons in the same grid square
     // equivalent of max(0, round(oldPosition / itemSize) * itemSize), but without need for 'round' function
@@ -3338,6 +3398,9 @@ static void LISTVIEW_NextIconPosSnap(LISTVIEW_INFO *infoPtr, LPPOINT lpPos, INT 
     // deal with any icons that have gone out of range
     if ((*lpPos).x > nListWidth) (*lpPos).x = nMaxColumns * infoPtr->nItemWidth;
     if ((*lpPos).y > nListHeight) (*lpPos).y = nMaxRows * infoPtr->nItemHeight;
+
+    lpPos->x += rcArea.left;
+    lpPos->y += rcArea.top;
 }
 #endif
 
@@ -3379,6 +3442,208 @@ static BOOL LISTVIEW_MoveIconTo(const LISTVIEW_INFO *infoPtr, INT nItem, const P
 
     return TRUE;
 }
+
+#ifdef __REACTOS__
+/***
+ * DESCRIPTION:
+ * Finds the rectangle in a list that holds a point.
+ *
+ * RETURN:
+ *   Index of the rectangle, -1 if none holds the point
+ */
+static INT
+LISTVIEW_FindWorkAreaAt(
+    _In_reads_(nAreas) const RECT *lprcAreas,
+    _In_ INT nAreas,
+    _In_ POINT pt)
+{
+    INT i;
+
+    for (i = 0; i < nAreas; i++)
+    {
+        if (PtInRect(&lprcAreas[i], pt))
+            return i;
+    }
+
+    return -1;
+}
+
+/***
+ * DESCRIPTION:
+ * Finds the work area that holds the center of an icon, 0 if none does.
+ */
+static INT
+LISTVIEW_GetItemWorkArea(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ INT nItem)
+{
+    POINT pt;
+    INT iArea;
+
+    pt.x = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosX, nItem) + infoPtr->nItemWidth / 2;
+    pt.y = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosY, nItem) + infoPtr->nItemHeight / 2;
+
+    iArea = LISTVIEW_FindWorkAreaAt(infoPtr->rcWorkAreas, infoPtr->nWorkAreas, pt);
+    return (iArea < 0) ? 0 : iArea;
+}
+
+/***
+ * DESCRIPTION:
+ * Checks that an icon rectangle overlaps no other icon.
+ */
+static BOOL
+LISTVIEW_IsIconRectFree(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ const RECT *lprc,
+    _In_ INT nSkip)
+{
+    RECT rcItem, rcCommon;
+    INT i, x, y;
+
+    for (i = 0; i < infoPtr->nItemCount; i++)
+    {
+        if (i == nSkip)
+            continue;
+
+        x = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosX, i);
+        y = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosY, i);
+        SetRect(&rcItem, x, y, x + infoPtr->nItemWidth, y + infoPtr->nItemHeight);
+        if (IntersectRect(&rcCommon, &rcItem, lprc))
+            return FALSE;
+    }
+
+    return TRUE;
+}
+
+/***
+ * DESCRIPTION:
+ * Pulls an icon that lies outside the work areas into the first one.
+ * The icon is clamped to the area edge, and goes to the next free grid
+ * slot if that spot is taken.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] nItem : the item to move
+ * [IO] piSlot : last slot handed out, -1 before the first call
+ */
+static void
+LISTVIEW_PlaceStrayIcon(
+    _In_ LISTVIEW_INFO *infoPtr,
+    _In_ INT nItem,
+    _Inout_ INT *piSlot)
+{
+    const RECT *lprcArea = &infoPtr->rcWorkAreas[0];
+    INT cx = infoPtr->nItemWidth, cy = infoPtr->nItemHeight;
+    INT cxArea = lprcArea->right - lprcArea->left;
+    INT cyArea = lprcArea->bottom - lprcArea->top;
+    INT nColumns, nRows, iSlot, iColumn, iRow;
+    POINT ptOld, pt;
+    RECT rc;
+
+    ptOld.x = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosX, nItem);
+    ptOld.y = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosY, nItem);
+
+    pt.x = ptOld.x - lprcArea->left;
+    if (pt.x < -cx / 2)
+        pt.x = 0;
+    else if (pt.x > cxArea - cx / 2)
+        pt.x = cxArea - cx;
+
+    pt.y = ptOld.y - lprcArea->top;
+    if (pt.y < -cy / 2)
+        pt.y = 0;
+    else if (pt.y > cyArea - cy / 2)
+        pt.y = cyArea - cy;
+
+    pt.x += lprcArea->left;
+    pt.y += lprcArea->top;
+    if (pt.x == ptOld.x && pt.y == ptOld.y)
+        return;
+
+    SetRect(&rc, pt.x, pt.y, pt.x + cx, pt.y + cy);
+    if (!LISTVIEW_IsIconRectFree(infoPtr, &rc, nItem))
+    {
+        nColumns = max(1, cxArea / cx);
+        nRows = max(1, cyArea / cy);
+
+        for (iSlot = *piSlot + 1; iSlot < nColumns * nRows; iSlot++)
+        {
+            if (infoPtr->dwStyle & LVS_ALIGNLEFT)
+            {
+                iColumn = iSlot / nRows;
+                iRow = iSlot % nRows;
+            }
+            else
+            {
+                iRow = iSlot / nColumns;
+                iColumn = iSlot % nColumns;
+            }
+
+            SetRect(&rc, lprcArea->left + iColumn * cx, lprcArea->top + iRow * cy, 0, 0);
+            rc.right = rc.left + cx;
+            rc.bottom = rc.top + cy;
+            if (LISTVIEW_IsIconRectFree(infoPtr, &rc, nItem))
+            {
+                pt.x = rc.left;
+                pt.y = rc.top;
+                *piSlot = iSlot;
+                break;
+            }
+        }
+    }
+
+    LISTVIEW_MoveIconTo(infoPtr, nItem, &pt, FALSE);
+}
+
+/***
+ * DESCRIPTION:
+ * Arranges the icons of each work area inside that area.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] next_pos : layout function for the alignment
+ *
+ * RETURN:
+ *   SUCCESS : TRUE
+ *   FAILURE : FALSE
+ */
+static BOOL
+LISTVIEW_ArrangeWorkAreas(
+    _In_ LISTVIEW_INFO *infoPtr,
+    _In_ void (*next_pos)(LISTVIEW_INFO *, LPPOINT, INT))
+{
+    BYTE *pItemArea;
+    POINT pos;
+    INT i, iArea;
+
+    pItemArea = Alloc(max(1, infoPtr->nItemCount));
+    if (!pItemArea)
+        return FALSE;
+
+    for (i = 0; i < infoPtr->nItemCount; i++)
+        pItemArea[i] = (BYTE)LISTVIEW_GetItemWorkArea(infoPtr, i);
+
+    /* Area 0 goes last so new items continue after its icons */
+    for (iArea = infoPtr->nWorkAreas - 1; iArea >= 0; iArea--)
+    {
+        infoPtr->iCurrWorkArea = iArea;
+        infoPtr->currIconPos.x = infoPtr->rcWorkAreas[iArea].left;
+        infoPtr->currIconPos.y = infoPtr->rcWorkAreas[iArea].top;
+
+        for (i = 0; i < infoPtr->nItemCount; i++)
+        {
+            if (pItemArea[i] != iArea)
+                continue;
+
+            next_pos(infoPtr, &pos, i);
+            LISTVIEW_MoveIconTo(infoPtr, i, &pos, FALSE);
+        }
+    }
+
+    Free(pItemArea);
+    return TRUE;
+}
+#endif
 
 /***
  * DESCRIPTION:
@@ -3436,6 +3701,11 @@ static BOOL LISTVIEW_Arrange(LISTVIEW_INFO *infoPtr, INT nAlignCode)
     default: return FALSE;
     }
     
+#ifdef __REACTOS__
+    if (infoPtr->nWorkAreas > 0)
+        return LISTVIEW_ArrangeWorkAreas(infoPtr, next_pos);
+#endif
+
     infoPtr->currIconPos.x = infoPtr->currIconPos.y = 0;
     for (i = 0; i < infoPtr->nItemCount; i++)
     {
@@ -3449,6 +3719,161 @@ static BOOL LISTVIEW_Arrange(LISTVIEW_INFO *infoPtr, INT nAlignCode)
 
     return TRUE;
 }
+
+#ifdef __REACTOS__
+/***
+ * DESCRIPTION:
+ * Sets the work areas icons are kept in. Icons follow an area that moves,
+ * icons left outside every area are pulled into the first one.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] nAreas : number of rectangles, 0 removes the work areas
+ * [I] lprcAreas : work area rectangles
+ *
+ * RETURN:
+ * None
+ */
+static void
+LISTVIEW_SetWorkAreas(
+    _In_ LISTVIEW_INFO *infoPtr,
+    _In_ INT nAreas,
+    _In_reads_opt_(nAreas) const RECT *lprcAreas)
+{
+    BOOL bAutoArrange = (infoPtr->dwStyle & LVS_AUTOARRANGE) != 0;
+    RECT rcOld[LV_MAX_WORKAREAS];
+    INT nOld = infoPtr->nWorkAreas;
+    INT nNew, i, iArea, iSlot;
+    POINT pt, ptCenter;
+    HDPA hdpaStray;
+
+    memcpy(rcOld, infoPtr->rcWorkAreas, sizeof(rcOld));
+
+    nNew = 0;
+    if (nAreas > 0 && lprcAreas && !IsRectEmpty(lprcAreas))
+    {
+        nNew = min(nAreas, LV_MAX_WORKAREAS);
+        memcpy(infoPtr->rcWorkAreas, lprcAreas, nNew * sizeof(*lprcAreas));
+    }
+    infoPtr->nWorkAreas = nNew;
+    infoPtr->iCurrWorkArea = 0;
+
+    if ((nOld == 0 && nNew == 0) ||
+        (nOld == nNew && !memcmp(rcOld, infoPtr->rcWorkAreas, nNew * sizeof(*rcOld))))
+    {
+        RedrawWindow(infoPtr->hwndSelf, NULL, NULL, RDW_INVALIDATE | RDW_ERASE);
+        return;
+    }
+
+    if (is_positioned_view(infoPtr) && !is_group_view(infoPtr))
+    {
+        if (infoPtr->dwStyle & LVS_OWNERDATA)
+        {
+            LISTVIEW_Arrange(infoPtr, LVA_DEFAULT);
+        }
+        else
+        {
+            hdpaStray = DPA_Create(4);
+
+            for (i = 0; i < infoPtr->nItemCount; i++)
+            {
+                pt.x = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosX, i);
+                pt.y = (LONG_PTR)DPA_GetPtr(infoPtr->hdpaPosY, i);
+
+                if (nOld == 0)
+                {
+                    if (bAutoArrange || LISTVIEW_FindWorkAreaAt(infoPtr->rcWorkAreas, nNew, pt) >= 0)
+                        continue;
+                }
+                else
+                {
+                    iArea = LISTVIEW_FindWorkAreaAt(rcOld, nOld, pt);
+                    if (iArea < 0 || iArea >= nNew)
+                    {
+                        if (bAutoArrange || nNew == 0)
+                            continue;
+
+                        /* Not placed by an area, find it a free slot */
+                        if (PtInRect(&infoPtr->rcWorkAreas[0], pt))
+                        {
+                            pt.x = infoPtr->rcWorkAreas[0].right + 1;
+                            LISTVIEW_MoveIconTo(infoPtr, i, &pt, FALSE);
+                        }
+                    }
+                    else
+                    {
+                        if (bAutoArrange || EqualRect(&rcOld[iArea], &infoPtr->rcWorkAreas[iArea]))
+                            continue;
+
+                        pt.x += infoPtr->rcWorkAreas[iArea].left - rcOld[iArea].left;
+                        pt.y += infoPtr->rcWorkAreas[iArea].top - rcOld[iArea].top;
+                        LISTVIEW_MoveIconTo(infoPtr, i, &pt, FALSE);
+
+                        ptCenter.x = pt.x + infoPtr->nItemWidth / 2;
+                        ptCenter.y = pt.y + infoPtr->nItemHeight / 2;
+                        if (PtInRect(&infoPtr->rcWorkAreas[iArea], ptCenter))
+                            continue;
+                    }
+                }
+
+                if (hdpaStray)
+                    DPA_InsertPtr(hdpaStray, DPA_GetPtrCount(hdpaStray), (void *)(INT_PTR)i);
+            }
+
+            if (hdpaStray)
+            {
+                iSlot = -1;
+                for (i = 0; i < DPA_GetPtrCount(hdpaStray); i++)
+                    LISTVIEW_PlaceStrayIcon(infoPtr, (INT_PTR)DPA_GetPtr(hdpaStray, i), &iSlot);
+                DPA_Destroy(hdpaStray);
+            }
+
+            if (bAutoArrange)
+                LISTVIEW_Arrange(infoPtr, LVA_DEFAULT);
+            else if (infoPtr->dwLvExStyle & LVS_EX_SNAPTOGRID)
+                LISTVIEW_Arrange(infoPtr, LVA_SNAPTOGRID);
+        }
+    }
+
+    /* New icons go to the first area */
+    if (nNew > 0 && !PtInRect(&infoPtr->rcWorkAreas[0], infoPtr->currIconPos))
+    {
+        infoPtr->currIconPos.x = infoPtr->rcWorkAreas[0].left;
+        infoPtr->currIconPos.y = infoPtr->rcWorkAreas[0].top;
+    }
+    else if (nNew == 0 && nOld > 0)
+    {
+        infoPtr->currIconPos.x = infoPtr->currIconPos.y = 0;
+    }
+
+    LISTVIEW_UpdateScroll(infoPtr);
+    RedrawWindow(infoPtr->hwndSelf, NULL, NULL, RDW_INVALIDATE | RDW_ERASE);
+}
+
+/***
+ * DESCRIPTION:
+ * Retrieves the work areas.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] nAreas : number of rectangles the buffer holds
+ * [O] lprcAreas : will get the work area rectangles
+ *
+ * RETURN:
+ * None
+ */
+static void
+LISTVIEW_GetWorkAreas(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ INT nAreas,
+    _Out_writes_opt_(nAreas) RECT *lprcAreas)
+{
+    INT nCopy = min(nAreas, infoPtr->nWorkAreas);
+
+    if (nCopy > 0 && lprcAreas)
+        memcpy(lprcAreas, infoPtr->rcWorkAreas, nCopy * sizeof(*lprcAreas));
+}
+#endif
   
 /***
  * DESCRIPTION:
@@ -14502,8 +14927,14 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
     return LISTVIEW_GetNextItemIndex(infoPtr, (LVITEMINDEX *)wParam, lParam);
 
   case LVM_GETNUMBEROFWORKAREAS:
+#ifdef __REACTOS__
+    if (lParam)
+        *(UINT *)lParam = infoPtr->nWorkAreas;
+    return 0;
+#else
     FIXME("LVM_GETNUMBEROFWORKAREAS: unimplemented\n");
     return 1;
+#endif
 
   case LVM_GETORIGIN:
   {
@@ -14580,8 +15011,13 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
     return LISTVIEW_GetViewRect(infoPtr, (LPRECT)lParam);
 
   case LVM_GETWORKAREAS:
+#ifdef __REACTOS__
+    LISTVIEW_GetWorkAreas(infoPtr, (INT)wParam, (RECT *)lParam);
+    return 0;
+#else
     FIXME("LVM_GETWORKAREAS: unimplemented\n");
     return FALSE;
+#endif
 
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
   case LVM_HASGROUP:
@@ -14794,7 +15230,13 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
   case LVM_SETVIEW:
     return LISTVIEW_SetView(infoPtr, wParam);
 
+#ifdef __REACTOS__
+  case LVM_SETWORKAREAS:
+    LISTVIEW_SetWorkAreas(infoPtr, (INT)wParam, (const RECT *)lParam);
+    return 0;
+#else
   /* case LVM_SETWORKAREAS: */
+#endif
 
   /* case LVM_SORTGROUPS: */
 
