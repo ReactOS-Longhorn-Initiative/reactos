@@ -939,7 +939,7 @@ RosuiLoadPngResource(
     void* DibBits = NULL;
 
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(&Factory))))
+                                IID_IWICImagingFactory, reinterpret_cast<void**>(&Factory))))
     {
         goto Cleanup;
     }
