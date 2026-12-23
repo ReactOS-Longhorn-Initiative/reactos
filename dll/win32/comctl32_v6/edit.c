@@ -154,6 +154,9 @@ typedef struct
 	 */
 	SCRIPT_LOGATTR *logAttr;
 	SCRIPT_STRING_ANALYSIS ssa; /* Uniscribe Data for single line controls */
+#ifdef __REACTOS__
+	HWND hwndBalloon;	/* balloon tip shown by EM_SHOWBALLOONTIP */
+#endif
 } EDITSTATE;
 
 
@@ -3319,6 +3322,214 @@ static BOOL EDIT_CheckCombo(EDITSTATE *es, UINT msg, INT key)
  *	(i.e. non-printable keys) & Backspace & Delete
  *
  */
+#ifdef __REACTOS__
+#define EDIT_BALLOON_TIMER      10007
+#define EDIT_BALLOON_TIMEOUT    10000
+
+static LRESULT CALLBACK
+EDIT_BalloonParentProc(
+    _In_ HWND hwnd,
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _In_ UINT_PTR uIdSubclass,
+    _In_ DWORD_PTR dwRefData);
+
+/* Every same thread ancestor hides the balloon when it moves or sizes. */
+static VOID
+EDIT_SubclassBalloonParents(
+    _In_ EDITSTATE *es)
+{
+    DWORD dwThread = GetWindowThreadProcessId(es->hwndSelf, NULL);
+    HWND hwnd;
+
+    for (hwnd = GetAncestor(es->hwndSelf, GA_PARENT); hwnd; hwnd = GetAncestor(hwnd, GA_PARENT))
+    {
+        if (GetWindowThreadProcessId(hwnd, NULL) != dwThread)
+            break;
+        SetWindowSubclass(hwnd, EDIT_BalloonParentProc, (UINT_PTR)es->hwndSelf, (DWORD_PTR)es);
+    }
+}
+
+/* Returns the outermost ancestor that was subclassed. */
+static HWND
+EDIT_UnsubclassBalloonParents(
+    _In_ EDITSTATE *es)
+{
+    DWORD dwThread = GetWindowThreadProcessId(es->hwndSelf, NULL);
+    HWND hwndTop = NULL;
+    HWND hwnd;
+
+    for (hwnd = GetAncestor(es->hwndSelf, GA_PARENT); hwnd; hwnd = GetAncestor(hwnd, GA_PARENT))
+    {
+        if (GetWindowThreadProcessId(hwnd, NULL) != dwThread)
+            break;
+        RemoveWindowSubclass(hwnd, EDIT_BalloonParentProc, (UINT_PTR)es->hwndSelf);
+        hwndTop = hwnd;
+    }
+    return hwndTop;
+}
+
+static LRESULT CALLBACK
+EDIT_BalloonParentProc(
+    _In_ HWND hwnd,
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _In_ UINT_PTR uIdSubclass,
+    _In_ DWORD_PTR dwRefData)
+{
+    EDITSTATE *es = (EDITSTATE *)dwRefData;
+
+    if (uMsg == WM_DESTROY)
+        RemoveWindowSubclass(hwnd, EDIT_BalloonParentProc, (UINT_PTR)es->hwndSelf);
+    else if (uMsg == WM_MOVE || uMsg == WM_SIZING)
+        SendMessageW(es->hwndSelf, EM_HIDEBALLOONTIP, 0, 0);
+
+    return DefSubclassProc(hwnd, uMsg, wParam, lParam);
+}
+
+static LRESULT
+EDIT_HideBalloonTip(
+    _Inout_ EDITSTATE *es)
+{
+    HWND hwndTop;
+    RECT rcTip;
+
+    if (!es->hwndBalloon)
+        return TRUE;
+
+    KillTimer(es->hwndSelf, EDIT_BALLOON_TIMER);
+    SendMessageW(es->hwndBalloon, TTM_TRACKACTIVATE, FALSE, 0);
+    GetWindowRect(es->hwndBalloon, &rcTip);
+    DestroyWindow(es->hwndBalloon);
+    es->hwndBalloon = NULL;
+
+    /* Repaint what the balloon covered right away. */
+    hwndTop = EDIT_UnsubclassBalloonParents(es);
+    if (hwndTop && IsWindow(hwndTop))
+    {
+        RECT rcTop = rcTip;
+
+        MapWindowPoints(HWND_DESKTOP, hwndTop, (POINT *)&rcTop, 2);
+        InvalidateRect(hwndTop, &rcTop, TRUE);
+        UpdateWindow(hwndTop);
+    }
+    if (hwndTop != es->hwndSelf)
+    {
+        MapWindowPoints(HWND_DESKTOP, es->hwndSelf, (POINT *)&rcTip, 2);
+        RedrawWindow(es->hwndSelf, &rcTip, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+    }
+    return TRUE;
+}
+
+/* Points the balloon at the caret, just under its line. */
+static VOID
+EDIT_TrackBalloonTip(
+    _In_ EDITSTATE *es)
+{
+    LRESULT lPos = EDIT_EM_PosFromChar(es, es->selection_end, es->flags & EF_AFTER_WRAP);
+    INT x = (SHORT)LOWORD(lPos);
+    INT y;
+    RECT rcWindow;
+
+    if (GetWindowLongW(es->hwndSelf, GWL_EXSTYLE) & WS_EX_RTLREADING)
+        x -= es->char_width;
+    else
+        x += es->char_width;
+
+    if (es->style & ES_MULTILINE)
+        y = (SHORT)HIWORD(lPos) + es->line_height;
+    else
+        y = es->format_rect.bottom;
+
+    GetWindowRect(es->hwndSelf, &rcWindow);
+    SendMessageW(es->hwndBalloon, TTM_TRACKPOSITION, 0,
+                 MAKELPARAM(rcWindow.left + x, rcWindow.top + y));
+}
+
+static LRESULT
+EDIT_ShowBalloonTip(
+    _Inout_ EDITSTATE *es,
+    _In_opt_ const EDITBALLOONTIP *pTip)
+{
+    TTTOOLINFOW ti;
+    DWORD dwExStyle = 0;
+    DWORD dwLayout = 0;
+
+    if (!pTip)
+        return FALSE;
+
+    EDIT_HideBalloonTip(es);
+    if (pTip->cbStruct != sizeof(*pTip))
+        return FALSE;
+
+    if (GetLocaleInfoW(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT),
+                       LOCALE_IREADINGLAYOUT | LOCALE_RETURN_NUMBER,
+                       (WCHAR *)&dwLayout, sizeof(dwLayout) / sizeof(WCHAR)) > 0 && dwLayout == 1)
+    {
+        dwExStyle = WS_EX_LAYOUTRTL;
+    }
+
+    es->hwndBalloon = CreateWindowExW(dwExStyle, TOOLTIPS_CLASSW, NULL,
+                                      WS_POPUP | TTS_BALLOON | TTS_NOPREFIX,
+                                      CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+                                      es->hwndSelf, NULL, COMCTL32_hModule, NULL);
+    if (!es->hwndBalloon)
+        return FALSE;
+
+    ZeroMemory(&ti, sizeof(ti));
+    ti.cbSize = TTTOOLINFOW_V2_SIZE;
+    ti.uFlags = TTF_IDISHWND | TTF_TRACK;
+    ti.hwnd = es->hwndSelf;
+    ti.uId = 1;
+    ti.lpszText = (WCHAR *)pTip->pszText;
+    SendMessageW(es->hwndBalloon, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+
+    /* Wide enough for the text, at most three quarters of the screen. */
+    {
+        HDC hdc = GetDC(es->hwndSelf);
+        INT cxMax = GetDeviceCaps(hdc, HORZRES) * 3 / 4;
+        INT cxText = MulDiv(GetDeviceCaps(hdc, LOGPIXELSX), 300, 72);
+
+        SendMessageW(es->hwndBalloon, TTM_SETMAXTIPWIDTH, 0, min(cxMax, cxText));
+        ReleaseDC(es->hwndSelf, hdc);
+    }
+
+    SendMessageW(es->hwndBalloon, TTM_SETTITLEW, pTip->ttiIcon, (LPARAM)pTip->pszTitle);
+    EDIT_TrackBalloonTip(es);
+    SendMessageW(es->hwndBalloon, TTM_TRACKACTIVATE, TRUE, (LPARAM)&ti);
+    SetFocus(es->hwndSelf);
+    EDIT_SubclassBalloonParents(es);
+
+    KillTimer(es->hwndSelf, EDIT_BALLOON_TIMER);
+    SetTimer(es->hwndSelf, EDIT_BALLOON_TIMER, EDIT_BALLOON_TIMEOUT, NULL);
+    return TRUE;
+}
+
+/* Password edits warn when Caps Lock is on. */
+static VOID
+EDIT_CheckCapsLock(
+    _In_ EDITSTATE *es)
+{
+    EDITBALLOONTIP tip;
+    WCHAR szTitle[56];
+    WCHAR szText[260];
+
+    if (!(GetKeyState(VK_CAPITAL) & 1))
+        return;
+
+    LoadStringW(COMCTL32_hModule, IDS_EDIT_CAPSLOCK_TITLE, szTitle, ARRAY_SIZE(szTitle));
+    LoadStringW(COMCTL32_hModule, IDS_EDIT_CAPSLOCK_TEXT, szText, ARRAY_SIZE(szText));
+
+    tip.cbStruct = sizeof(tip);
+    tip.pszTitle = szTitle;
+    tip.pszText = szText;
+    tip.ttiIcon = TTI_WARNING;
+    SendMessageW(es->hwndSelf, EM_SHOWBALLOONTIP, 0, (LPARAM)&tip);
+}
+#endif
+
 static LRESULT EDIT_WM_KeyDown(EDITSTATE *es, INT key)
 {
 	BOOL shift;
@@ -3750,6 +3961,10 @@ static void EDIT_WM_SetFocus(HTHEME theme, EDITSTATE *es)
 #endif
     EDIT_SetCaretPos(es, es->selection_end, es->flags & EF_AFTER_WRAP);
     ShowCaret(es->hwndSelf);
+#ifdef __REACTOS__
+    if (!(es->style & ES_MULTILINE) && (es->style & ES_PASSWORD))
+        EDIT_CheckCapsLock(es);
+#endif
     if (!notify_parent(es, EN_SETFOCUS)) return;
 
     if (theme)
@@ -4787,6 +5002,31 @@ static LRESULT CALLBACK EDIT_WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         result = EDIT_EM_GetCueBanner(es, (WCHAR *)wParam, (DWORD)lParam);
         break;
 
+#ifdef __REACTOS__
+    case EM_SHOWBALLOONTIP:
+        result = EDIT_ShowBalloonTip(es, (const EDITBALLOONTIP *)lParam);
+        break;
+
+    case EM_HIDEBALLOONTIP:
+        result = EDIT_HideBalloonTip(es);
+        break;
+
+    case WM_TIMER:
+        if (wParam == EDIT_BALLOON_TIMER)
+        {
+            KillTimer(hwnd, EDIT_BALLOON_TIMER);
+            result = SendMessageW(hwnd, EM_HIDEBALLOONTIP, 0, 0);
+        }
+        else
+            result = DefWindowProcW(hwnd, msg, wParam, lParam);
+        break;
+
+    case WM_DESTROY:
+        EDIT_HideBalloonTip(es);
+        result = DefWindowProcW(hwnd, msg, wParam, lParam);
+        break;
+#endif
+
     case EM_SETIMESTATUS:
         if (wParam == EMSIS_COMPOSITIONSTRING)
             es->ime_status = lParam & 0xFFFF;
@@ -4922,7 +5162,15 @@ static LRESULT CALLBACK EDIT_WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         break;
 
     case WM_KEYDOWN:
+#ifdef __REACTOS__
+        if (es->hwndBalloon)
+            SendMessageW(hwnd, EM_HIDEBALLOONTIP, 0, 0);
+#endif
         result = EDIT_WM_KeyDown(es, (INT)wParam);
+#ifdef __REACTOS__
+        if (wParam == VK_CAPITAL && !(es->style & ES_MULTILINE) && (es->style & ES_PASSWORD))
+            EDIT_CheckCapsLock(es);
+#endif
         break;
 
     case WM_KILLFOCUS:

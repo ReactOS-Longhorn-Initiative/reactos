@@ -61,6 +61,12 @@ extern HBRUSH  COMCTL32_hPattern55AABrush;
 
 #define IDS_CLOSE	  4160
 
+#ifdef __REACTOS__
+/* Caps Lock warning on password edits */
+#define IDS_EDIT_CAPSLOCK_TITLE 4212
+#define IDS_EDIT_CAPSLOCK_TEXT  4213
+#endif
+
 /* Toolbar customization dialog */
 #define IDD_TBCUSTOMIZE     200
 

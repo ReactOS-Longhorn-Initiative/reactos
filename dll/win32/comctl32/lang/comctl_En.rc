@@ -28,6 +28,12 @@ STRINGTABLE
 
 STRINGTABLE
 {
+    IDS_EDIT_CAPSLOCK_TITLE "Caps Lock is On"
+    IDS_EDIT_CAPSLOCK_TEXT  "Having Caps Lock on may cause you to enter your password incorrectly.\n\nYou should press Caps Lock to turn it off before entering your password."
+}
+
+STRINGTABLE
+{
     IDM_TODAY    "Today:"
     IDM_GOTODAY  "Go to today"
 }
