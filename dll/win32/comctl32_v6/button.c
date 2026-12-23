@@ -100,6 +100,7 @@ typedef struct _BUTTON_INFO
 
 #ifdef __REACTOS__
     DWORD ui_state;
+    BOOL  bShield;
 #endif
 } BUTTON_INFO;
 
@@ -456,6 +457,59 @@ static BOOL button_update_uistate(BUTTON_INFO *infoPtr)
     }
 
     return FALSE;
+}
+#endif
+
+#ifdef __REACTOS__
+/**
+ * @brief Puts the small UAC shield from imageres.dll on the button, or takes it off.
+ *
+ * @return The previous image, or NULL with ERROR_INVALID_PARAMETER on failure.
+ */
+static LRESULT
+BUTTON_SetShield(
+    _Inout_ BUTTON_INFO *infoPtr,
+    _In_ BOOL bShield)
+{
+    HMODULE hImageRes;
+    HICON hShield = NULL;
+    HANDLE hPrevious = infoPtr->image;
+    HRESULT hr = S_OK;
+
+    if (bShield)
+    {
+        hImageRes = COMCTL32_GetImageRes();
+        if (hImageRes)
+        {
+            hr = LoadIconWithScaleDown(hImageRes, MAKEINTRESOURCEW(78),
+                                       GetSystemMetrics(SM_CXSMICON),
+                                       GetSystemMetrics(SM_CYSMICON), &hShield);
+        }
+    }
+
+    if (FAILED(hr))
+    {
+        infoPtr->bShield = FALSE;
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+
+    /* The button keeps its own copy, so the loaded icon is ours to destroy. */
+    if (infoPtr->image_type == IMAGE_BITMAP)
+        DeleteObject(infoPtr->u.bitmap);
+    else if (infoPtr->image_type == IMAGE_ICON)
+        DestroyIcon(infoPtr->u.icon);
+
+    infoPtr->image_type = IMAGE_ICON;
+    infoPtr->u.image = hShield ? CopyImage(hShield, IMAGE_ICON, 0, 0, 0) : NULL;
+    infoPtr->image = infoPtr->u.image;
+    infoPtr->bShield = bShield;
+
+    if (hShield)
+        DestroyIcon(hShield);
+
+    InvalidateRect(infoPtr->hwnd, NULL, FALSE);
+    return (LRESULT)hPrevious;
 }
 #endif
 
@@ -900,6 +954,11 @@ static LRESULT CALLBACK BUTTON_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, L
 
         return infoPtr->note_length;
     }
+
+#ifdef __REACTOS__
+    case BCM_SETSHIELD:
+        return BUTTON_SetShield(infoPtr, (BOOL)lParam);
+#endif
 
     case WM_SETFONT:
         infoPtr->font = (HFONT)wParam;

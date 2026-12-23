@@ -217,6 +217,9 @@ COMCTL32_PaintThemedClientEdge(
     _In_ INT iStateId,
     _In_ INT cxEdge,
     _In_ INT cyEdge);
+
+HMODULE
+COMCTL32_GetImageRes(VOID);
 #endif
 LRESULT COMCTL32_SetVersion(INT *current_version, INT new_version);
 LRESULT COMCTL32_ThemeChanged(HWND hwnd, const WCHAR *theme_class, BOOL invalidate, BOOL erase);
