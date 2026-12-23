@@ -139,6 +139,7 @@
 #include "commctrl.h"
 #include "comctl32.h"
 #include "shlwapi.h"
+#include "uxtheme.h"
 
 #include "wine/debug.h"
 
@@ -1409,6 +1410,7 @@ LISTVIEW_DrawThemedItemBack(
     _In_ const LVITEMW *item,
     _In_ const NMLVCUSTOMDRAW *nmlvcd)
 {
+#if __WINE_COMCTL32_VERSION == 6
     BOOL selected;
     INT state;
     RECT rc;
@@ -1431,10 +1433,11 @@ LISTVIEW_DrawThemedItemBack(
     if (!LISTVIEW_GetThemedBackRect(infoPtr, hdc, item, &rc))
         return FALSE;
 
-#if __WINE_COMCTL32_VERSION == 6
     DrawThemeBackground(LISTVIEW_GetTheme(infoPtr), hdc, LVP_LISTITEM, state, &rc, NULL);
-#endif
     return TRUE;
+#else
+    return FALSE;
+#endif
 }
 
 /* Keeps the normal text colors on top of a theme background */
@@ -4041,11 +4044,11 @@ LISTVIEW_GetTileSize(
     _In_ const LISTVIEW_INFO *infoPtr,
     _Out_ SIZE *psize)
 {
-    SIZE icon = { 0, 0 };
+    INT cxIcon = 0, cyIcon = 0;
     INT cyText;
 
     if (infoPtr->himlNormal)
-        ImageList_GetIconSize(infoPtr->himlNormal, &icon.cx, &icon.cy);
+        ImageList_GetIconSize(infoPtr->himlNormal, &cxIcon, &cyIcon);
 
     if ((infoPtr->dwTileFlags & LVTVIF_FIXEDWIDTH) && infoPtr->sizeTile.cx > 0)
     {
@@ -4053,7 +4056,7 @@ LISTVIEW_GetTileSize(
     }
     else
     {
-        psize->cx = icon.cx + TILE_ICON_CELL_PADDING +
+        psize->cx = cxIcon + TILE_ICON_CELL_PADDING +
                     TILE_LABEL_CHARS * infoPtr->ntmAveCharWidth + TILE_LABEL_PADDING +
                     TILE_RIGHT_PADDING;
     }
@@ -4066,7 +4069,7 @@ LISTVIEW_GetTileSize(
     {
         cyText = (1 + infoPtr->cTileLines) * infoPtr->ntmHeight +
                  infoPtr->rcTileLabelMargin.top + infoPtr->rcTileLabelMargin.bottom;
-        psize->cy = max(icon.cy, cyText) + TILE_HEIGHT_PADDING;
+        psize->cy = max(cyIcon, cyText) + TILE_HEIGHT_PADDING;
     }
 }
 #endif
@@ -14554,7 +14557,7 @@ static LRESULT LISTVIEW_SetVersion(LISTVIEW_INFO *infoPtr, INT iVersion)
     return COMCTL32_SetVersion(&infoPtr->iVersion, iVersion);
 }
 
-#ifdef __REACTOS__
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
 /* Applies a new tile layout, repainting only when something changed */
 static void
 LISTVIEW_UpdateTileLayout(
@@ -14687,7 +14690,9 @@ LISTVIEW_SetOutlineColor(
     infoPtr->clrOutline = color;
     return clrOld;
 }
+#endif
 
+#ifdef __REACTOS__
 /***
  * Groups keep their own order, group view lays the items out in it.
  */
@@ -14728,6 +14733,7 @@ LISTVIEW_FreeGroup(
     Free(group);
 }
 
+#if __WINE_COMCTL32_VERSION == 6
 /* The XP LVGROUP ends with uAlign */
 static inline BOOL
 is_valid_group_size(
@@ -14935,6 +14941,7 @@ LISTVIEW_RemoveGroup(
 
     return nIndex;
 }
+#endif
 
 static void
 LISTVIEW_FreeAllGroups(
@@ -14946,6 +14953,7 @@ LISTVIEW_FreeAllGroups(
         LISTVIEW_FreeGroup(DPA_DeletePtr(infoPtr->hdpaGroups, i));
 }
 
+#if __WINE_COMCTL32_VERSION == 6
 static BOOL
 LISTVIEW_RemoveAllGroups(
     _In_ LISTVIEW_INFO *infoPtr)
@@ -15072,6 +15080,7 @@ LISTVIEW_GetGroupRect(
     OffsetRect(lprc, Origin.x, Origin.y);
     return TRUE;
 }
+#endif
 
 static void
 LISTVIEW_GetGroupMetrics(
@@ -15380,6 +15389,7 @@ LISTVIEW_HitTestEx(
     return LISTVIEW_HitTestGroups(infoPtr, lpht);
 }
 
+#if __WINE_COMCTL32_VERSION == 6
 static INT
 LISTVIEW_EnableGroupView(
     _In_ LISTVIEW_INFO *infoPtr,
@@ -15389,10 +15399,8 @@ LISTVIEW_EnableGroupView(
     if (infoPtr->bGroupView == bEnable)
         return 0;
 
-#if __WINE_COMCTL32_VERSION == 6
     if (bEnable)
         LISTVIEW_MoveInsertMark(infoPtr, -1, FALSE);
-#endif
 
     infoPtr->bGroupView = bEnable;
     infoPtr->bGroupLayoutDirty = TRUE;
@@ -15408,6 +15416,7 @@ LISTVIEW_EnableGroupView(
     LISTVIEW_InvalidateList(infoPtr);
     return 1;
 }
+#endif
 #endif
 
 /***
