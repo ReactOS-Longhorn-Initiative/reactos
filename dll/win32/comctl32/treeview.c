@@ -3084,11 +3084,10 @@ TREEVIEW_DrawItemLines(const TREEVIEW_INFO *infoPtr, HDC hdc, const TREEVIEW_ITE
      * Display the (+/-) signs
      */
 
-    if (infoPtr->dwStyle & TVS_HASBUTTONS &&
 #ifdef __REACTOS__
-        TREEVIEW_ShowsButton(item))
+    if (infoPtr->dwStyle & TVS_HASBUTTONS && TREEVIEW_ShowsButton(item))
 #else
-        item->cChildren)
+    if (infoPtr->dwStyle & TVS_HASBUTTONS && item->cChildren)
 #endif
         TREEVIEW_DrawItemLineSigns(infoPtr, hdc, item, centerx, centery, clrBk);
 
