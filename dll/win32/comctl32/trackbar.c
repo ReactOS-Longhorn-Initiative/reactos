@@ -134,6 +134,28 @@ static void notify_with_scroll (const TRACKBAR_INFO *infoPtr, UINT code)
     SendMessageW (infoPtr->hwndNotify, scroll, code, (LPARAM)infoPtr->hwndSelf);
 }
 
+#ifdef __REACTOS__
+static BOOL
+TRACKBAR_MoveAllowed(
+    _In_ const TRACKBAR_INFO *infoPtr,
+    _In_ LONG lNewPos,
+    _In_ INT nReason)
+{
+#if __WINE_COMCTL32_VERSION == 6
+    NMTRBTHUMBPOSCHANGING nmtpc;
+
+    if (!(infoPtr->dwStyle & TBS_NOTIFYBEFOREMOVE))
+        return TRUE;
+
+    nmtpc.dwPos = lNewPos;
+    nmtpc.nReason = nReason;
+    return notify_hdr(infoPtr, TRBN_THUMBPOSCHANGING, &nmtpc.hdr) == 0;
+#else
+    return TRUE;
+#endif
+}
+#endif
+
 static void TRACKBAR_RecalculateTics (TRACKBAR_INFO *infoPtr)
 {
     int tic;
@@ -233,9 +255,15 @@ TRACKBAR_PageDown (TRACKBAR_INFO *infoPtr)
 {
     if (infoPtr->lPos == infoPtr->lRangeMax) return;
 
+#ifdef __REACTOS__
+    /* A refused move still reports the scroll. */
+    if (TRACKBAR_MoveAllowed(infoPtr, infoPtr->lPos + infoPtr->lPageSize, TB_PAGEDOWN))
+        infoPtr->lPos = min(infoPtr->lPos + infoPtr->lPageSize, infoPtr->lRangeMax);
+#else
     infoPtr->lPos += infoPtr->lPageSize;
     if (infoPtr->lPos > infoPtr->lRangeMax)
 	infoPtr->lPos = infoPtr->lRangeMax;
+#endif
     notify_with_scroll (infoPtr, TB_PAGEDOWN);
 }
 
@@ -245,27 +273,42 @@ TRACKBAR_PageUp (TRACKBAR_INFO *infoPtr)
 {
     if (infoPtr->lPos == infoPtr->lRangeMin) return;
 
+#ifdef __REACTOS__
+    if (TRACKBAR_MoveAllowed(infoPtr, infoPtr->lPos - infoPtr->lPageSize, TB_PAGEUP))
+        infoPtr->lPos = max(infoPtr->lPos - infoPtr->lPageSize, infoPtr->lRangeMin);
+#else
     infoPtr->lPos -= infoPtr->lPageSize;
     if (infoPtr->lPos < infoPtr->lRangeMin)
         infoPtr->lPos = infoPtr->lRangeMin;
+#endif
     notify_with_scroll (infoPtr, TB_PAGEUP);
 }
 
 static inline void TRACKBAR_LineUp(TRACKBAR_INFO *infoPtr)
 {
     if (infoPtr->lPos == infoPtr->lRangeMin) return;
+#ifdef __REACTOS__
+    if (TRACKBAR_MoveAllowed(infoPtr, infoPtr->lPos - infoPtr->lLineSize, TB_LINEUP))
+        infoPtr->lPos = max(infoPtr->lPos - infoPtr->lLineSize, infoPtr->lRangeMin);
+#else
     infoPtr->lPos -= infoPtr->lLineSize;
     if (infoPtr->lPos < infoPtr->lRangeMin)
         infoPtr->lPos = infoPtr->lRangeMin;
+#endif
     notify_with_scroll (infoPtr, TB_LINEUP);
 }
 
 static inline void TRACKBAR_LineDown(TRACKBAR_INFO *infoPtr)
 {
     if (infoPtr->lPos == infoPtr->lRangeMax) return;
+#ifdef __REACTOS__
+    if (TRACKBAR_MoveAllowed(infoPtr, infoPtr->lPos + infoPtr->lLineSize, TB_LINEDOWN))
+        infoPtr->lPos = min(infoPtr->lPos + infoPtr->lLineSize, infoPtr->lRangeMax);
+#else
     infoPtr->lPos += infoPtr->lLineSize;
     if (infoPtr->lPos > infoPtr->lRangeMax)
         infoPtr->lPos = infoPtr->lRangeMax;
+#endif
     notify_with_scroll (infoPtr, TB_LINEDOWN);
 }
 
@@ -1118,6 +1161,18 @@ TRACKBAR_GetChannelRect (const TRACKBAR_INFO *infoPtr, LPRECT lprc)
 {
     if (lprc == NULL) return 0;
 
+#ifdef __REACTOS__
+    /* A vertical channel is reported with its axes swapped. */
+    if (infoPtr->dwStyle & TBS_VERT)
+    {
+        lprc->left   = infoPtr->rcChannel.top;
+        lprc->right  = infoPtr->rcChannel.bottom;
+        lprc->top    = infoPtr->rcChannel.left;
+        lprc->bottom = infoPtr->rcChannel.right;
+        return 0;
+    }
+#endif
+
     lprc->left   = infoPtr->rcChannel.left;
     lprc->right  = infoPtr->rcChannel.right;
     lprc->bottom = infoPtr->rcChannel.bottom;
@@ -1170,6 +1225,14 @@ TRACKBAR_GetTicPos (const TRACKBAR_INFO *infoPtr, INT iTic)
     tic   = TRACKBAR_GetTic (infoPtr, iTic);
     range = infoPtr->lRangeMax - infoPtr->lRangeMin;
     if (range <= 0) range = 1;
+#ifdef __REACTOS__
+    if (infoPtr->dwStyle & TBS_VERT)
+    {
+        offsetthumb = (infoPtr->rcThumb.bottom - infoPtr->rcThumb.top)/2;
+        width = infoPtr->rcChannel.bottom - infoPtr->rcChannel.top - offsetthumb*2;
+        return infoPtr->rcChannel.top + offsetthumb + (width * tic) / range;
+    }
+#endif
     offsetthumb = (infoPtr->rcThumb.right - infoPtr->rcThumb.left)/2;
     width = infoPtr->rcChannel.right - infoPtr->rcChannel.left - offsetthumb*2;
     pos   = infoPtr->rcChannel.left + offsetthumb + (width * tic) / range;
@@ -1785,6 +1848,9 @@ TRACKBAR_MouseMove (TRACKBAR_INFO *infoPtr, INT x, INT y)
     dragPos = TRACKBAR_ConvertPlaceToPosition (infoPtr, clickPlace);
 
     if (dragPos == oldPos) return TRUE;
+#ifdef __REACTOS__
+    if (!TRACKBAR_MoveAllowed(infoPtr, dragPos, TB_THUMBTRACK)) return TRUE;
+#endif
 
     infoPtr->lPos = dragPos;
     TRACKBAR_UpdateThumb (infoPtr);
@@ -1833,12 +1899,22 @@ TRACKBAR_KeyDown (TRACKBAR_INFO *infoPtr, INT nVirtKey)
         break;
     case VK_HOME:
         if (infoPtr->lPos == infoPtr->lRangeMin) return FALSE;
+#ifdef __REACTOS__
+        if (TRACKBAR_MoveAllowed(infoPtr, infoPtr->lRangeMin, TB_TOP))
+            infoPtr->lPos = infoPtr->lRangeMin;
+#else
         infoPtr->lPos = infoPtr->lRangeMin;
+#endif
         notify_with_scroll (infoPtr, TB_TOP);
         break;
     case VK_END:
         if (infoPtr->lPos == infoPtr->lRangeMax) return FALSE;
+#ifdef __REACTOS__
+        if (TRACKBAR_MoveAllowed(infoPtr, infoPtr->lRangeMax, TB_BOTTOM))
+            infoPtr->lPos = infoPtr->lRangeMax;
+#else
         infoPtr->lPos = infoPtr->lRangeMax;
+#endif
         notify_with_scroll (infoPtr, TB_BOTTOM);
         break;
     }
