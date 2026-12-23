@@ -1,0 +1,840 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Window frames, Basic and glass, and the system metrics. -->
+<fragment>
+    <define name="CaptionButtonWidth" value="42"/>
+    <define name="CaptionButtonHeight" value="21"/>
+    <define name="CaptionButtonOffset" value="-9, 4"/>
+
+    <class name="AltTab">
+        <Transparent>false</Transparent>
+        <Composited>true</Composited>
+        <ImageCount>1</ImageCount>
+        <ImageFile>images/frame/alt-tab.png</ImageFile>
+        <SizingMargins>2, 2, 15, 2</SizingMargins>
+        <ContentMargins>1, 1, 1, 1</ContentMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageFile>images/frame/alt-tab-1.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="2">
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/list-view-group-header-close-mixed-selection.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="3">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextGlowSize>12</TextGlowSize>
+            <GlowIntensity>305</GlowIntensity>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part id="4">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/frame/alt-tab-4.png</ImageFile>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>2, 4, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="5">
+            <Transparent>true</Transparent>
+            <ImageFile>images/frame/alt-tab-1.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="CompositedWindow::Window" base="Window">
+        <Composited>true</Composited>
+        <TextGlowSize>12</TextGlowSize>
+        <GlowIntensity>305</GlowIntensity>
+        <part name="Caption">
+            <state name="Active">
+                <TextColor>#000000</TextColor>
+            </state>
+            <state name="Inactive">
+                <TextColor>#434E54</TextColor>
+            </state>
+        </part>
+        <part name="MaxCaption">
+            <TextGlowSize>0</TextGlowSize>
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+    </class>
+
+    <!-- The glass frame that DWM draws. Each part is an AtlasRect of one image. -->
+    <class name="DWMWindow">
+        <DiskStream>images/frame/glass.png</DiskStream>
+        <part id="1">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>0, 0, 2, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 594, 36, 616</AtlasRect>
+        </part>
+        <part id="2">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>30, 29, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>107, 190, 169, 234</AtlasRect>
+        </part>
+        <part id="3">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>12, 12, 6, 8</SizingMargins>
+            <ContentMargins>2, 3, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 336, 89, 416</AtlasRect>
+        </part>
+        <part id="4">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>12, 12, 6, 8</SizingMargins>
+            <ContentMargins>2, 3, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 176, 89, 256</AtlasRect>
+        </part>
+        <part id="5">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>12, 12, 6, 8</SizingMargins>
+            <ContentMargins>3, 1, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 416, 89, 496</AtlasRect>
+        </part>
+        <part id="6">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>12, 12, 6, 8</SizingMargins>
+            <ContentMargins>3, 1, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 256, 89, 336</AtlasRect>
+        </part>
+        <!-- Close button -->
+        <part id="7">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>20, 20, 6, 8</SizingMargins>
+            <ContentMargins>1, 2, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 614, 107, 694</AtlasRect>
+            <Width type="INT">$(CaptionButtonWidth)</Width>
+            <Height type="INT">$(CaptionButtonHeight)</Height>
+            <Offset>$(CaptionButtonOffset)</Offset>
+        </part>
+        <part id="8">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>20, 20, 6, 8</SizingMargins>
+            <ContentMargins>1, 2, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 694, 107, 774</AtlasRect>
+        </part>
+        <part id="9">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>20, 20, 6, 8</SizingMargins>
+            <ContentMargins>2, 1, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>107, 0, 153, 80</AtlasRect>
+        </part>
+        <part id="10">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>20, 20, 6, 8</SizingMargins>
+            <ContentMargins>2, 1, 2, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 496, 106, 576</AtlasRect>
+        </part>
+        <part id="11">
+            <SizingMargins>9, 8, 8, 7</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>107, 152, 168, 190</AtlasRect>
+        </part>
+        <part id="12">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 460, 13, 516</AtlasRect>
+        </part>
+        <part id="13">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 250, 32, 318</AtlasRect>
+        </part>
+        <part id="14">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 80, 57, 160</AtlasRect>
+        </part>
+        <part id="15">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 0, 86, 88</AtlasRect>
+        </part>
+        <part id="16">
+            <SizingMargins>9, 9, 8, 7</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 576, 107, 614</AtlasRect>
+        </part>
+        <part id="17">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 284, 10, 340</AtlasRect>
+        </part>
+        <part id="18">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 522, 32, 594</AtlasRect>
+        </part>
+        <part id="19">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 240, 57, 320</AtlasRect>
+        </part>
+        <part id="20">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 677, 61, 765</AtlasRect>
+        </part>
+        <part id="21">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 60, 31, 116</AtlasRect>
+        </part>
+        <part id="22">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 454, 32, 522</AtlasRect>
+        </part>
+        <part id="23">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 0, 57, 80</AtlasRect>
+        </part>
+        <part id="24">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 589, 61, 677</AtlasRect>
+        </part>
+        <part id="25">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 516, 14, 572</AtlasRect>
+        </part>
+        <part id="26">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 386, 32, 454</AtlasRect>
+        </part>
+        <part id="27">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 320, 57, 400</AtlasRect>
+        </part>
+        <part id="28">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 501, 61, 589</AtlasRect>
+        </part>
+        <part id="29">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 572, 14, 628</AtlasRect>
+        </part>
+        <part id="30">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 318, 32, 386</AtlasRect>
+        </part>
+        <part id="31">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 160, 57, 240</AtlasRect>
+        </part>
+        <part id="32">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>61, 88, 86, 176</AtlasRect>
+        </part>
+        <part id="33">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>6, 2, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 352, 11, 358</AtlasRect>
+        </part>
+        <part id="34">
+            <ImageCount>2</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>169, 0, 397, 350</AtlasRect>
+            <state id="1">
+                <Opacity>75</Opacity>
+            </state>
+            <state id="2">
+                <Opacity>75</Opacity>
+            </state>
+            <state id="3">
+                <Opacity>0</Opacity>
+            </state>
+            <state id="4">
+                <Opacity>0</Opacity>
+            </state>
+        </part>
+        <part id="35">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>0, 0, 17, 17</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 116, 31, 190</AtlasRect>
+        </part>
+        <part id="36">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>0, 0, 2, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 616, 36, 638</AtlasRect>
+        </part>
+        <part id="37">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>6, 2, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 340, 11, 346</AtlasRect>
+        </part>
+        <part id="38">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>2, 6, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 346, 11, 352</AtlasRect>
+        </part>
+        <part id="39">
+            <ImageCount>2</ImageCount>
+            <TextGlowSize>10</TextGlowSize>
+            <GlowIntensity>336</GlowIntensity>
+            <SizingMargins>0, 0, 6, 2</SizingMargins>
+            <ContentMargins>9, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 638, 36, 692</AtlasRect>
+            <state id="1">
+                <Opacity>80</Opacity>
+                <ColorizationOpacity>100</ColorizationOpacity>
+                <GlowColor>#FFFFFF</GlowColor>
+                <ColorizationColor>$(GlassActive)</ColorizationColor>
+            </state>
+            <state id="2">
+                <Opacity>45</Opacity>
+                <ColorizationOpacity>55</ColorizationOpacity>
+                <GlowColor>#FFFFFF</GlowColor>
+                <ColorizationColor>$(GlassInactive)</ColorizationColor>
+            </state>
+        </part>
+        <part id="40">
+            <BgType>ImageFile</BgType>
+            <AtlasRect>397, 0, 1199, 604</AtlasRect>
+            <state id="1">
+                <Opacity>90</Opacity>
+            </state>
+            <state id="2">
+                <Opacity>40</Opacity>
+            </state>
+            <state id="3">
+                <Opacity>50</Opacity>
+            </state>
+            <state id="4">
+                <Opacity>20</Opacity>
+            </state>
+        </part>
+        <part id="41">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>2, 6, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 358, 11, 364</AtlasRect>
+        </part>
+        <part id="42">
+            <ImageCount>2</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>169, 350, 397, 700</AtlasRect>
+            <state id="1">
+                <Opacity>75</Opacity>
+            </state>
+            <state id="2">
+                <Opacity>75</Opacity>
+            </state>
+            <state id="3">
+                <Opacity>0</Opacity>
+            </state>
+            <state id="4">
+                <Opacity>0</Opacity>
+            </state>
+        </part>
+        <part id="43">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>0, 0, 17, 17</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 400, 58, 474</AtlasRect>
+        </part>
+        <!-- Left highlight, hidden because it would end a quarter of the way down -->
+        <part id="44">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>0, 0, 0, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 0, 7, 236</AtlasRect>
+            <state id="1">
+                <Opacity>0</Opacity>
+            </state>
+            <state id="2">
+                <Opacity>0</Opacity>
+            </state>
+        </part>
+        <part id="45">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>6, 6, 3, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 190, 32, 206</AtlasRect>
+        </part>
+        <part id="46">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>5, 5, 5, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 628, 15, 688</AtlasRect>
+        </part>
+        <part id="47">
+            <ImageCount>4</ImageCount>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>5, 5, 5, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 0, 30, 60</AtlasRect>
+        </part>
+        <part id="48">
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>36, 474, 61, 501</AtlasRect>
+        </part>
+        <part id="49">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 248, 9, 284</AtlasRect>
+        </part>
+        <part id="50">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 364, 11, 408</AtlasRect>
+        </part>
+        <part id="51">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 408, 13, 460</AtlasRect>
+        </part>
+        <part id="52">
+            <ImageCount>4</ImageCount>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 688, 15, 748</AtlasRect>
+        </part>
+        <part id="53">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>3, 3, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 236, 9, 242</AtlasRect>
+        </part>
+        <part id="54">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>3, 3, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>0, 242, 9, 248</AtlasRect>
+        </part>
+        <part id="55">
+            <ImageCount>2</ImageCount>
+            <TextGlowSize>10</TextGlowSize>
+            <GlowIntensity>336</GlowIntensity>
+            <SizingMargins>6, 6, 2, 2</SizingMargins>
+            <ContentMargins>7, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 206, 32, 250</AtlasRect>
+            <state id="1">
+                <Opacity>80</Opacity>
+                <ColorizationOpacity>100</ColorizationOpacity>
+                <GlowColor>#FFFFFF</GlowColor>
+                <ColorizationColor>$(GlassActive)</ColorizationColor>
+            </state>
+            <state id="2">
+                <Opacity>45</Opacity>
+                <ColorizationOpacity>40</ColorizationOpacity>
+                <GlowColor>#FFFFFF</GlowColor>
+                <ColorizationColor>$(GlassInactive)</ColorizationColor>
+            </state>
+        </part>
+        <part id="56">
+            <SizingMargins>24, 24, 17, 17</SizingMargins>
+            <ContentMargins>17, 17, 8, 10</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>107, 80, 159, 120</AtlasRect>
+        </part>
+        <!-- Captions of windows, windows without a sizing border and tool windows.
+             Each state needs its own tint, without one it gets the gray of globals. -->
+        <part id="57">
+            <ImageCount>2</ImageCount>
+            <TextGlowSize>10</TextGlowSize>
+            <GlowIntensity>336</GlowIntensity>
+            <SizingMargins>0, 0, 6, 2</SizingMargins>
+            <ContentMargins>9, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>15, 692, 36, 746</AtlasRect>
+            <state id="1">
+                <Opacity>80</Opacity>
+                <ColorizationColor>$(GlassActive)</ColorizationColor>
+                <ColorizationOpacity>100</ColorizationOpacity>
+                <GlowColor>#FFFFFF</GlowColor>
+            </state>
+            <state id="2">
+                <Opacity>45</Opacity>
+                <ColorizationOpacity>55</ColorizationOpacity>
+                <GlowColor>#FFFFFF</GlowColor>
+                <ColorizationColor>$(GlassInactive)</ColorizationColor>
+            </state>
+            <state id="3">
+                <Opacity>0</Opacity>
+                <ColorizationColor>$(GlassMaxActive)</ColorizationColor>
+                <ColorizationOpacity>75</ColorizationOpacity>
+                <TextColor>#FFFFFF</TextColor>
+                <GlowColor>#000000</GlowColor>
+            </state>
+            <state id="4">
+                <Opacity>0</Opacity>
+                <ColorizationOpacity>75</ColorizationOpacity>
+                <TextColor>#FFFFFF</TextColor>
+                <GlowColor>#000000</GlowColor>
+                <ColorizationColor>$(GlassMaxInactive)</ColorizationColor>
+            </state>
+        </part>
+        <part id="58">
+            <ImageCount>2</ImageCount>
+            <SizingMargins>28, 28, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <AtlasRect>107, 120, 166, 152</AtlasRect>
+        </part>
+    </class>
+
+    <class name="TextGlow">
+        <part id="1">
+            <ImageFile>images/frame/text-glow-1.png</ImageFile>
+            <SizingMargins>10, 10, 10, 10</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="Window" base="WindowStyle">
+        <Transparent>true</Transparent>
+        <TextShadowOffset>0, 0</TextShadowOffset>
+        <TextShadowColor>#000262</TextShadowColor>
+        <BgType>ImageFile</BgType>
+        <part name="Caption">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/caption.png</ImageFile>
+            <SizingMargins>28, 35, 9, 17</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <CaptionMargins>4, 3, 0, 0</CaptionMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallCaption">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/window-small-caption.png</ImageFile>
+            <SizingMargins>2, 2, 2, 0</SizingMargins>
+            <ContentMargins>3, 3, 12, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="MinCaption">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/caption.png</ImageFile>
+            <SizingMargins>6, 6, 6, 2</SizingMargins>
+            <ContentMargins>3, 3, 0, 3</ContentMargins>
+            <CaptionMargins>4, 3, 0, 0</CaptionMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="MaxCaption">
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/caption.png</ImageFile>
+            <SizingMargins>0, 0, 6, 0</SizingMargins>
+            <ContentMargins>1, 1, 0, 1</ContentMargins>
+            <CaptionMargins>8, 4, 6, 0</CaptionMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ContentAlignment>Left</ContentAlignment>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FrameLeft">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/left.png</ImageFile>
+            <SizingMargins>2, 1, 91, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FrameRight">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/right.png</ImageFile>
+            <SizingMargins>1, 2, 91, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FrameBottom">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/bottom.png</ImageFile>
+            <SizingMargins>2, 2, 0, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallFrameLeft">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/window-small-frame-left.png</ImageFile>
+            <SizingMargins>2, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallFrameRight">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/window-small-frame-right.png</ImageFile>
+            <SizingMargins>0, 2, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallFrameBottom">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/window-small-frame-bottom.png</ImageFile>
+            <SizingMargins>2, 2, 0, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="MinButton">
+            <define name="Button" value="minimize"/>
+            <include file="parts/caption-button.xml"/>
+        </part>
+        <part name="MDIMinButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/frame/window-mdi-min-button.png</ImageFile>
+            <GlyphImageFile>images/frame/window-mdi-min-button-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 3, 5, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="MaxButton">
+            <define name="Button" value="maximize"/>
+            <include file="parts/caption-button.xml"/>
+        </part>
+        <part name="CloseButton">
+            <define name="Button" value="close"/>
+            <include file="parts/caption-button.xml"/>
+            <!-- The second half is for windows without the other buttons -->
+            <ImageCount>16</ImageCount>
+        </part>
+        <part name="SmallCloseButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/frame/window-small-close-button.png</ImageFile>
+            <GlyphImageFile>images/frame/window-small-close-button-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 2, 5, 7</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="MDICloseButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/frame/window-mdi-min-button.png</ImageFile>
+            <GlyphImageFile>images/frame/window-mdi-close-button-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 3, 5, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="RestoreButton">
+            <define name="Button" value="restore"/>
+            <include file="parts/caption-button.xml"/>
+        </part>
+        <part name="MDIRestoreButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/frame/window-mdi-min-button.png</ImageFile>
+            <GlyphImageFile>images/frame/window-mdi-restore-button-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 3, 5, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="HelpButton">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>true</UniformSizing>
+            <LocalizedMirrorImage>true</LocalizedMirrorImage>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>126</MinDpi2>
+            <MinDpi3>170</MinDpi3>
+            <ImageFile>images/frame/window-help-button.png</ImageFile>
+            <ImageFile1>images/frame/window-help-button-96.png</ImageFile1>
+            <ImageFile2>images/frame/window-help-button-126.png</ImageFile2>
+            <ImageFile3>images/frame/window-help-button-170.png</ImageFile3>
+            <ImageFile4>images/frame/window-help-button-126.png</ImageFile4>
+            <ImageFile5>images/frame/window-help-button-170.png</ImageFile5>
+            <SizingMargins>2, 2, 7, 7</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="Dialog">
+            <BorderColor>#FFE9D8</BorderColor>
+            <FillColor>#FFE9D8</FillColor>
+            <BgType>BorderFill</BgType>
+        </part>
+        <part name="CaptionSizingTemplate">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/caption.png</ImageFile>
+            <SizingMargins>28, 35, 9, 17</SizingMargins>
+            <ContentMargins>18, 18, 8, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallCaptionSizingTemplate">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/frame/window-small-caption-sizing-template.png</ImageFile>
+            <SizingMargins>24, 37, 9, 8</SizingMargins>
+            <ContentMargins>14, 14, 16, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="WindowStyle">
+        <part name="Caption">
+            <FillColorHint>#B9D1EA</FillColorHint>
+            <BorderColorHint>#D7E4F2</BorderColorHint>
+        </part>
+        <part name="MinCaption">
+            <FillColorHint>#C0C8D9</FillColorHint>
+        </part>
+        <part name="MaxCaption">
+            <FillColorHint>#000000</FillColorHint>
+        </part>
+        <part name="MinButton">
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="MaxButton">
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="CloseButton">
+            <FillColorHint>#E45D3D</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="MDICloseButton">
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#767676</BorderColorHint>
+        </part>
+        <part name="RestoreButton">
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="MDIRestoreButton">
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#767676</BorderColorHint>
+        </part>
+        <part name="HelpButton">
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+    </class>
+
+    <sysmetrics>
+        <CaptionFont>Source Sans Pro, 9</CaptionFont>
+        <SmallCaptionFont>Source Sans Pro, 9</SmallCaptionFont>
+        <MenuFont>Tahoma, 8</MenuFont>
+        <StatusFont>Tahoma, 8</StatusFont>
+        <MsgBoxFont>Tahoma, 8</MsgBoxFont>
+        <IconTitleFont>Tahoma, 8</IconTitleFont>
+        <FlatMenus>true</FlatMenus>
+        <SizingBorderWidth>1</SizingBorderWidth>
+        <ScrollBarWidth>17</ScrollBarWidth>
+        <ScrollBarHeight>17</ScrollBarHeight>
+        <CaptionBarWidth>$(CaptionButtonWidth)</CaptionBarWidth>
+        <CaptionBarHeight>23</CaptionBarHeight>
+        <SmCaptionBarWidth>26</SmCaptionBarWidth>
+        <SmCaptionBarHeight>20</SmCaptionBarHeight>
+        <MenuBarWidth>19</MenuBarWidth>
+        <MenuBarHeight>19</MenuBarHeight>
+        <PaddedBorderWidth>3</PaddedBorderWidth>
+        <MinColorDepth>15</MinColorDepth>
+        <CssName>cpwebvw.css</CssName>
+        <XmlName>default.xml</XmlName>
+        <Scrollbar>#C8C8C8</Scrollbar>
+        <Background>$(Desktop)</Background>
+        <ActiveCaption>#F0F4FA</ActiveCaption>
+        <InactiveCaption>#F9F9FA</InactiveCaption>
+        <Menu>#F0F0F0</Menu>
+        <Window>#FFFFFF</Window>
+        <WindowFrame>#646464</WindowFrame>
+        <MenuText>#000000</MenuText>
+        <WindowText>#000000</WindowText>
+        <CaptionText>#1C1C20</CaptionText>
+        <ActiveBorder>#F0F4FA</ActiveBorder>
+        <InactiveBorder>#F9F9FA</InactiveBorder>
+        <AppWorkspace>#ABABAB</AppWorkspace>
+        <Highlight>#2563EB</Highlight>
+        <HighlightText>#FFFFFF</HighlightText>
+        <BtnFace>#F0F0F0</BtnFace>
+        <BtnShadow>#A0A0A0</BtnShadow>
+        <GrayText>#808080</GrayText>
+        <BtnText>#000000</BtnText>
+        <InactiveCaptionText>$(InactiveCaptionText)</InactiveCaptionText>
+        <BtnHighlight>#FFFFFF</BtnHighlight>
+        <DkShadow3D>#696969</DkShadow3D>
+        <Light3D>#E3E3E3</Light3D>
+        <InfoText>#000000</InfoText>
+        <InfoBk>#FFFFE1</InfoBk>
+        <ButtonAlternateFace>#000000</ButtonAlternateFace>
+        <HotTracking>#2563EB</HotTracking>
+        <GradientActiveCaption>#F0F4FA</GradientActiveCaption>
+        <GradientInactiveCaption>#F9F9FA</GradientInactiveCaption>
+        <MenuHilight>#2563EB</MenuHilight>
+        <MenuBar>#F0F0F0</MenuBar>
+    </sysmetrics>
+</fragment>

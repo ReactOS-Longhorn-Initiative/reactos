@@ -1,0 +1,97 @@
+/*
+ * PROJECT:     ReactOS Orbit theme
+ * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
+ * PURPOSE:     Orbit ShellStyle.dll resources, same ids as the Aero one
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#include <windef.h>
+#include <winuser.h>
+
+#include "resource.h"
+
+#define REACTOS_VERSION_DLL
+#define REACTOS_STR_FILE_DESCRIPTION  "Orbit Shell Style Resource DLL"
+#define REACTOS_STR_INTERNAL_NAME     "ShellStyle"
+#define REACTOS_STR_ORIGINAL_FILENAME "ShellStyle.dll"
+#include <reactos/version.rc>
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+/* Bitmaps */
+
+IDB_MUSIC                        BITMAP "res/bmp/10.bmp"
+IDB_MUSIC_WATERMARK_60           BITMAP "res/bmp/11.bmp"
+IDB_MUSIC_WATERMARK_150          BITMAP "res/bmp/12.bmp"
+IDB_PICTURES                     BITMAP "res/bmp/13.bmp"
+IDB_PICTURES_WATERMARK_60        BITMAP "res/bmp/14.bmp"
+IDB_PICTURES_WATERMARK_150       BITMAP "res/bmp/15.bmp"
+IDB_SEARCH                       BITMAP "res/bmp/16.bmp"
+IDB_SEARCH_WATERMARK_60          BITMAP "res/bmp/17.bmp"
+IDB_SEARCH_WATERMARK_150         BITMAP "res/bmp/18.bmp"
+IDB_VIDEOS                       BITMAP "res/bmp/19.bmp"
+IDB_VIDEOS_WATERMARK_60          BITMAP "res/bmp/20.bmp"
+IDB_VIDEOS_WATERMARK_150         BITMAP "res/bmp/21.bmp"
+IDB_CPL_WATERMARK                BITMAP "res/bmp/25.bmp"
+IDB_RATING_STARS                 BITMAP "res/bmp/27.bmp"
+IDB_RATING_STARS_2               BITMAP "res/bmp/29.bmp"
+IDB_RATING_STAR_STATES           BITMAP "res/bmp/30.bmp"
+IDB_SEPARATOR                    BITMAP "res/bmp/41.bmp"
+IDB_EXPANDO_COLLAPSE             BITMAP "res/bmp/100.bmp"
+IDB_EXPANDO_COLLAPSE_HOT         BITMAP "res/bmp/101.bmp"
+IDB_EXPANDO_EXPAND               BITMAP "res/bmp/102.bmp"
+IDB_EXPANDO_EXPAND_HOT           BITMAP "res/bmp/103.bmp"
+IDB_EXPANDO_SPECIAL_COLLAPSE     BITMAP "res/bmp/104.bmp"
+IDB_EXPANDO_SPECIAL_COLLAPSE_HOT BITMAP "res/bmp/105.bmp"
+IDB_EXPANDO_SPECIAL_EXPAND       BITMAP "res/bmp/106.bmp"
+IDB_EXPANDO_SPECIAL_EXPAND_HOT   BITMAP "res/bmp/107.bmp"
+IDB_TASKPANE_SPECIAL_HEADER      BITMAP "res/bmp/110.bmp"
+IDB_TASKPANE_HEADER              BITMAP "res/bmp/112.bmp"
+IDB_TASKPANE_TILE                BITMAP "res/bmp/113.bmp"
+IDB_SAVE                         BITMAP "res/bmp/114.bmp"
+IDB_INFOBAR_CLOSE                BITMAP "res/bmp/119.bmp"
+IDB_GO                           BITMAP "res/bmp/120.bmp"
+IDB_PROPERTREE_EXPAND            BITMAP "res/bmp/121.bmp"
+IDB_PROPERTREE_COLLAPSE          BITMAP "res/bmp/122.bmp"
+
+/* Images */
+
+IDR_PNG_PANE_LEFT         RCDATA "res/png/20000.png"
+IDR_PNG_PANE_RIGHT        RCDATA "res/png/20001.png"
+IDR_PNG_PANE_LEFT_2       RCDATA "res/png/20002.png"
+IDR_PNG_PANE_RIGHT_2      RCDATA "res/png/20003.png"
+IDR_PNG_ARROW_LEFT        RCDATA "res/png/20004.png"
+IDR_PNG_ARROW_RIGHT       RCDATA "res/png/20005.png"
+IDR_PNG_BUTTON_PLUS       RCDATA "res/png/20006.png"
+IDR_PNG_BUTTON_PLUS_2     RCDATA "res/png/20007.png"
+IDR_PNG_BUTTON_LEFT       RCDATA "res/png/20008.png"
+IDR_PNG_BUTTON_RIGHT      RCDATA "res/png/20009.png"
+IDR_PNG_BUTTON_DOWN       RCDATA "res/png/20010.png"
+IDR_PNG_BUTTON_DOWN_2     RCDATA "res/png/20011.png"
+IDR_PNG_ARROW_DOWN        RCDATA "res/png/20012.png"
+IDR_PNG_ARROW_UP          RCDATA "res/png/20013.png"
+IDR_PNG_BUTTON_BACKGROUND RCDATA "res/png/20014.png"
+IDR_PNG_FRAME             RCDATA "res/png/20015.png"
+IDR_PNG_PUSHBUTTON_1      RCDATA "res/png/20016.png"
+IDR_PNG_PUSHBUTTON_2      RCDATA "res/png/20017.png"
+IDR_PNG_PUSHBUTTON_3      RCDATA "res/png/20018.png"
+IDR_PNG_PUSHBUTTON_4      RCDATA "res/png/20019.png"
+IDR_PNG_CHECKBOX          RCDATA "res/png/20020.png"
+IDR_PNG_RADIOBUTTON       RCDATA "res/png/20021.png"
+
+/* HTML */
+
+CPWEBVW.CSS    HTML "res/html/cpwebvw.css"
+TASKBULLET.GIF HTML "res/html/taskbullet.gif"
+UAHELP.CSS     HTML "res/html/uahelp.css"
+
+/* DirectUI style sheets */
+
+IDR_UIFILE_SHELLSTYLE UIFILE "res/uifile/shellstyle.uixml"
+
+/* Strings */
+
+STRINGTABLE
+BEGIN
+    IDS_STYLE_COLOR "0xEEEEEE"
+END

@@ -104,6 +104,8 @@ Signature = "$Windows NT$"
 
 82 = Globalization
 83 = Globalization\Sorting
+84 = Resources\Themes\Orbit
+85 = Resources\Themes\Orbit\Shell\NormalColor
 
 .InfEnd
 

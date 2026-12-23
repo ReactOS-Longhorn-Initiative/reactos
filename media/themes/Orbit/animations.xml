@@ -1,0 +1,577 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Timing functions and storyboards. -->
+<fragment>
+    <class name="timingfunction">
+        <part id="1">
+            <TimingFunction>0.0, 0.0, 1.0, 1.0</TimingFunction>
+        </part>
+        <part id="2">
+            <TimingFunction>0.42, 0.0, 1.0, 1.0</TimingFunction>
+        </part>
+        <part id="3">
+            <TimingFunction>0.0, 0.0, 0.58, 1.0</TimingFunction>
+        </part>
+        <part id="4">
+            <TimingFunction>0.05, 0.7, 0.1, 1.0</TimingFunction>
+        </part>
+        <part id="5">
+            <TimingFunction>0.19, 1.0, 0.22, 1.0</TimingFunction>
+        </part>
+        <part id="6">
+            <TimingFunction>0.1, 0.47, 0.25, 1.0</TimingFunction>
+        </part>
+        <part id="71">
+            <TimingFunction>0.0, 0.0, 0.0, 1.0</TimingFunction>
+        </part>
+        <part id="72">
+            <TimingFunction>1.0, 1.0, 0.0, 1.0</TimingFunction>
+        </part>
+        <part id="73">
+            <TimingFunction>1.0, 0.0, 1.0, 1.0</TimingFunction>
+        </part>
+        <part id="74">
+            <TimingFunction>0.0, 0.0, 0.0, 1.0</TimingFunction>
+        </part>
+        <part id="78">
+            <TimingFunction>0.0, 0.0, 0.0, 1.0</TimingFunction>
+        </part>
+        <part id="79">
+            <TimingFunction>1.0, 0.0, 1.0, 1.0</TimingFunction>
+        </part>
+        <part id="80">
+            <TimingFunction>0.0, 0.0, 0.0, 0.45</TimingFunction>
+        </part>
+        <part id="81">
+            <TimingFunction>0.55, 0.0, 0.0, 1.0</TimingFunction>
+        </part>
+        <part id="83">
+            <TimingFunction>0.75, 0.0, 0.0, 1.0</TimingFunction>
+        </part>
+        <part id="85">
+            <TimingFunction>0.8, 0.0, 0.0, 1.0</TimingFunction>
+        </part>
+    </class>
+
+    <class name="animations">
+        <part id="1">
+            <state id="1">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="0" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="0">
+                    <Opacity timing="4" start="175" duration="150" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="2">
+            <state id="1">
+                <Animation flags="0">
+                    <Opacity timing="4" start="0" duration="150">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="150" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="3">
+            <state id="1">
+                <Animation flags="HASSTAGGER|ALLOWCOLLECTION" stagger="30, 240, 1.0">
+                    <Translate2D timing="4" start="0" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="4">
+            <state id="1">
+                <Animation flags="0">
+                    <Opacity timing="1" start="0" duration="150" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="5">
+            <state id="1">
+                <Animation flags="0">
+                    <Opacity timing="1" start="0" duration="150">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="6">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION" zorder="3">
+                    <Scale2D timing="4" start="250" duration="150" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 0.9, 0.9, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="250" duration="150" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="2">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="7">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION" zorder="2">
+                    <Scale2D timing="6" start="0" duration="150" flags="HASORIGINVALUES">0.9, 0.9, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="0" duration="150">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="3">
+                    <Translate2D timing="4" start="75" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="8">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION" zorder="3">
+                    <Scale2D timing="4" start="175" duration="325" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 0.92, 0.92, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="175" duration="325" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="2">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="9">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Scale2D timing="6" start="0" duration="100" flags="HASORIGINVALUES">0.92, 0.92, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="0" duration="100">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="3">
+                    <Translate2D timing="4" start="0" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="2">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="10">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION" zorder="3">
+                    <Opacity timing="1" start="250" duration="125" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="2">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="11">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Opacity timing="1" start="0" duration="100">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="3">
+                    <Translate2D timing="4" start="75" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="2">
+                    <Translate2D timing="4" start="75" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="75" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="12">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION" zorder="3">
+                    <Opacity timing="1" start="250" duration="125" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="2">
+                    <Translate2D timing="4" start="0" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="13">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION" zorder="2">
+                    <Opacity timing="1" start="0" duration="100">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="3">
+                    <Translate2D timing="4" start="75" duration="400" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="14">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="15">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="500" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="16">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="17">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="500" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="18">
+            <state id="1">
+                <Animation flags="RTLAWARE">
+                    <Opacity timing="1" start="75" duration="100" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                    <Translate2D timing="4" start="0" duration="350" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="19">
+            <state id="1">
+                <Animation flags="0">
+                    <Opacity timing="1" start="0" duration="100">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="20">
+            <state id="1">
+                <Animation flags="HASPERSPECTIVE" perspective="1.1">
+                    <Scale2D timing="4" start="0" duration="150" flags="HASORIGINVALUES">0.97, 0.97, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="21">
+            <state id="1">
+                <Animation flags="HASPERSPECTIVE" perspective="1.1">
+                    <Scale2D timing="4" start="0" duration="150" flags="HASORIGINVALUES">1.0, 1.0, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="22">
+            <state id="1">
+                <Animation zorder="1">
+                    <Scale2D timing="4" start="0" duration="250" flags="HASORIGINVALUES">1.05, 1.05, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                    <Opacity timing="4" start="0" duration="250">0.7, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Scale2D timing="4" start="0" duration="250" flags="HASORIGINVALUES">0.95, 0.95, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="23">
+            <state id="1">
+                <Animation zorder="1">
+                    <Scale2D timing="4" start="0" duration="500" flags="HASORIGINVALUES">1.0, 1.0, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                    <Opacity timing="4" start="0" duration="500">1.0, 0.0</Opacity>
+                    <Translate2D timing="4" start="0" duration="500" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Scale2D timing="4" start="0" duration="500" flags="HASORIGINVALUES">1.0, 1.0, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="24">
+            <state id="1">
+                <Animation flags="RTLAWARE|ALLOWCOLLECTION" zorder="1">
+                    <Translate2D timing="4" start="0" duration="500" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                    <Opacity timing="4" start="50" duration="175" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Opacity timing="1" start="0" duration="50">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="25">
+            <state id="1">
+                <Animation flags="0"/>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE" zorder="1">
+                    <Translate2D timing="4" start="0" duration="250" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation zorder="2">
+                    <Opacity timing="1" start="0" duration="50" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation zorder="3">
+                    <Scale2D timing="4" start="0" duration="200" flags="HASORIGINVALUES">1.04, 1.04, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="26">
+            <state id="1">
+                <Animation flags="0"/>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE" zorder="1">
+                    <Translate2D timing="4" start="0" duration="250" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation zorder="2">
+                    <Opacity timing="1" start="0" duration="50">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation zorder="3">
+                    <Scale2D timing="4" start="0" duration="100" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 1.04, 1.04, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="27">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="200" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="28">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="4" start="0" duration="200" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="29">
+            <state id="1">
+                <Animation flags="RTLAWARE">
+                    <Translate2D timing="4" start="0" duration="300" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                    <Scale2D timing="4" start="0" duration="300" flags="HASORIGINVALUES">1.0, 1.0, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE" zorder="1">
+                    <Opacity timing="4" start="0" duration="300">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="30">
+            <state id="1">
+                <Animation flags="RTLAWARE">
+                    <Translate2D timing="4" start="0" duration="300" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                    <Scale2D timing="4" start="0" duration="300" flags="HASORIGINVALUES">1.0, 1.0, 0.0, 0.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="RTLAWARE" zorder="1">
+                    <Opacity timing="4" start="0" duration="300">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="31">
+            <state id="1">
+                <Animation flags="RTLAWARE">
+                    <Translate2D timing="4" start="0" duration="300" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="32">
+            <state id="1">
+                <Animation flags="HASSTAGGER|RTLAWARE|ALLOWCOLLECTION" stagger="40, 320, 1.0">
+                    <Translate2D timing="4" start="0" duration="650" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                    <Opacity timing="4" start="0" duration="650" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="33">
+            <state id="1">
+                <Animation flags="HASSTAGGER|RTLAWARE|ALLOWCOLLECTION" stagger="80, 320, 1.0">
+                    <Translate2D timing="4" start="80" duration="1000" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                    <Opacity timing="4" start="80" duration="325" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="0">
+                    <Opacity timing="4" start="0" duration="150">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="34">
+            <state id="1">
+                <Animation flags="0">
+                    <Opacity timing="1" start="0" duration="150">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation zorder="1">
+                    <Opacity timing="1" start="0" duration="150">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="35">
+            <state id="1">
+                <Animation flags="RTLAWARE" zorder="1">
+                    <Translate2D timing="4" start="0" duration="2000" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="36">
+            <state id="1">
+                <Animation flags="RTLAWARE" zorder="5">
+                    <Opacity timing="4" start="0" duration="350" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                    <Translate2D timing="4" start="0" duration="1300" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation zorder="4"/>
+            </state>
+        </part>
+        <part id="94">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="73" start="0" duration="167" flags="HASINITIALVALUES">0.0, 0.0, 1.0, 1.0, 0.0, 0.0</Scale2D>
+                    <Translate2D timing="73" start="0" duration="167" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="95">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="74" start="0" duration="175" flags="HASINITIALVALUES">1.0, 1.0, 0.0, 0.0, 0.0, 0.0</Scale2D>
+                    <Translate2D timing="74" start="0" duration="175" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="96">
+            <state id="1">
+                <Animation zorder="1">
+                    <Scale2D timing="83" start="0" duration="683" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 0.9, 0.9, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="0" duration="167" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="97">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="81" start="0" duration="167" flags="HASINITIALVALUES|HASORIGINVALUES">0.9, 0.9, 1.0, 1.0, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation zorder="1">
+                    <Scale2D timing="81" start="0" duration="333" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 0.9, 0.9, 0.5, 0.5</Scale2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="98">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="1" start="0" duration="100" flags="HASINITIALVALUES|HASORIGINVALUES">0.95, 0.95, 1.0, 1.0, 0.5, 1.0</Scale2D>
+                    <Translate2D timing="1" start="0" duration="100" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="99">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="1" start="0" duration="100" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 0.95, 0.95, 0.5, 1.0</Scale2D>
+                    <Translate2D timing="1" start="0" duration="100" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="100">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="71" start="0" duration="250" flags="HASINITIALVALUES|HASORIGINVALUES">1.0, 1.0, 0.8, 0.8, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="0" duration="83" flags="TARGETVALUES_USER|HASINITIALVALUES">0.0, 0.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="101">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="72" start="0" duration="175" flags="HASINITIALVALUES|HASORIGINVALUES">0.95, 0.95, 1.0, 1.0, 0.5, 0.5</Scale2D>
+                    <Opacity timing="1" start="25" duration="150" flags="TARGETVALUES_USER|HASINITIALVALUES">0.0, 1.0</Opacity>
+                </Animation>
+            </state>
+        </part>
+        <part id="103">
+            <state id="1">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="78" start="0" duration="250" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="2">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Opacity timing="1" start="0" duration="83" flags="HASINITIALVALUES">1.0, 0.0</Opacity>
+                    <Translate2D timing="78" start="0" duration="250" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="3">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Translate2D timing="79" start="0" duration="167" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+            <state id="4">
+                <Animation flags="ALLOWCOLLECTION">
+                    <Opacity timing="1" start="0" duration="83" flags="HASINITIALVALUES">0.0, 1.0</Opacity>
+                    <Translate2D timing="80" start="0" duration="83" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+        <part id="104">
+            <state id="1">
+                <Animation flags="0">
+                    <Scale2D timing="85" start="0" duration="300" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Scale2D>
+                    <Translate2D timing="85" start="0" duration="300" flags="TARGETVALUES_USER">0.0, 0.0, 0.0, 0.0, 0.0, 0.0</Translate2D>
+                </Animation>
+            </state>
+        </part>
+    </class>
+</fragment>

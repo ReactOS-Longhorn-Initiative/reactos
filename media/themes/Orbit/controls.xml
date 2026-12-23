@@ -1,0 +1,2945 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buttons, lists, edit fields and the other common controls, and the defaults of all classes. -->
+<fragment>
+    <class name="Alternate::Toolbar" base="Toolbar">
+        <TextColor>#FFFFFF</TextColor>
+        <state name="Hot">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Pressed">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Disabled">
+            <TextColor>#F0F0F0</TextColor>
+        </state>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/alternate-toolbar-split-button-dropdown.png</ImageFile>
+            <GlyphImageFile>images/controls/alternate-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>1, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 1, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="AlternateRebar::Rebar" base="Rebar">
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="Button" base="ButtonStyle">
+        <part name="Pushbutton">
+            <Transparent>true</Transparent>
+            <TextApplyOverlay>true</TextApplyOverlay>
+            <TextGlow>true</TextGlow>
+            <ImageCount>6</ImageCount>
+            <TextBorderSize>0</TextBorderSize>
+            <TextGlowSize>0</TextGlowSize>
+            <ImageFile>images/controls/button-pushbutton.png</ImageFile>
+            <MinSize>10, 5</MinSize>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>3, 3, 3, 3</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <TextBorderColor>#FFFFFF</TextBorderColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>6 0 225 150 150 225 0 1000 0 150 150 1000 0 225 225 0 0 225 0 375 0 0 0 375 0 225 225 150 150 0 1000 0 0 0 0 0 0</TransitionDurations>
+            <state name="Disabled">
+                <TextColor>#838383</TextColor>
+            </state>
+        </part>
+        <part name="Radiobutton">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1>images/controls/button-radiobutton-96.png</ImageFile1>
+            <ImageFile2>images/controls/button-radiobutton-118.png</ImageFile2>
+            <ImageFile3>images/controls/button-radiobutton-185.png</ImageFile3>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <TransitionDurations>8 0 225 150 150 225 0 0 0 225 0 225 150 0 225 0 0 225 225 0 150 0 0 225 0 225 0 0 0 0 0 0 150 225 0 0 0 0 225 150 150 0 225 0 0 225 0 150 150 225 225 225 150 225 225 0 150 0 0 0 150 225 0 0 0</TransitionDurations>
+            <state name="UncheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="CheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+        <part name="Checkbox">
+            <Transparent>true</Transparent>
+            <MirrorImage>false</MirrorImage>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>20</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1>images/controls/button-checkbox-96.png</ImageFile1>
+            <ImageFile2>images/controls/button-checkbox-118.png</ImageFile2>
+            <ImageFile3>images/controls/button-checkbox-185.png</ImageFile3>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <TransitionDurations>20 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 225 0 100 100 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 225 0 100 100 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 225 0 100 100 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 0 225 100 100 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 0 225 100 100 0 225 100 100 0 225 100 100 0 100 100 100 0 225 100 100 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 225 0 100 225 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 100 0 100 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0 100 225 100 0</TransitionDurations>
+            <state name="UncheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="CheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="MixedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="ImplicitDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="ExcludedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+        <part name="Groupbox">
+            <Transparent>true</Transparent>
+            <BorderOnly>true</BorderOnly>
+            <ImageFile>images/controls/button-groupbox.png</ImageFile>
+            <NormalSize>9999, 9999</NormalSize>
+            <SizingMargins>2, 2, 2, 3</SizingMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="CommandLink">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <BodyFont>Segoe UI, 9, Quality:ClearType</BodyFont>
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <BorderSize>0</BorderSize>
+            <ImageFile>images/controls/button-command-link.png</ImageFile>
+            <MinSize>10, 5</MinSize>
+            <SizingMargins>5, 5, 24, 24</SizingMargins>
+            <ContentMargins>7, 7, 10, 10</ContentMargins>
+            <TextColor>#808080</TextColor>
+            <FillColorHint>#7CABFF</FillColorHint>
+            <AccentColorHint>#C8FAFF</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>6 0 225 150 150 225 0 1000 0 150 150 1000 0 225 225 0 0 225 0 375 0 0 0 375 0 225 225 150 150 0 1000 0 0 0 0 0 0</TransitionDurations>
+            <state name="Normal">
+                <TextColor>#151C55</TextColor>
+            </state>
+            <state name="Hot">
+                <TextColor>#074AE5</TextColor>
+            </state>
+            <state name="Pressed">
+                <TextColor>#062073</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#7E859C</TextColor>
+            </state>
+            <state name="Defaulted">
+                <TextColor>#151C55</TextColor>
+            </state>
+            <state name="Defaulted_Animating">
+                <TextColor>#151C55</TextColor>
+            </state>
+        </part>
+        <part name="CommandLinkGlyph">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/button-command-link-glyph-96.png</ImageFile1>
+            <ImageFile2>images/controls/button-command-link-glyph-120.png</ImageFile2>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+
+    <class name="ButtonStyle">
+        <part name="Pushbutton">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#8E8F8F</BorderColorHint>
+            <AccentColorHint>#365998</AccentColorHint>
+            <state name="Defaulted">
+                <AccentColorHint>#04CCFF</AccentColorHint>
+            </state>
+        </part>
+        <part name="Radiobutton">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#8E8F8F</BorderColorHint>
+            <AccentColorHint>#365998</AccentColorHint>
+        </part>
+        <part name="Checkbox">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#8E8F8F</BorderColorHint>
+            <AccentColorHint>#365998</AccentColorHint>
+        </part>
+        <part name="Groupbox">
+            <BorderColorHint>#D5DFE5</BorderColorHint>
+        </part>
+    </class>
+
+    <class name="Combobox" base="ComboboxStyle">
+        <BorderSize>1</BorderSize>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <BorderColor>#ABADB3</BorderColor>
+        <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        <part name="DropDownButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button.png</ImageFile>
+            <GlyphImageFile>images/controls/combobox-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Border">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <BorderSize>0</BorderSize>
+            <ImageFile>images/controls/combobox-border.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ReadOnly">
+            <Transparent>true</Transparent>
+            <TextGlow>true</TextGlow>
+            <ImageCount>4</ImageCount>
+            <TextGlowSize>0</TextGlowSize>
+            <ImageFile>images/controls/combobox-read-only.png</ImageFile>
+            <MinSize>10, 5</MinSize>
+            <SizingMargins>5, 5, 4, 4</SizingMargins>
+            <ContentMargins>3, 3, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state name="Disabled">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+        <part name="DropDownButtonRight">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/controls/combobox-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 1, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="DropDownButtonLeft">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/controls/combobox-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="CueBanner">
+            <TextGlow>true</TextGlow>
+            <TextItalic>true</TextItalic>
+            <TextGlowSize>0</TextGlowSize>
+            <TextColor>#575757</TextColor>
+        </part>
+    </class>
+
+    <class name="ComboboxStyle">
+        <BorderColorHint>#ABADB3</BorderColorHint>
+        <part name="DropDownButton">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#666666</BorderColorHint>
+        </part>
+        <part name="ReadOnly">
+            <FillColorHint>#D8D8D8</FillColorHint>
+            <BorderColorHint>#666666</BorderColorHint>
+        </part>
+        <part name="DropDownButtonRight">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#666666</BorderColorHint>
+        </part>
+        <part name="DropDownButtonLeft">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#666666</BorderColorHint>
+        </part>
+    </class>
+
+    <class name="Communications::Combobox" base="Combobox">
+        <ContentMargins>3, 3, 0, 0</ContentMargins>
+        <part name="ReadOnly">
+            <Transparent>true</Transparent>
+            <TextGlow>true</TextGlow>
+            <ImageCount>4</ImageCount>
+            <TextGlowSize>0</TextGlowSize>
+            <ImageFile>images/controls/communications-combobox-read-only.png</ImageFile>
+            <MinSize>10, 5</MinSize>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>3, 3, 3, 3</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButtonRight">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/controls/communications-combobox-drop-down-button-right-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 2, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="DropDownButtonLeft">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/controls/communications-combobox-drop-down-button-right-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 2, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="Communications::Rebar" base="ITBarBase::Rebar">
+        <TextColor>#FAFAFA</TextColor>
+        <EdgeHighlightColor>#F4F7FC</EdgeHighlightColor>
+        <EdgeShadowColor>#B4B4B4</EdgeShadowColor>
+        <part name="Background">
+            <ImageFile>images/controls/communications-rebar-background.png</ImageFile>
+            <SizingMargins>1, 1, 15, 14</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="Communications::Toolbar" base="Alternate::Toolbar">
+        <TextColor>#FFFFFF</TextColor>
+        <state name="Hot">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Pressed">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Disabled">
+            <TextColor>#F0F0F0</TextColor>
+        </state>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/alternate-toolbar-split-button-dropdown.png</ImageFile>
+            <GlyphImageFile>images/controls/alternate-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>1, 3, 13, 4</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="CommunicationsStyle">
+        <part name="Tab">
+            <state name="Normal">
+                <FillColorHint>#0A4C86</FillColorHint>
+                <AccentColorHint>#3B91E8</AccentColorHint>
+            </state>
+            <state name="Hot">
+                <FillColorHint>#3897EA</FillColorHint>
+                <AccentColorHint>#94C9FE</AccentColorHint>
+            </state>
+            <state name="Selected">
+                <FillColorHint>#012545</FillColorHint>
+                <AccentColorHint>#12579D</AccentColorHint>
+            </state>
+        </part>
+    </class>
+
+    <class name="ControlPanel" base="ControlPanelStyle">
+        <part name="NavigationPane">
+            <BorderSize>0</BorderSize>
+            <GradientRatio1>0</GradientRatio1>
+            <GradientRatio2>255</GradientRatio2>
+            <GradientColor1>#416FA6</GradientColor1>
+            <GradientColor2>#6CB96E</GradientColor2>
+            <BgType>BorderFill</BgType>
+            <FillType>VertGradient</FillType>
+        </part>
+        <part name="ContentPane">
+            <BorderSize>0</BorderSize>
+            <FillColor>#FFFFFF</FillColor>
+        </part>
+        <part name="LargeCommandArea">
+            <ImageFile>images/controls/control-panel-large-command-area.png</ImageFile>
+            <SizingMargins>0, 0, 1, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="SmallCommandArea">
+            <ImageFile>images/controls/control-panel-large-command-area.png</ImageFile>
+            <SizingMargins>0, 0, 1, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="NavigationPaneLine">
+            <BorderSize>0</BorderSize>
+            <FillColor>#65A296</FillColor>
+        </part>
+        <part name="ContentPaneLine">
+            <BorderSize>0</BorderSize>
+            <FillColor>#CCCCCC</FillColor>
+        </part>
+        <part name="BannerArea">
+            <BorderSize>0</BorderSize>
+            <FillColor>#FFFFC6</FillColor>
+        </part>
+    </class>
+
+    <class name="ControlPanelStyle">
+        <part name="NavigationPane">
+            <FillColorHint>#56938A</FillColorHint>
+        </part>
+        <part name="ContentPane">
+            <FillColorHint>#FFFFFF</FillColorHint>
+        </part>
+        <part name="NavigationPaneLabel">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+        <part name="ContentPaneLabel">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="Title">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#003399</TextColor>
+        </part>
+        <part name="BodyText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="HelpLink">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+            <state name="Hot">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Pressed">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Disabled">
+                <Font>$(UiFont)</Font>
+                <TextColor>#7E859C</TextColor>
+            </state>
+        </part>
+        <part name="TaskLink">
+            <Font>$(UiFont)</Font>
+            <TextColor>#FFFFFF</TextColor>
+            <state name="Hot">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#D9F3F3</TextColor>
+            </state>
+            <state name="Pressed">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#D9F3F3</TextColor>
+            </state>
+            <state name="Disabled">
+                <Font>$(UiFont)</Font>
+                <TextColor>#AABBB6</TextColor>
+            </state>
+            <state name="Page">
+                <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+        </part>
+        <part name="GroupText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="ContentLink">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+            <state name="Hot">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Pressed">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Disabled">
+                <Font>$(UiFont)</Font>
+                <TextColor>#7E859C</TextColor>
+            </state>
+        </part>
+        <part name="SectionTitleLink">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#006E12</TextColor>
+            <state name="Hot">
+                <Font>Segoe UI, 12, Underline, Quality:ClearType</Font>
+                <TextColor>#00AE1D</TextColor>
+            </state>
+        </part>
+        <part name="LargeCommandArea">
+            <FillColorHint>#F0F0F0</FillColorHint>
+        </part>
+        <part name="SmallCommandArea">
+            <FillColorHint>#FFFFFF</FillColorHint>
+        </part>
+        <part name="Button">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+        </part>
+        <part name="MessageText">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="NavigationPaneLine">
+            <FillColorHint>#65A296</FillColorHint>
+        </part>
+        <part name="ContentPaneLine">
+            <FillColorHint>#CCCCCC</FillColorHint>
+        </part>
+        <part name="BannerArea">
+            <FillColorHint>#FFFFC6</FillColorHint>
+        </part>
+        <part name="BodyTitle">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="DatePicker" base="DatePickerStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#828790</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="DateText">
+            <state name="Normal">
+                <TextColor>#000000</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="Selected">
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+        </part>
+        <part name="DateBorder">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-border.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>2, 2, 2, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ShowCalendarButtonRight">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/controls/date-picker-show-calendar-button-right-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="DatePickerStyle">
+        <part name="ShowCalendarButtonRight">
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+    </class>
+
+    <class name="Default::Rebar" base="ITBarBase::Rebar">
+        <part name="Background">
+            <ImageFile>images/controls/default-rebar-background.png</ImageFile>
+            <SizingMargins>1, 1, 9, 15</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="DragDrop" base="DragDropStyle">
+        <Font>$(UiFont)</Font>
+        <TextGlow>false</TextGlow>
+        <Height>20</Height>
+        <Offset>0, 2</Offset>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <part name="Copy">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>1</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/drag-drop-copy-96.png</ImageFile1>
+            <ImageFile2>images/controls/drag-drop-copy-120.png</ImageFile2>
+            <TextColor>#0033CC</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="NoHighlight">
+                <TextColor>#000066</TextColor>
+            </state>
+        </part>
+        <part name="Move">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>1</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/drag-drop-copy-96.png</ImageFile1>
+            <ImageFile2>images/controls/drag-drop-copy-120.png</ImageFile2>
+            <TextColor>#0033CC</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="NoHighlight">
+                <TextColor>#000066</TextColor>
+            </state>
+        </part>
+        <part name="UpdateMetaData">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>1</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/drag-drop-update-meta-data-96.png</ImageFile1>
+            <ImageFile2>images/controls/drag-drop-update-meta-data-120.png</ImageFile2>
+            <TextColor>#0033CC</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="NoHighlight">
+                <TextColor>#000066</TextColor>
+            </state>
+        </part>
+        <part name="CreateLink">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>1</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/drag-drop-create-link-96.png</ImageFile1>
+            <ImageFile2>images/controls/drag-drop-create-link-120.png</ImageFile2>
+            <TextColor>#0033CC</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="NoHighlight">
+                <TextColor>#000066</TextColor>
+            </state>
+        </part>
+        <part name="Warning">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>1</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/drag-drop-warning-96.png</ImageFile1>
+            <ImageFile2>images/controls/drag-drop-warning-120.png</ImageFile2>
+            <TextColor>#996600</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="NoHighlight">
+                <TextColor>#663300</TextColor>
+            </state>
+        </part>
+        <part name="None">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>1</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/drag-drop-none-96.png</ImageFile1>
+            <ImageFile2>images/controls/drag-drop-none-120.png</ImageFile2>
+            <TextColor>#CC0000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="NoHighlight">
+                <TextColor>#660000</TextColor>
+            </state>
+        </part>
+        <part name="ImageBg">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/controls/drag-drop-image-bg.png</ImageFile>
+            <ContentMargins>4, 8, 4, 8</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="TextBg">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <Transparent>true</Transparent>
+            <TextApplyOverlay>true</TextApplyOverlay>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/controls/drag-drop-text-bg.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>5, 5, 1, 1</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="DragDropStyle">
+        <part name="Copy">
+            <FillColorHint>#0067CD</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="Move">
+            <FillColorHint>#0067CD</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="UpdateMetaData">
+            <FillColorHint>#0067CD</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="CreateLink">
+            <FillColorHint>#0067CD</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="Warning">
+            <FillColorHint>#F9C700</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="None">
+            <FillColorHint>#E33131</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+    </class>
+
+    <class name="DropListControl">
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile>images/controls/drop-list-control-1.png</ImageFile>
+            <ImageFile1>images/controls/drop-list-control-1-96.png</ImageFile1>
+            <ImageFile2>images/controls/drop-list-control-1-120.png</ImageFile2>
+            <ImageFile3>images/controls/drop-list-control-1-144.png</ImageFile3>
+            <SizingMargins>3, 3, 3, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <HAlign>Right</HAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="Edit" base="EditStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#ABADB3</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="Edittext">
+            <state name="Disabled">
+                <FillColor>#B1CEED</FillColor>
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="CueBanner">
+                <TextGlow>true</TextGlow>
+                <TextItalic>true</TextItalic>
+                <TextGlowSize>0</TextGlowSize>
+                <TextColor>#575757</TextColor>
+            </state>
+        </part>
+        <part name="Background">
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/controls/edit-background.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>6 0 225 150 150 0 0 635 0 150 150 0 0 225 225 0 0 0 0 375 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0</TransitionDurations>
+        </part>
+        <part name="Password">
+            <GlyphIndex>9679</GlyphIndex>
+            <GlyphFont>Segoe UI, 9, Quality:ClearType</GlyphFont>
+            <GlyphType>FontGlyph</GlyphType>
+        </part>
+        <part name="EditBorder_NoScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-border.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="EditBorder_HScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/edit-edit-border-h-scroll.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="EditBorder_VScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/edit-edit-border-h-scroll.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="EditBorder_HVScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/edit-edit-border-h-scroll.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+    </class>
+
+    <class name="EditComposited::Edit" base="Edit">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="EditStyle">
+        <FillColorHint>#FFFFFF</FillColorHint>
+        <BorderColorHint>#ABADB3</BorderColorHint>
+    </class>
+
+    <class name="EmptyMarkup">
+        <part id="1">
+            <Font>Segoe UI, 9, Italic, Quality:ClearType</Font>
+            <TextColor>#575757</TextColor>
+        </part>
+    </class>
+
+    <class name="ExplorerBar" base="ExplorerBarStyle">
+        <BorderSize>0</BorderSize>
+        <GradientRatio1>0</GradientRatio1>
+        <GradientRatio2>255</GradientRatio2>
+        <ContentMargins>12, 12, 12, 12</ContentMargins>
+        <GradientColor1>#C4C8D4</GradientColor1>
+        <GradientColor2>#B1B3C8</GradientColor2>
+        <BgType>BorderFill</BgType>
+        <FillType>VertGradient</FillType>
+        <part name="HeaderBackground">
+            <Font>$(UiFont)</Font>
+            <ImageFile>images/controls/explorer-bar-header-background.png</ImageFile>
+            <SizingMargins>195, 0, 0, 0</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="HeaderClose">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/explorer-bar-header-close.png</ImageFile>
+            <Offset>-4, 4</Offset>
+            <FillColorHint>#FF795F</FillColorHint>
+            <AccentColorHint>#FF795F</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="HeaderPin">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/controls/explorer-bar-header-pin.png</ImageFile>
+            <Offset>-6, 4</Offset>
+            <FillColorHint>#B1B7BB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="IEBarMenu">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/explorer-bar-ie-bar-menu.png</ImageFile>
+            <Offset>-3, 1</Offset>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#B1B7BB</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="NormalGroupBackground">
+            <Font>$(UiFont)</Font>
+            <ImageFile>images/controls/explorer-bar-normal-group-background.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <BorderColor>#FFFFFF</BorderColor>
+            <FillColor>#F0F1F5</FillColor>
+            <TextColor>#265CC0</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="NormalGroupCollapse">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/explorer-bar-normal-group-collapse.png</ImageFile>
+            <Offset>-3, 1</Offset>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#B1B7BB</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="NormalGroupExpand">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/explorer-bar-normal-group-expand.png</ImageFile>
+            <Offset>-3, 1</Offset>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#B1B7BB</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="NormalGroupHead">
+            <Font>$(UiFont)</Font>
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/explorer-bar-normal-group-head.png</ImageFile>
+            <SizingMargins>10, 95, 8, 1</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <TextColor>#265CC0</TextColor>
+            <FillColorHint>#F6F6F6</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SpecialGroupBackground">
+            <Font>$(UiFont)</Font>
+            <ImageFile>images/controls/explorer-bar-special-group-background.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <TextColor>#265CC0</TextColor>
+            <FillColorHint>#F6F6F6</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SpecialGroupCollapse">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/explorer-bar-normal-group-collapse.png</ImageFile>
+            <Offset>-3, 1</Offset>
+            <FillColorHint>#77775C</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SpecialGroupExpand">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/explorer-bar-normal-group-expand.png</ImageFile>
+            <Offset>-3, 1</Offset>
+            <FillColorHint>#77775C</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>1</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SpecialGroupHead">
+            <Font>$(UiFont)</Font>
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/explorer-bar-normal-group-head.png</ImageFile>
+            <SizingMargins>9, 97, 7, 1</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <FillColor>#777792</FillColor>
+            <TextColor>#000000</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="ExplorerBarStyle">
+        <part name="HeaderBackground">
+            <FillColorHint>#8C8C8C</FillColorHint>
+        </part>
+    </class>
+
+    <class name="Header" base="HeaderStyle">
+        <ImageCount>2</ImageCount>
+        <ImageFile>images/controls/header.png</ImageFile>
+        <SizingMargins>2, 0, 9, 14</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <part name="HeaderItem">
+            <Transparent>true</Transparent>
+            <ImageCount>12</ImageCount>
+            <ImageFile>images/controls/header-header-item.png</ImageFile>
+            <SizingMargins>2, 3, 9, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="HeaderSortArrow">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/controls/header-header-sort-arrow.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="HeaderDropDown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/header-header-drop-down.png</ImageFile>
+            <GlyphImageFile>images/controls/header-header-drop-down-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 0, 9, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="HeaderDropdownFilter">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <MirrorImage>false</MirrorImage>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/header-header-drop-down.png</ImageFile>
+            <GlyphImageFile>images/controls/header-header-dropdown-filter-glyph.png</GlyphImageFile>
+            <SizingMargins>2, 0, 9, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="HeaderOverflow">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/controls/header-header-overflow.png</ImageFile>
+            <GlyphImageFile>images/controls/header-header-overflow-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 4, 9, 11</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="HeaderStyle">
+        <part name="HeaderItem">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <AccentColorHint>#66BCE1</AccentColorHint>
+        </part>
+        <part name="HeaderDropDown">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <AccentColorHint>#BFBFBF</AccentColorHint>
+        </part>
+        <part name="HeaderOverflow">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <AccentColorHint>#BFBFBF</AccentColorHint>
+        </part>
+    </class>
+
+    <class name="ITBarBase::Rebar" base="AlternateRebar::Rebar">
+        <part name="Splitter">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/it-bar-base-rebar-splitter.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="Indeterminate::Progress" base="Progress">
+        <PixelsPerFrame>6</PixelsPerFrame>
+        <part name="Fill">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/indeterminate-progress-fill.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>25, 25, 10, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="MoveOverlay">
+            <ImageFile>images/controls/indeterminate-progress-move-overlay.png</ImageFile>
+            <MinSize>127, 18</MinSize>
+            <NormalSize>127, 18</NormalSize>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="TransparentBar">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/indeterminate-progress-transparent-bar.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>9, 9, 10, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="Link">
+        <part id="1">
+            <Font>$(UiFont)</Font>
+            <TextColor>#4465A2</TextColor>
+            <state id="2">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#4465A2</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="ListView" base="ListViewStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#828790</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <GlowColor>#3F76B3</GlowColor>
+        <BgType>BorderFill</BgType>
+        <IconEffect>Glow</IconEffect>
+        <part name="GroupHeader">
+            <Font>$(UiFont)</Font>
+            <Heading1Font>Segoe UI, 9, Quality:ClearType</Heading1Font>
+            <Heading2Font>Segoe UI, 9, Quality:ClearType</Heading2Font>
+            <BodyFont>Segoe UI, 9, Quality:ClearType</BodyFont>
+            <ContentMargins>10, 10, 2, 3</ContentMargins>
+            <Heading1TextColor>#003399</Heading1TextColor>
+            <Heading2TextColor>#000000</Heading2TextColor>
+            <BodyTextColor>#000000</BodyTextColor>
+            <BgType>None</BgType>
+            <state name="OpenHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="OpenSelectedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="OpenSelectedNotFocusedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="OpenMixedSelectionHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelected">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelectedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelectedNotFocused">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-not-focused.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelectedNotFocusedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseMixedSelection">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-mixed-selection.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseMixedSelectionHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="GroupHeaderLine">
+            <ImageCount>16</ImageCount>
+            <ImageFile>images/controls/list-view-group-header-line.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ExpandButton">
+            <ImageCount>3</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/list-view-expand-button-96.png</ImageFile1>
+            <ImageFile2>images/controls/list-view-expand-button-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="CollapseButton">
+            <ImageCount>3</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/list-view-collapse-button-96.png</ImageFile1>
+            <ImageFile2>images/controls/list-view-collapse-button-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ColumnDetail">
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/controls/list-view-column-detail.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="ListViewPopup">
+        <Transparent>true</Transparent>
+        <ImageFile>images/controls/list-view-popup.png</ImageFile>
+        <SizingMargins>0, 0, 7, 0</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+
+    <class name="ListViewStyle">
+        <part name="GroupHeader">
+            <FillColorHint>#5E83BF</FillColorHint>
+            <AccentColorHint>#B9E5F2</AccentColorHint>
+        </part>
+    </class>
+
+    <class name="Listbox" base="ListboxStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#828790</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="Border_HScroll">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/listbox-border-h-scroll.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Border_HVScroll">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/listbox-border-hv-scroll.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Border_NoScroll">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/listbox-border-hv-scroll.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Border_VScroll">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/listbox-border-hv-scroll.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Item">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/listbox-item.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="ListboxStyle">
+        <FillColorHint>#FFFFFF</FillColorHint>
+        <BorderColorHint>#828790</BorderColorHint>
+        <AccentColorHint>#365998</AccentColorHint>
+    </class>
+
+    <class name="Media::Rebar" base="ITBarBase::Rebar">
+        <EdgeHighlightColor>#2F3D48</EdgeHighlightColor>
+        <EdgeShadowColor>#000000</EdgeShadowColor>
+        <part name="Background">
+            <ImageFile>images/controls/media-rebar-background.png</ImageFile>
+            <SizingMargins>1, 1, 18, 17</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="Media::Toolbar" base="Alternate::Toolbar">
+        <TextColor>#FFFFFF</TextColor>
+        <state name="Hot">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Pressed">
+            <TextColor>#FFFFFF</TextColor>
+        </state>
+        <state name="Disabled">
+            <TextColor>#F0F0F0</TextColor>
+        </state>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/alternate-toolbar-split-button-dropdown.png</ImageFile>
+            <GlyphImageFile>images/controls/alternate-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>1, 3, 13, 4</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="MediaStyle">
+        <FillColorHint>#EEF3FA</FillColorHint>
+        <AccentColorHint>#CFDAE7</AccentColorHint>
+    </class>
+
+    <class name="MonthCal">
+        <Font>$(UiFont)</Font>
+        <part id="1">
+            <ImageFile>images/controls/month-cal-1.png</ImageFile>
+            <SizingMargins>32, 5, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="2">
+            <ImageFile>images/controls/month-cal-2.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="3">
+            <ImageFile>images/controls/month-cal-3.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="4">
+            <ImageFile>images/controls/month-cal-4.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="5">
+            <state id="1">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state id="2">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state id="3">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state id="4">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-not-focused.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state id="5">
+                <ImageFile>images/controls/month-cal-5-s5.png</ImageFile>
+                <SizingMargins>2, 2, 2, 2</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part id="6">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+            <state id="1">
+                <TextColor>#0066CC</TextColor>
+            </state>
+            <state id="2">
+                <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+                <TextColor>#000000</TextColor>
+            </state>
+            <state id="3">
+                <TextColor>#0066CC</TextColor>
+            </state>
+            <state id="4">
+                <TextColor>#0066CC</TextColor>
+            </state>
+        </part>
+        <part id="7">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+            <state id="1">
+                <TextColor>#0066CC</TextColor>
+            </state>
+            <state id="2">
+                <TextColor>#CCCCCC</TextColor>
+            </state>
+            <state id="3">
+                <TextColor>#0066CC</TextColor>
+            </state>
+        </part>
+        <part id="8">
+            <Font>$(UiFont)</Font>
+            <TextColor>#646464</TextColor>
+            <state id="1">
+                <TextColor>#B1C5FC</TextColor>
+            </state>
+            <state id="2">
+                <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+                <TextColor>#646464</TextColor>
+            </state>
+            <state id="3">
+                <TextColor>#B1C5FC</TextColor>
+            </state>
+            <state id="4">
+                <TextColor>#0066CC</TextColor>
+            </state>
+        </part>
+        <part id="9">
+            <Font>$(UiFont)</Font>
+            <TextColor>#646464</TextColor>
+            <state id="1">
+                <TextColor>#B1C5FC</TextColor>
+            </state>
+            <state id="2">
+                <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+                <TextColor>#646464</TextColor>
+            </state>
+            <state id="3">
+                <TextColor>#B1C5FC</TextColor>
+            </state>
+        </part>
+        <part id="10">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/month-cal-10.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="11">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/month-cal-11.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="Progress" base="ProgressStyle">
+        <ProgressChunkSize>6</ProgressChunkSize>
+        <ProgressSpaceSize>0</ProgressSpaceSize>
+        <FramesPerSecond>30</FramesPerSecond>
+        <PixelsPerFrame>12</PixelsPerFrame>
+        <AnimationDelay>1000</AnimationDelay>
+        <FillColorHint>#FFFFFF</FillColorHint>
+        <BorderColorHint>#686868</BorderColorHint>
+        <BgType>BorderFill</BgType>
+        <AnimationDuration>500</AnimationDuration>
+        <part name="Bar">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-bar.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>9, 9, 7, 6</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BarVert">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-bar-vert.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>10, 6, 9, 9</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Chunk">
+            <ImageFile>images/controls/progress-chunk.png</ImageFile>
+            <SizingMargins>0, 0, 6, 5</SizingMargins>
+            <FillColorHint>#52D763</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="ChunkVert">
+            <ImageFile>images/controls/progress-chunk-vert.png</ImageFile>
+            <SizingMargins>6, 5, 0, 0</SizingMargins>
+            <FillColorHint>#52D763</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="Fill">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-fill.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>25, 25, 7, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 5</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <state name="Error">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-fill-error.png</ImageFile>
+                <MinSize>10, 10</MinSize>
+                <NormalSize>100, 18</NormalSize>
+                <SizingMargins>25, 25, 7, 6</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Paused">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-fill-paused.png</ImageFile>
+                <MinSize>10, 10</MinSize>
+                <NormalSize>100, 18</NormalSize>
+                <SizingMargins>25, 25, 7, 6</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Partial">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-fill-partial.png</ImageFile>
+                <MinSize>10, 10</MinSize>
+                <NormalSize>100, 18</NormalSize>
+                <SizingMargins>62, 62, 7, 6</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="FillVert">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-fill-vert.png</ImageFile>
+            <SizingMargins>10, 6, 25, 25</SizingMargins>
+            <ContentMargins>5, 0, 0, 0</ContentMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <state name="Error">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-fill-vert-error.png</ImageFile>
+                <SizingMargins>10, 6, 25, 25</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Paused">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-fill-vert-paused.png</ImageFile>
+                <SizingMargins>10, 6, 25, 25</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Partial">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-fill-vert-partial.png</ImageFile>
+                <SizingMargins>10, 7, 62, 62</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="PulseOverlay">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-pulse-overlay.png</ImageFile>
+            <SizingMargins>21, 20, 0, 0</SizingMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Bottom</VAlign>
+        </part>
+        <part name="MoveOverlay">
+            <ImageFile>images/controls/progress-move-overlay.png</ImageFile>
+            <MinSize>127, 18</MinSize>
+            <NormalSize>127, 18</NormalSize>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="PulseOverlayVert">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-pulse-overlay-vert.png</ImageFile>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <HAlign>Left</HAlign>
+        </part>
+        <part name="MoveOverlayVert">
+            <ImageFile>images/controls/progress-move-overlay-vert.png</ImageFile>
+            <NormalSize>18, 127</NormalSize>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="TransparentBar">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-bar.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>9, 9, 7, 6</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <state name="Partial">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-transparent-bar-partial.png</ImageFile>
+                <MinSize>10, 10</MinSize>
+                <NormalSize>100, 18</NormalSize>
+                <SizingMargins>9, 9, 10, 6</SizingMargins>
+                <ContentMargins>0, 0, 0, 0</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="TransparentBarVert">
+            <SourceShrink>true</SourceShrink>
+            <ImageFile>images/controls/progress-bar-vert.png</ImageFile>
+            <MinSize>10, 10</MinSize>
+            <NormalSize>100, 18</NormalSize>
+            <SizingMargins>10, 6, 9, 9</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <state name="Partial">
+                <SourceShrink>true</SourceShrink>
+                <ImageFile>images/controls/progress-bar-vert.png</ImageFile>
+                <MinSize>10, 10</MinSize>
+                <NormalSize>100, 18</NormalSize>
+                <SizingMargins>10, 6, 9, 9</SizingMargins>
+                <ContentMargins>0, 0, 0, 0</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+    </class>
+
+    <class name="ProgressStyle">
+        <part name="Fill">
+            <FillColorHint>#52D763</FillColorHint>
+            <state name="Error">
+                <FillColorHint>#E40021</FillColorHint>
+            </state>
+            <state name="Paused">
+                <FillColorHint>#DCD400</FillColorHint>
+            </state>
+            <state name="Partial">
+                <FillColorHint>#0094AD</FillColorHint>
+            </state>
+        </part>
+        <part name="TransparentBar">
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+        </part>
+    </class>
+
+    <class name="Rebar" base="RebarStyle">
+        <Font>$(UiFont)</Font>
+        <DrawBorders>false</DrawBorders>
+        <ImageFile>images/controls/default-rebar-background.png</ImageFile>
+        <SizingMargins>1, 1, 9, 15</SizingMargins>
+        <TextColor>#000000</TextColor>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/rebar-gripper.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/rebar-gripper-vert.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="Band">
+            <DrawBorders>false</DrawBorders>
+            <ContentMargins>2, 0, 0, 0</ContentMargins>
+            <BgType>None</BgType>
+        </part>
+        <part name="Chevron">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/controls/rebar-chevron-glyph.png</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ChevronVert">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/rebar-chevron.png</ImageFile>
+            <GlyphImageFile>images/controls/rebar-chevron-glyph.png</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="Splitter">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/rebar-splitter.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitterVert">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/controls/rebar-splitter.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="RebarStyle">
+        <FillColorHint>#E9EDF9</FillColorHint>
+        <part name="Gripper">
+            <FillColorHint>#808389</FillColorHint>
+        </part>
+        <part name="Chevron">
+            <FillColorHint>#000000</FillColorHint>
+        </part>
+    </class>
+
+    <class name="ScrollBar" base="ScrollbarStyle">
+        <MirrorImage>false</MirrorImage>
+        <TransitionDurations>5 0 225 150 0 225 1275 0 150 0 1275 225 225 0 0 225 375 0 0 0 0 1275 225 150 0 0</TransitionDurations>
+        <part name="ArrowBtn">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>false</UniformSizing>
+            <SourceShrink>true</SourceShrink>
+            <ImageCount>20</ImageCount>
+            <TrueSizeStretchMark>150</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile>images/controls/scroll-bar-arrow-btn.png</ImageFile>
+            <ImageFile1>images/controls/scroll-bar-arrow-btn-96.png</ImageFile1>
+            <ImageFile2>images/controls/scroll-bar-arrow-btn-120.png</ImageFile2>
+            <MinSize1>17, 17</MinSize1>
+            <MinSize2>17, 17</MinSize2>
+            <NormalSize>17, 17</NormalSize>
+            <SizingMargins>8, 8, 8, 8</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="ThumbBtnHorz">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/scroll-bar-thumb-btn-horz.png</ImageFile>
+            <SizingMargins>11, 8, 8, 8</SizingMargins>
+            <ContentMargins>4, 4, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBtnVert">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/scroll-bar-thumb-btn-vert.png</ImageFile>
+            <SizingMargins>8, 8, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackHorz">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 4, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackHorz">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/scroll-bar-lower-track-horz.png</ImageFile>
+            <SizingMargins>0, 0, 4, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackVert">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/scroll-bar-lower-track-vert.png</ImageFile>
+            <SizingMargins>10, 3, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackVert">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/scroll-bar-lower-track-vert.png</ImageFile>
+            <SizingMargins>10, 3, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperHorz">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/scroll-bar-gripper-horz-96.png</ImageFile1>
+            <ImageFile2>images/controls/scroll-bar-gripper-horz-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/scroll-bar-gripper-vert-96.png</ImageFile1>
+            <ImageFile2>images/controls/scroll-bar-gripper-vert-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="SizeBox">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/scroll-bar-size-box-96.png</ImageFile1>
+            <ImageFile2>images/controls/scroll-bar-size-box-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <VAlign>Bottom</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="ScrollbarStyle">
+        <part name="ArrowBtn">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="ThumbBtnHorz">
+            <FillColorHint>#ABAFDA</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="ThumbBtnVert">
+            <FillColorHint>#ABAFDA</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+        </part>
+        <part name="LowerTrackHorz">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="UpperTrackHorz">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="LowerTrackVert">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="UpperTrackVert">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="SizeBox">
+            <FillColorHint>#787878</FillColorHint>
+        </part>
+    </class>
+
+    <class name="Spin" base="SpinStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#ADB0B3</BorderColor>
+        <FillColor>#E3E3E3</FillColor>
+        <BgType>BorderFill</BgType>
+        <FillType>Solid</FillType>
+        <part name="Up">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile>images/controls/spin-up.png</ImageFile>
+            <ImageFile1>images/controls/spin-up-96.png</ImageFile1>
+            <ImageFile2>images/controls/spin-up-120.png</ImageFile2>
+            <SizingMargins>4, 3, 9, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TransitionDurations>4 0 225 150 150 1000 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Down">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile>images/controls/spin-up.png</ImageFile>
+            <ImageFile1>images/controls/spin-down-96.png</ImageFile1>
+            <ImageFile2>images/controls/spin-down-120.png</ImageFile2>
+            <SizingMargins>4, 3, 8, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TransitionDurations>4 0 225 150 150 1000 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="UpHorz">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile>images/controls/spin-up-horz.png</ImageFile>
+            <ImageFile1>images/controls/spin-up-horz-96.png</ImageFile1>
+            <ImageFile2>images/controls/spin-up-horz-120.png</ImageFile2>
+            <SizingMargins>3, 3, 9, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TransitionDurations>4 0 225 150 150 1000 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="DownHorz">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile>images/controls/spin-up-horz.png</ImageFile>
+            <ImageFile1>images/controls/spin-down-horz-96.png</ImageFile1>
+            <ImageFile2>images/controls/spin-down-horz-120.png</ImageFile2>
+            <SizingMargins>4, 2, 9, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TransitionDurations>4 0 225 150 150 1000 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+    </class>
+
+    <class name="SpinStyle">
+        <part name="Up">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="Down">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="UpHorz">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="DownHorz">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+    </class>
+
+    <class name="Status" base="StatusStyle">
+        <ImageFile>images/controls/status.png</ImageFile>
+        <SizingMargins>1, 1, 2, 1</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Pane">
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/status-pane.png</ImageFile>
+            <SizingMargins>0, 1, 0, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="GripperPane">
+            <BgType>None</BgType>
+        </part>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/scroll-bar-size-box-96.png</ImageFile1>
+            <ImageFile2>images/controls/scroll-bar-size-box-120.png</ImageFile2>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <VAlign>Bottom</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="StatusStyle">
+        <FillColorHint>#B1B7BB</FillColorHint>
+        <part name="Pane">
+            <FillColorHint>#77775C</FillColorHint>
+        </part>
+        <part name="Gripper">
+            <FillColorHint>#7777C0</FillColorHint>
+        </part>
+    </class>
+
+    <class name="Tab" base="TabStyle">
+        <BorderSize>0</BorderSize>
+        <FillColor>#4C85C7</FillColor>
+        <BgType>BorderFill</BgType>
+        <FillType>Solid</FillType>
+        <part name="TabItem">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item.png</ImageFile>
+            <SizingMargins>2, 2, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TabItemLeftEdge">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item.png</ImageFile>
+            <SizingMargins>2, 2, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TabItemRightEdge">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item-right-edge.png</ImageFile>
+            <SizingMargins>2, 4, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TabItemBothEdge">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item.png</ImageFile>
+            <SizingMargins>2, 2, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TopTabItem">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item.png</ImageFile>
+            <SizingMargins>2, 2, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TopTabItemLeftEdge">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item.png</ImageFile>
+            <SizingMargins>2, 2, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TopTabItemRightEdge">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item-right-edge.png</ImageFile>
+            <SizingMargins>2, 4, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="TopTabItemBothEdge">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/tab-tab-item.png</ImageFile>
+            <SizingMargins>2, 2, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>5 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0 750 750 750 750 750 0</TransitionDurations>
+        </part>
+        <part name="Pane">
+            <ImageFile>images/controls/tab-pane.png</ImageFile>
+            <SizingMargins>1, 3, 1, 2</SizingMargins>
+            <ContentMargins>4, 4, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Body">
+            <ImageFile>images/controls/tab-body.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="AeroWizardBody">
+            <BorderSize>0</BorderSize>
+            <FillColor>#FFFFFF</FillColor>
+            <BgType>BorderFill</BgType>
+        </part>
+    </class>
+
+    <class name="TabStyle">
+        <part name="TabItem">
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#929292</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+        </part>
+        <part name="Pane">
+            <FillColorHint>#F7F7F9</FillColorHint>
+            <BorderColorHint>#919B9C</BorderColorHint>
+        </part>
+        <part name="Body">
+            <FillColorHint>#F4F4F4</FillColorHint>
+        </part>
+        <part name="AeroWizardBody">
+            <FillColorHint>#FFFFFF</FillColorHint>
+        </part>
+    </class>
+
+    <class name="TaskDialog" base="TaskDialogStyle">
+        <part name="PrimaryPanel">
+            <BorderSize>0</BorderSize>
+            <ContentMargins>10, 10, 10, 10</ContentMargins>
+            <FillColor>#FFFFFF</FillColor>
+            <BgType>BorderFill</BgType>
+        </part>
+        <part name="MainInstructionPane">
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+        </part>
+        <part name="MainIcon">
+            <ContentMargins>0, 10, 0, 0</ContentMargins>
+        </part>
+        <part name="ContentPane">
+            <ContentMargins>0, 0, 10, 0</ContentMargins>
+            <state name="StandAlone">
+                <ContentMargins>0, 0, 0, 0</ContentMargins>
+            </state>
+        </part>
+        <part name="ExpandedContent">
+            <ContentMargins>0, 0, 10, 0</ContentMargins>
+        </part>
+        <part name="CommandLinkPane">
+            <ContentMargins>0, 0, 10, 0</ContentMargins>
+        </part>
+        <part name="SecondaryPanel">
+            <ImageFile>images/controls/task-dialog-secondary-panel.png</ImageFile>
+            <SizingMargins>0, 0, 1, 0</SizingMargins>
+            <ContentMargins>0, 0, 9, 9</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="ControlPane">
+            <BorderSize>0</BorderSize>
+            <ContentMargins>10, 10, 0, 0</ContentMargins>
+            <FillColor>#F0F0F0</FillColor>
+            <BgType>BorderFill</BgType>
+        </part>
+        <part name="ButtonSection">
+            <ContentMargins>22, 0, 0, 0</ContentMargins>
+        </part>
+        <part name="ButtonWrapper">
+            <Width>200</Width>
+            <ContentMargins>6, 0, 0, 0</ContentMargins>
+        </part>
+        <part name="ExpandoText">
+            <ContentMargins>0, 0, 2, 0</ContentMargins>
+        </part>
+        <part name="ExpandoButton">
+            <Width>19</Width>
+            <Height>21</Height>
+            <state name="Normal">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-normal-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-normal-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state name="Hover">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-hover-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state name="Pressed">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-pressed-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state name="ExpandedNormal">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-normal-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-normal-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state name="ExpandedHover">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-hover-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state name="ExpandedPressed">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-pressed-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+        </part>
+        <part name="VerificationText">
+            <ContentMargins>10, 0, 0, 0</ContentMargins>
+        </part>
+        <part name="FootnotePane">
+            <BorderSize>0</BorderSize>
+            <ContentMargins>10, 10, 0, 0</ContentMargins>
+            <FillColor>#F0F0F0</FillColor>
+            <BgType>BorderFill</BgType>
+        </part>
+        <part name="FootnoteSeparator">
+            <Height>2</Height>
+            <ImageFile>images/controls/control-panel-large-command-area.png</ImageFile>
+            <ContentMargins>0, 0, 9, 9</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="ExpandedFooterArea">
+            <ContentMargins>10, 10, 0, 0</ContentMargins>
+        </part>
+        <part name="ProgressBar">
+            <Height>15</Height>
+            <ContentMargins>0, 0, 10, 0</ContentMargins>
+        </part>
+        <part name="ImageAlignment">
+            <Width>20</Width>
+            <ContentMargins>0, 5, 0, 0</ContentMargins>
+        </part>
+        <part name="RadioButtonPane">
+            <ContentMargins>10, 10, 10, 0</ContentMargins>
+        </part>
+    </class>
+
+    <class name="TaskDialogStyle">
+        <part name="MainInstructionPane">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#003399</TextColor>
+        </part>
+        <part name="ContentPane">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="ExpandedContent">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="ButtonSection">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="ExpandoText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="VerificationText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="FootnotePane">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="ExpandedFooterArea">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="RadioButtonPane">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="TextStyle">
+        <part name="MainInstruction">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#003399</TextColor>
+        </part>
+        <part name="Instruction">
+            <Font>$(UiFont)</Font>
+            <TextColor>#003399</TextColor>
+        </part>
+        <part name="BodyTitle">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="BodyText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="SecondaryText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="HyperLinkText">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+            <state name="Hot">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Pressed">
+                <Font>Segoe UI, 9, Underline, Quality:ClearType</Font>
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Disabled">
+                <Font>$(UiFont)</Font>
+                <TextColor>#7E859C</TextColor>
+            </state>
+        </part>
+        <part name="Expanded">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="Label">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="ControlLabel">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+            <state name="Disabled">
+                <TextColor>#7E859C</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="Toolbar" base="ToolbarStyle">
+        <BorderSize>0</BorderSize>
+        <FillColor>#F0F0F0</FillColor>
+        <TextColor>#000000</TextColor>
+        <BgType>BorderFill</BgType>
+        <TransitionDurations>8 0 250 250 250 250 250 250 250 250 0 250 250 250 250 250 250 250 250 0 250 250 250 250 250 250 250 250 0 250 250 250 250 250 250 250 250 0 250 250 250 250 250 250 250 250 0 250 250 250 250 250 250 250 250 0 250 250 250 250 250 250 250 250 0</TransitionDurations>
+        <state name="Hot">
+            <TextColor>#000000</TextColor>
+        </state>
+        <state name="Pressed">
+            <TextColor>#000000</TextColor>
+        </state>
+        <state name="Disabled">
+            <NoEtchedEffect>true</NoEtchedEffect>
+            <TextColor>#808080</TextColor>
+        </state>
+        <state name="Checked">
+            <TextColor>#000000</TextColor>
+        </state>
+        <state name="HotChecked">
+            <TextColor>#000000</TextColor>
+        </state>
+        <state name="OtherSideHot">
+            <TextColor>#000000</TextColor>
+        </state>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-button.png</ImageFile>
+            <SizingMargins>3, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-button.png</ImageFile>
+            <SizingMargins>3, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButton">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-split-button.png</ImageFile>
+            <SizingMargins>3, 2, 13, 4</SizingMargins>
+            <ContentMargins>4, 2, 4, 4</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/alternate-toolbar-split-button-dropdown.png</ImageFile>
+            <GlyphImageFile>images/controls/toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>1, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 1, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="Separator">
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/toolbar-separator.png</ImageFile>
+            <SizingMargins>4, 1, 2, 2</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SeparatorVert">
+            <Transparent>true</Transparent>
+            <ImageFile>images/controls/toolbar-separator-vert.png</ImageFile>
+            <SizingMargins>2, 2, 4, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="DropdownButtonGlyph">
+            <Transparent>true</Transparent>
+            <GlyphOnly>true</GlyphOnly>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile>images/controls/toolbar-split-button-dropdown-glyph.png</ImageFile>
+            <ImageFile1>images/controls/toolbar-split-button-dropdown-glyph.png</ImageFile1>
+            <ImageFile2>images/controls/toolbar-dropdown-button-glyph-120.png</ImageFile2>
+            <ImageFile3>images/controls/toolbar-dropdown-button-glyph-144.png</ImageFile3>
+            <ContentMargins>0, 0, 1, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="ToolbarStyle">
+        <part name="Button">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="DropDownButton">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="SplitButton">
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+        </part>
+        <part name="SplitButtonDropdown">
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+        </part>
+        <part name="Separator">
+            <FillColorHint>#828790</FillColorHint>
+        </part>
+    </class>
+
+    <class name="Tooltip" base="TooltipStyle">
+        <part name="Standard">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/controls/tooltip-standard.png</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>4, 4, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="Balloon">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <ImageFile>images/controls/tooltip-balloon.png</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="Close">
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <ImageFile1>images/controls/tooltip-close-96.png</ImageFile1>
+            <ImageFile2>images/controls/tooltip-close-120.png</ImageFile2>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="BalloonStem">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <AlphaThreshold>128</AlphaThreshold>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/controls/tooltip-balloon-stem-96.png</ImageFile1>
+            <ImageFile2>images/controls/tooltip-balloon-stem-120.png</ImageFile2>
+            <ImageFile3>images/controls/tooltip-balloon-stem-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="Wrench">
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/controls/tooltip-wrench-96.png</ImageFile1>
+            <ImageFile2>images/controls/tooltip-wrench-120.png</ImageFile2>
+            <ImageFile3>images/controls/tooltip-wrench-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+
+    <class name="TooltipStyle">
+        <part name="Standard">
+            <Font>$(UiFont)</Font>
+            <TextColor>#575757</TextColor>
+        </part>
+        <part name="StandardTitle">
+            <Font>Segoe UI Bold, 9, Quality:ClearType</Font>
+            <TextColor>#575757</TextColor>
+        </part>
+        <part name="Balloon">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+            <FillColorHint>#E9E9F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+        </part>
+        <part name="BalloonTitle">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#003399</TextColor>
+        </part>
+    </class>
+
+    <class name="TrackBar" base="TrackBarStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#E3E7EC</BorderColor>
+        <FillColor>#E3E7EC</FillColor>
+        <BgType>BorderFill</BgType>
+        <FillType>Solid</FillType>
+        <part name="Track">
+            <ImageFile>images/controls/track-bar-track.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="TrackVert">
+            <ImageFile>images/controls/track-bar-track.png</ImageFile>
+            <SizingMargins>1, 1, 1, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Thumb">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/track-bar-thumb.png</ImageFile>
+            <SizingMargins>2, 3, 9, 9</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBottom">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>192</MinDpi3>
+            <ImageFile1>images/controls/track-bar-thumb-bottom-96.png</ImageFile1>
+            <ImageFile2>images/controls/track-bar-thumb-bottom-120.png</ImageFile2>
+            <ImageFile3>images/controls/track-bar-thumb-bottom-192.png</ImageFile3>
+            <SizingMargins>4, 5, 8, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ThumbTop">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>192</MinDpi3>
+            <ImageFile1>images/controls/track-bar-thumb-top-96.png</ImageFile1>
+            <ImageFile2>images/controls/track-bar-thumb-top-120.png</ImageFile2>
+            <ImageFile3>images/controls/track-bar-thumb-top-192.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ThumbVert">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/controls/track-bar-thumb-vert.png</ImageFile>
+            <SizingMargins>2, 3, 5, 5</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbLeft">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>192</MinDpi3>
+            <ImageFile1>images/controls/track-bar-thumb-left-96.png</ImageFile1>
+            <ImageFile2>images/controls/track-bar-thumb-left-120.png</ImageFile2>
+            <ImageFile3>images/controls/track-bar-thumb-left-192.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ThumbRight">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>192</MinDpi3>
+            <ImageFile>images/controls/track-bar-thumb-right.png</ImageFile>
+            <ImageFile1>images/controls/track-bar-thumb-right.png</ImageFile1>
+            <ImageFile2>images/controls/track-bar-thumb-right-120.png</ImageFile2>
+            <ImageFile3>images/controls/track-bar-thumb-right-192.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="Tics">
+            <Color>#C4C4C4</Color>
+        </part>
+        <part name="TicsVert">
+            <Color>#C4C4C4</Color>
+        </part>
+    </class>
+
+    <class name="TrackBarStyle">
+        <part name="Track">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#767676</BorderColorHint>
+        </part>
+        <part name="Thumb">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#767676</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+        </part>
+    </class>
+
+    <class name="TreeView" base="TreeViewStyle">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#828790</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="Glyph">
+            <ImageCount>2</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>133</MinDpi2>
+            <MinDpi3>150</MinDpi3>
+            <ImageFile1>images/controls/tree-view-glyph-96.png</ImageFile1>
+            <ImageFile2>images/controls/tree-view-glyph-133.png</ImageFile2>
+            <ImageFile3>images/controls/tree-view-glyph-150.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <BgType repeat="true">ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+
+    <class name="TreeViewStyle">
+        <FillColorHint>#F4F4F4</FillColorHint>
+        <BorderColorHint>#767676</BorderColorHint>
+        <AccentColorHint>#47C446</AccentColorHint>
+        <part name="Glyph">
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#767676</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+        </part>
+    </class>
+
+    <class name="TryHarder">
+        <Font>$(UiFont)</Font>
+        <Transparent>true</Transparent>
+        <ImageCount>1</ImageCount>
+        <ImageFile>images/controls/try-harder.png</ImageFile>
+        <SizingMargins>0, 0, 18, 0</SizingMargins>
+        <TextColor>#808080</TextColor>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <part id="1">
+            <state id="1">
+                <TextColor>#585858</TextColor>
+            </state>
+            <state id="2">
+                <TextColor>#1C1C20</TextColor>
+            </state>
+        </part>
+        <part id="2">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <Width>19</Width>
+            <ImageFile>images/controls/try-harder-2.png</ImageFile>
+            <SizingMargins>0, 18, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <globals>
+        <TextGlowSize>0</TextGlowSize>
+        <GlowIntensity>250</GlowIntensity>
+        <ColorizationColor>-2105377</ColorizationColor>
+        <EdgeLightColor>#B4B4B4</EdgeLightColor>
+        <EdgeHighlightColor>#F4F7FC</EdgeHighlightColor>
+        <EdgeShadowColor>#B4B4B4</EdgeShadowColor>
+        <EdgeDkShadowColor>#646464</EdgeDkShadowColor>
+        <EdgeFillColor>#DCDCDC</EdgeFillColor>
+        <GlowColor>#FFFFFF</GlowColor>
+    </globals>
+
+    <class name="AutoComplete::ComboBox" base="Combobox">
+        <part name="DropdownItem">
+            <state name="Normal">
+                <FillColor>#FCFCFC</FillColor>
+                <TextColor>#000000</TextColor>
+            </state>
+            <state name="Highlighted">
+                <FillColor>#2563EB</FillColor>
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="AccessibleToolbar::Toolbar" base="Toolbar">
+        <part name="Button">
+            <Transparent>true</Transparent>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+        </part>
+    </class>
+</fragment>

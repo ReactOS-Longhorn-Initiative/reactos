@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A navigation button. Button is the name of its images. -->
+<fragment>
+    <Height>24</Height>
+    <Transparent>true</Transparent>
+    <BgType>ImageFile</BgType>
+    <SizingType>Stretch</SizingType>
+    <ImageCount>4</ImageCount>
+    <ImageLayout>Vertical</ImageLayout>
+    <ImageSelectType>Dpi</ImageSelectType>
+    <MinDpi1>96</MinDpi1>
+    <ImageFile1>../images/navigation/$(Button)-96.png</ImageFile1>
+    <MinDpi2>120</MinDpi2>
+    <ImageFile2>../images/navigation/$(Button)-120.png</ImageFile2>
+    <MinDpi3>144</MinDpi3>
+    <ImageFile3>../images/navigation/$(Button)-144.png</ImageFile3>
+    <MinDpi4>192</MinDpi4>
+    <ImageFile4>../images/navigation/$(Button)-192.png</ImageFile4>
+</fragment>

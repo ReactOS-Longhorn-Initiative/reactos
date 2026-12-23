@@ -1,0 +1,2162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer windows, file dialogs and wizards. -->
+<fragment>
+    <!-- Address and search fields -->
+    <class name="AB::AddressBand">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/edit.png</ImageFile>
+            <SizingMargins>3, 3, 5, 5</SizingMargins>
+            <ContentMargins>2, 2, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="ABComposited::AddressBand" base="AB::AddressBand">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="ABGreen::AddressBand" base="AB::AddressBand">
+        <part id="1">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/ab-green-address-band-1.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="ABGreenComposited::AddressBand" base="ABGreen::AddressBand">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="ABRed::AddressBand" base="AB::AddressBand">
+        <part id="1">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/ab-red-address-band-1.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="ABRedComposited::AddressBand" base="ABRed::AddressBand">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="ABYellow::AddressBand" base="AB::AddressBand">
+        <part id="1">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/ab-yellow-address-band-1.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="ABYellowComposited::AddressBand" base="ABYellow::AddressBand">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="Address::ComboBox" base="Combobox">
+        <part name="DropDownButton">
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/explorer/address-combo-box-drop-down-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/address-combo-box-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 7, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="TransparentBackground">
+            <ContentMargins>5, 0, 4, 2</ContentMargins>
+            <BgType>None</BgType>
+        </part>
+    </class>
+
+    <class name="Address::Edit" base="Edit">
+        <part name="BackgroundWithBorder">
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>None</BgType>
+        </part>
+    </class>
+
+    <class name="AddressComposited::ComboBox" base="Address::ComboBox">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="AddressComposited::Edit" base="Address::Edit">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="AeroWizard" base="AeroWizardStyle">
+        <part name="Titlebar">
+            <TextGlowSize>12</TextGlowSize>
+            <GlowIntensity>250</GlowIntensity>
+            <ImageFile>images/explorer/navbar.png</ImageFile>
+            <SizingMargins>0, 0, 0, 1</SizingMargins>
+            <ContentMargins>0, 30, 0, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <state name="Inactive">
+                <ImageFile>images/explorer/navbar-inactive.png</ImageFile>
+                <SizingMargins>0, 0, 0, 1</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="HeaderArea">
+            <BorderSize>0</BorderSize>
+            <ContentMargins>38, 19, 19, 19</ContentMargins>
+            <FillColor>#FFFFFF</FillColor>
+            <BgType>BorderFill</BgType>
+            <state name="NoMargin">
+                <ContentMargins>38, 19, 19, 19</ContentMargins>
+            </state>
+        </part>
+        <part name="ContentArea">
+            <BorderSize>0</BorderSize>
+            <ContentMargins>38, 19, 0, 19</ContentMargins>
+            <FillColor>#FFFFFF</FillColor>
+            <BgType>BorderFill</BgType>
+            <state name="NoMargin">
+                <ContentMargins>0, 0, 0, 0</ContentMargins>
+            </state>
+        </part>
+        <part name="CommandArea">
+            <ImageFile>images/controls/task-dialog-secondary-panel.png</ImageFile>
+            <SizingMargins>0, 0, 1, 0</SizingMargins>
+            <ContentMargins>10, 10, 9, 9</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="Button">
+            <Height>23</Height>
+        </part>
+    </class>
+
+    <class name="AeroWizardStyle">
+        <part name="Titlebar">
+            <Font>$(UiFont)</Font>
+        </part>
+        <part name="HeaderArea">
+            <Font>Segoe UI, 12, Quality:ClearType</Font>
+            <TextColor>#003399</TextColor>
+            <FillColorHint>#FFFFFF</FillColorHint>
+        </part>
+        <part name="ContentArea">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+            <FillColorHint>#FFFFFF</FillColorHint>
+        </part>
+        <part name="Button">
+            <Font>$(UiFont)</Font>
+            <TextColor>#0066CC</TextColor>
+        </part>
+    </class>
+
+    <class name="BB::Toolbar" base="Toolbar">
+        <TextColor>#000000</TextColor>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <!-- The extra pixel at the top centers the folder icon -->
+            <ContentMargins>3, 3, 1, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButton">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-split-button.png</ImageFile>
+            <SizingMargins>3, 1, 11, 9</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/bb-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="BBComposited::Toolbar" base="BB::Toolbar">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="BreadcrumbBar">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>2, 2, 2, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="BreadcrumbBarComposited::BreadcrumbBar" base="BreadcrumbBar">
+        <Composited>true</Composited>
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="BrowserTab::Tab">
+        <part name="TabItem">
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/explorer/browser-tab-tab-tab-item.png</ImageFile>
+            <SizingMargins>4, 4, 10, 1</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="BrowserTabBar::Rebar" base="Rebar">
+        <ImageFile>images/explorer/browser-tab-bar-rebar.png</ImageFile>
+        <SizingMargins>1, 1, 15, 15</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+    </class>
+
+    <class name="CPLCommandModule::CommandModule" base="CommandModule">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/cpl-command-module-command-module-1.png</ImageFile>
+            <SizingMargins>1, 1, 9, 10</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="3">
+            <state id="1">
+                <TextColor>#000000</TextColor>
+            </state>
+        </part>
+        <part id="4">
+            <state id="1">
+                <TextColor>#000000</TextColor>
+            </state>
+        </part>
+        <part id="5">
+            <state id="1">
+                <TextColor>#000000</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <!-- The command bar below the navigation row and its buttons -->
+    <class name="CommandModule">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/command-bar.png</ImageFile>
+            <SizingMargins>1, 1, 3, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="2">
+            <GradientColor1>$(Band)</GradientColor1>
+            <GradientColor2>$(Band)</GradientColor2>
+            <GradientColor3>$(Band)</GradientColor3>
+        </part>
+        <part id="3">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/command-module-3.png</ImageFile>
+            <SizingMargins>3, 3, 6, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state id="1">
+                <TextColor>$(BandText)</TextColor>
+            </state>
+            <state id="6">
+                <TextColor>$(BandTextDisabled)</TextColor>
+            </state>
+        </part>
+        <part id="4">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/explorer/command-module-4.png</ImageFile>
+            <SizingMargins>3, 2, 6, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state id="1">
+                <TextColor>$(BandText)</TextColor>
+            </state>
+            <state id="6">
+                <TextColor>$(BandTextDisabled)</TextColor>
+            </state>
+        </part>
+        <part id="5">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/explorer/command-module-5.png</ImageFile>
+            <SizingMargins>1, 3, 6, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state id="1">
+                <TextColor>$(BandText)</TextColor>
+            </state>
+            <state id="6">
+                <TextColor>$(BandTextDisabled)</TextColor>
+            </state>
+        </part>
+        <part id="6">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/command-module-6.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part id="7">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/command-module-7.png</ImageFile>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part id="8">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile>images/explorer/command-module-8.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="9">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/command-module-9.png</ImageFile>
+            <SizingMargins>3, 3, 6, 6</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state id="1">
+                <TextColor>#2563EB</TextColor>
+            </state>
+            <state id="2">
+                <TextColor>#3B82F6</TextColor>
+            </state>
+            <state id="3">
+                <TextColor>#3B82F6</TextColor>
+            </state>
+            <state id="6">
+                <TextColor>$(BandTextDisabled)</TextColor>
+            </state>
+        </part>
+        <part id="10">
+            <state id="1">
+                <TextColor>#15803D</TextColor>
+            </state>
+        </part>
+        <part id="11">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/command-module-11.png</ImageFile>
+            <SizingMargins>29, 29, 0, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part id="12">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/command-module-12.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+
+    <class name="CommonItemDialogPreviewPaneControl::Edit" base="GenericPreviewPaneControl::Edit">
+        <part name="Edittext">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="CommonPlaces::Toolbar">
+        <Font>$(UiFont)</Font>
+        <ImageFile>images/controls/tab-body.png</ImageFile>
+        <SizingMargins>0, 0, 0, 0</SizingMargins>
+        <ContentMargins>0, 2, 0, 0</ContentMargins>
+        <TextColor>#0066CC</TextColor>
+        <FillColorHint>#000000</FillColorHint>
+        <AccentColorHint>#F0F1F5</AccentColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Tile</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/explorer/common-places-toolbar-button.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>4, 4, 1, 1</ContentMargins>
+            <FillColorHint>#000000</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="DocumentsPreviewPaneControl::Edit" base="GenericPreviewPaneControl::Edit">
+        <part name="Edittext">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="Explorer::Edit" base="Edit">
+        <part name="Edittext">
+            <state name="Normal">
+                <TextColor>#000000</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="Explorer::ListView" base="ListView">
+        <part name="Listitem">
+            <state name="Hot">
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Selected">
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="SelectedNotFocus">
+                <ImageFile>images/controls/list-view-group-header-close-selected-not-focused.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="HotSelected">
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+    </class>
+
+    <class name="Explorer::TreeView">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#828790</BorderColor>
+        <FillColor>$(NavPane)</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="TreeItem">
+            <state name="Hot">
+                <ImageFile>images/explorer/selection-inactive.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <TextColor>#000000</TextColor>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Selected">
+                <ImageFile>images/explorer/selection.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <TextColor>#000000</TextColor>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Disabled">
+                <TextColor>#808080</TextColor>
+                <BgType>None</BgType>
+            </state>
+            <state name="SelectedNotFocus">
+                <ImageFile>images/explorer/selection.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <TextColor>#000000</TextColor>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="HotSelected">
+                <ImageFile>images/explorer/selection.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <TextColor>#000000</TextColor>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="Glyph">
+            <ImageCount>2</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>133</MinDpi2>
+            <MinDpi3>150</MinDpi3>
+            <ImageFile1>images/explorer/explorer-tree-view-glyph-96.png</ImageFile1>
+            <ImageFile2>images/explorer/explorer-tree-view-glyph-133.png</ImageFile2>
+            <ImageFile3>images/explorer/explorer-tree-view-glyph-150.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <BgType repeat="true">ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="HotGlyph">
+            <ImageCount>2</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>133</MinDpi2>
+            <MinDpi3>150</MinDpi3>
+            <ImageFile1>images/explorer/explorer-tree-view-hot-glyph-96.png</ImageFile1>
+            <ImageFile2>images/explorer/explorer-tree-view-hot-glyph-133.png</ImageFile2>
+            <ImageFile3>images/explorer/explorer-tree-view-hot-glyph-150.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <BgType repeat="true">ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+
+    <class name="ExplorerBar::Rebar" base="ITBarBase::Rebar">
+        <part name="Band">
+            <TextColor>#000000</TextColor>
+        </part>
+        <part name="Background">
+            <ImageFile>images/controls/default-rebar-background.png</ImageFile>
+            <SizingMargins>1, 1, 9, 15</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="ExplorerMenu::Toolbar">
+        <Font>$(UiFont)</Font>
+        <ImageFile>images/explorer/explorer-menu-toolbar.png</ImageFile>
+        <SizingMargins>2, 2, 2, 2</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <TextColor>#000000</TextColor>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <state name="Disabled">
+            <NoEtchedEffect>true</NoEtchedEffect>
+            <TextColor>#808080</TextColor>
+        </state>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <ImageFile>images/explorer/explorer-menu-toolbar-button.png</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#000000</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-button.png</ImageFile>
+            <SizingMargins>3, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButton">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-split-button.png</ImageFile>
+            <SizingMargins>3, 2, 13, 4</SizingMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/alternate-toolbar-split-button-dropdown.png</ImageFile>
+            <GlyphImageFile>images/controls/toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>1, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 1, 0</ContentMargins>
+            <FillColorHint>#F0F1F5</FillColorHint>
+            <BorderColorHint>#77775C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="GenericPreviewPaneControl::Edit" base="Edit">
+        <part name="Edittext">
+            <state name="Normal">
+                <TextColor>#000000</TextColor>
+            </state>
+            <state name="ReadOnly">
+                <TextColor>#000000</TextColor>
+            </state>
+        </part>
+        <part name="EditBorder_NoScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/generic-preview-pane-control-edit-edit-border-no-scroll.png</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="EditBorder_HScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/generic-preview-pane-control-edit-edit-border-h-scroll.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="EditBorder_VScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/generic-preview-pane-control-edit-edit-border-h-scroll.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="EditBorder_HVScroll">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/generic-preview-pane-control-edit-edit-border-h-scroll.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+    </class>
+
+    <!-- The refresh button is clear at rest like the breadcrumb buttons -->
+    <class name="Go::Toolbar" base="Toolbar">
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <SizingMargins>3, 2, 5, 5</SizingMargins>
+            <ContentMargins>1, 1, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="GoComposited::Toolbar" base="Go::Toolbar">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="Help::Edit" base="SearchBoxEdit::Edit">
+        <part name="Edittext">
+            <state name="CueBanner">
+                <TextColor>#575757</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="Help::Rebar" base="ITBarBase::Rebar">
+        <part name="Background">
+            <ImageFile>images/explorer/help-rebar-background.png</ImageFile>
+            <SizingMargins>3, 4, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="HelpSearchBox">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/help-search-box-1.png</ImageFile>
+            <SizingMargins>3, 5, 5, 5</SizingMargins>
+            <ContentMargins>2, 2, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="InactiveAddress::ComboBox" base="Address::ComboBox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="InactiveAddress::Edit" base="Address::Edit">
+        <TextColor>#434E54</TextColor>
+    </class>
+
+    <class name="InactiveAddressComposited::ComboBox" base="InactiveAddress::ComboBox">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="InactiveAddressComposited::Edit" base="InactiveAddress::Edit">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="InactiveBB::Toolbar" base="BB::Toolbar">
+        <TextColor>#323232</TextColor>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/bb-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>2, 2, 2, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="InactiveBBComposited::Toolbar" base="InactiveBB::Toolbar">
+        <Composited>true</Composited>
+        <TextColor>#323232</TextColor>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/bb-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="InactiveBreadcrumbBar::BreadcrumbBar" base="BreadcrumbBar">
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/inactive-breadcrumb-bar-breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="InactiveBreadcrumbBarComposited::BreadcrumbBar" base="InactiveBreadcrumbBar::BreadcrumbBar">
+        <Composited>true</Composited>
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/inactive-breadcrumb-bar-breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="InactiveGo::Toolbar" base="Go::Toolbar">
+        <part name="Button">
+            <ImageCount>8</ImageCount>
+            <ImageFile>##Go::Toolbar.Button.ImageFile</ImageFile>
+            <SizingMargins>##Go::Toolbar.Button.SizingMargins</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="InactiveGoComposited::Toolbar" base="InactiveGo::Toolbar">
+        <Composited>true</Composited>
+        <TextColor>#323232</TextColor>
+    </class>
+
+    <class name="InactiveNavbar::Rebar" base="NavbarBase::Rebar">
+        <part name="Background">
+            <ImageFile>images/explorer/navbar-inactive.png</ImageFile>
+            <SizingMargins>0, 0, 0, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="InactiveNavbarComposited::Rebar" base="InactiveNavbar::Rebar">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+        <BgType>None</BgType>
+    </class>
+
+    <class name="InactiveSearchBox::SearchBox" base="SearchBox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="InactiveSearchBoxComposited::SearchBox" base="SearchBox">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="InactiveSearchBoxEdit::Edit" base="SearchBoxEdit::Edit">
+        <TextColor>#575757</TextColor>
+    </class>
+
+    <class name="InactiveSearchBoxEditComposited::Edit" base="SearchBoxEdit::Edit">
+        <Composited>true</Composited>
+        <TextColor>#575757</TextColor>
+    </class>
+
+    <class name="InfoBar">
+        <part id="1">
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/info-bar-1.png</ImageFile>
+            <SizingMargins>0, 0, 0, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="InfoPaneButton::Button" base="Button">
+        <part name="Radiobutton">
+            <TextColor>#0066CC</TextColor>
+            <state name="UncheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="CheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+        <part name="Checkbox">
+            <TextColor>#0066CC</TextColor>
+            <state name="UncheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="CheckedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+            <state name="MixedDisabled">
+                <TextColor>#808080</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="InfoPaneStatic::Static">
+        <TextColor>#0066CC</TextColor>
+        <BgType>None</BgType>
+    </class>
+
+    <class name="InfoPaneToolbar::Toolbar" base="Toolbar">
+        <TextColor>#0066CC</TextColor>
+        <state name="Disabled">
+            <NoEtchedEffect>true</NoEtchedEffect>
+            <TextColor>#808080</TextColor>
+        </state>
+    </class>
+
+    <class name="ItemsView">
+        <FillColor>#FCFCFC</FillColor>
+        <TextColor>#000000</TextColor>
+        <part id="1">
+            <state id="1">
+                <ImageFile>images/explorer/items-view-1-s1.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state id="2">
+                <ImageFile>images/explorer/items-view-1-s2.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part id="2">
+            <ImageCount>3</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/explorer/items-view-2-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-2-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-2-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part id="3">
+            <state id="1">
+                <ImageFile>images/explorer/items-view-3-s1.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state id="2">
+                <ImageFile>images/explorer/items-view-3-s2.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part id="4">
+            <state id="1">
+                <TextColor>#6D6D6D</TextColor>
+            </state>
+        </part>
+        <part id="5">
+            <TextColor>#6D6D6D</TextColor>
+        </part>
+    </class>
+
+    <class name="ItemsView::Header" base="Header">
+        <ImageCount>2</ImageCount>
+        <ImageFile>images/explorer/items-view-header.png</ImageFile>
+        <SizingMargins>1, 0, 9, 14</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+        <part name="HeaderItem">
+            <Transparent>true</Transparent>
+            <ImageCount>12</ImageCount>
+            <ImageFile>images/explorer/items-view-header-header-item.png</ImageFile>
+            <SizingMargins>2, 2, 9, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TextColor>#4A4F57</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="HeaderSortArrow">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <MinDpi4>192</MinDpi4>
+            <ImageFile1>images/explorer/items-view-header-header-sort-arrow-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-header-header-sort-arrow-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-header-header-sort-arrow-144.png</ImageFile3>
+            <ImageFile4>images/explorer/items-view-header-header-sort-arrow-192.png</ImageFile4>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="HeaderDropDown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <MinDpi4>192</MinDpi4>
+            <ImageFile>images/explorer/items-view-header-header-drop-down.png</ImageFile>
+            <ImageFile1>images/explorer/items-view-header-header-drop-down-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-header-header-drop-down-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-header-header-drop-down-144.png</ImageFile3>
+            <ImageFile4>images/explorer/items-view-header-header-drop-down-192.png</ImageFile4>
+            <SizingMargins>2, 0, 9, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="HeaderDropdownFilter">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <MirrorImage>false</MirrorImage>
+            <ImageCount>3</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <MinDpi4>192</MinDpi4>
+            <ImageFile>images/explorer/items-view-header-header-drop-down.png</ImageFile>
+            <ImageFile1>images/explorer/items-view-header-header-dropdown-filter-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-header-header-dropdown-filter-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-header-header-dropdown-filter-144.png</ImageFile3>
+            <ImageFile4>images/explorer/items-view-header-header-dropdown-filter-192.png</ImageFile4>
+            <SizingMargins>2, 0, 9, 14</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+        <part name="HeaderOverflow">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>2</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <MinDpi4>192</MinDpi4>
+            <ImageFile>images/explorer/items-view-header-header-overflow.png</ImageFile>
+            <ImageFile1>images/explorer/items-view-header-header-overflow-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-header-header-overflow-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-header-header-overflow-144.png</ImageFile3>
+            <ImageFile4>images/explorer/items-view-header-header-overflow-192.png</ImageFile4>
+            <SizingMargins>3, 4, 9, 11</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Dpi</ImageSelectType>
+        </part>
+    </class>
+
+    <class name="ItemsView::ListView" base="Explorer::ListView">
+        <part name="Listitem">
+            <state name="Hot">
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="Selected">
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="SelectedNotFocus">
+                <ImageFile>images/controls/list-view-group-header-close-selected-not-focused.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="HotSelected">
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="GroupHeader">
+            <ContentMargins>10, 10, 2, 3</ContentMargins>
+            <Heading1TextColor>#1D4ED8</Heading1TextColor>
+            <BgType>None</BgType>
+            <state name="OpenHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="OpenSelectedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="OpenSelectedNotFocusedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="OpenMixedSelectionHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-open-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelected">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelectedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelectedNotFocused">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-not-focused.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseSelectedNotFocusedHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected-hot.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseMixedSelection">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+            <state name="CloseMixedSelectionHot">
+                <Transparent>true</Transparent>
+                <ImageFile>images/controls/list-view-group-header-close-selected.png</ImageFile>
+                <SizingMargins>3, 3, 3, 3</SizingMargins>
+                <ContentMargins>1, 1, 1, 1</ContentMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+            </state>
+        </part>
+        <part name="GroupHeaderLine">
+            <ImageCount>16</ImageCount>
+            <ImageFile>images/explorer/items-view-list-view-group-header-line.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ExpandButton">
+            <ImageCount>3</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/explorer/items-view-list-view-expand-button-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-list-view-expand-button-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-list-view-expand-button-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="CollapseButton">
+            <ImageCount>3</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>120</MinDpi2>
+            <MinDpi3>144</MinDpi3>
+            <ImageFile1>images/explorer/items-view-list-view-collapse-button-96.png</ImageFile1>
+            <ImageFile2>images/explorer/items-view-list-view-collapse-button-120.png</ImageFile2>
+            <ImageFile3>images/explorer/items-view-list-view-collapse-button-144.png</ImageFile3>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+
+    <class name="LVPopup::Toolbar">
+        <Transparent>true</Transparent>
+        <ImageFile>images/explorer/lv-popup-toolbar.png</ImageFile>
+        <SizingMargins>5, 5, 0, 2</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-button.png</ImageFile>
+            <SizingMargins>3, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="LVPopupBottom::Toolbar">
+        <Transparent>true</Transparent>
+        <SizingMargins>0, 0, 0, 0</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <TextColor>#2563EB</TextColor>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/controls/toolbar-button.png</ImageFile>
+            <SizingMargins>3, 3, 13, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F4F4F4</FillColorHint>
+            <BorderColorHint>#828790</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="MaxAddress::ComboBox" base="Address::ComboBox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="MaxAddress::Edit" base="Address::Edit">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="MaxAddressComposited::ComboBox" base="MaxAddress::ComboBox">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="MaxAddressComposited::Edit" base="Address::Edit">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="MaxBB::Toolbar" base="BB::Toolbar">
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="MaxBBComposited::Toolbar" base="MaxBB::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="MaxBreadcrumbBar::BreadcrumbBar" base="BreadcrumbBar">
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="MaxBreadcrumbBarComposited::BreadcrumbBar" base="MaxBreadcrumbBar::BreadcrumbBar">
+        <Composited>true</Composited>
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="MaxGo::Toolbar" base="Go::Toolbar">
+        <part name="Button">
+            <ImageCount>8</ImageCount>
+            <ImageFile>##Go::Toolbar.Button.ImageFile</ImageFile>
+            <SizingMargins>##Go::Toolbar.Button.SizingMargins</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="MaxGoComposited::Toolbar" base="MaxGo::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="MaxInactiveAddress::ComboBox" base="Address::ComboBox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="MaxInactiveAddress::Edit" base="Address::Edit">
+        <TextColor>#434E54</TextColor>
+    </class>
+
+    <class name="MaxInactiveAddressComposited::ComboBox" base="MaxInactiveAddress::ComboBox">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#323232</TextColor>
+    </class>
+
+    <class name="MaxInactiveAddressComposited::Edit" base="MaxInactiveAddress::Edit">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#323232</TextColor>
+    </class>
+
+    <class name="MaxInactiveBB::Toolbar" base="BB::Toolbar">
+        <TextColor>#323232</TextColor>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/bb-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="MaxInactiveBBComposited::Toolbar" base="MaxInactiveBB::Toolbar">
+        <Composited>true</Composited>
+        <TextColor>#323232</TextColor>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/bb-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>2, 2, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="MaxInactiveBreadcrumbBar::BreadcrumbBar" base="MaxBreadcrumbBar::BreadcrumbBar">
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/inactive-breadcrumb-bar-breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="MaxInactiveBreadcrumbBarComposited::BreadcrumbBar" base="MaxBreadcrumbBar::BreadcrumbBar">
+        <Composited>true</Composited>
+        <part id="1">
+            <GlyphTransparent>true</GlyphTransparent>
+            <GlyphImageFile>images/explorer/inactive-breadcrumb-bar-breadcrumb-bar-1-glyph.png</GlyphImageFile>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="MaxInactiveGo::Toolbar" base="Go::Toolbar">
+        <part name="Button">
+            <ImageCount>8</ImageCount>
+            <ImageFile>##Go::Toolbar.Button.ImageFile</ImageFile>
+            <SizingMargins>##Go::Toolbar.Button.SizingMargins</SizingMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="MaxInactiveGoComposited::Toolbar" base="MaxInactiveGo::Toolbar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#323232</TextColor>
+    </class>
+
+    <class name="MaxInactiveNavbar::Rebar" base="InactiveNavbar::Rebar">
+        <part name="Background">
+            <ImageFile>images/controls/control-panel-large-command-area.png</ImageFile>
+            <SizingMargins>0, 0, 0, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="MaxInactiveNavbarComposited::Rebar" base="MaxInactiveNavbar::Rebar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#323232</TextColor>
+        <BgType>None</BgType>
+    </class>
+
+    <class name="MaxInactiveSearchBox::SearchBox" base="SearchBox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="MaxInactiveSearchBoxComposited::SearchBox" base="SearchBox">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="MaxInactiveSearchBoxEdit::Edit" base="SearchBoxEdit::Edit">
+        <TextColor>#575757</TextColor>
+    </class>
+
+    <class name="MaxInactiveSearchBoxEditComposited::Edit" base="SearchBoxEdit::Edit">
+        <Composited>true</Composited>
+        <TextColor>#575757</TextColor>
+    </class>
+
+    <class name="MaxNavbar::Rebar" base="Navbar::Rebar">
+        <part name="Background">
+            <ImageFile>images/explorer/max-navbar-rebar-background.png</ImageFile>
+            <SizingMargins>0, 0, 0, 1</SizingMargins>
+            <SizingMargins repeat="true">15, 15, 1, 3</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <SizingType repeat="true">Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="MaxNavbarComposited::Rebar" base="MaxNavbar::Rebar">
+        <Composited>true</Composited>
+        <TextGlowSize>0</TextGlowSize>
+        <TextColor>#000000</TextColor>
+        <BgType>None</BgType>
+    </class>
+
+    <class name="MaxQueryBuilderComposited::QueryBuilder" base="QueryBuilder">
+        <Composited>true</Composited>
+        <part id="1">
+            <TextGlowSize>4</TextGlowSize>
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+        <part id="2">
+            <TextGlowSize>4</TextGlowSize>
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+        <part id="5">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/max-query-builder-composited-query-builder-5.png</ImageFile>
+            <SizingMargins>6, 4, 3, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="6">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/max-query-builder-composited-query-builder-6.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="7">
+            <Width>19</Width>
+            <Height>21</Height>
+            <state id="1">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/explorer/max-query-builder-composited-query-builder-7-s1-96.png</ImageFile1>
+                <ImageFile2>images/explorer/max-query-builder-composited-query-builder-7-s1-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="2">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/explorer/max-query-builder-composited-query-builder-7-s1-96.png</ImageFile1>
+                <ImageFile2>images/explorer/max-query-builder-composited-query-builder-7-s2-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="3">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/explorer/max-query-builder-composited-query-builder-7-s1-96.png</ImageFile1>
+                <ImageFile2>images/explorer/max-query-builder-composited-query-builder-7-s2-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+        </part>
+        <part id="8">
+            <Width>19</Width>
+            <Height>21</Height>
+            <state id="1">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/explorer/max-query-builder-composited-query-builder-7-s1-96.png</ImageFile1>
+                <ImageFile2>images/explorer/max-query-builder-composited-query-builder-7-s1-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="2">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/explorer/max-query-builder-composited-query-builder-7-s1-96.png</ImageFile1>
+                <ImageFile2>images/explorer/max-query-builder-composited-query-builder-7-s2-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="3">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/explorer/max-query-builder-composited-query-builder-7-s1-96.png</ImageFile1>
+                <ImageFile2>images/explorer/max-query-builder-composited-query-builder-7-s2-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+        </part>
+    </class>
+
+    <class name="MaxSearchBox::SearchBox" base="SearchBox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="MaxSearchBoxComposited::SearchBox" base="SearchBox">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="MaxSearchBoxEdit::Edit" base="SearchBoxEdit::Edit">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="MaxSearchBoxEditComposited::Edit" base="SearchBoxEdit::Edit">
+        <Composited>true</Composited>
+        <TextColor>#575757</TextColor>
+    </class>
+
+    <class name="MusicPreviewPaneControl::Edit" base="GenericPreviewPaneControl::Edit">
+        <part name="Edittext">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="Navbar::Rebar" base="NavbarBase::Rebar">
+        <part name="Background">
+            <ImageFile>images/explorer/navbar.png</ImageFile>
+            <SizingMargins>0, 0, 0, 1</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <class name="NavbarBase::Rebar" base="Rebar">
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageFile>images/explorer/navbar-base-rebar-gripper.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Band">
+            <ContentMargins>0, 0, 0, 3</ContentMargins>
+        </part>
+    </class>
+
+    <class name="NavbarComposited::Rebar" base="Navbar::Rebar">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+        <BgType>None</BgType>
+    </class>
+
+    <class name="NavbarNonTopmost::Rebar" base="Rebar">
+        <part name="Band">
+            <ContentMargins>0, 0, 2, 2</ContentMargins>
+        </part>
+        <part name="Background">
+            <ImageFile>images/controls/default-rebar-background.png</ImageFile>
+            <SizingMargins>1, 1, 9, 15</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+
+    <!-- Navigation buttons, on an opaque band and on glass -->
+    <class name="Navigation">
+        <part name="BackButton">
+            <define name="Button" value="back"/>
+            <Width>24</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part name="ForwardButton">
+            <define name="Button" value="forward"/>
+            <Width>24</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part name="MenuButton">
+            <define name="Button" value="menu"/>
+            <Width>14</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part id="4">
+            <define name="Button" value="up"/>
+            <Width>24</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part id="5">
+            <define name="Button" value="glass-back"/>
+            <Width>24</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part id="6">
+            <define name="Button" value="glass-forward"/>
+            <Width>24</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part id="7">
+            <define name="Button" value="menu"/>
+            <Width>14</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+        <part id="8">
+            <define name="Button" value="glass-up"/>
+            <Width>24</Width>
+            <include file="parts/navigation-button.xml"/>
+        </part>
+    </class>
+
+    <class name="PhotoPreviewPaneControl::Edit" base="GenericPreviewPaneControl::Edit">
+        <part name="Edittext">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="Placesbar::Toolbar">
+        <Transparent>true</Transparent>
+        <ImageFile>images/explorer/placesbar-toolbar.png</ImageFile>
+        <SizingMargins>4, 4, 4, 4</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <TextShadowColor>#000000</TextShadowColor>
+        <FillColorHint>#F0F1F5</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Tile</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile>images/explorer/placesbar-toolbar-button.png</ImageFile>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 5, 5</ContentMargins>
+            <FillColorHint>#000000</FillColorHint>
+            <BorderColorHint>#B1B7BB</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="PreviewPane">
+        <part id="1">
+            <state id="1">
+                <Transparent>true</Transparent>
+                <ImageCount>1</ImageCount>
+                <ImageFile>images/explorer/preview-pane-1-s1.png</ImageFile>
+                <SizingMargins>1, 1, 15, 15</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+                <ImageLayout>Vertical</ImageLayout>
+            </state>
+            <state id="2">
+                <Transparent>true</Transparent>
+                <ImageCount>1</ImageCount>
+                <ImageFile>images/explorer/preview-pane-1-s2.png</ImageFile>
+                <SizingMargins>2, 0, 0, 0</SizingMargins>
+                <BgType>ImageFile</BgType>
+                <SizingType>Stretch</SizingType>
+                <ImageLayout>Vertical</ImageLayout>
+            </state>
+        </part>
+        <part id="2">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/preview-pane-2.png</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="3">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/preview-pane-3.png</ImageFile>
+            <SizingMargins>0, 2, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="4">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/preview-pane-4.png</ImageFile>
+            <SizingMargins>2, 0, 0, 0</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="5">
+            <TextColor>#000000</TextColor>
+        </part>
+        <part id="6">
+            <TextColor>#5F6670</TextColor>
+        </part>
+        <part id="7">
+            <state id="1">
+                <TextColor>#1C1C20</TextColor>
+            </state>
+            <state id="2">
+                <TextColor>#1C1C20</TextColor>
+            </state>
+        </part>
+        <part id="8">
+            <TextColor>#6D6D73</TextColor>
+        </part>
+        <part id="9">
+            <state id="1">
+                <TextColor>#2563EB</TextColor>
+            </state>
+            <state id="2">
+                <TextColor>#2563EB</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="ProperTree">
+        <part id="1">
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/explorer/proper-tree-1.png</ImageFile>
+            <SizingMargins>2, 1, 11, 12</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="2">
+            <FillColorHint>#FCFCFC</FillColorHint>
+        </part>
+    </class>
+
+    <class name="QueryBuilder">
+        <part id="1">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part id="2">
+            <Font>$(UiFont)</Font>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part id="3">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/edit.png</ImageFile>
+            <SizingMargins>3, 3, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="4">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile>images/explorer/query-builder-4.png</ImageFile>
+            <SizingMargins>4, 10, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="5">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/query-builder-5.png</ImageFile>
+            <SizingMargins>6, 4, 3, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="6">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/query-builder-6.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="7">
+            <Width>19</Width>
+            <Height>21</Height>
+            <state id="1">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-normal-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-normal-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="2">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-hover-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="3">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-pressed-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+        </part>
+        <part id="8">
+            <Width>19</Width>
+            <Height>21</Height>
+            <state id="1">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-normal-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-normal-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="2">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-hover-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+            <state id="3">
+                <MinDpi1>96</MinDpi1>
+                <MinDpi2>120</MinDpi2>
+                <ImageFile1>images/controls/task-dialog-expando-button-hover-96.png</ImageFile1>
+                <ImageFile2>images/controls/task-dialog-expando-button-pressed-120.png</ImageFile2>
+                <BgType>ImageFile</BgType>
+                <ImageSelectType>Dpi</ImageSelectType>
+                <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            </state>
+        </part>
+    </class>
+
+    <class name="QueryBuilder::Button" base="Button">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="QueryBuilder::Combobox" base="Combobox">
+        <part name="DropDownButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/query-builder-combobox-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <TransitionDurations>4 0 225 150 150 635 0 150 150 225 225 0 0 375 0 0 0</TransitionDurations>
+        </part>
+        <part name="Border">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <BorderSize>0</BorderSize>
+            <ImageFile>images/explorer/query-builder-combobox-border.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ReadOnly">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/query-builder-combobox-read-only.png</ImageFile>
+            <MinSize>10, 5</MinSize>
+            <SizingMargins>4, 3, 10, 10</SizingMargins>
+            <ContentMargins>3, 3, 3, 3</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButtonRight">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/explorer/query-builder-combobox-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 1, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="DropDownButtonLeft">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/controls/combobox-drop-down-button-right.png</ImageFile>
+            <GlyphImageFile>images/explorer/query-builder-combobox-drop-down-button-glyph.png</GlyphImageFile>
+            <SizingMargins>5, 5, 7, 8</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+
+    <class name="QueryBuilder::DatePicker" base="DatePicker">
+        <part name="DateBorder">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/query-builder-combobox-border.png</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <ContentMargins>2, 2, 2, 2</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="QueryBuilderComposited::Button" base="QueryBuilder::Button">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="QueryBuilderComposited::Combobox" base="QueryBuilder::Combobox">
+        <Composited>true</Composited>
+        <part name="ReadOnly">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="QueryBuilderComposited::DatePicker" base="QueryBuilder::DatePicker">
+        <Composited>true</Composited>
+        <part name="DateText">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="QueryBuilderComposited::QueryBuilder" base="QueryBuilder">
+        <Composited>true</Composited>
+        <part id="1">
+            <TextGlowSize>4</TextGlowSize>
+            <TextColor>#000000</TextColor>
+        </part>
+        <part id="2">
+            <TextGlowSize>4</TextGlowSize>
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="ReadingPane">
+        <part id="1">
+            <GradientColor1>#FCFCFC</GradientColor1>
+            <GradientColor2>#FCFCFC</GradientColor2>
+            <GradientColor3>#FCFCFC</GradientColor3>
+        </part>
+        <part id="2">
+            <TextColor>#6D6D6D</TextColor>
+        </part>
+    </class>
+
+    <class name="ScopeCombobox::Combobox" base="Combobox">
+        <Composited>false</Composited>
+    </class>
+
+    <class name="ScopeCombobox::Edit" base="Edit">
+        <part name="BackgroundWithBorder">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/scope-combobox-edit-background-with-border.png</ImageFile>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="ScopeComboboxComposited::Combobox" base="ScopeCombobox::Combobox">
+        <Composited>true</Composited>
+        <part name="ReadOnly">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+
+    <class name="ScopeComboboxComposited::Edit" base="Edit">
+        <Composited>true</Composited>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="SearchBox">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile>images/explorer/edit.png</ImageFile>
+            <SizingMargins>3, 5, 5, 5</SizingMargins>
+            <ContentMargins>2, 2, 1, 1</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+
+    <class name="SearchBoxComposited::SearchBox" base="SearchBox">
+        <Composited>true</Composited>
+    </class>
+
+    <class name="SearchBoxEdit::Edit" base="Edit">
+        <part name="Edittext">
+            <Font>Segoe UI, 9, Italic, Quality:ClearType</Font>
+        </part>
+        <part name="BackgroundWithBorder">
+            <ContentMargins>5, 0, 0, 0</ContentMargins>
+            <BgType>None</BgType>
+        </part>
+    </class>
+
+    <class name="SearchBoxEditComposited::Edit" base="SearchBoxEdit::Edit">
+        <Composited>true</Composited>
+        <TextColor>#575757</TextColor>
+    </class>
+
+    <class name="SearchButton::Toolbar" base="Toolbar">
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>2, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButton">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-split-button.png</ImageFile>
+            <SizingMargins>3, 1, 11, 9</SizingMargins>
+            <ContentMargins>2, 0, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/search-button-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>2, 2, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="SearchButtonComposited::Toolbar" base="SearchButton::Toolbar">
+        <Composited>true</Composited>
+        <part name="SplitButtonDropdown">
+            <ImageCount>8</ImageCount>
+            <ImageFile>images/explorer/bb-toolbar-button.png</ImageFile>
+            <GlyphImageFile>images/explorer/search-button-toolbar-split-button-dropdown-glyph.png</GlyphImageFile>
+            <SizingMargins>3, 2, 11, 9</SizingMargins>
+            <ContentMargins>2, 2, 0, 0</ContentMargins>
+            <BgType>ImageFile</BgType>
+        </part>
+    </class>
+
+    <class name="SearchEditBox">
+        <part id="1">
+            <state id="1">
+                <TextColor>#6D6D6D</TextColor>
+            </state>
+            <state id="2">
+                <TextColor>#2563EB</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="SearchHome">
+        <part id="1">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile>images/explorer/search-home-1.png</ImageFile>
+            <SizingMargins>90, 90, 28, 23</SizingMargins>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part id="2">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <Height>1</Height>
+            <ImageFile>images/explorer/search-home-2.png</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Horizontal</ImageLayout>
+        </part>
+    </class>
+
+    <class name="ExplorerNavPane">
+        <FillColor>$(NavPane)</FillColor>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="ExplorerStatusBar">
+        <FillColor>#FCFCFC</FillColor>
+        <TextColor>#000000</TextColor>
+    </class>
+
+    <class name="Explorer::ItemsView" base="ItemsView">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#CECED2</BorderColor>
+        <FillColor>#FCFCFC</FillColor>
+        <BgType>BorderFill</BgType>
+    </class>
+
+    <class name="FileExplorerBannerContainer">
+        <FillColor>#F4F4F5</FillColor>
+        <TextColor>#000000</TextColor>
+        <part id="1">
+            <state id="1">
+                <FillColor>#F4F4F5</FillColor>
+                <TextColor>#000000</TextColor>
+            </state>
+            <state id="2">
+                <FillColor>#C42B1C</FillColor>
+                <TextColor>#FFFFFF</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="UISubsetFooter::ControlPanel" base="ControlPanel">
+        <part name="HelpLink">
+            <TextColor>#0066CC</TextColor>
+            <state name="Normal">
+                <TextColor>#0066CC</TextColor>
+            </state>
+            <state name="Hot">
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Pressed">
+                <TextColor>#3399FF</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#7E859C</TextColor>
+            </state>
+        </part>
+    </class>
+
+    <class name="ItemsViewAccessible::Header" base="ItemsView::Header">
+        <part name="HeaderItem">
+            <TextColor>#000000</TextColor>
+        </part>
+    </class>
+</fragment>
