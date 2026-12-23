@@ -2371,7 +2371,8 @@ static void parse_file_elem( xmlbuf_t* xmlbuf, struct assembly* assembly,
         }
         else if (xml_attr_cmp(&attr, L"loadFrom"))
         {
-            if (!(dll->load_from = xmlstrdupW(&attr.value))) set_error( xmlbuf );
+            if (attr.value.len && !(dll->load_from = xmlstrdupW(&attr.value)))
+                set_error( xmlbuf );
         }
         else if (xml_attr_cmp(&attr, L"hash"))
         {
@@ -3690,31 +3691,35 @@ static NTSTATUS build_dllredirect_section(ACTIVATION_CONTEXT* actctx, struct str
 
             /* setup data */
             data = (ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION *)((BYTE *)header + index->data_offset);
+            data->Size = sizeof(*data);
             if (dll->load_from)
             {
                 ULONG len = wcslen(dll->load_from) * sizeof(WCHAR);
-                data->Size = sizeof(*data) + sizeof(*path);
+                WCHAR last = dll->load_from[len / sizeof(WCHAR) - 1];
+
+                index->data_len += sizeof(*path) + len;
                 data->Flags = 0;
-                data->TotalPathLength = aligned_string_len( len );
+                data->TotalPathLength = len;
                 data->PathSegmentCount = 1;
                 data->PathSegmentOffset = index->data_offset + sizeof(*data);
                 path = (ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_SEGMENT *)(data + 1);
-                path->Offset = index->data_offset + data->Size;
+                path->Offset = data->PathSegmentOffset + sizeof(*path);
                 path->Length = len;
                 ptrW = (WCHAR *)((BYTE *)header + path->Offset);
                 memcpy( ptrW, dll->load_from, len );
+                if (last != L'\\' && last != L'/')
+                    data->Flags |= ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_INCLUDES_BASE_NAME;
                 if (wcschr( dll->load_from, '%' ))
                     data->Flags |= ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_EXPAND;
             }
             else
             {
-                data->Size = sizeof(*data);
                 data->Flags = ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION_PATH_OMITS_ASSEMBLY_ROOT;
                 data->TotalPathLength = 0;
                 data->PathSegmentCount = 0;
                 data->PathSegmentOffset = 0;
             }
-            name_offset += data->Size + data->TotalPathLength;
+            name_offset += aligned_string_len(index->data_len);
 
             index++;
         }
@@ -3813,7 +3818,7 @@ static NTSTATUS find_dll_redirection(ACTIVATION_CONTEXT* actctx, const UNICODE_S
 
         data->ulDataFormatVersion = 1;
         data->lpData = dll;
-        data->ulLength = dll->Size;
+        data->ulLength = index->data_len;
         data->lpSectionGlobalData = NULL;
         data->ulSectionGlobalDataLength = 0;
         data->lpSectionBase = actctx->dllredirect_section;
