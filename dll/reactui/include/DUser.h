@@ -14,7 +14,7 @@
 #define DUSER_API __declspec(dllimport)
 #endif
 
-#include <Windows.h>
+#include <windows.h>
 #include "DUserStructures.h"
 
 /* Gadget message identifiers (GMSG::msg) */
