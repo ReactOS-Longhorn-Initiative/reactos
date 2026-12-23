@@ -17,12 +17,9 @@ struct UXDRAWINFO
     SIZINGTYPE  eSizingType;
     IMAGELAYOUT eImageLayout;
     GLYPHTYPE   eGlyphType;
-    HALIGN      eGlyphAlignHorizontal;
-    VALIGN      eGlyphAlignVertical;
+    HALIGN      eHAlign;
+    VALIGN      eVAlign;
     int         iImageCount;
-
-    TRUESIZESCALINGTYPE eTrueSizeScalingType;
-    int         iTrueSizeStretchMark;
 
     BOOL        fSizingMargins;
     MARGINS     mSizingMargins;
@@ -44,5 +41,12 @@ struct UXDRAWINFO
     COLORREF    crFill;
 };
 
-HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iStateId,
-                          UXDRAWINFO* pInfo, CUxImage** ppImage, CUxImage** ppGlyphImage);
+HRESULT
+UxResolveDrawInfo(
+    _In_ CThemeFile* pFile,
+    _In_ int iClass,
+    _In_ int iPartId,
+    _In_ int iStateId,
+    _Out_ UXDRAWINFO* pInfo,
+    _Outptr_result_maybenull_ CUxImage** ppBackground,
+    _Outptr_opt_result_maybenull_ CUxImage** ppGlyph);

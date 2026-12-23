@@ -7,7 +7,7 @@
 
 #include "DrawInfo.hpp"
 #include "../load/Primitives.hpp"
-#include "../load/VSRecord.hpp"
+#include "../load/VSUnpack.hpp"
 #include "../model/Tmt.hpp"
 
 static int GetInt(CThemeFile* pFile, int iClass, int iPart, int iState,
@@ -31,156 +31,69 @@ static COLORREF GetColor(CThemeFile* pFile, int iClass, int iPart, int iState,
     return p ? p->value.GetColor() : crDefault;
 }
 
-
-static CUxImage* LoadPartImage(
+static const CThemeProperty*
+FindImage(
     _In_ CThemeFile* pFile,
     _In_ int iClass,
     _In_ int iPartId,
+    _In_ int iStateId,
     _In_ int iPropertyId)
 {
-    const CThemeProperty* p =
-        pFile->ResolveProperty(iClass, iPartId, 0, iPropertyId);
-    const VSIMAGEREF* pRef;
-
-    if (!p || p->value.GetDataSize() < (int)sizeof(VSIMAGEREF))
+    const CThemeProperty* prop = pFile->ResolveProperty(iClass, iPartId, iStateId, iPropertyId);
+    if (!prop || prop->value.GetDataSize() < (int)sizeof(VSIMAGEREF))
         return NULL;
 
-    pRef = (const VSIMAGEREF*)p->value.GetData();
-    if (!pRef->pvBits)
+    const VSIMAGEREF* ref = (const VSIMAGEREF*)prop->value.GetData();
+    return ref->pvBits ? prop : NULL;
+}
+
+static CUxImage*
+DecodeImage(
+    _In_ CThemeFile* pFile,
+    _In_opt_ const CThemeProperty* prop)
+{
+    if (!prop)
         return NULL;
 
-    return pFile->images.GetOrDecode(p->value.GetResourceId(),
-                                        pRef->pvBits, pRef->cbBits);
+    const VSIMAGEREF* ref = (const VSIMAGEREF*)prop->value.GetData();
+    return pFile->images.GetOrDecode(prop->value.GetResourceId(), ref->pvBits, ref->cbBits);
 }
-static bool TryLoadPartImage(
+
+static const CThemeProperty*
+SelectImage(
     _In_ CThemeFile* pFile,
     _In_ int iClass,
     _In_ int iPartId,
-    _In_ int iPropertyId,
-    _Out_ CUxImage** ppImage)
+    _In_ int iStateId)
 {
-    CUxImage* pImage = NULL;
-    *ppImage = NULL;
+    const CThemeProperty* best = NULL;
+    int bestDpi = -1;
 
-    /*
-    if (!ppImage)
-        return false; //E_POINTER;
-    */
-
-    pImage = LoadPartImage(pFile, iClass, iPartId, iPropertyId);
-    if (pImage == nullptr)
-        return false; //HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    /*
-    */
-
-    *ppImage = pImage;
-    return true;
-}
-
-
-static bool TryLoadNumberedPartImage(
-    _In_ CThemeFile* pFile,
-    _In_ int iClass,
-    _In_ int iPartId,
-    _Out_ CUxImage** ppImage)
-{
-    CUxImage* pImage = NULL;
-    *ppImage = NULL;
-
-    /*
-    if (!ppImage)
-        return false; //E_POINTER;
-    */
-
-    if (TryLoadPartImage(pFile, iClass, iPartId, TMT_IMAGEFILE1, &pImage))
-        goto success;
-    else if (TryLoadPartImage(pFile, iClass, iPartId, TMT_IMAGEFILE2, &pImage))
-        goto success;
-    else if (TryLoadPartImage(pFile, iClass, iPartId, TMT_IMAGEFILE3, &pImage))
-        goto success;
-    else if (TryLoadPartImage(pFile, iClass, iPartId, TMT_IMAGEFILE4, &pImage))
-        goto success;
-    else if (TryLoadPartImage(pFile, iClass, iPartId, TMT_IMAGEFILE5, &pImage))
-        goto success;
-
-    if (!pImage)
+    for (int i = 0; i < UX_IMAGE_SLOTS; i++)
     {
-        *ppImage = NULL;
-        return false; //HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    }
+        const CThemeProperty* prop = FindImage(pFile, iClass, iPartId, iStateId, UxImageFileSymbol(i));
+        if (!prop)
+            continue;
 
-    success:
-    *ppImage = pImage;
-    return true;
+        int dpi = GetInt(pFile, iClass, iPartId, iStateId, UxMinDpiSymbol(i), 0);
+        if (dpi <= pFile->dpi && dpi > bestDpi)
+        {
+            best = prop;
+            bestDpi = dpi;
+        }
+    }
+    return best;
 }
 
-static bool TryLoadPartBackgroundImage(
+static CUxImage*
+LoadClassAtlas(
     _In_ CThemeFile* pFile,
     _In_ int iClass,
     _In_ int iPartId,
-    _Out_ CUxImage** ppImage)
-{
-    CUxImage* pImage = NULL;
-    *ppImage = NULL;
-
-    /*
-    if (!ppImage)
-        return false; //E_POINTER;
-    */
-
-    if (TryLoadPartImage(pFile, iClass, iPartId, TMT_IMAGEFILE, &pImage))
-        goto success;
-    else if (TryLoadNumberedPartImage(pFile, iClass, iPartId, &pImage))
-        goto success;
-
-    if (!pImage)
-    {
-        *ppImage = NULL;
-        return false; //HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    }
-
-    success:
-    *ppImage = pImage;
-    return true;
-}
-
-
-static bool TryLoadPartGlyphImage(
-    _In_ CThemeFile* pFile,
-    _In_ int iClass,
-    _In_ int iPartId,
-    _Out_ CUxImage** ppImage)
-{
-    CUxImage* pImage = NULL;
-    *ppImage = NULL;
-
-    /*
-    if (!ppImage)
-        return false; //E_POINTER;
-    */
-
-    if (TryLoadPartImage(pFile, iClass, iPartId, TMT_GLYPHIMAGEFILE, &pImage))
-        goto success;
-    else if (TryLoadNumberedPartImage(pFile, iClass, iPartId, &pImage))
-        goto success;
-
-    if (!pImage)
-    {
-        *ppImage = NULL;
-        return false; //HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    }
-
-    success:
-    *ppImage = pImage;
-    return true;
-}
-
-
-
-static CUxImage* LoadClassAtlas(CThemeFile* pFile, int iClass, int iPartId)
+    _In_ int iStateId)
 {
     const CThemeProperty* p =
-        pFile->ResolveProperty(iClass, iPartId, 0, TMT_DISKSTREAM);
+        pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_DISKSTREAM);
     const void* pv;
     DWORD cb;
 
@@ -195,96 +108,67 @@ static CUxImage* LoadClassAtlas(CThemeFile* pFile, int iClass, int iPartId)
     return pFile->images.GetOrDecode(p->value.GetResourceId(), pv, cb);
 }
 
-
-static void UxAdjustRect(
-    _Inout_ RECT* prc,
-    _In_ bool fHaveAtlasRect,
-    _In_ IMAGELAYOUT eImageLayout,
-    _In_ int iImageCount,
-    _In_ int iStateId,
-    _In_ CUxImage* pImage,
-    _In_ RECT* prcAtlas)
+static BOOL
+GetStateRect(
+    _In_ const CUxImage* image,
+    _In_ const UXDRAWINFO* info,
+    _In_ int state,
+    _In_opt_ const RECT* atlas,
+    _Out_ RECT* cell)
 {
-    /*
-    if (!pImage)
-        return E_POINTER;
-    else if (!prcAtlas)
-        return E_POINTER;
-    */
+    RECT bounds = {0, 0, image->Width(), image->Height()};
+    if (atlas && !IntersectRect(&bounds, &bounds, atlas))
+        return FALSE;
 
-    int width = pImage->Width();
-    int height = pImage->Height();
-
-    if (fHaveAtlasRect)
+    int count = max(1, info->iImageCount);
+    int index = state > 0 && state <= count ? state - 1 : 0;
+    if (info->eImageLayout == IL_HORIZONTAL)
     {
-        prc->left = prcAtlas->left;
-        prc->top = prcAtlas->top;
-        prc->right = prcAtlas->right;
-        prc->bottom = prcAtlas->bottom;
-
-        if (prc->right > width)
-            prc->right = width;
-        if (prc->bottom > height)
-            prc->bottom = height;
-        if (prc->left < 0)
-            prc->left = 0;
-        if (prc->top < 0)
-            prc->top = 0;
+        int width = (bounds.right - bounds.left) / count;
+        bounds.left += width * index;
+        bounds.right = bounds.left + width;
     }
     else
     {
-        prc->left = 0;
-        prc->top = 0;
-        prc->right = width;
-        prc->bottom = height;
+        int height = (bounds.bottom - bounds.top) / count;
+        bounds.top += height * index;
+        bounds.bottom = bounds.top + height;
     }
 
-    if (iImageCount > 1)
-    {
-        int cxStrip = prc->right - prc->left;
-        int cyStrip = prc->bottom - prc->top;
-
-        if (eImageLayout == IL_HORIZONTAL)
-        {
-            int cxSingle = cxStrip / iImageCount;
-            int iOffset = (iStateId <= 0 || iStateId > iImageCount)
-                          ? 0 : cxSingle * (iStateId - 1);
-            prc->left += iOffset;
-            prc->right = prc->left + cxSingle;
-        }
-        else
-        {
-            int cySingle = cyStrip / iImageCount;
-            int iOffset = (iStateId <= 0 || iStateId > iImageCount)
-                          ? 0 : cySingle * (iStateId - 1);
-            prc->top += iOffset;
-            prc->bottom = prc->top + cySingle;
-        }
-    }
+    *cell = bounds;
+    return !IsRectEmpty(cell);
 }
-HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iStateId,
-                          UXDRAWINFO* pInfo, CUxImage** ppBackground, CUxImage** ppGlyph)
+
+HRESULT
+UxResolveDrawInfo(
+    _In_ CThemeFile* pFile,
+    _In_ int iClass,
+    _In_ int iPartId,
+    _In_ int iStateId,
+    _Out_ UXDRAWINFO* pInfo,
+    _Outptr_result_maybenull_ CUxImage** ppBackground,
+    _Outptr_opt_result_maybenull_ CUxImage** ppGlyph)
 {
     const CThemeProperty* pProp;
-    CUxImage* pBackground = NULL;
-    CUxImage* pGlyph = NULL;
-    RECT rcAtlas;
-    BOOL fHaveAtlasRect = FALSE;
+    const CThemeProperty* glyph = NULL;
+    CUxImage* background = NULL;
+    RECT atlas;
+    const RECT* bounds = NULL;
 
     if (!pFile || !pInfo || !ppBackground)
         return E_INVALIDARG;
 
     memset(pInfo, 0, sizeof(*pInfo));
     *ppBackground = NULL;
-    if (ppGlyph != nullptr)
+    if (ppGlyph)
         *ppGlyph = NULL;
 
     pInfo->eBgType = (BGTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_BGTYPE, BT_BORDERFILL);
     pInfo->eSizingType = (SIZINGTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_SIZINGTYPE, ST_STRETCH);
     pInfo->eImageLayout = (IMAGELAYOUT)GetInt(pFile, iClass, iPartId, iStateId, TMT_IMAGELAYOUT, IL_HORIZONTAL);
     pInfo->eGlyphType = (GLYPHTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_GLYPHTYPE, GT_NONE);
-    pInfo->eGlyphAlignHorizontal = (HALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_HALIGN, HA_CENTER);
-    pInfo->eGlyphAlignVertical = (VALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_VALIGN, VA_CENTER);
+    pInfo->eHAlign = (HALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_HALIGN, HA_CENTER);
+    pInfo->eVAlign = (VALIGN)GetInt(pFile, iClass, iPartId, iStateId, TMT_VALIGN, VA_CENTER);
     pInfo->iImageCount = GetInt(pFile, iClass, iPartId, iStateId, TMT_IMAGECOUNT, 1);
 
     pInfo->fUniformSizing = GetBool(pFile, iClass, iPartId, iStateId, TMT_UNIFORMSIZING, FALSE);
@@ -293,24 +177,33 @@ HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iState
     pInfo->crTransparent = GetColor(pFile, iClass, iPartId, iStateId,
                                     TMT_TRANSPARENTCOLOR, RGB(255, 0, 255));
 
-    pInfo->eTrueSizeScalingType = (TRUESIZESCALINGTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_TRUESIZESCALINGTYPE, TSST_NONE);
-    pInfo->iTrueSizeStretchMark = GetInt(pFile, iClass, iPartId, iStateId, TMT_TRUESIZESTRETCHMARK, 100);
-
     pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_SIZINGMARGINS);
     if (pProp)
     {
         pInfo->fSizingMargins = TRUE;
         pInfo->mSizingMargins = pProp->value.GetMargins();
     }
-    else
-    {
-        pInfo->fSizingMargins = FALSE;
-        pInfo->mSizingMargins = { 0, 0, 0, 0 };
-    }
 
     pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_CONTENTMARGINS);
-    if (pProp)
-        pInfo->mContentMargins = pProp->value.GetMargins();
+    pInfo->mContentMargins = pProp ? pProp->value.GetMargins() : pInfo->mSizingMargins;
+
+    if (pInfo->eGlyphType == GT_IMAGEGLYPH)
+        glyph = FindImage(pFile, iClass, iPartId, iStateId, TMT_GLYPHIMAGEFILE);
+
+    /* A glyph without its own file uses the numbered images. */
+    const CThemeProperty* selected = SelectImage(pFile, iClass, iPartId, iStateId);
+    if (pInfo->eGlyphType == GT_IMAGEGLYPH && !glyph)
+    {
+        glyph = selected;
+        selected = NULL;
+    }
+
+    if (ppGlyph && glyph)
+    {
+        CUxImage* image = DecodeImage(pFile, glyph);
+        if (image && GetStateRect(image, pInfo, iStateId, NULL, &pInfo->rcGlyphSrc))
+            *ppGlyph = image;
+    }
 
     if (pInfo->eBgType == BT_BORDERFILL)
     {
@@ -321,44 +214,37 @@ HRESULT UxResolveDrawInfo(CThemeFile* pFile, int iClass, int iPartId, int iState
                                       TMT_BORDERCOLOR, RGB(0, 0, 0));
         pInfo->crFill      = GetColor(pFile, iClass, iPartId, iStateId,
                                       TMT_FILLCOLOR, RGB(255, 255, 255));
+        if (!pProp)
+        {
+            int size = pInfo->iBorderSize;
+            pInfo->mContentMargins = {size, size, size, size};
+        }
         return S_OK;
     }
 
     if (pInfo->eBgType == BT_NONE)
+    {
+        pInfo->mContentMargins = {};
         return S_OK;
+    }
 
-    pProp = pFile->ResolveProperty(iClass, iPartId, 0, TMT_ATLASRECT);
+    pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_ATLASRECT);
     if (pProp)
     {
-        rcAtlas = pProp->value.GetRect();
-        fHaveAtlasRect = !IsRectEmpty(&rcAtlas);
+        atlas = pProp->value.GetRect();
+        if (!IsRectEmpty(&atlas))
+            bounds = &atlas;
     }
 
+    background = DecodeImage(pFile, selected);
+    if (!background)
+        background = DecodeImage(pFile, FindImage(pFile, iClass, iPartId, iStateId, TMT_IMAGEFILE));
+    if (!background && bounds)
+        background = LoadClassAtlas(pFile, iClass, iPartId, iStateId);
 
-    if (!TryLoadPartBackgroundImage(pFile, iClass, iPartId, &pBackground))
-    {
-        if (fHaveAtlasRect)
-            pBackground = LoadClassAtlas(pFile, iClass, iPartId);
-    }
-
-    if (!pBackground)
+    if (!background || !GetStateRect(background, pInfo, iStateId, bounds, &pInfo->rcBackgroundSrc))
         return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 
-    UxAdjustRect(&pInfo->rcBackgroundSrc, fHaveAtlasRect, pInfo->eImageLayout, pInfo->iImageCount, iStateId, pBackground, &rcAtlas);
-
-    if (IsRectEmpty(&pInfo->rcBackgroundSrc))
-        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-
-    *ppBackground = pBackground;
-
-
-
-    if ((ppGlyph != NULL) && (!fHaveAtlasRect) && TryLoadPartGlyphImage(pFile, iClass, iPartId, &pGlyph))
-    {
-        *ppGlyph = pGlyph;
-        UxAdjustRect(&pInfo->rcGlyphSrc, false, pInfo->eImageLayout, pInfo->iImageCount, iStateId, pGlyph, &rcAtlas);
-    }
-
-
+    *ppBackground = background;
     return S_OK;
 }
