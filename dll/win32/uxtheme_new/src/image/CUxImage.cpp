@@ -281,5 +281,9 @@ HRESULT UxDecodeImage(const void* pvBits, DWORD cbBits, CUxImage* pOut)
     if (cbBits == 0)
         return DecodePackedDib(pvBits, pOut);
 
+    /* Setup draws themes before the GDI+ codecs are registered. */
+    if (SUCCEEDED(UxDecodePng(pvBits, cbBits, pOut)))
+        return S_OK;
+
     return DecodeWithGdiPlus(pvBits, cbBits, pOut);
 }
