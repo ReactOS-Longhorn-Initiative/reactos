@@ -3305,6 +3305,67 @@ LRESULT COMCTL32_NCPaint(HWND hwnd, WPARAM wp, LPARAM lp, const WCHAR *theme_cla
 #endif
 }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/**
+ * @brief Paints a themed client edge, then lets DefWindowProc paint the rest of the frame.
+ *
+ * @return FALSE if no window DC was available.
+ */
+BOOL
+COMCTL32_PaintThemedClientEdge(
+    _In_ HTHEME hTheme,
+    _In_ HWND hwnd,
+    _In_opt_ HRGN hUpdateRgn,
+    _In_opt_ HBRUSH hbrFill,
+    _In_ INT iPartId,
+    _In_ INT iStateId,
+    _In_ INT cxEdge,
+    _In_ INT cyEdge)
+{
+    RECT rcWindow, rcClient;
+    HRGN hFrameRgn;
+    INT cxBorder, cyBorder;
+    HDC hdc;
+
+    hdc = GetWindowDC(hwnd);
+    if (!hdc)
+        return FALSE;
+
+    cxBorder = GetSystemMetrics(SM_CXBORDER);
+    cyBorder = GetSystemMetrics(SM_CYBORDER);
+    if (SUCCEEDED(GetThemeInt(hTheme, iPartId, iStateId, TMT_SIZINGBORDERWIDTH, &cxBorder)))
+        cyBorder = cxBorder;
+
+    GetWindowRect(hwnd, &rcWindow);
+    hFrameRgn = CreateRectRgn(rcWindow.left + cxEdge, rcWindow.top + cyEdge,
+                              rcWindow.right - cxEdge, rcWindow.bottom - cyEdge);
+    if (hFrameRgn)
+    {
+        if (hUpdateRgn)
+            CombineRgn(hFrameRgn, hUpdateRgn, hFrameRgn, RGN_AND);
+
+        SetRect(&rcWindow, 0, 0, rcWindow.right - rcWindow.left, rcWindow.bottom - rcWindow.top);
+        rcClient = rcWindow;
+        InflateRect(&rcClient, -cxEdge, -cyEdge);
+        ExcludeClipRect(hdc, rcClient.left, rcClient.top, rcClient.right, rcClient.bottom);
+        DrawThemeBackground(hTheme, hdc, iPartId, iStateId, &rcWindow, NULL);
+
+        /* Fill the ring a thin theme border leaves inside the edge. */
+        if (cxBorder < cxEdge && cyBorder < cyEdge)
+        {
+            InflateRect(&rcWindow, cxBorder - cxEdge, cyBorder - cyEdge);
+            FillRect(hdc, &rcWindow, hbrFill);
+        }
+
+        DefWindowProcW(hwnd, WM_NCPAINT, (WPARAM)hFrameRgn, 0);
+        DeleteObject(hFrameRgn);
+    }
+
+    ReleaseDC(hwnd, hdc);
+    return TRUE;
+}
+#endif
+
 BOOL COMCTL32_IsThemed(HWND hwnd)
 {
 #if __WINE_COMCTL32_VERSION == 6
