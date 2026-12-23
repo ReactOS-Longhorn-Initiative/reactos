@@ -1342,7 +1342,7 @@ LISTVIEW_GetThemedBackRect(
     _Out_ RECT *rc)
 {
     RECT rcIcon, rcLabel;
-    POINT pos;
+    POINT origin, pos;
 
     if (infoPtr->uView != LV_VIEW_DETAILS || (infoPtr->dwLvExStyle & LVS_EX_FULLROWSELECT))
     {
@@ -1351,13 +1351,14 @@ LISTVIEW_GetThemedBackRect(
     }
 
     /* Without full row select only the icon and the label text are covered */
+    LISTVIEW_GetOrigin(infoPtr, &origin);
     LISTVIEW_GetItemOrigin(infoPtr, item->iItem, &pos);
     LISTVIEW_GetItemMetrics(infoPtr, item, NULL, NULL, &rcIcon, NULL, &rcLabel);
     LISTVIEW_ClipReportLabel(infoPtr, hdc, item, &rcLabel);
     rcLabel.right += infoPtr->cxColumnDetail;
     UnionRect(rc, &rcIcon, &rcLabel);
     rc->right -= infoPtr->cxColumnDetail;
-    OffsetRect(rc, pos.x + LISTVIEW_GetColumnInfo(infoPtr, 0)->rcHeader.left, pos.y);
+    OffsetRect(rc, origin.x + LISTVIEW_GetColumnInfo(infoPtr, 0)->rcHeader.left, origin.y + pos.y);
     return TRUE;
 }
 
