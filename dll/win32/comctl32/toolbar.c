@@ -278,7 +278,10 @@ typedef enum
 #define GETPRESSEDIMAGELIST(infoPtr, id) TOOLBAR_GetImageList(infoPtr->himlPressed, infoPtr->cimlPressed, id)
 #endif
 
+#if !defined(__REACTOS__) || __WINE_COMCTL32_VERSION != 6
 static LRESULT TOOLBAR_DoEraseBackground(TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam);
+static int TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr);
+#endif
 static BOOL TOOLBAR_GetButtonInfo(const TOOLBAR_INFO *infoPtr, NMTOOLBARW *nmtb);
 static BOOL TOOLBAR_IsButtonRemovable(const TOOLBAR_INFO *infoPtr, int iItem, const CUSTOMBUTTON *btnInfo);
 static HIMAGELIST TOOLBAR_GetImageList(const PIMLENTRY *pies, INT cies, INT id);
@@ -293,7 +296,6 @@ static void TOOLBAR_TooltipAddTool(const TOOLBAR_INFO *infoPtr, const TBUTTON_IN
 static void TOOLBAR_TooltipSetRect(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *button);
 static LRESULT TOOLBAR_SetButtonInfo(TOOLBAR_INFO *infoPtr, INT Id,
                                      const TBBUTTONINFOW *lptbbi, BOOL isW);
-static int TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr);
 
 
 static inline int default_top_margin(const TOOLBAR_INFO *infoPtr)
@@ -2481,6 +2483,7 @@ static inline SIZE TOOLBAR_MeasureButton(const TOOLBAR_INFO *infoPtr, SIZE sizeS
     return sizeButton;
 }
 
+#if !defined(__REACTOS__) || __WINE_COMCTL32_VERSION != 6
 static int
 TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btnPtr)
 {
@@ -2500,6 +2503,7 @@ TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btn
 
     return sizeButton.cx;
 }
+#endif
 
 /***********************************************************************
 * 		TOOLBAR_CalcToolbar
@@ -6418,6 +6422,7 @@ TOOLBAR_Destroy (TOOLBAR_INFO *infoPtr)
 }
 
 
+#if !defined(__REACTOS__) || __WINE_COMCTL32_VERSION != 6
 static LRESULT
 TOOLBAR_DoEraseBackground (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
 {
@@ -6494,6 +6499,7 @@ TOOLBAR_DoEraseBackground (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
     }
     return ret;
 }
+#endif
 
 static LRESULT
 TOOLBAR_EraseBackground (TOOLBAR_INFO *infoPtr, WPARAM wParam, LPARAM lParam)
