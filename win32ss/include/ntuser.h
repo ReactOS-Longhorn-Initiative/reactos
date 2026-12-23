@@ -460,6 +460,8 @@ typedef struct tagMENU
     INT iTop; /* Current scroll position Top */
     INT iMaxTop; /* Current scroll position Max Top */
     DWORD dwArrowsOn:2; /* Arrows: 0 off, 1 on, 2 to the top, 3 to the bottom. */
+    DWORD cxPopupGutter:12;
+    DWORD cyPopupRow:12;
     /* ReactOS */
     LIST_ENTRY ListEntry;
     HWND hWnd; /* Window containing the menu, use POPUPMENU */

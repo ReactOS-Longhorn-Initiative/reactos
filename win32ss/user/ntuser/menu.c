@@ -1782,8 +1782,9 @@ static void FASTCALL MENU_DrawBitmapItem(HDC hdc, PITEM lpitem, const RECT *rect
     /* handle fontsize > bitmap_height */
     top = (h>bm.bmHeight) ? rect->top+(h-bm.bmHeight)/2 : rect->top;
     left=rect->left;
-    rop=((lpitem->fState & MF_HILITE) && !IS_MAGIC_BITMAP(hbmToDraw)) ? NOTSRCCOPY : SRCCOPY;
-    if ((lpitem->fState & MF_HILITE) && lpitem->hbmp)
+    rop = ((lpitem->fState & MF_HILITE) && !IS_MAGIC_BITMAP(hbmToDraw) &&
+           (MenuBar || !Menu->cxPopupGutter)) ? NOTSRCCOPY : SRCCOPY;
+    if (rop == NOTSRCCOPY)
         IntGdiSetBkColor(hdc, IntGetSysColor(COLOR_HIGHLIGHT));
     if (MenuBar &&
         !flat_menu &&
@@ -1929,6 +1930,13 @@ static void FASTCALL MENU_CalcItemSize( HDC hdc, PITEM lpitem, PMENU Menu, PWND 
         lpitem->cxItem += arrow_bitmap_width;
     }
 
+    if (!menuBar && Menu->cxPopupGutter)
+    {
+        lpitem->dxTab = orgX + Menu->cxPopupGutter + MenuCharSize.cx;
+        lpitem->cxItem = lpitem->dxTab + check_bitmap_width + 2 * MenuCharSize.cx;
+        itemheight = max(itemheight, (INT)Menu->cyPopupRow);
+    }
+
     /* it must be a text item - unless it's the system menu */
     if (!(lpitem->fType & MF_SYSMENU) && lpitem->Xlpstr) {
         HFONT hfontOld = NULL;
@@ -1973,6 +1981,12 @@ static void FASTCALL MENU_CalcItemSize( HDC hdc, PITEM lpitem, PMENU Menu, PWND 
                         DT_SINGLELINE|DT_CALCRECT);
                 txtwidth = rc.right - rc.left;
                 lpitem->dxTab += txtwidth;
+            }
+            if (Menu->cxPopupGutter)
+            {
+                lpitem->dxTab += 3 * MenuCharSize.cx;
+                if (p)
+                    txtwidth += 3 * MenuCharSize.cx;
             }
             lpitem->cxItem  += 2 + txtwidth;
             itemheight = max( itemheight,
@@ -2045,6 +2059,12 @@ static void FASTCALL MENU_PopupMenuCalcSize(PMENU Menu, PWND WndOwner)
                (lpitem->fType & (MF_MENUBREAK | MF_MENUBARBREAK))) break;
 
           MENU_CalcItemSize(hdc, lpitem, Menu, WndOwner, orgX, orgY, FALSE, textandbmp);
+          if (Menu->cxPopupGutter && lpitem->hbmp &&
+              !(Menu->fFlags & (MNS_NOCHECK | MNS_CHECKORBMP)) &&
+              ((lpitem->fState & MF_CHECKED) || lpitem->hbmpUnchecked))
+          {
+              Menu->cxTextAlign = max(Menu->cxTextAlign, lpitem->cxBmp + UserGetSystemMetrics(SM_CXMENUCHECK));
+          }
           maxX = max(maxX, lpitem->cxItem);
           orgY = lpitem->cyItem;
           if (IS_STRING_ITEM(lpitem->fType) && lpitem->dxTab )
@@ -2053,6 +2073,16 @@ static void FASTCALL MENU_PopupMenuCalcSize(PMENU Menu, PWND WndOwner)
               maxTabWidth = max(maxTabWidth, lpitem->cxItem - lpitem->dxTab);
           }
           if( lpitem->Xlpstr && lpitem->hbmp) textandbmp = TRUE;
+      }
+
+      if (Menu->cxPopupGutter)
+      {
+          INT gutter = min((INT)Menu->cxTextAlign + 6, 4095);
+          INT extra = max(0, gutter - (INT)Menu->cxPopupGutter);
+
+          Menu->cxPopupGutter += extra;
+          maxX += extra;
+          maxTab += extra;
       }
 
         /* Finish the column (set all items to the largest width found) */
@@ -2196,6 +2226,329 @@ static void MENU_DrawScrollArrows(PMENU lppop, HDC hdc)
     UITOOLS95_DrawFrameMenu(hdc, &rect, Flags | DFCS_MENUARROWDOWN);
 }
 
+/* Theme paint requests only go to windows of the current thread in a process that loaded the theme hook */
+static BOOL
+MENU_CanThemePaint(
+    _In_opt_ PWND Wnd)
+{
+    PTHREADINFO pti = PsGetCurrentThreadWin32Thread();
+
+    if (!(gpsi->dwSRVIFlags & SRVINFO_APIHOOK) || !Wnd || !pti)
+        return FALSE;
+
+    if (Wnd->head.pti != pti || (Wnd->state & WNDS_DESTROYED))
+        return FALSE;
+
+    return (pti->ppi->W32PF_flags & W32PF_APIHOOKLOADED) != 0;
+}
+
+static BOOL
+MENU_SendThemePaint(
+    _In_ PWND Wnd,
+    _In_ UINT Msg,
+    _In_ PVOID Request)
+{
+    USER_REFERENCE_ENTRY Ref;
+    LRESULT Result;
+
+    UserRefObjectCo(Wnd, &Ref);
+    Result = co_IntSendMessage(UserHMGetHandle(Wnd), Msg, 0, (LPARAM)Request);
+    UserDerefObjectCo(Wnd);
+
+    return Result != 0;
+}
+
+/* Ask once, after WM_INITMENUPOPUP has populated a dynamic submenu. */
+static VOID
+MENU_InitPopupTheme(
+    _Inout_ PMENU Menu,
+    _In_ PWND Owner)
+{
+    PWND Window = ValidateHwndNoErr(Menu->hWnd);
+    USER_REFERENCE_ENTRY WindowRef;
+    USER_REFERENCE_ENTRY MenuRef;
+    LRESULT Metrics;
+
+    Menu->cxPopupGutter = 0;
+    Menu->cyPopupRow = 0;
+    if (!MENU_CanThemePaint(Window))
+        return;
+
+    UserRefObjectCo(Menu, &MenuRef);
+    UserRefObjectCo(Window, &WindowRef);
+    Metrics = co_IntSendMessage(Menu->hWnd, WM_UAHINITMENU, (WPARAM)UserHMGetHandle(Menu),
+                                (LPARAM)UserHMGetHandle(Owner));
+    if (HIWORD(Metrics) && HIWORD(Metrics) <= 4095 && LOWORD(Metrics) <= 4095)
+    {
+        Menu->cxPopupGutter = LOWORD(Metrics);
+        Menu->cyPopupRow = HIWORD(Metrics);
+    }
+    UserDerefObjectCo(Window);
+    UserDerefObjectCo(Menu);
+}
+
+/* Background of a bar or popup, or the frame of a popup when Msg is WM_UAHDRAWMENUNC */
+static BOOL
+MENU_ThemePaintArea(
+    _In_ PWND Wnd,
+    _In_opt_ PMENU Menu,
+    _In_opt_ PWND WndNotify,
+    _In_ HDC hdc,
+    _In_ UINT Msg,
+    _In_ BOOL Popup,
+    _In_ const RECT *Area,
+    _In_opt_ const RECT *Client)
+{
+    MENUPAINTAREA Request;
+
+    if (!Menu || (Popup && !Menu->cyPopupRow) || !MENU_CanThemePaint(Wnd))
+        return FALSE;
+
+    RtlZeroMemory(&Request, sizeof(Request));
+    Request.Hdr.hMenu = UserHMGetHandle(Menu);
+    Request.Hdr.hdc = hdc;
+    if (Popup)
+        Request.Hdr.dwFlags |= MENUPAINT_POPUP;
+    Request.hwndNotify = WndNotify ? UserHMGetHandle(WndNotify) : UserHMGetHandle(Wnd);
+    Request.rcArea = *Area;
+    if (Client)
+        Request.rcClient = *Client;
+
+    return MENU_SendThemePaint(Wnd, Msg, &Request);
+}
+
+/* Popup frame painted by the theme; FALSE keeps the classic frame */
+static BOOL
+MENU_ThemePaintPopupFrame(
+    _In_ PWND Wnd,
+    _In_opt_ PMENU Menu,
+    _In_opt_ HRGN Region)
+{
+    RECT Window;
+    RECT Client;
+    HDC hdc;
+    BOOL Painted;
+
+    if (!Menu || !Menu->cyPopupRow || !MENU_CanThemePaint(Wnd))
+        return FALSE;
+
+    Window.left = 0;
+    Window.top = 0;
+    Window.right = Wnd->rcWindow.right - Wnd->rcWindow.left;
+    Window.bottom = Wnd->rcWindow.bottom - Wnd->rcWindow.top;
+    Client = Wnd->rcClient;
+    RECTL_vOffsetRect(&Client, -Wnd->rcWindow.left, -Wnd->rcWindow.top);
+
+    hdc = UserGetDCEx(Wnd, Region, DCX_WINDOW | DCX_INTERSECTRGN | DCX_USESTYLE | DCX_KEEPCLIPRGN);
+    if (!hdc)
+        return FALSE;
+
+    Painted = MENU_ThemePaintArea(Wnd, Menu, Menu->spwndNotify, hdc, WM_UAHDRAWMENUNC,
+                                  TRUE, &Window, &Client);
+    UserReleaseDC(Wnd, hdc, FALSE);
+    return Painted;
+}
+
+/* Item bitmaps and custom check marks stay with win32k when the theme paints the item */
+static VOID
+MENU_DrawThemedItemBitmaps(
+    _In_ PMENU Menu,
+    _In_ PWND WndOwner,
+    _In_ HDC hdc,
+    _In_ PITEM Item,
+    _In_ const RECT *ItemRect,
+    _In_ BOOL MenuBar,
+    _In_ UINT Action)
+{
+    UINT Style = Menu->fFlags & MNS_STYLE_MASK;
+    UINT CheckWidth;
+    UINT CheckHeight;
+    HBITMAP CheckBitmap;
+    BOOL Checked = FALSE;
+    RECT BmpRect;
+
+    if (MenuBar)
+    {
+        if (Item->hbmp)
+            MENU_DrawBitmapItem(hdc, Item, ItemRect, Menu, WndOwner, Action, MenuBar);
+        return;
+    }
+
+    CheckWidth = UserGetSystemMetrics(SM_CXMENUCHECK);
+    CheckHeight = UserGetSystemMetrics(SM_CYMENUCHECK);
+
+    if (!(Style & MNS_NOCHECK))
+    {
+        CheckBitmap = (Item->fState & MF_CHECKED) ? Item->hbmpChecked : Item->hbmpUnchecked;
+        if (CheckBitmap)
+        {
+            HDC hdcMem = NtGdiCreateCompatibleDC(hdc);
+            INT Offset = 0;
+
+            if (Menu->cxPopupGutter && (!Item->hbmp || (Style & MNS_CHECKORBMP)))
+                Offset = ((INT)Menu->cxPopupGutter - (INT)CheckWidth) / 2;
+            NtGdiSelectBitmap(hdcMem, CheckBitmap);
+            NtGdiBitBlt(hdc, ItemRect->left + Offset,
+                        (ItemRect->top + ItemRect->bottom - (INT)CheckHeight) / 2,
+                        CheckWidth, CheckHeight, hdcMem, 0, 0, SRCCOPY, CLR_INVALID, 0);
+            IntGdiDeleteDC(hdcMem, FALSE);
+            Checked = TRUE;
+        }
+        else if (Item->fState & MF_CHECKED)
+        {
+            Checked = TRUE;
+        }
+    }
+
+    if (!Item->hbmp || (Checked && (Style & MNS_CHECKORBMP)))
+        return;
+
+    BmpRect = *ItemRect;
+    if (Menu->cxPopupGutter)
+    {
+        INT Start = Checked ? CheckWidth : 0;
+        BmpRect.left += Start + max(0, ((INT)Menu->cxPopupGutter - Start - (INT)Item->cxBmp) / 2);
+    }
+    else if (!(Style & (MNS_CHECKORBMP | MNS_NOCHECK)))
+    {
+        BmpRect.left += CheckWidth + 2;
+    }
+    BmpRect.right = BmpRect.left + Item->cxBmp;
+    MENU_DrawBitmapItem(hdc, Item, &BmpRect, Menu, WndOwner, Action, MenuBar);
+}
+
+static BOOL
+MENU_ThemePaintItem(
+    _In_ PWND Wnd,
+    _In_ PMENU Menu,
+    _In_opt_ PWND WndOwner,
+    _In_ HDC hdc,
+    _Inout_ PITEM *ItemPtr,
+    _In_ const RECT *ItemRect,
+    _In_ BOOL MenuBar,
+    _In_ UINT Action)
+{
+    PITEM Item = *ItemPtr;
+    MENUPAINTITEM Request;
+    USER_REFERENCE_ENTRY MenuRef;
+    UINT Style = Menu->fFlags & MNS_STYLE_MASK;
+    UINT CheckWidth = UserGetSystemMetrics(SM_CXMENUCHECK);
+    UINT Index = (UINT)(Item - Menu->rgItems);
+    HFONT FontOld = NULL;
+    RECT Text;
+    BOOL Painted;
+
+    if ((!MenuBar && !Menu->cyPopupRow) || !MENU_CanThemePaint(Wnd) || Index >= Menu->cItems)
+        return FALSE;
+
+    RtlZeroMemory(&Request, sizeof(Request));
+    Request.dis.CtlType = ODT_MENU;
+    Request.dis.itemID = Item->wID;
+    Request.dis.itemAction = Action;
+    if (Item->fState & MF_CHECKED)
+        Request.dis.itemState |= ODS_CHECKED;
+    if (Item->fState & MF_DEFAULT)
+        Request.dis.itemState |= ODS_DEFAULT;
+    if (Item->fState & MF_DISABLED)
+        Request.dis.itemState |= ODS_DISABLED;
+    if (Item->fState & MF_GRAYED)
+        Request.dis.itemState |= ODS_GRAYED | ODS_DISABLED;
+    if (Item->fState & MF_HILITE)
+        Request.dis.itemState |= ODS_SELECTED;
+    if (!(Menu->fFlags & MNF_UNDERLINE))
+        Request.dis.itemState |= ODS_NOACCEL;
+    if (Menu->fFlags & MNF_INACTIVE)
+        Request.dis.itemState |= ODS_INACTIVE;
+    Request.dis.hwndItem = (HWND)UserHMGetHandle(Menu);
+    Request.dis.hDC = hdc;
+    Request.dis.rcItem = *ItemRect;
+    Request.dis.itemData = Item->dwItemData;
+
+    Request.Hdr.hMenu = UserHMGetHandle(Menu);
+    Request.Hdr.hdc = hdc;
+    if (!MenuBar)
+        Request.Hdr.dwFlags |= MENUPAINT_POPUP;
+
+    Request.Pos.iPosition = (INT)Index;
+    Request.Pos.rgsizeItem[0].cx = ItemRect->right - ItemRect->left;
+    Request.Pos.rgsizeItem[0].cy = ItemRect->bottom - ItemRect->top;
+    Request.hwndNotify = WndOwner ? UserHMGetHandle(WndOwner) : UserHMGetHandle(Wnd);
+    Request.xTab = Item->dxTab;
+
+    Text = *ItemRect;
+    if (MenuBar)
+    {
+        if (Item->hbmp)
+            Request.dwItemFlags |= MENUPAINTITEM_OWNBITMAP;
+    }
+    else
+    {
+        if (!(Style & MNS_NOCHECK))
+        {
+            Request.rcCheck = *ItemRect;
+            Request.rcCheck.right = Request.rcCheck.left + CheckWidth;
+            if (Menu->cxPopupGutter && (!Item->hbmp || (Style & MNS_CHECKORBMP)))
+                Request.rcCheck.right = Request.rcCheck.left + Menu->cxPopupGutter;
+            if ((Item->fState & MF_CHECKED) ? Item->hbmpChecked : Item->hbmpUnchecked)
+                Request.dwItemFlags |= MENUPAINTITEM_OWNCHECK;
+        }
+        if (Item->hbmp)
+            Request.dwItemFlags |= MENUPAINTITEM_OWNBITMAP;
+        if (Item->spSubMenu)
+        {
+            Request.rcArrow = *ItemRect;
+            if (Menu->cxPopupGutter)
+                Request.rcArrow.right -= MenuCharSize.cx;
+            Request.rcArrow.left = Request.rcArrow.right - CheckWidth;
+        }
+        Text.left += 4;
+        if (!(Style & MNS_NOCHECK))
+            Text.left += CheckWidth;
+        Text.right -= gpsi->oembmi[OBI_MNARROW].cx;
+    }
+
+    if (!MenuBar && Menu->cxPopupGutter)
+    {
+        Request.Pos.rgcxColumns[0] = Menu->cxPopupGutter;
+        Text.left = ItemRect->left + Menu->cxPopupGutter + MenuCharSize.cx;
+    }
+    else if (Style & MNS_CHECKORBMP)
+        Text.left += max(0, (INT)(Menu->cxTextAlign - CheckWidth));
+    else
+        Text.left += Menu->cxTextAlign;
+
+    if (MenuBar)
+    {
+        if (Item->hbmp)
+            Text.left += Item->cxBmp;
+        if (Item->hbmp != HBMMENU_CALLBACK)
+            Text.left += MenuCharSize.cx;
+        Text.right -= MenuCharSize.cx;
+    }
+    else if (!Menu->cxPopupGutter)
+    {
+        Text.bottom -= 1;
+    }
+    Request.rcText = Text;
+
+    if (Item->fState & MFS_DEFAULT)
+        FontOld = NtGdiSelectFont(hdc, ghMenuFontBold);
+
+    UserRefObjectCo(Menu, &MenuRef);
+    Painted = MENU_SendThemePaint(Wnd, WM_UAHDRAWITEM, &Request);
+
+    if (FontOld)
+        NtGdiSelectFont(hdc, FontOld);
+
+    /* The menu may have changed while the lock was dropped, so find the item again */
+    *ItemPtr = (Index < Menu->cItems) ? &Menu->rgItems[Index] : NULL;
+    if (Painted && *ItemPtr)
+        MENU_DrawThemedItemBitmaps(Menu, WndOwner, hdc, *ItemPtr, ItemRect, MenuBar, Action);
+
+    UserDerefObjectCo(Menu);
+    return Painted;
+}
+
 /***********************************************************************
  *           MenuDrawMenuItem
  *
@@ -2314,6 +2667,9 @@ static void FASTCALL MENU_DrawMenuItem(PWND Wnd, PMENU Menu, PWND WndOwner, HDC 
     }
 
     if (menuBar && (lpitem->fType & MF_SEPARATOR)) return;
+
+    if (MENU_ThemePaintItem(Wnd, Menu, WndOwner, hdc, &lpitem, &rect, menuBar, odaction) || !lpitem)
+        return;
 
     if (lpitem->fState & MF_HILITE)
     {
@@ -2612,7 +2968,11 @@ static void FASTCALL MENU_DrawPopupMenu(PWND wnd, HDC hdc, PMENU menu )
         HPEN hPrevPen;
 
         /* FIXME: Maybe we don't have to fill the background manually */
-        FillRect(hdc, &rect, brush);
+        if (!MENU_ThemePaintArea(wnd, menu, menu ? menu->spwndNotify : NULL, hdc,
+                                 WM_UAHDRAWMENU, TRUE, &rect, NULL))
+        {
+            FillRect(hdc, &rect, brush);
+        }
 
         hPrevPen = NtGdiSelectPen( hdc, NtGdiGetStockObject( NULL_PEN ) );
         if ( hPrevPen )
@@ -2621,14 +2981,13 @@ static void FASTCALL MENU_DrawPopupMenu(PWND wnd, HDC hdc, PMENU menu )
             /* draw menu items */
             if (menu && menu->cItems)
             {
-                ITEM *item;
                 UINT u;
 
-                item = menu->rgItems;
-                for( u = menu->cItems; u > 0; u--, item++)
+                /* Index the items each time, a paint callback may move them */
+                for (u = 0; u < menu->cItems; u++)
                 {
-                    MENU_DrawMenuItem(wnd, menu, menu->spwndNotify, hdc, item,
-                                         menu->cyMenu, FALSE, ODA_DRAWENTIRE);
+                    MENU_DrawMenuItem(wnd, menu, menu->spwndNotify, hdc, &menu->rgItems[u],
+                                      menu->cyMenu, FALSE, ODA_DRAWENTIRE);
                 }
                 /* draw scroll arrows */
                 if (menu->dwArrowsOn)
@@ -2716,12 +3075,15 @@ IntDrawMenuBarTemp(PWND pWnd, HDC hDC, LPRECT Rect, PMENU pMenu, HFONT Font)
 
   Rect->bottom = Rect->top + pMenu->cyMenu;
 
-  FillRect(hDC, Rect, IntGetSysColorBrush(flat_menu ? COLOR_MENUBAR : COLOR_MENU));
+  if (!MENU_ThemePaintArea(pWnd, pMenu, pWnd, hDC, WM_UAHDRAWMENU, FALSE, Rect, NULL))
+  {
+      FillRect(hDC, Rect, IntGetSysColorBrush(flat_menu ? COLOR_MENUBAR : COLOR_MENU));
 
-  NtGdiSelectPen(hDC, NtGdiGetStockObject(DC_PEN));
-  IntSetDCPenColor(hDC, IntGetSysColor(COLOR_3DFACE));
-  GreMoveTo(hDC, Rect->left, Rect->bottom - 1, NULL);
-  NtGdiLineTo(hDC, Rect->right, Rect->bottom - 1);
+      NtGdiSelectPen(hDC, NtGdiGetStockObject(DC_PEN));
+      IntSetDCPenColor(hDC, IntGetSysColor(COLOR_3DFACE));
+      GreMoveTo(hDC, Rect->left, Rect->bottom - 1, NULL);
+      NtGdiLineTo(hDC, Rect->right, Rect->bottom - 1);
+  }
 
   if (pMenu->cItems == 0)
   {
@@ -2961,6 +3323,7 @@ static BOOL FASTCALL MENU_ShowPopup(PWND pwndOwner, PMENU menu, UINT id, UINT fl
 #endif
 
     menu->dwArrowsOn = 0;
+    MENU_InitPopupTheme(menu, pwndOwner);
     MENU_PopupMenuCalcSize(menu, pwndOwner);
 
     /* adjust popup menu pos so that it fits within the desktop */
@@ -4716,6 +5079,20 @@ PopupMenuWndProc(
     case WM_MOUSEACTIVATE:  /* We don't want to be activated */
       *lResult = MA_NOACTIVATE;
       break;
+
+    /* Theme paint requests go on to the client side menu proc and the theme hook */
+    case WM_UAHINITMENU:
+    case WM_UAHDRAWMENU:
+    case WM_UAHDRAWITEM:
+    case WM_UAHDRAWMENUNC:
+      return FALSE;
+
+    case WM_NCPAINT:
+      {
+        if (!MENU_ThemePaintPopupFrame(Wnd, pPopupMenu->spmenu, (HRGN)wParam))
+            *lResult = IntDefWindowProc(Wnd, Message, wParam, lParam, FALSE);
+        break;
+      }
 
     case WM_PAINT:
       {
