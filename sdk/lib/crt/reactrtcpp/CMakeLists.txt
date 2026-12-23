@@ -26,6 +26,10 @@ function(reactrtcpp_target _target)
     set_target_properties(${_target} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     set_target_cpp_properties(${_target} WITH_EXCEPTIONS WITH_RTTI)
     target_link_libraries(${_target} reactrtcpp)
+    if(NOT MSVC)
+        # RosBE enables standard headers for direct users of cppstl.
+        target_link_libraries(${_target} cppstl)
+    endif()
 endfunction()
 
 # The test program needs the Windows 7 lock functions
