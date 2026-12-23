@@ -10,16 +10,6 @@
 #include <uxundoc.h>
 
 extern "C" {
-HRESULT WINAPI HitTestThemeBackground(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
-                                      DWORD dwOptions, const RECT* pRect, HRGN hrgn,
-                                      POINT ptTest, WORD* pwHitTestCode)
-{
-    UXSTUB();
-    (void)hTheme; (void)hdc; (void)iPartId; (void)iStateId; (void)dwOptions;
-    (void)pRect; (void)hrgn; (void)ptTest; (void)pwHitTestCode;
-    return E_NOTIMPL;
-}
-
 HRESULT WINAPI GetThemeTransitionDuration(HTHEME hTheme, int iPartId, int iStateIdFrom,
                                           int iStateIdTo, int iPropId, DWORD* pdwDuration)
 {

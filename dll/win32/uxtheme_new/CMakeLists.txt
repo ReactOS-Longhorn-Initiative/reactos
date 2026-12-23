@@ -40,6 +40,7 @@ list(APPEND SOURCE
     src/api/BufferedPaint.cpp
     src/api/UxCtrl.cpp
     src/api/Draw.cpp
+    src/api/HitTest.cpp
     src/api/Panning.cpp
     src/api/Stubs.cpp)
 
