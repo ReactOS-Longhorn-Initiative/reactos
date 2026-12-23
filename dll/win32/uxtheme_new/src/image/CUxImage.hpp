@@ -50,4 +50,10 @@ private:
 };
 
 HRESULT UxDecodeImage(const void* pvBits, DWORD cbBits, CUxImage* pOut);
+HRESULT
+UxDecodePng(
+    _In_reads_bytes_(cbBits) const void* pvBits,
+    _In_ DWORD cbBits,
+    _Out_ CUxImage* pOut);
+
 void UxDecodeTerm(void);

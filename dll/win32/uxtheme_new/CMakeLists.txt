@@ -23,6 +23,7 @@ list(APPEND SOURCE
     src/load/VSUnpack.cpp
     src/load/ThemeLoader.cpp
     src/image/CUxImage.cpp
+    src/image/Png.cpp
     src/image/CImageCache.cpp
     src/image/DrawInfo.cpp
     src/render/DrawBackground.cpp
@@ -52,6 +53,8 @@ if(MSVC)
 endif()
 
 set_module_type(uxtheme win32dll)
+target_include_directories(uxtheme PRIVATE ${REACTOS_SOURCE_DIR}/sdk/include/reactos/libs/zlib)
+target_link_libraries(uxtheme zlib)
 add_importlibs(uxtheme user32 gdi32 advapi32 msvcrt kernel32 ntdll)
 add_dependencies(uxtheme psdk)
 add_cd_file(TARGET uxtheme DESTINATION reactos/system32 FOR all)
