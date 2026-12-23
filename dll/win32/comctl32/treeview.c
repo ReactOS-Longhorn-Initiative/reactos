@@ -128,6 +128,9 @@ typedef struct tagTREEVIEW_INFO
   WCHAR szSearchParam[ MAX_PATH ];
 #ifdef __REACTOS__
   DWORD         dwExStyle;      /* TVS_EX_* styles */
+  BOOL          bComposited;    /* paints through a buffer that keeps its alpha on a composited desktop */
+  BOOL          bCompositedOpaque; /* the whole buffer is made opaque, not only the background */
+  BOOL          bBufferedPaintInit;
   HTREEITEM     hotGlyphItem;   /* item whose expando button is under the cursor */
   BOOL          bMouseTracked;  /* a WM_MOUSELEAVE request is pending */
   BOOL          bMouseInside;   /* cursor is over the client area */
@@ -2347,7 +2350,7 @@ TREEVIEW_SetBkColor(TREEVIEW_INFO *infoPtr, COLORREF newColor)
 
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
 /**
- * @brief Takes the background and line colors from the theme, as Windows does on open and theme change.
+ * @brief Takes the background and line colors and the composition flags from the theme, as Windows does on open and theme change.
  */
 static VOID
 TREEVIEW_LoadThemeColors(
@@ -2355,6 +2358,18 @@ TREEVIEW_LoadThemeColors(
     _In_opt_ HTHEME theme)
 {
     COLORREF clr;
+
+    infoPtr->bComposited = FALSE;
+    infoPtr->bCompositedOpaque = FALSE;
+    if (theme)
+    {
+        GetThemeBool(theme, 0, 0, TMT_COMPOSITED, &infoPtr->bComposited);
+        GetThemeBool(theme, 0, 0, TMT_COMPOSITEDOPAQUE, &infoPtr->bCompositedOpaque);
+        if (infoPtr->bCompositedOpaque)
+            infoPtr->bComposited = TRUE;
+    }
+    if (infoPtr->bComposited)
+        infoPtr->bComposited = IsCompositionActive();
 
     if (!theme)
     {
@@ -3802,6 +3817,61 @@ TREEVIEW_ResetImageStateIndex(TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
     }
 }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/**
+ * @brief Paints into a 32 bit buffer so GDI text and icons do not leave holes in a composited window.
+ */
+static LRESULT
+TREEVIEW_PaintComposited(
+    _Inout_ TREEVIEW_INFO *infoPtr,
+    _In_opt_ HDC hdcRef)
+{
+    PAINTSTRUCT ps;
+    BP_PAINTPARAMS params;
+    HPAINTBUFFER hBuffer;
+    HDC hdc, hdcBuffer;
+    RECT rc;
+
+    if (hdcRef)
+    {
+        hdc = hdcRef;
+        GetClipBox(hdc, &rc);
+    }
+    else
+    {
+        hdc = BeginPaint(infoPtr->hwnd, &ps);
+        rc = ps.rcPaint;
+    }
+
+    if (!infoPtr->bBufferedPaintInit)
+        infoPtr->bBufferedPaintInit = SUCCEEDED(BufferedPaintInit());
+
+    ZeroMemory(&params, sizeof(params));
+    params.cbSize = sizeof(params);
+    params.dwFlags = BPPF_ERASE;
+    hBuffer = BeginBufferedPaint(hdc, &rc, BPBF_TOPDOWNDIB, &params, &hdcBuffer);
+    if (!hBuffer)
+        hdcBuffer = hdc;
+
+    TREEVIEW_FillBkgnd(infoPtr, hdcBuffer, &rc);
+    if (hBuffer && !infoPtr->bCompositedOpaque)
+        BufferedPaintSetAlpha(hBuffer, &rc, 255);
+    if (infoPtr->bRedraw)
+        TREEVIEW_Refresh(infoPtr, hdcBuffer, &rc);
+
+    if (hBuffer)
+    {
+        if (infoPtr->bCompositedOpaque)
+            BufferedPaintSetAlpha(hBuffer, NULL, 255);
+        EndBufferedPaint(hBuffer, TRUE);
+    }
+
+    if (!hdcRef)
+        EndPaint(infoPtr->hwnd, &ps);
+    return 0;
+}
+#endif
+
 static LRESULT
 TREEVIEW_Paint(TREEVIEW_INFO *infoPtr, HDC hdc_ref)
 {
@@ -3821,6 +3891,11 @@ TREEVIEW_Paint(TREEVIEW_INFO *infoPtr, HDC hdc_ref)
         TREEVIEW_UpdateScrollBars(infoPtr);
         TREEVIEW_Invalidate(infoPtr, NULL);
     }
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if (infoPtr->bComposited)
+        return TREEVIEW_PaintComposited(infoPtr, hdc_ref);
+#endif
 
     if (hdc_ref)
     {
@@ -6277,6 +6352,10 @@ TREEVIEW_Destroy(TREEVIEW_INFO *infoPtr)
 		       (DWORD_PTR)infoPtr->wpEditOrig);
 
     COMCTL32_CloseThemeForWindow (infoPtr->hwnd);
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if (infoPtr->bBufferedPaintInit)
+        BufferedPaintUnInit();
+#endif
 
     /* Deassociate treeview from the window before doing anything drastic. */
     SetWindowLongPtrW(infoPtr->hwnd, 0, 0);

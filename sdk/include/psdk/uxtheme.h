@@ -77,6 +77,10 @@ typedef struct _BP_PAINTPARAMS
 	const BLENDFUNCTION *pBlendFunction;
 } BP_PAINTPARAMS, *PBP_PAINTPARAMS;
 
+#define BPPF_ERASE      0x0001
+#define BPPF_NOCLIP     0x0002
+#define BPPF_NONCLIENT  0x0004
+
 typedef enum PROPERTYORIGIN {
     PO_STATE = 0,
     PO_PART = 1,
