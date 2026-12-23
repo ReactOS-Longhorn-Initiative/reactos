@@ -1,0 +1,308 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <array>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/wrap_iterator.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
+
+namespace std
+{
+    template <class _Ty, size_t _Size>
+    struct array
+    {
+        using value_type = _Ty;
+        using pointer = _Ty *;
+        using const_pointer = const _Ty *;
+        using reference = _Ty &;
+        using const_reference = const _Ty &;
+        using size_type = size_t;
+        using difference_type = ptrdiff_t;
+        using iterator = _Rt_wrap_iterator<_Ty, array>;
+        using const_iterator = _Rt_wrap_iterator<const _Ty, array>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+        constexpr void
+        fill(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Elems[_Index] = _Value;
+        }
+
+        constexpr void
+        swap(
+            array &_Other) noexcept(is_nothrow_swappable_v<_Ty>)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+            {
+                using std::swap;
+                swap(_Elems[_Index], _Other._Elems[_Index]);
+            }
+        }
+
+        _RTCPP_NODISCARD constexpr iterator begin() noexcept { return iterator(_Elems); }
+        _RTCPP_NODISCARD constexpr const_iterator begin() const noexcept { return const_iterator(_Elems); }
+        _RTCPP_NODISCARD constexpr iterator end() noexcept { return iterator(_Elems + _Size); }
+        _RTCPP_NODISCARD constexpr const_iterator end() const noexcept { return const_iterator(_Elems + _Size); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD constexpr const_iterator cend() const noexcept { return end(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crend() const noexcept { return rend(); }
+
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return false; }
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return _Size; }
+        _RTCPP_NODISCARD constexpr size_type max_size() const noexcept { return _Size; }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            size_type _Index) noexcept
+        {
+            _RTCPP_ASSERT(_Index < _Size, "array index out of range");
+            return _Elems[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        operator[](
+            size_type _Index) const noexcept
+        {
+            _RTCPP_ASSERT(_Index < _Size, "array index out of range");
+            return _Elems[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        at(
+            size_type _Index)
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("array::at");
+            return _Elems[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        at(
+            size_type _Index) const
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("array::at");
+            return _Elems[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference front() noexcept { return _Elems[0]; }
+        _RTCPP_NODISCARD constexpr const_reference front() const noexcept { return _Elems[0]; }
+        _RTCPP_NODISCARD constexpr reference back() noexcept { return _Elems[_Size - 1]; }
+        _RTCPP_NODISCARD constexpr const_reference back() const noexcept { return _Elems[_Size - 1]; }
+        _RTCPP_NODISCARD constexpr _Ty *data() noexcept { return _Elems; }
+        _RTCPP_NODISCARD constexpr const _Ty *data() const noexcept { return _Elems; }
+
+        /* Public, so array stays an aggregate */
+        _Ty _Elems[_Size];
+    };
+
+    /* Zero-size array: no elements, but still a distinct object with valid begin() == end() */
+    template <class _Ty>
+    struct array<_Ty, 0>
+    {
+        using value_type = _Ty;
+        using pointer = _Ty *;
+        using const_pointer = const _Ty *;
+        using reference = _Ty &;
+        using const_reference = const _Ty &;
+        using size_type = size_t;
+        using difference_type = ptrdiff_t;
+        using iterator = _Rt_wrap_iterator<_Ty, array>;
+        using const_iterator = _Rt_wrap_iterator<const _Ty, array>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+        constexpr void fill(const _Ty &) {}
+        constexpr void swap(array &) noexcept {}
+
+        _RTCPP_NODISCARD constexpr iterator begin() noexcept { return iterator(); }
+        _RTCPP_NODISCARD constexpr const_iterator begin() const noexcept { return const_iterator(); }
+        _RTCPP_NODISCARD constexpr iterator end() noexcept { return iterator(); }
+        _RTCPP_NODISCARD constexpr const_iterator end() const noexcept { return const_iterator(); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD constexpr const_iterator cend() const noexcept { return end(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crend() const noexcept { return rend(); }
+
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return true; }
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return 0; }
+        _RTCPP_NODISCARD constexpr size_type max_size() const noexcept { return 0; }
+
+        _RTCPP_NODISCARD constexpr reference operator[](size_type) noexcept { return *data(); }
+        _RTCPP_NODISCARD constexpr const_reference operator[](size_type) const noexcept { return *data(); }
+
+        _RTCPP_NODISCARD reference
+        at(
+            size_type)
+        {
+            _Rt_throw_out_of_range("array::at");
+        }
+
+        _RTCPP_NODISCARD const_reference
+        at(
+            size_type) const
+        {
+            _Rt_throw_out_of_range("array::at");
+        }
+
+        _RTCPP_NODISCARD constexpr reference front() noexcept { return *data(); }
+        _RTCPP_NODISCARD constexpr const_reference front() const noexcept { return *data(); }
+        _RTCPP_NODISCARD constexpr reference back() noexcept { return *data(); }
+        _RTCPP_NODISCARD constexpr const_reference back() const noexcept { return *data(); }
+        _RTCPP_NODISCARD constexpr _Ty *data() noexcept { return nullptr; }
+        _RTCPP_NODISCARD constexpr const _Ty *data() const noexcept { return nullptr; }
+
+        struct _Empty
+        {
+        };
+        _Empty _Elems[1];
+    };
+
+    template <class _Ty, class... _Rest>
+        requires(is_same_v<_Ty, _Rest> && ...)
+    array(_Ty, _Rest...) -> array<_Ty, 1 + sizeof...(_Rest)>;
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const array<_Ty, _Size> &_Left,
+        const array<_Ty, _Size> &_Right)
+    {
+        for (size_t _Index = 0; _Index < _Size; ++_Index)
+        {
+            if (!(_Left[_Index] == _Right[_Index]))
+                return false;
+        }
+        return true;
+    }
+
+    template <class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr _Rt_synth_three_way_result<_Ty>
+    operator<=>(
+        const array<_Ty, _Size> &_Left,
+        const array<_Ty, _Size> &_Right)
+    {
+        for (size_t _Index = 0; _Index < _Size; ++_Index)
+        {
+            if (auto _Order = _Rt_synth_three_way(_Left[_Index], _Right[_Index]); _Order != 0)
+                return _Order;
+        }
+        return strong_ordering::equal;
+    }
+
+    template <class _Ty, size_t _Size>
+        requires(_Size == 0 || is_swappable_v<_Ty>)
+    constexpr void
+    swap(
+        array<_Ty, _Size> &_Left,
+        array<_Ty, _Size> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, size_t _Size, size_t... _Indices>
+    constexpr array<remove_cv_t<_Ty>, _Size>
+    _Rt_to_array_copy(
+        _Ty (&_Source)[_Size],
+        index_sequence<_Indices...>)
+    {
+        return { { _Source[_Indices]... } };
+    }
+
+    template <class _Ty, size_t _Size, size_t... _Indices>
+    constexpr array<remove_cv_t<_Ty>, _Size>
+    _Rt_to_array_move(
+        _Ty (&&_Source)[_Size],
+        index_sequence<_Indices...>)
+    {
+        return { { std::move(_Source[_Indices])... } };
+    }
+
+    template <class _Ty, size_t _Size>
+        requires(!is_array_v<_Ty> && is_constructible_v<_Ty, _Ty &>)
+    _RTCPP_NODISCARD constexpr array<remove_cv_t<_Ty>, _Size>
+    to_array(
+        _Ty (&_Source)[_Size])
+    {
+        return _Rt_to_array_copy(_Source, make_index_sequence<_Size>());
+    }
+
+    template <class _Ty, size_t _Size>
+        requires(!is_array_v<_Ty> && is_move_constructible_v<_Ty>)
+    _RTCPP_NODISCARD constexpr array<remove_cv_t<_Ty>, _Size>
+    to_array(
+        _Ty (&&_Source)[_Size])
+    {
+        return _Rt_to_array_move(std::move(_Source), make_index_sequence<_Size>());
+    }
+
+    template <class _Ty, size_t _Size>
+    struct tuple_size<array<_Ty, _Size>> : integral_constant<size_t, _Size>
+    {
+    };
+
+    template <size_t _Index, class _Ty, size_t _Size>
+    struct tuple_element<_Index, array<_Ty, _Size>>
+    {
+        static_assert(_Index < _Size, "array index out of bounds");
+        using type = _Ty;
+    };
+
+    template <size_t _Index, class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr _Ty &
+    get(
+        array<_Ty, _Size> &_Values) noexcept
+    {
+        static_assert(_Index < _Size, "array index out of bounds");
+        return _Values._Elems[_Index];
+    }
+
+    template <size_t _Index, class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr _Ty &&
+    get(
+        array<_Ty, _Size> &&_Values) noexcept
+    {
+        static_assert(_Index < _Size, "array index out of bounds");
+        return std::move(_Values._Elems[_Index]);
+    }
+
+    template <size_t _Index, class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr const _Ty &
+    get(
+        const array<_Ty, _Size> &_Values) noexcept
+    {
+        static_assert(_Index < _Size, "array index out of bounds");
+        return _Values._Elems[_Index];
+    }
+
+    template <size_t _Index, class _Ty, size_t _Size>
+    _RTCPP_NODISCARD constexpr const _Ty &&
+    get(
+        const array<_Ty, _Size> &&_Values) noexcept
+    {
+        static_assert(_Index < _Size, "array index out of bounds");
+        return std::move(_Values._Elems[_Index]);
+    }
+}

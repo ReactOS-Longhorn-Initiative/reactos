@@ -1,0 +1,409 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <stop_token>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/sync.h>
+#include <rtcpp/throw.h>
+#include <atomic>
+#include <new>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    /* A registered callback; request_stop runs _Run in the requesting thread */
+    struct _Rt_stop_callback_node
+    {
+        void (*_Run)(_Rt_stop_callback_node *) noexcept;
+        _Rt_stop_callback_node *_Prev = nullptr;
+        _Rt_stop_callback_node *_Next = nullptr;
+        bool _Registered = false;
+    };
+
+    /*
+     * Shared stop state. _References counts every token, source and callback that points here;
+     * _Sources counts stop_source owners only, which stop_possible() needs.
+     */
+    class _Rt_stop_state
+    {
+    public:
+        _Rt_stop_state() noexcept = default;
+        _Rt_stop_state(const _Rt_stop_state &) = delete;
+        _Rt_stop_state &operator=(const _Rt_stop_state &) = delete;
+
+        void _Add_reference() noexcept { _References.fetch_add(1); }
+
+        void
+        _Release() noexcept
+        {
+            if (_References.fetch_sub(1) == 1)
+                delete this;
+        }
+
+        void _Add_source() noexcept { _Sources.fetch_add(1); }
+        void _Release_source() noexcept { _Sources.fetch_sub(1); }
+
+        _RTCPP_NODISCARD bool _Requested() const noexcept { return _Stop.load(memory_order::acquire); }
+        _RTCPP_NODISCARD bool _Possible() const noexcept { return _Requested() || _Sources.load() != 0; }
+
+        bool
+        _Request_stop() noexcept
+        {
+            _Rt_srw_lock(&_Lock);
+            if (_Stop.load(memory_order::relaxed))
+            {
+                _Rt_srw_unlock(&_Lock);
+                return false;
+            }
+            _Stop.store(true);
+            _Requester = _Rt_current_thread_id();
+
+            /* Each callback runs with the lock dropped; a racing destructor finds it gone from the list */
+            while (_Head)
+            {
+                _Rt_stop_callback_node *_Node = _Head;
+
+                _Unlink(_Node);
+                _Running.store(_Node);
+                _Rt_srw_unlock(&_Lock);
+
+                _Node->_Run(_Node);
+
+                _Rt_srw_lock(&_Lock);
+                _Running.store(nullptr);
+                _Running.notify_all();
+            }
+            _Rt_srw_unlock(&_Lock);
+            return true;
+        }
+
+        /* Returns false when stop was already requested; the caller then runs the callback itself */
+        bool
+        _Register(
+            _Rt_stop_callback_node *_Node) noexcept
+        {
+            _Rt_srw_lock(&_Lock);
+            if (_Stop.load(memory_order::relaxed))
+            {
+                _Rt_srw_unlock(&_Lock);
+                return false;
+            }
+
+            _Node->_Prev = nullptr;
+            _Node->_Next = _Head;
+            if (_Head)
+                _Head->_Prev = _Node;
+            _Head = _Node;
+            _Node->_Registered = true;
+            _Rt_srw_unlock(&_Lock);
+            return true;
+        }
+
+        /* Waits out a run of this callback on another thread; a callback destroying itself does not wait */
+        void
+        _Deregister(
+            _Rt_stop_callback_node *_Node) noexcept
+        {
+            _Rt_srw_lock(&_Lock);
+            if (_Node->_Registered)
+            {
+                _Unlink(_Node);
+                _Rt_srw_unlock(&_Lock);
+                return;
+            }
+
+            const bool _Self = _Requester == _Rt_current_thread_id();
+            _Rt_srw_unlock(&_Lock);
+
+            if (_Self)
+                return;
+            while (_Running.load() == _Node)
+                _Running.wait(_Node);
+        }
+
+    private:
+        void
+        _Unlink(
+            _Rt_stop_callback_node *_Node) noexcept
+        {
+            if (_Node->_Prev)
+                _Node->_Prev->_Next = _Node->_Next;
+            else
+                _Head = _Node->_Next;
+            if (_Node->_Next)
+                _Node->_Next->_Prev = _Node->_Prev;
+            _Node->_Prev = nullptr;
+            _Node->_Next = nullptr;
+            _Node->_Registered = false;
+        }
+
+        atomic<unsigned long> _References{1};
+        atomic<unsigned long> _Sources{1};
+        atomic<bool> _Stop;
+        atomic<_Rt_stop_callback_node *> _Running;
+        _Rt_srw_storage _Lock;
+        _Rt_stop_callback_node *_Head = nullptr;
+        unsigned long _Requester = 0;
+    };
+
+    class stop_token
+    {
+    public:
+        stop_token() noexcept = default;
+
+        stop_token(
+            const stop_token &_Other) noexcept : _State(_Other._State)
+        {
+            if (_State)
+                _State->_Add_reference();
+        }
+
+        stop_token(
+            stop_token &&_Other) noexcept : _State(std::exchange(_Other._State, nullptr))
+        {
+        }
+
+        stop_token &
+        operator=(
+            const stop_token &_Other) noexcept
+        {
+            stop_token(_Other).swap(*this);
+            return *this;
+        }
+
+        stop_token &
+        operator=(
+            stop_token &&_Other) noexcept
+        {
+            stop_token(static_cast<stop_token &&>(_Other)).swap(*this);
+            return *this;
+        }
+
+        ~stop_token()
+        {
+            if (_State)
+                _State->_Release();
+        }
+
+        void
+        swap(
+            stop_token &_Other) noexcept
+        {
+            std::swap(_State, _Other._State);
+        }
+
+        _RTCPP_NODISCARD bool stop_requested() const noexcept { return _State && _State->_Requested(); }
+        _RTCPP_NODISCARD bool stop_possible() const noexcept { return _State && _State->_Possible(); }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const stop_token &_Left,
+            const stop_token &_Right) noexcept
+        {
+            return _Left._State == _Right._State;
+        }
+
+        friend void
+        swap(
+            stop_token &_Left,
+            stop_token &_Right) noexcept
+        {
+            _Left.swap(_Right);
+        }
+
+        _Rt_stop_state *_Rt_state() const noexcept { return _State; }
+
+    private:
+        friend class stop_source;
+
+        explicit stop_token(
+            _Rt_stop_state *_Shared) noexcept : _State(_Shared)
+        {
+            if (_State)
+                _State->_Add_reference();
+        }
+
+        _Rt_stop_state *_State = nullptr;
+    };
+
+    struct nostopstate_t
+    {
+        explicit nostopstate_t() = default;
+    };
+
+    inline constexpr nostopstate_t nostopstate{};
+
+    class stop_source
+    {
+    public:
+        stop_source() : _State(new _Rt_stop_state)
+        {
+        }
+
+        explicit stop_source(
+            nostopstate_t) noexcept
+        {
+        }
+
+        stop_source(
+            const stop_source &_Other) noexcept : _State(_Other._State)
+        {
+            if (_State)
+            {
+                _State->_Add_reference();
+                _State->_Add_source();
+            }
+        }
+
+        stop_source(
+            stop_source &&_Other) noexcept : _State(std::exchange(_Other._State, nullptr))
+        {
+        }
+
+        stop_source &
+        operator=(
+            const stop_source &_Other) noexcept
+        {
+            stop_source(_Other).swap(*this);
+            return *this;
+        }
+
+        stop_source &
+        operator=(
+            stop_source &&_Other) noexcept
+        {
+            stop_source(static_cast<stop_source &&>(_Other)).swap(*this);
+            return *this;
+        }
+
+        ~stop_source()
+        {
+            if (_State)
+            {
+                _State->_Release_source();
+                _State->_Release();
+            }
+        }
+
+        void
+        swap(
+            stop_source &_Other) noexcept
+        {
+            std::swap(_State, _Other._State);
+        }
+
+        _RTCPP_NODISCARD stop_token get_token() const noexcept { return stop_token(_State); }
+        _RTCPP_NODISCARD bool stop_possible() const noexcept { return _State != nullptr; }
+        _RTCPP_NODISCARD bool stop_requested() const noexcept { return _State && _State->_Requested(); }
+        bool request_stop() noexcept { return _State && _State->_Request_stop(); }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const stop_source &_Left,
+            const stop_source &_Right) noexcept
+        {
+            return _Left._State == _Right._State;
+        }
+
+        friend void
+        swap(
+            stop_source &_Left,
+            stop_source &_Right) noexcept
+        {
+            _Left.swap(_Right);
+        }
+
+    private:
+        _Rt_stop_state *_State = nullptr;
+    };
+
+    template <class _Callback>
+    class stop_callback : private _Rt_stop_callback_node
+    {
+        static_assert(is_invocable_v<_Callback> && is_destructible_v<_Callback>, "stop_callback needs an invocable, destructible callback");
+
+    public:
+        using callback_type = _Callback;
+
+        template <class _Init>
+            requires is_constructible_v<_Callback, _Init>
+        explicit stop_callback(
+            const stop_token &_Token,
+            _Init &&_Fn) noexcept(is_nothrow_constructible_v<_Callback, _Init>)
+            : _Rt_stop_callback_node{&stop_callback::_Invoke}, _Target(static_cast<_Init &&>(_Fn))
+        {
+            _Attach(_Token._Rt_state());
+        }
+
+        template <class _Init>
+            requires is_constructible_v<_Callback, _Init>
+        explicit stop_callback(
+            stop_token &&_Token,
+            _Init &&_Fn) noexcept(is_nothrow_constructible_v<_Callback, _Init>)
+            : _Rt_stop_callback_node{&stop_callback::_Invoke}, _Target(static_cast<_Init &&>(_Fn))
+        {
+            _Attach(_Token._Rt_state());
+        }
+
+        ~stop_callback()
+        {
+            if (_State)
+            {
+                _State->_Deregister(this);
+                _State->_Release();
+            }
+        }
+
+        stop_callback(const stop_callback &) = delete;
+        stop_callback(stop_callback &&) = delete;
+        stop_callback &operator=(const stop_callback &) = delete;
+        stop_callback &operator=(stop_callback &&) = delete;
+
+    private:
+        static void
+        _Invoke(
+            _Rt_stop_callback_node *_Node) noexcept
+        {
+            std::forward<_Callback>(static_cast<stop_callback *>(_Node)->_Target)();
+        }
+
+        void
+        _Attach(
+            _Rt_stop_state *_Shared) noexcept
+        {
+            if (!_Shared)
+                return;
+
+            if (_Shared->_Requested())
+            {
+                std::forward<_Callback>(_Target)();
+                return;
+            }
+            if (!_Shared->_Possible())
+                return;
+
+            _Shared->_Add_reference();
+            if (_Shared->_Register(this))
+            {
+                _State = _Shared;
+                return;
+            }
+
+            /* Stop arrived between the check and the registration */
+            _Shared->_Release();
+            std::forward<_Callback>(_Target)();
+        }
+
+        _Callback _Target;
+        _Rt_stop_state *_State = nullptr;
+    };
+
+    template <class _Callback>
+    stop_callback(stop_token, _Callback) -> stop_callback<_Callback>;
+}

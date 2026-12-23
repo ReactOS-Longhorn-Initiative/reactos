@@ -1,0 +1,504 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <iomanip>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <ctime>
+#include <ios>
+#include <istream>
+#include <locale>
+#include <ostream>
+#include <string>
+#include <string_view>
+
+namespace std
+{
+    struct _Rt_flags_manip
+    {
+        ios_base::fmtflags _Mask;
+        bool _Set;
+    };
+
+    _RTCPP_NODISCARD inline _Rt_flags_manip
+    resetiosflags(
+        ios_base::fmtflags _Mask)
+    {
+        return { _Mask, false };
+    }
+
+    _RTCPP_NODISCARD inline _Rt_flags_manip
+    setiosflags(
+        ios_base::fmtflags _Mask)
+    {
+        return { _Mask, true };
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_flags_manip _Manip)
+    {
+        if (_Manip._Set)
+            _Stream.setf(_Manip._Mask);
+        else
+            _Stream.setf(ios_base::fmtflags(0), _Manip._Mask);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Rt_flags_manip _Manip)
+    {
+        if (_Manip._Set)
+            _Stream.setf(_Manip._Mask);
+        else
+            _Stream.setf(ios_base::fmtflags(0), _Manip._Mask);
+        return _Stream;
+    }
+
+    struct _Rt_base_manip
+    {
+        int _Base;
+    };
+
+    _RTCPP_NODISCARD inline _Rt_base_manip
+    setbase(
+        int _Base)
+    {
+        return { _Base };
+    }
+
+    inline void
+    _Rt_apply_base(
+        ios_base &_Stream,
+        int _Base)
+    {
+        _Stream.setf(_Base == 8 ? ios_base::oct : (_Base == 10 ? ios_base::dec : (_Base == 16 ? ios_base::hex : ios_base::fmtflags(0))),
+                     ios_base::basefield);
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_base_manip _Manip)
+    {
+        _Rt_apply_base(_Stream, _Manip._Base);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Rt_base_manip _Manip)
+    {
+        _Rt_apply_base(_Stream, _Manip._Base);
+        return _Stream;
+    }
+
+    template <class _Elem>
+    struct _Rt_fill_manip
+    {
+        _Elem _Fill;
+    };
+
+    template <class _Elem>
+    _RTCPP_NODISCARD _Rt_fill_manip<_Elem>
+    setfill(
+        _Elem _Fill)
+    {
+        return { _Fill };
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_fill_manip<_Elem> _Manip)
+    {
+        _Stream.fill(_Manip._Fill);
+        return _Stream;
+    }
+
+    struct _Rt_precision_manip
+    {
+        int _Precision;
+    };
+
+    _RTCPP_NODISCARD inline _Rt_precision_manip
+    setprecision(
+        int _Precision)
+    {
+        return { _Precision };
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_precision_manip _Manip)
+    {
+        _Stream.precision(_Manip._Precision);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Rt_precision_manip _Manip)
+    {
+        _Stream.precision(_Manip._Precision);
+        return _Stream;
+    }
+
+    struct _Rt_width_manip
+    {
+        int _Width;
+    };
+
+    _RTCPP_NODISCARD inline _Rt_width_manip
+    setw(
+        int _Width)
+    {
+        return { _Width };
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_width_manip _Manip)
+    {
+        _Stream.width(_Manip._Width);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Rt_width_manip _Manip)
+    {
+        _Stream.width(_Manip._Width);
+        return _Stream;
+    }
+
+    /* Money */
+
+    template <class _Money>
+    struct _Rt_get_money_manip
+    {
+        _Money *_Value;
+        bool _Intl;
+    };
+
+    template <class _Money>
+    _RTCPP_NODISCARD _Rt_get_money_manip<_Money>
+    get_money(
+        _Money &_Value,
+        bool _Intl = false)
+    {
+        return { &_Value, _Intl };
+    }
+
+    template <class _Elem, class _Traits, class _Money>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Rt_get_money_manip<_Money> _Manip)
+    {
+        using _Facet = money_get<_Elem, istreambuf_iterator<_Elem, _Traits>>;
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream);
+
+        if (_Ok)
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+
+            _RTCPP_TRY
+            {
+                use_facet<_Facet>(_Stream.getloc()).get(istreambuf_iterator<_Elem, _Traits>(_Stream), istreambuf_iterator<_Elem, _Traits>(),
+                                                        _Manip._Intl, _Stream, _Err, *_Manip._Value);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+            _Stream.setstate(_Err);
+        }
+        return _Stream;
+    }
+
+    template <class _Money>
+    struct _Rt_put_money_manip
+    {
+        const _Money *_Value;
+        bool _Intl;
+    };
+
+    template <class _Money>
+    _RTCPP_NODISCARD _Rt_put_money_manip<_Money>
+    put_money(
+        const _Money &_Value,
+        bool _Intl = false)
+    {
+        return { &_Value, _Intl };
+    }
+
+    template <class _Elem, class _Traits, class _Money>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_put_money_manip<_Money> _Manip)
+    {
+        using _Facet = money_put<_Elem, ostreambuf_iterator<_Elem, _Traits>>;
+        const typename basic_ostream<_Elem, _Traits>::sentry _Ok(_Stream);
+
+        if (_Ok)
+        {
+            _RTCPP_TRY
+            {
+                if (use_facet<_Facet>(_Stream.getloc())
+                        .put(ostreambuf_iterator<_Elem, _Traits>(_Stream), _Manip._Intl, _Stream, _Stream.fill(), *_Manip._Value)
+                        .failed())
+                {
+                    _Stream.setstate(ios_base::badbit);
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+        }
+        return _Stream;
+    }
+
+    /* Time */
+
+    template <class _Elem>
+    struct _Rt_get_time_manip
+    {
+        tm *_Time;
+        const _Elem *_Fmt;
+    };
+
+    template <class _Elem>
+    _RTCPP_NODISCARD _Rt_get_time_manip<_Elem>
+    get_time(
+        tm *_Time,
+        const _Elem *_Fmt)
+    {
+        return { _Time, _Fmt };
+    }
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Rt_get_time_manip<_Elem> _Manip)
+    {
+        using _Facet = time_get<_Elem, istreambuf_iterator<_Elem, _Traits>>;
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream);
+
+        if (_Ok)
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+
+            _RTCPP_TRY
+            {
+                use_facet<_Facet>(_Stream.getloc()).get(istreambuf_iterator<_Elem, _Traits>(_Stream), istreambuf_iterator<_Elem, _Traits>(), _Stream,
+                                                        _Err, _Manip._Time, _Manip._Fmt, _Manip._Fmt + _Traits::length(_Manip._Fmt));
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+            _Stream.setstate(_Err);
+        }
+        return _Stream;
+    }
+
+    template <class _Elem>
+    struct _Rt_put_time_manip
+    {
+        const tm *_Time;
+        const _Elem *_Fmt;
+    };
+
+    template <class _Elem>
+    _RTCPP_NODISCARD _Rt_put_time_manip<_Elem>
+    put_time(
+        const tm *_Time,
+        const _Elem *_Fmt)
+    {
+        return { _Time, _Fmt };
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        _Rt_put_time_manip<_Elem> _Manip)
+    {
+        using _Facet = time_put<_Elem, ostreambuf_iterator<_Elem, _Traits>>;
+        const typename basic_ostream<_Elem, _Traits>::sentry _Ok(_Stream);
+
+        if (_Ok)
+        {
+            _RTCPP_TRY
+            {
+                if (use_facet<_Facet>(_Stream.getloc())
+                        .put(ostreambuf_iterator<_Elem, _Traits>(_Stream), _Stream, _Stream.fill(), _Manip._Time, _Manip._Fmt,
+                             _Manip._Fmt + _Traits::length(_Manip._Fmt))
+                        .failed())
+                {
+                    _Stream.setstate(ios_base::badbit);
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+        }
+        return _Stream;
+    }
+
+    /* quoted */
+
+    template <class _Elem, class _Traits>
+    struct _Rt_quoted_out
+    {
+        basic_string_view<_Elem, _Traits> _Text;
+        _Elem _Delim;
+        _Elem _Escape;
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    struct _Rt_quoted_in
+    {
+        basic_string<_Elem, _Traits, _Alloc> *_Text;
+        _Elem _Delim;
+        _Elem _Escape;
+    };
+
+    template <class _Elem>
+    _RTCPP_NODISCARD _Rt_quoted_out<_Elem, char_traits<_Elem>>
+    quoted(
+        const _Elem *_Text,
+        _Elem _Delim = _Elem('"'),
+        _Elem _Escape = _Elem('\\'))
+    {
+        return { basic_string_view<_Elem, char_traits<_Elem>>(_Text), _Delim, _Escape };
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD _Rt_quoted_out<_Elem, _Traits>
+    quoted(
+        const basic_string<_Elem, _Traits, _Alloc> &_Text,
+        _Elem _Delim = _Elem('"'),
+        _Elem _Escape = _Elem('\\'))
+    {
+        return { basic_string_view<_Elem, _Traits>(_Text.data(), _Text.size()), _Delim, _Escape };
+    }
+
+    template <class _Elem, class _Traits>
+    _RTCPP_NODISCARD _Rt_quoted_out<_Elem, _Traits>
+    quoted(
+        basic_string_view<_Elem, _Traits> _Text,
+        _Elem _Delim = _Elem('"'),
+        _Elem _Escape = _Elem('\\'))
+    {
+        return { _Text, _Delim, _Escape };
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD _Rt_quoted_in<_Elem, _Traits, _Alloc>
+    quoted(
+        basic_string<_Elem, _Traits, _Alloc> &_Text,
+        _Elem _Delim = _Elem('"'),
+        _Elem _Escape = _Elem('\\'))
+    {
+        return { &_Text, _Delim, _Escape };
+    }
+
+    template <class _Elem, class _Traits, class _Text_traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const _Rt_quoted_out<_Elem, _Text_traits> &_Manip)
+    {
+        static_assert(is_same_v<_Traits, _Text_traits>, "quoted text must use the stream's traits");
+        basic_string<_Elem, _Traits> _Quoted;
+
+        _Quoted.push_back(_Manip._Delim);
+        for (_Elem _Char : _Manip._Text)
+        {
+            if (_Traits::eq(_Char, _Manip._Delim) || _Traits::eq(_Char, _Manip._Escape))
+                _Quoted.push_back(_Manip._Escape);
+            _Quoted.push_back(_Char);
+        }
+        _Quoted.push_back(_Manip._Delim);
+        return _Stream << _Quoted;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const _Rt_quoted_in<_Elem, _Traits, _Alloc> &_Manip)
+    {
+        return _Stream << _Rt_quoted_out<_Elem, _Traits>{ basic_string_view<_Elem, _Traits>(_Manip._Text->data(), _Manip._Text->size()),
+                                                          _Manip._Delim, _Manip._Escape };
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        const _Rt_quoted_in<_Elem, _Traits, _Alloc> &_Manip)
+    {
+        _Elem _First;
+
+        if (!(_Stream >> _First))
+            return _Stream;
+        if (!_Traits::eq(_First, _Manip._Delim))
+        {
+            _Stream.unget();
+            return _Stream >> *_Manip._Text;
+        }
+
+        /* Read to the closing delimiter with whitespace kept; the escape takes the next character as is */
+        const ios_base::fmtflags _Saved = _Stream.flags();
+        _Stream.unsetf(ios_base::skipws);
+        _Manip._Text->clear();
+
+        for (;;)
+        {
+            _Elem _Char;
+            if (!(_Stream >> _Char))
+                break;
+            if (_Traits::eq(_Char, _Manip._Escape))
+            {
+                if (!(_Stream >> _Char))
+                    break;
+            }
+            else if (_Traits::eq(_Char, _Manip._Delim))
+            {
+                break;
+            }
+            _Manip._Text->push_back(_Char);
+        }
+
+        _Stream.flags(_Saved);
+        return _Stream;
+    }
+}

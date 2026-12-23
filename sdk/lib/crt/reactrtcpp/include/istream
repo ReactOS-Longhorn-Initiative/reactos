@@ -1,0 +1,1123 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <istream>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/locale_num.h>
+#include <ios>
+#include <iterator>
+#include <limits>
+#include <ostream>
+#include <string>
+#include <type_traits>
+
+namespace std
+{
+    template <class _Elem, class _Traits>
+    class basic_istream : virtual public basic_ios<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        explicit basic_istream(
+            basic_streambuf<_Elem, _Traits> *_Buffer) : _Count(0)
+        {
+            this->init(_Buffer);
+        }
+
+        ~basic_istream() override = default;
+
+        class sentry
+        {
+        public:
+            explicit sentry(
+                basic_istream &_Stream,
+                bool _No_skip = false) : _Ok(false)
+            {
+                if (_Stream.good())
+                {
+                    if (_Stream.tie())
+                        _Stream.tie()->flush();
+
+                    if (!_No_skip && (_Stream.flags() & ios_base::skipws))
+                    {
+                        const ctype<_Elem> &_Ctype = _Stream._Rt_ctype();
+                        basic_streambuf<_Elem, _Traits> *const _Buffer = _Stream.rdbuf();
+                        int_type _Char = _Buffer->sgetc();
+
+                        while (!_Traits::eq_int_type(_Char, _Traits::eof()) && _Ctype.is(ctype_base::space, _Traits::to_char_type(_Char)))
+                            _Char = _Buffer->snextc();
+                        if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                            _Stream.setstate(ios_base::failbit | ios_base::eofbit);
+                    }
+                }
+
+                if (_Stream.good())
+                    _Ok = true;
+                else
+                    _Stream.setstate(ios_base::failbit);
+            }
+
+            explicit operator bool() const { return _Ok; }
+
+            sentry(const sentry &) = delete;
+            sentry &operator=(const sentry &) = delete;
+
+        private:
+            bool _Ok;
+        };
+
+        basic_istream &
+        operator>>(
+            basic_istream &(*_Manip)(basic_istream &))
+        {
+            return _Manip(*this);
+        }
+
+        basic_istream &
+        operator>>(
+            basic_ios<_Elem, _Traits> &(*_Manip)(basic_ios<_Elem, _Traits> &))
+        {
+            _Manip(*this);
+            return *this;
+        }
+
+        basic_istream &
+        operator>>(
+            ios_base &(*_Manip)(ios_base &))
+        {
+            _Manip(*this);
+            return *this;
+        }
+
+        basic_istream &
+        operator>>(
+            bool &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            short &_Value)
+        {
+            long _Wide = 0;
+
+            _Rt_get_number(_Wide);
+            if (_Wide < SHRT_MIN)
+            {
+                _Value = SHRT_MIN;
+                this->setstate(ios_base::failbit);
+            }
+            else if (_Wide > SHRT_MAX)
+            {
+                _Value = SHRT_MAX;
+                this->setstate(ios_base::failbit);
+            }
+            else
+            {
+                _Value = static_cast<short>(_Wide);
+            }
+            return *this;
+        }
+
+        basic_istream &
+        operator>>(
+            unsigned short &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            int &_Value)
+        {
+            long _Wide = 0;
+
+            _Rt_get_number(_Wide);
+            if (_Wide < INT_MIN)
+            {
+                _Value = INT_MIN;
+                this->setstate(ios_base::failbit);
+            }
+            else if (_Wide > INT_MAX)
+            {
+                _Value = INT_MAX;
+                this->setstate(ios_base::failbit);
+            }
+            else
+            {
+                _Value = static_cast<int>(_Wide);
+            }
+            return *this;
+        }
+
+        basic_istream &
+        operator>>(
+            unsigned int &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            long &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            unsigned long &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            long long &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            unsigned long long &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            float &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            double &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            long double &_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            void *&_Value)
+        {
+            return _Rt_get_number(_Value);
+        }
+
+        basic_istream &
+        operator>>(
+            basic_streambuf<_Elem, _Traits> *_Dest)
+        {
+            _Count = 0;
+            if (!_Dest)
+            {
+                this->setstate(ios_base::failbit);
+                return *this;
+            }
+
+            const sentry _Ok(*this, true);
+            if (!_Ok)
+                return *this;
+
+            ios_base::iostate _Err = ios_base::goodbit;
+            _RTCPP_TRY
+            {
+                for (;;)
+                {
+                    const int_type _Char = this->rdbuf()->sgetc();
+
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                    {
+                        _Err |= ios_base::eofbit;
+                        break;
+                    }
+
+                    int_type _Put;
+                    _RTCPP_TRY
+                    {
+                        _Put = _Dest->sputc(_Traits::to_char_type(_Char));
+                    }
+                    _RTCPP_CATCH_ALL
+                    {
+                        break;
+                    }
+                    if (_Traits::eq_int_type(_Put, _Traits::eof()))
+                        break;
+                    ++_Count;
+                    this->rdbuf()->sbumpc();
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                this->_Rt_set_state(this->rdstate() | ios_base::failbit, true);
+            }
+
+            if (_Count == 0)
+                _Err |= ios_base::failbit;
+            this->setstate(_Err);
+            return *this;
+        }
+
+        _RTCPP_NODISCARD streamsize gcount() const { return _Count; }
+
+        int_type
+        get()
+        {
+            int_type _Char = _Traits::eof();
+            ios_base::iostate _Err = ios_base::goodbit;
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    _Char = this->rdbuf()->sbumpc();
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        _Err |= ios_base::eofbit | ios_base::failbit;
+                    else
+                        _Count = 1;
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            this->setstate(_Err);
+            return _Char;
+        }
+
+        basic_istream &
+        get(
+            char_type &_Char)
+        {
+            const int_type _Value = get();
+
+            if (!_Traits::eq_int_type(_Value, _Traits::eof()))
+                _Char = _Traits::to_char_type(_Value);
+            return *this;
+        }
+
+        basic_istream &
+        get(
+            char_type *_Text,
+            streamsize _Size,
+            char_type _Delim)
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok && _Size > 0)
+            {
+                _RTCPP_TRY
+                {
+                    basic_streambuf<_Elem, _Traits> *const _Buffer = this->rdbuf();
+                    int_type _Char = _Buffer->sgetc();
+
+                    for (; _Count < _Size - 1; _Char = _Buffer->snextc())
+                    {
+                        if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        {
+                            _Err |= ios_base::eofbit;
+                            break;
+                        }
+                        if (_Traits::eq(_Traits::to_char_type(_Char), _Delim))
+                            break;
+                        _Text[_Count++] = _Traits::to_char_type(_Char);
+                    }
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    if (_Size > 0)
+                        _Text[_Count] = char_type();
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+
+            if (_Size > 0)
+                _Text[_Count] = char_type();
+            if (_Count == 0)
+                _Err |= ios_base::failbit;
+            this->setstate(_Err);
+            return *this;
+        }
+
+        basic_istream &
+        get(
+            char_type *_Text,
+            streamsize _Size)
+        {
+            return get(_Text, _Size, this->widen('\n'));
+        }
+
+        basic_istream &
+        get(
+            basic_streambuf<_Elem, _Traits> &_Dest,
+            char_type _Delim)
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    basic_streambuf<_Elem, _Traits> *const _Buffer = this->rdbuf();
+                    for (int_type _Char = _Buffer->sgetc();; _Char = _Buffer->snextc())
+                    {
+                        if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        {
+                            _Err |= ios_base::eofbit;
+                            break;
+                        }
+                        if (_Traits::eq(_Traits::to_char_type(_Char), _Delim))
+                            break;
+
+                        int_type _Put;
+                        _RTCPP_TRY
+                        {
+                            _Put = _Dest.sputc(_Traits::to_char_type(_Char));
+                        }
+                        _RTCPP_CATCH_ALL
+                        {
+                            break;
+                        }
+                        if (_Traits::eq_int_type(_Put, _Traits::eof()))
+                            break;
+                        ++_Count;
+                    }
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+
+            if (_Count == 0)
+                _Err |= ios_base::failbit;
+            this->setstate(_Err);
+            return *this;
+        }
+
+        basic_istream &
+        get(
+            basic_streambuf<_Elem, _Traits> &_Dest)
+        {
+            return get(_Dest, this->widen('\n'));
+        }
+
+        basic_istream &
+        getline(
+            char_type *_Text,
+            streamsize _Size,
+            char_type _Delim)
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+            const sentry _Ok(*this, true);
+            streamsize _Stored = 0;
+
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    basic_streambuf<_Elem, _Traits> *const _Buffer = this->rdbuf();
+                    int_type _Char = _Buffer->sgetc();
+
+                    for (;;)
+                    {
+                        if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        {
+                            _Err |= ios_base::eofbit;
+                            break;
+                        }
+                        if (_Traits::eq(_Traits::to_char_type(_Char), _Delim))
+                        {
+                            _Buffer->sbumpc();
+                            ++_Count;
+                            break;
+                        }
+                        if (_Size < 1 || _Stored >= _Size - 1)
+                        {
+                            _Err |= ios_base::failbit;
+                            break;
+                        }
+                        _Text[_Stored++] = _Traits::to_char_type(_Char);
+                        ++_Count;
+                        _Char = _Buffer->snextc();
+                    }
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    if (_Size > 0)
+                        _Text[_Stored] = char_type();
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+
+            if (_Size > 0)
+                _Text[_Stored] = char_type();
+            if (_Count == 0)
+                _Err |= ios_base::failbit;
+            this->setstate(_Err);
+            return *this;
+        }
+
+        basic_istream &
+        getline(
+            char_type *_Text,
+            streamsize _Size)
+        {
+            return getline(_Text, _Size, this->widen('\n'));
+        }
+
+        basic_istream &
+        ignore(
+            streamsize _Max = 1,
+            int_type _Delim = _Traits::eof())
+        {
+            ios_base::iostate _Err = ios_base::goodbit;
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok)
+            {
+                const bool _Unlimited = _Max == numeric_limits<streamsize>::max();
+
+                _RTCPP_TRY
+                {
+                    basic_streambuf<_Elem, _Traits> *const _Buffer = this->rdbuf();
+                    while (_Unlimited || _Count < _Max)
+                    {
+                        const int_type _Char = _Buffer->sbumpc();
+
+                        if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        {
+                            _Err |= ios_base::eofbit;
+                            break;
+                        }
+                        if (_Count < numeric_limits<streamsize>::max())
+                            ++_Count;
+                        if (_Traits::eq_int_type(_Char, _Delim))
+                            break;
+                    }
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            this->setstate(_Err);
+            return *this;
+        }
+
+        int_type
+        peek()
+        {
+            int_type _Char = _Traits::eof();
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    _Char = this->rdbuf()->sgetc();
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                        this->setstate(ios_base::eofbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            return _Char;
+        }
+
+        basic_istream &
+        read(
+            char_type *_Text,
+            streamsize _Size)
+        {
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    _Count = this->rdbuf()->sgetn(_Text, _Size);
+                    if (_Count != _Size)
+                        this->setstate(ios_base::eofbit | ios_base::failbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            else
+            {
+                this->setstate(ios_base::failbit);
+            }
+            return *this;
+        }
+
+        streamsize
+        readsome(
+            char_type *_Text,
+            streamsize _Size)
+        {
+            const sentry _Ok(*this, true);
+
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    const streamsize _Avail = this->rdbuf()->in_avail();
+                    if (_Avail == -1)
+                        this->setstate(ios_base::eofbit);
+                    else if (_Avail > 0)
+                        _Count = this->rdbuf()->sgetn(_Text, _Avail < _Size ? _Avail : _Size);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            else
+            {
+                this->setstate(ios_base::failbit);
+            }
+            return _Count;
+        }
+
+        basic_istream &
+        putback(
+            char_type _Char)
+        {
+            this->clear(this->rdstate() & ~ios_base::eofbit);
+
+            const sentry _Ok(*this, true);
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    if (!this->rdbuf() || _Traits::eq_int_type(this->rdbuf()->sputbackc(_Char), _Traits::eof()))
+                        this->setstate(ios_base::badbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            return *this;
+        }
+
+        basic_istream &
+        unget()
+        {
+            this->clear(this->rdstate() & ~ios_base::eofbit);
+
+            const sentry _Ok(*this, true);
+            _Count = 0;
+            if (_Ok)
+            {
+                _RTCPP_TRY
+                {
+                    if (!this->rdbuf() || _Traits::eq_int_type(this->rdbuf()->sungetc(), _Traits::eof()))
+                        this->setstate(ios_base::badbit);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+            }
+            return *this;
+        }
+
+        int
+        sync()
+        {
+            const sentry _Ok(*this, true);
+
+            if (!this->rdbuf())
+                return -1;
+            if (!_Ok)
+                return -1;
+
+            _RTCPP_TRY
+            {
+                if (this->rdbuf()->pubsync() == -1)
+                {
+                    this->setstate(ios_base::badbit);
+                    return -1;
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                return -1;
+            }
+            return 0;
+        }
+
+        pos_type
+        tellg()
+        {
+            const sentry _Ok(*this, true);
+
+            if (this->fail())
+                return pos_type(off_type(-1));
+            return this->rdbuf()->pubseekoff(0, ios_base::cur, ios_base::in);
+        }
+
+        basic_istream &
+        seekg(
+            pos_type _Pos)
+        {
+            this->clear(this->rdstate() & ~ios_base::eofbit);
+
+            const sentry _Ok(*this, true);
+            if (!this->fail() && this->rdbuf()->pubseekpos(_Pos, ios_base::in) == pos_type(off_type(-1)))
+                this->setstate(ios_base::failbit);
+            return *this;
+        }
+
+        basic_istream &
+        seekg(
+            off_type _Off,
+            ios_base::seekdir _Way)
+        {
+            this->clear(this->rdstate() & ~ios_base::eofbit);
+
+            const sentry _Ok(*this, true);
+            if (!this->fail() && this->rdbuf()->pubseekoff(_Off, _Way, ios_base::in) == pos_type(off_type(-1)))
+                this->setstate(ios_base::failbit);
+            return *this;
+        }
+
+        /* Library internal: lets free extractors reach the state setter */
+        using ios_base::_Rt_set_state;
+
+    protected:
+        basic_istream(const basic_istream &) = delete;
+
+        basic_istream(
+            basic_istream &&_Other) : _Count(_Other._Count)
+        {
+            this->move(_Other);
+            _Other._Count = 0;
+        }
+
+        basic_istream &operator=(const basic_istream &) = delete;
+
+        basic_istream &
+        operator=(
+            basic_istream &&_Other)
+        {
+            swap(_Other);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_istream &_Other)
+        {
+            basic_ios<_Elem, _Traits>::swap(_Other);
+            std::swap(_Count, _Other._Count);
+        }
+
+    private:
+        template <class _Ty>
+        basic_istream &
+        _Rt_get_number(
+            _Ty &_Value)
+        {
+            using _Facet = num_get<_Elem, istreambuf_iterator<_Elem, _Traits>>;
+            const sentry _Ok(*this);
+
+            if (_Ok)
+            {
+                ios_base::iostate _Err = ios_base::goodbit;
+
+                _RTCPP_TRY
+                {
+                    const _Facet &_Get = use_facet<_Facet>(this->_Rt_locale());
+                    _Get.get(istreambuf_iterator<_Elem, _Traits>(*this), istreambuf_iterator<_Elem, _Traits>(), *this, _Err, _Value);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+                }
+                this->setstate(_Err);
+            }
+            return *this;
+        }
+
+        streamsize _Count;
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_iostream : public basic_istream<_Elem, _Traits>, public basic_ostream<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        explicit basic_iostream(
+            basic_streambuf<_Elem, _Traits> *_Buffer) : basic_istream<_Elem, _Traits>(_Buffer), basic_ostream<_Elem, _Traits>(_Rt_no_init_tag{})
+        {
+        }
+
+        ~basic_iostream() override = default;
+
+        using ios_base::_Rt_set_state;
+
+    protected:
+        basic_iostream(const basic_iostream &) = delete;
+
+        basic_iostream(
+            basic_iostream &&_Other) : basic_istream<_Elem, _Traits>(std::move(_Other)), basic_ostream<_Elem, _Traits>(_Rt_no_init_tag{})
+        {
+        }
+
+        basic_iostream &operator=(const basic_iostream &) = delete;
+
+        basic_iostream &
+        operator=(
+            basic_iostream &&_Other)
+        {
+            swap(_Other);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_iostream &_Other)
+        {
+            basic_istream<_Elem, _Traits>::swap(_Other);
+        }
+    };
+
+    /* Character extractors */
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Elem &_Char)
+    {
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream);
+
+        if (_Ok)
+        {
+            _RTCPP_TRY
+            {
+                const typename _Traits::int_type _Value = _Stream.rdbuf()->sbumpc();
+                if (_Traits::eq_int_type(_Value, _Traits::eof()))
+                    _Stream.setstate(ios_base::eofbit | ios_base::failbit);
+                else
+                    _Char = _Traits::to_char_type(_Value);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+        }
+        return _Stream;
+    }
+
+    template <class _Traits>
+    basic_istream<char, _Traits> &
+    operator>>(
+        basic_istream<char, _Traits> &_Stream,
+        unsigned char &_Char)
+    {
+        return _Stream >> reinterpret_cast<char &>(_Char);
+    }
+
+    template <class _Traits>
+    basic_istream<char, _Traits> &
+    operator>>(
+        basic_istream<char, _Traits> &_Stream,
+        signed char &_Char)
+    {
+        return _Stream >> reinterpret_cast<char &>(_Char);
+    }
+
+    /* Reads a word into at most _Size characters including the terminator */
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    _Rt_extract_word(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Elem *_Text,
+        size_t _Size)
+    {
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream);
+        ios_base::iostate _Err = ios_base::goodbit;
+        size_t _Stored = 0;
+
+        if (_Ok)
+        {
+            const streamsize _Width = _Stream.width();
+            size_t _Limit = _Size;
+
+            if (_Width > 0 && static_cast<size_t>(_Width) < _Limit)
+                _Limit = static_cast<size_t>(_Width);
+
+            _RTCPP_TRY
+            {
+                const ctype<_Elem> &_Ctype = _Stream._Rt_ctype();
+                basic_streambuf<_Elem, _Traits> *const _Buffer = _Stream.rdbuf();
+
+                for (typename _Traits::int_type _Char = _Buffer->sgetc(); _Stored + 1 < _Limit; _Char = _Buffer->snextc())
+                {
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                    {
+                        _Err |= ios_base::eofbit;
+                        break;
+                    }
+                    if (_Ctype.is(ctype_base::space, _Traits::to_char_type(_Char)))
+                        break;
+                    _Text[_Stored++] = _Traits::to_char_type(_Char);
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Text[_Stored] = _Elem();
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+            _Text[_Stored] = _Elem();
+            _Stream.width(0);
+        }
+
+        if (_Stored == 0)
+            _Err |= ios_base::failbit;
+        _Stream.setstate(_Err);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits, size_t _Size>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        _Elem (&_Text)[_Size])
+    {
+        return _Rt_extract_word(_Stream, _Text, _Size);
+    }
+
+    template <class _Traits, size_t _Size>
+    basic_istream<char, _Traits> &
+    operator>>(
+        basic_istream<char, _Traits> &_Stream,
+        unsigned char (&_Text)[_Size])
+    {
+        return _Rt_extract_word(_Stream, reinterpret_cast<char *>(_Text), _Size);
+    }
+
+    template <class _Traits, size_t _Size>
+    basic_istream<char, _Traits> &
+    operator>>(
+        basic_istream<char, _Traits> &_Stream,
+        signed char (&_Text)[_Size])
+    {
+        return _Rt_extract_word(_Stream, reinterpret_cast<char *>(_Text), _Size);
+    }
+
+    /* String extractors declared by <string> */
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &
+    operator>>(
+        basic_istream<_Elem, _Traits> &_Stream,
+        basic_string<_Elem, _Traits, _Alloc> &_Text)
+    {
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream);
+        ios_base::iostate _Err = ios_base::goodbit;
+        size_t _Stored = 0;
+
+        if (_Ok)
+        {
+            const streamsize _Width = _Stream.width();
+            const size_t _Limit = _Width > 0 ? static_cast<size_t>(_Width) : _Text.max_size();
+
+            _Text.clear();
+            _RTCPP_TRY
+            {
+                const ctype<_Elem> &_Ctype = _Stream._Rt_ctype();
+                basic_streambuf<_Elem, _Traits> *const _Buffer = _Stream.rdbuf();
+
+                for (typename _Traits::int_type _Char = _Buffer->sgetc(); _Stored < _Limit; _Char = _Buffer->snextc())
+                {
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                    {
+                        _Err |= ios_base::eofbit;
+                        break;
+                    }
+                    if (_Ctype.is(ctype_base::space, _Traits::to_char_type(_Char)))
+                        break;
+                    _Text.push_back(_Traits::to_char_type(_Char));
+                    ++_Stored;
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+            _Stream.width(0);
+        }
+
+        if (_Stored == 0)
+            _Err |= ios_base::failbit;
+        _Stream.setstate(_Err);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &
+    getline(
+        basic_istream<_Elem, _Traits> &_Stream,
+        basic_string<_Elem, _Traits, _Alloc> &_Text,
+        _Elem _Delim)
+    {
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream, true);
+        ios_base::iostate _Err = ios_base::goodbit;
+        size_t _Extracted = 0;
+
+        if (_Ok)
+        {
+            _Text.clear();
+            _RTCPP_TRY
+            {
+                basic_streambuf<_Elem, _Traits> *const _Buffer = _Stream.rdbuf();
+
+                for (typename _Traits::int_type _Char = _Buffer->sgetc();; _Char = _Buffer->snextc())
+                {
+                    if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                    {
+                        _Err |= ios_base::eofbit;
+                        break;
+                    }
+                    if (_Traits::eq(_Traits::to_char_type(_Char), _Delim))
+                    {
+                        ++_Extracted;
+                        _Buffer->sbumpc();
+                        break;
+                    }
+                    if (_Text.size() == _Text.max_size())
+                    {
+                        _Err |= ios_base::failbit;
+                        break;
+                    }
+                    _Text.push_back(_Traits::to_char_type(_Char));
+                    ++_Extracted;
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+        }
+
+        if (_Extracted == 0)
+            _Err |= ios_base::failbit;
+        _Stream.setstate(_Err);
+        return _Stream;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &
+    getline(
+        basic_istream<_Elem, _Traits> &&_Stream,
+        basic_string<_Elem, _Traits, _Alloc> &_Text,
+        _Elem _Delim)
+    {
+        return getline(_Stream, _Text, _Delim);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &
+    getline(
+        basic_istream<_Elem, _Traits> &_Stream,
+        basic_string<_Elem, _Traits, _Alloc> &_Text)
+    {
+        return getline(_Stream, _Text, _Stream.widen('\n'));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &
+    getline(
+        basic_istream<_Elem, _Traits> &&_Stream,
+        basic_string<_Elem, _Traits, _Alloc> &_Text)
+    {
+        return getline(_Stream, _Text, _Stream.widen('\n'));
+    }
+
+    template <class _Elem, class _Traits>
+    basic_istream<_Elem, _Traits> &
+    ws(
+        basic_istream<_Elem, _Traits> &_Stream)
+    {
+        const typename basic_istream<_Elem, _Traits>::sentry _Ok(_Stream, true);
+
+        if (_Ok)
+        {
+            _RTCPP_TRY
+            {
+                const ctype<_Elem> &_Ctype = _Stream._Rt_ctype();
+                basic_streambuf<_Elem, _Traits> *const _Buffer = _Stream.rdbuf();
+                typename _Traits::int_type _Char = _Buffer->sgetc();
+
+                while (!_Traits::eq_int_type(_Char, _Traits::eof()) && _Ctype.is(ctype_base::space, _Traits::to_char_type(_Char)))
+                    _Char = _Buffer->snextc();
+                if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                    _Stream.setstate(ios_base::eofbit);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Stream._Rt_set_state(_Stream.rdstate() | ios_base::badbit, true);
+            }
+        }
+        return _Stream;
+    }
+
+    /* Extracting from an rvalue stream */
+    template <class _Istream, class _Ty>
+        requires(!is_reference_v<_Istream>) && is_convertible_v<_Istream *, ios_base *> &&
+                requires(_Istream &_Stream, _Ty &&_Value) { _Stream >> std::forward<_Ty>(_Value); }
+    _Istream &&
+    operator>>(
+        _Istream &&_Stream,
+        _Ty &&_Value)
+    {
+        _Stream >> std::forward<_Ty>(_Value);
+        return std::move(_Stream);
+    }
+}

@@ -1,0 +1,907 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <forward_list>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/comparisons.h>
+#include <rtcpp/node_container.h>
+#include <rtcpp/throw.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
+
+namespace std
+{
+    /* The head link inside the list object is before_begin(); a null link is end() */
+    struct _Rt_flist_link
+    {
+        _Rt_flist_link *_Next;
+    };
+
+    template <class _Ty>
+    struct _Rt_flist_node : _Rt_flist_link
+    {
+        _Rt_flist_node() noexcept
+        {
+        }
+
+        ~_Rt_flist_node()
+        {
+        }
+
+        union
+        {
+            _Ty _Item;
+        };
+    };
+
+    template <class _Ty, bool _Const>
+    class _Rt_flist_iterator
+    {
+        template <class, bool>
+        friend class _Rt_flist_iterator;
+
+        using _Elem = conditional_t<_Const, const _Ty, _Ty>;
+
+    public:
+        using iterator_category = forward_iterator_tag;
+        using value_type = _Ty;
+        using difference_type = ptrdiff_t;
+        using pointer = _Elem *;
+        using reference = _Elem &;
+
+        _Rt_flist_iterator() noexcept : _Link(nullptr)
+        {
+        }
+
+        explicit _Rt_flist_iterator(
+            const _Rt_flist_link *_Where) noexcept : _Link(const_cast<_Rt_flist_link *>(_Where))
+        {
+        }
+
+        template <bool _Other_const>
+            requires(_Const && !_Other_const)
+        _Rt_flist_iterator(
+            const _Rt_flist_iterator<_Ty, _Other_const> &_Other) noexcept : _Link(_Other._Link)
+        {
+        }
+
+        _RTCPP_NODISCARD reference operator*() const noexcept { return static_cast<_Rt_flist_node<_Ty> *>(_Link)->_Item; }
+        _RTCPP_NODISCARD pointer operator->() const noexcept { return std::addressof(**this); }
+
+        _Rt_flist_iterator &
+        operator++() noexcept
+        {
+            _Link = _Link->_Next;
+            return *this;
+        }
+
+        _Rt_flist_iterator
+        operator++(int) noexcept
+        {
+            _Rt_flist_iterator _Old = *this;
+            _Link = _Link->_Next;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const _Rt_flist_iterator &_Left,
+            const _Rt_flist_iterator &_Right) noexcept
+        {
+            return _Left._Link == _Right._Link;
+        }
+
+        _Rt_flist_link *_Rt_link() const noexcept { return _Link; }
+
+    private:
+        _Rt_flist_link *_Link;
+    };
+
+    template <class _Ty, class _Alloc = allocator<_Ty>>
+    class forward_list
+    {
+        using _Alloc_traits = allocator_traits<_Alloc>;
+        using _Node = _Rt_flist_node<_Ty>;
+
+    public:
+        static_assert(is_same_v<typename _Alloc_traits::value_type, _Ty>, "the allocator must allocate the value type");
+
+        using value_type = _Ty;
+        using allocator_type = _Alloc;
+        using pointer = typename _Alloc_traits::pointer;
+        using const_pointer = typename _Alloc_traits::const_pointer;
+        using reference = value_type &;
+        using const_reference = const value_type &;
+        using size_type = typename _Alloc_traits::size_type;
+        using difference_type = typename _Alloc_traits::difference_type;
+        using iterator = _Rt_flist_iterator<_Ty, false>;
+        using const_iterator = _Rt_flist_iterator<_Ty, true>;
+
+        /* Construction */
+
+        forward_list() noexcept(noexcept(_Alloc())) : forward_list(_Alloc())
+        {
+        }
+
+        explicit forward_list(
+            const _Alloc &_Allocator_value) noexcept : _Allocator(_Allocator_value)
+        {
+            _Head._Next = nullptr;
+        }
+
+        explicit forward_list(
+            size_type _Count,
+            const _Alloc &_Allocator_value = _Alloc()) : forward_list(_Allocator_value)
+        {
+            _Rt_flist_link *_Tail = &_Head;
+            for (; _Count > 0; --_Count)
+                _Tail = _Insert_new(_Tail);
+        }
+
+        forward_list(
+            size_type _Count,
+            const _Ty &_Value,
+            const _Alloc &_Allocator_value = _Alloc()) : forward_list(_Allocator_value)
+        {
+            insert_after(before_begin(), _Count, _Value);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        forward_list(
+            _Iter _First,
+            _Iter _Last,
+            const _Alloc &_Allocator_value = _Alloc()) : forward_list(_Allocator_value)
+        {
+            insert_after(before_begin(), _First, _Last);
+        }
+
+        forward_list(
+            const forward_list &_Other) : forward_list(_Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+            insert_after(before_begin(), _Other.begin(), _Other.end());
+        }
+
+        forward_list(
+            forward_list &&_Other) noexcept : _Allocator(static_cast<_Alloc &&>(_Other._Allocator))
+        {
+            _Head._Next = _Other._Head._Next;
+            _Other._Head._Next = nullptr;
+        }
+
+        forward_list(
+            const forward_list &_Other,
+            const type_identity_t<_Alloc> &_Allocator_value) : forward_list(_Allocator_value)
+        {
+            insert_after(before_begin(), _Other.begin(), _Other.end());
+        }
+
+        forward_list(
+            forward_list &&_Other,
+            const type_identity_t<_Alloc> &_Allocator_value) : forward_list(_Allocator_value)
+        {
+            if (_Alloc_traits::is_always_equal::value || _Allocator == _Other._Allocator)
+            {
+                _Head._Next = _Other._Head._Next;
+                _Other._Head._Next = nullptr;
+                return;
+            }
+            insert_after(before_begin(), std::make_move_iterator(_Other.begin()), std::make_move_iterator(_Other.end()));
+        }
+
+        forward_list(
+            initializer_list<_Ty> _List,
+            const _Alloc &_Allocator_value = _Alloc()) : forward_list(_List.begin(), _List.end(), _Allocator_value)
+        {
+        }
+
+        ~forward_list()
+        {
+            clear();
+        }
+
+        forward_list &
+        operator=(
+            const forward_list &_Other)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_copy_assignment::value)
+            {
+                if (_Allocator != _Other._Allocator)
+                    clear();
+                _Allocator = _Other._Allocator;
+            }
+            assign(_Other.begin(), _Other.end());
+            return *this;
+        }
+
+        forward_list &
+        operator=(
+            forward_list &&_Other) noexcept(_Alloc_traits::is_always_equal::value)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (!_Alloc_traits::propagate_on_container_move_assignment::value && !_Alloc_traits::is_always_equal::value)
+            {
+                if (_Allocator != _Other._Allocator)
+                {
+                    assign(std::make_move_iterator(_Other.begin()), std::make_move_iterator(_Other.end()));
+                    return *this;
+                }
+            }
+            clear();
+            _Rt_propagate_on_move(_Allocator, _Other._Allocator);
+            _Head._Next = _Other._Head._Next;
+            _Other._Head._Next = nullptr;
+            return *this;
+        }
+
+        forward_list &
+        operator=(
+            initializer_list<_Ty> _List)
+        {
+            assign(_List.begin(), _List.end());
+            return *this;
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        void
+        assign(
+            _Iter _First,
+            _Iter _Last)
+        {
+            _Rt_flist_link *_Prev = &_Head;
+            for (; _Prev->_Next && _First != _Last; ++_First)
+            {
+                static_cast<_Node *>(_Prev->_Next)->_Item = *_First;
+                _Prev = _Prev->_Next;
+            }
+            if (_First == _Last)
+                erase_after(const_iterator(_Prev), end());
+            else
+                insert_after(const_iterator(_Prev), _First, _Last);
+        }
+
+        void
+        assign(
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            _Rt_flist_link *_Prev = &_Head;
+            for (; _Prev->_Next && _Count > 0; --_Count)
+            {
+                static_cast<_Node *>(_Prev->_Next)->_Item = _Value;
+                _Prev = _Prev->_Next;
+            }
+            if (_Count == 0)
+                erase_after(const_iterator(_Prev), end());
+            else
+                insert_after(const_iterator(_Prev), _Count, _Value);
+        }
+
+        void
+        assign(
+            initializer_list<_Ty> _List)
+        {
+            assign(_List.begin(), _List.end());
+        }
+
+        _RTCPP_NODISCARD allocator_type get_allocator() const noexcept { return _Allocator; }
+
+        /* Iterators */
+
+        _RTCPP_NODISCARD iterator before_begin() noexcept { return iterator(&_Head); }
+        _RTCPP_NODISCARD const_iterator before_begin() const noexcept { return const_iterator(&_Head); }
+        _RTCPP_NODISCARD iterator begin() noexcept { return iterator(_Head._Next); }
+        _RTCPP_NODISCARD const_iterator begin() const noexcept { return const_iterator(_Head._Next); }
+        _RTCPP_NODISCARD iterator end() noexcept { return iterator(nullptr); }
+        _RTCPP_NODISCARD const_iterator end() const noexcept { return const_iterator(nullptr); }
+        _RTCPP_NODISCARD const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD const_iterator cbefore_begin() const noexcept { return before_begin(); }
+        _RTCPP_NODISCARD const_iterator cend() const noexcept { return end(); }
+
+        /* Capacity */
+
+        _RTCPP_NODISCARD bool empty() const noexcept { return _Head._Next == nullptr; }
+
+        _RTCPP_NODISCARD size_type
+        max_size() const noexcept
+        {
+            using _Node_alloc = _Rt_node_alloc_t<_Node, _Alloc>;
+            const _Node_alloc _Nodes(_Allocator);
+            const size_type _Limit = allocator_traits<_Node_alloc>::max_size(_Nodes);
+            const size_type _Diff_limit = static_cast<size_type>(numeric_limits<difference_type>::max());
+            return _Limit < _Diff_limit ? _Limit : _Diff_limit;
+        }
+
+        /* Element access */
+
+        _RTCPP_NODISCARD reference front() { return static_cast<_Node *>(_Head._Next)->_Item; }
+        _RTCPP_NODISCARD const_reference front() const { return static_cast<_Node *>(_Head._Next)->_Item; }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        reference
+        emplace_front(
+            _Args &&..._Arguments)
+        {
+            return static_cast<_Node *>(_Insert_new(&_Head, static_cast<_Args &&>(_Arguments)...))->_Item;
+        }
+
+        void
+        push_front(
+            const _Ty &_Value)
+        {
+            _Insert_new(&_Head, _Value);
+        }
+
+        void
+        push_front(
+            _Ty &&_Value)
+        {
+            _Insert_new(&_Head, static_cast<_Ty &&>(_Value));
+        }
+
+        void pop_front() noexcept { _Erase_next(&_Head); }
+
+        template <class... _Args>
+        iterator
+        emplace_after(
+            const_iterator _Where,
+            _Args &&..._Arguments)
+        {
+            return iterator(_Insert_new(_Where._Rt_link(), static_cast<_Args &&>(_Arguments)...));
+        }
+
+        iterator
+        insert_after(
+            const_iterator _Where,
+            const _Ty &_Value)
+        {
+            return iterator(_Insert_new(_Where._Rt_link(), _Value));
+        }
+
+        iterator
+        insert_after(
+            const_iterator _Where,
+            _Ty &&_Value)
+        {
+            return iterator(_Insert_new(_Where._Rt_link(), static_cast<_Ty &&>(_Value)));
+        }
+
+        /* Multi element inserts build a side chain first, so a throwing copy leaves this list alone */
+        iterator
+        insert_after(
+            const_iterator _Where,
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            forward_list _Extra(_Allocator);
+            _Rt_flist_link *_Tail = &_Extra._Head;
+            for (; _Count > 0; --_Count)
+                _Tail = _Extra._Insert_new(_Tail, _Value);
+            return _Adopt_after(_Where._Rt_link(), _Extra, _Tail);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        iterator
+        insert_after(
+            const_iterator _Where,
+            _Iter _First,
+            _Iter _Last)
+        {
+            forward_list _Extra(_Allocator);
+            _Rt_flist_link *_Tail = &_Extra._Head;
+            for (; _First != _Last; ++_First)
+                _Tail = _Extra._Insert_new(_Tail, *_First);
+            return _Adopt_after(_Where._Rt_link(), _Extra, _Tail);
+        }
+
+        iterator
+        insert_after(
+            const_iterator _Where,
+            initializer_list<_Ty> _List)
+        {
+            return insert_after(_Where, _List.begin(), _List.end());
+        }
+
+        iterator
+        erase_after(
+            const_iterator _Where)
+        {
+            _Erase_next(_Where._Rt_link());
+            return iterator(_Where._Rt_link()->_Next);
+        }
+
+        iterator
+        erase_after(
+            const_iterator _Where,
+            const_iterator _Last)
+        {
+            _Rt_flist_link *_Prev = _Where._Rt_link();
+            while (_Prev->_Next != _Last._Rt_link())
+                _Erase_next(_Prev);
+            return iterator(_Last._Rt_link());
+        }
+
+        void
+        swap(
+            forward_list &_Other) noexcept(_Alloc_traits::is_always_equal::value)
+        {
+            _Rt_propagate_on_swap(_Allocator, _Other._Allocator);
+            _Rt_flist_link *_Temp = _Head._Next;
+            _Head._Next = _Other._Head._Next;
+            _Other._Head._Next = _Temp;
+        }
+
+        void
+        resize(
+            size_type _Count)
+        {
+            _Rt_flist_link *_Prev = _Walk(_Count);
+            if (_Prev)
+            {
+                erase_after(const_iterator(_Prev), end());
+                return;
+            }
+            const size_type _Extra_count = _Count - _Length();
+            forward_list _Extra(_Allocator);
+            _Rt_flist_link *_Tail = &_Extra._Head;
+            for (size_type _Index = 0; _Index < _Extra_count; ++_Index)
+                _Tail = _Extra._Insert_new(_Tail);
+            _Adopt_after(_Last_link(), _Extra, _Tail);
+        }
+
+        void
+        resize(
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            _Rt_flist_link *_Prev = _Walk(_Count);
+            if (_Prev)
+            {
+                erase_after(const_iterator(_Prev), end());
+                return;
+            }
+            insert_after(const_iterator(_Last_link()), _Count - _Length(), _Value);
+        }
+
+        void
+        clear() noexcept
+        {
+            while (_Head._Next)
+                _Erase_next(&_Head);
+        }
+
+        /* List operations */
+
+        void
+        splice_after(
+            const_iterator _Where,
+            forward_list &_Other)
+        {
+            if (!_Other._Head._Next)
+                return;
+            _Rt_flist_link *_Tail = &_Other._Head;
+            while (_Tail->_Next)
+                _Tail = _Tail->_Next;
+            _Move_after(_Where._Rt_link(), &_Other._Head, _Tail);
+        }
+
+        void
+        splice_after(
+            const_iterator _Where,
+            forward_list &&_Other)
+        {
+            splice_after(_Where, _Other);
+        }
+
+        void
+        splice_after(
+            const_iterator _Where,
+            forward_list &,
+            const_iterator _Item)
+        {
+            _Rt_flist_link *_Before = _Item._Rt_link();
+            _Rt_flist_link *_Moving = _Before->_Next;
+            if (_Where._Rt_link() == _Before || _Where._Rt_link() == _Moving)
+                return;
+            _Move_after(_Where._Rt_link(), _Before, _Moving);
+        }
+
+        void
+        splice_after(
+            const_iterator _Where,
+            forward_list &&_Other,
+            const_iterator _Item)
+        {
+            splice_after(_Where, _Other, _Item);
+        }
+
+        /* Moves the open range (_First, _Last) */
+        void
+        splice_after(
+            const_iterator _Where,
+            forward_list &,
+            const_iterator _First,
+            const_iterator _Last)
+        {
+            _Rt_flist_link *_Before = _First._Rt_link();
+            if (_Before->_Next == _Last._Rt_link())
+                return;
+            _Rt_flist_link *_Tail = _Before->_Next;
+            while (_Tail->_Next != _Last._Rt_link())
+                _Tail = _Tail->_Next;
+            _Move_after(_Where._Rt_link(), _Before, _Tail);
+        }
+
+        void
+        splice_after(
+            const_iterator _Where,
+            forward_list &&_Other,
+            const_iterator _First,
+            const_iterator _Last)
+        {
+            splice_after(_Where, _Other, _First, _Last);
+        }
+
+        size_type
+        remove(
+            const _Ty &_Value)
+        {
+            return remove_if([&_Value](const _Ty &_Item) { return _Item == _Value; });
+        }
+
+        /* Removed nodes park on a side list until the end, since _Value may be one of them */
+        template <class _Predicate>
+        size_type
+        remove_if(
+            _Predicate _Remove)
+        {
+            forward_list _Removed(_Allocator);
+            _Rt_flist_link *_Removed_tail = &_Removed._Head;
+            size_type _Count = 0;
+            _Rt_flist_link *_Prev = &_Head;
+            while (_Prev->_Next)
+            {
+                if (_Remove(static_cast<_Node *>(_Prev->_Next)->_Item))
+                {
+                    _Move_after(_Removed_tail, _Prev, _Prev->_Next);
+                    _Removed_tail = _Removed_tail->_Next;
+                    ++_Count;
+                }
+                else
+                {
+                    _Prev = _Prev->_Next;
+                }
+            }
+            return _Count;
+        }
+
+        size_type
+        unique()
+        {
+            return unique(equal_to<>());
+        }
+
+        template <class _Predicate>
+        size_type
+        unique(
+            _Predicate _Same)
+        {
+            forward_list _Removed(_Allocator);
+            _Rt_flist_link *_Removed_tail = &_Removed._Head;
+            size_type _Count = 0;
+            _Rt_flist_link *_Kept = _Head._Next;
+            if (!_Kept)
+                return 0;
+            while (_Kept->_Next)
+            {
+                if (_Same(static_cast<_Node *>(_Kept)->_Item, static_cast<_Node *>(_Kept->_Next)->_Item))
+                {
+                    _Move_after(_Removed_tail, _Kept, _Kept->_Next);
+                    _Removed_tail = _Removed_tail->_Next;
+                    ++_Count;
+                }
+                else
+                {
+                    _Kept = _Kept->_Next;
+                }
+            }
+            return _Count;
+        }
+
+        void
+        merge(
+            forward_list &_Other)
+        {
+            merge(_Other, less<>());
+        }
+
+        void
+        merge(
+            forward_list &&_Other)
+        {
+            merge(_Other, less<>());
+        }
+
+        /* Moves one node at a time, so a throwing comparison leaves both lists whole */
+        template <class _Compare>
+        void
+        merge(
+            forward_list &_Other,
+            _Compare _Less)
+        {
+            if (this == std::addressof(_Other))
+                return;
+
+            _Rt_flist_link *_Prev = &_Head;
+            while (_Prev->_Next && _Other._Head._Next)
+            {
+                if (_Less(static_cast<_Node *>(_Other._Head._Next)->_Item, static_cast<_Node *>(_Prev->_Next)->_Item))
+                    _Move_after(_Prev, &_Other._Head, _Other._Head._Next);
+                _Prev = _Prev->_Next;
+            }
+            if (_Other._Head._Next)
+            {
+                _Prev->_Next = _Other._Head._Next;
+                _Other._Head._Next = nullptr;
+            }
+        }
+
+        template <class _Compare>
+        void
+        merge(
+            forward_list &&_Other,
+            _Compare _Less)
+        {
+            merge(_Other, static_cast<_Compare &&>(_Less));
+        }
+
+        void
+        sort()
+        {
+            sort(less<>());
+        }
+
+        /* Stable merge sort; on a throw every node stays on the list in some order */
+        template <class _Compare>
+        void
+        sort(
+            _Compare _Less)
+        {
+            _Sort_chain(_Head._Next, _Length(), _Less);
+        }
+
+        void
+        reverse() noexcept
+        {
+            _Rt_flist_link *_Done = nullptr;
+            _Rt_flist_link *_Link = _Head._Next;
+            while (_Link)
+            {
+                _Rt_flist_link *_Next = _Link->_Next;
+                _Link->_Next = _Done;
+                _Done = _Link;
+                _Link = _Next;
+            }
+            _Head._Next = _Done;
+        }
+
+    private:
+        template <class... _Args>
+        _Rt_flist_link *
+        _Insert_new(
+            _Rt_flist_link *_Where,
+            _Args &&..._Arguments)
+        {
+            _Node *_New = std::_Rt_node_create<_Node>(_Allocator, static_cast<_Args &&>(_Arguments)...);
+            _New->_Next = _Where->_Next;
+            _Where->_Next = _New;
+            return _New;
+        }
+
+        void
+        _Erase_next(
+            _Rt_flist_link *_Prev) noexcept
+        {
+            _Rt_flist_link *_Gone = _Prev->_Next;
+            _Prev->_Next = _Gone->_Next;
+            std::_Rt_node_destroy(_Allocator, static_cast<_Node *>(_Gone));
+        }
+
+        /* Moves the links after _Before up to and including _Tail so they follow _Where */
+        static void
+        _Move_after(
+            _Rt_flist_link *_Where,
+            _Rt_flist_link *_Before,
+            _Rt_flist_link *_Tail) noexcept
+        {
+            if (_Where == _Before || _Where == _Tail)
+                return;
+            _Rt_flist_link *_First = _Before->_Next;
+            _Before->_Next = _Tail->_Next;
+            _Tail->_Next = _Where->_Next;
+            _Where->_Next = _First;
+        }
+
+        iterator
+        _Adopt_after(
+            _Rt_flist_link *_Where,
+            forward_list &_Extra,
+            _Rt_flist_link *_Tail) noexcept
+        {
+            if (_Tail == &_Extra._Head)
+                return iterator(_Where);
+            _Tail->_Next = _Where->_Next;
+            _Where->_Next = _Extra._Head._Next;
+            _Extra._Head._Next = nullptr;
+            return iterator(_Tail);
+        }
+
+        size_type
+        _Length() const noexcept
+        {
+            size_type _Count = 0;
+            for (const _Rt_flist_link *_Link = _Head._Next; _Link; _Link = _Link->_Next)
+                ++_Count;
+            return _Count;
+        }
+
+        _Rt_flist_link *
+        _Last_link() noexcept
+        {
+            _Rt_flist_link *_Link = &_Head;
+            while (_Link->_Next)
+                _Link = _Link->_Next;
+            return _Link;
+        }
+
+        /* The link holding element _Count - 1 (or the head), or null when the list is shorter */
+        _Rt_flist_link *
+        _Walk(
+            size_type _Count) noexcept
+        {
+            _Rt_flist_link *_Link = &_Head;
+            for (; _Count > 0 && _Link; --_Count)
+                _Link = _Link->_Next;
+            return _Link;
+        }
+
+        /* Same contract as list: sorts _Count null terminated links, and keeps them all on a throw */
+        template <class _Compare>
+        static void
+        _Sort_chain(
+            _Rt_flist_link *&_First,
+            size_type _Count,
+            _Compare &_Less)
+        {
+            if (_Count < 2)
+                return;
+
+            const size_type _Half = _Count / 2;
+            _Rt_flist_link *_Cut = _First;
+            for (size_type _Index = 1; _Index < _Half; ++_Index)
+                _Cut = _Cut->_Next;
+            _Rt_flist_link *_Second = _Cut->_Next;
+            _Cut->_Next = nullptr;
+
+            _RTCPP_TRY
+            {
+                _Sort_chain(_First, _Half, _Less);
+                _Sort_chain(_Second, _Count - _Half, _Less);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Append_chain(_First, _Second);
+                _RTCPP_RETHROW;
+            }
+
+            _Rt_flist_link *_Merged = nullptr;
+            _Rt_flist_link **_Tail = &_Merged;
+            _RTCPP_TRY
+            {
+                while (_First && _Second)
+                {
+                    if (_Less(static_cast<_Node *>(_Second)->_Item, static_cast<_Node *>(_First)->_Item))
+                    {
+                        *_Tail = _Second;
+                        _Second = _Second->_Next;
+                    }
+                    else
+                    {
+                        *_Tail = _First;
+                        _First = _First->_Next;
+                    }
+                    _Tail = &(*_Tail)->_Next;
+                }
+            }
+            _RTCPP_CATCH_ALL
+            {
+                *_Tail = _First;
+                _Append_chain(_Merged, _Second);
+                _First = _Merged;
+                _RTCPP_RETHROW;
+            }
+            *_Tail = _First ? _First : _Second;
+            _First = _Merged;
+        }
+
+        static void
+        _Append_chain(
+            _Rt_flist_link *&_First,
+            _Rt_flist_link *_Rest) noexcept
+        {
+            _Rt_flist_link **_Tail = &_First;
+            while (*_Tail)
+                _Tail = &(*_Tail)->_Next;
+            *_Tail = _Rest;
+        }
+
+        _Rt_flist_link _Head;
+        _RTCPP_NO_UNIQUE_ADDRESS _Alloc _Allocator;
+    };
+
+    template <class _Iter, class _Alloc = allocator<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    forward_list(_Iter, _Iter, _Alloc = _Alloc()) -> forward_list<typename iterator_traits<_Iter>::value_type, _Alloc>;
+
+    template <class _Ty, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const forward_list<_Ty, _Alloc> &_Left,
+        const forward_list<_Ty, _Alloc> &_Right)
+    {
+        return std::_Rt_ranges_equal(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Ty, class _Alloc>
+    _RTCPP_NODISCARD _Rt_synth_three_way_result<_Ty>
+    operator<=>(
+        const forward_list<_Ty, _Alloc> &_Left,
+        const forward_list<_Ty, _Alloc> &_Right)
+    {
+        return std::_Rt_ranges_three_way(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Ty, class _Alloc>
+    void
+    swap(
+        forward_list<_Ty, _Alloc> &_Left,
+        forward_list<_Ty, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Alloc, class _Other>
+    typename forward_list<_Ty, _Alloc>::size_type
+    erase(
+        forward_list<_Ty, _Alloc> &_Target,
+        const _Other &_Value)
+    {
+        return _Target.remove_if([&_Value](const _Ty &_Item) { return _Item == _Value; });
+    }
+
+    template <class _Ty, class _Alloc, class _Predicate>
+    typename forward_list<_Ty, _Alloc>::size_type
+    erase_if(
+        forward_list<_Ty, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return _Target.remove_if(_Remove);
+    }
+}

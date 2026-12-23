@@ -1,0 +1,78 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cwchar>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <wchar.h>
+
+namespace std
+{
+    using ::size_t;
+    using ::mbstate_t;
+    using ::wint_t;
+    using ::tm;
+    using ::fwprintf;
+    using ::fwscanf;
+    using ::swprintf;
+    using ::swscanf;
+    using ::vfwprintf;
+    using ::vfwscanf;
+    using ::vswprintf;
+    using ::vswscanf;
+    using ::vwprintf;
+    using ::vwscanf;
+    using ::wprintf;
+    using ::wscanf;
+    using ::fgetwc;
+    using ::fgetws;
+    using ::fputwc;
+    using ::fputws;
+    using ::fwide;
+    using ::getwc;
+    using ::getwchar;
+    using ::putwc;
+    using ::putwchar;
+    using ::ungetwc;
+    using ::wcstod;
+    using ::wcstof;
+    using ::wcstold;
+    using ::wcstol;
+    using ::wcstoll;
+    using ::wcstoul;
+    using ::wcstoull;
+    using ::wcscpy;
+    using ::wcsncpy;
+    using ::wcscat;
+    using ::wcsncat;
+    using ::wcscmp;
+    using ::wcscoll;
+    using ::wcsncmp;
+    using ::wcsxfrm;
+    using ::wcschr;
+    using ::wcscspn;
+    using ::wcspbrk;
+    using ::wcsrchr;
+    using ::wcsspn;
+    using ::wcsstr;
+    using ::wcstok;
+    using ::wcslen;
+    using ::wmemchr;
+    using ::wmemcmp;
+    using ::wmemcpy;
+    using ::wmemmove;
+    using ::wmemset;
+    using ::wcsftime;
+    using ::btowc;
+    using ::wctob;
+    using ::mbsinit;
+    using ::mbrlen;
+    using ::mbrtowc;
+    using ::wcrtomb;
+    using ::mbsrtowcs;
+    using ::wcsrtombs;
+}

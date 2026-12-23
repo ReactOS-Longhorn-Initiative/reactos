@@ -1,0 +1,131 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <new>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <exception>
+
+/* bad_alloc stays global like exception, so cpprt's nothrow new catches what operator new throws */
+extern "C++"
+{
+    class bad_alloc : public exception
+    {
+    public:
+        bad_alloc() noexcept : exception("bad allocation", 1)
+        {
+        }
+
+    protected:
+        bad_alloc(const char *_Message) noexcept : exception(_Message, 1)
+        {
+        }
+    };
+}
+
+namespace std
+{
+    using ::bad_alloc;
+
+    class bad_array_new_length : public bad_alloc
+    {
+    public:
+        bad_array_new_length() noexcept : bad_alloc("bad array new length")
+        {
+        }
+    };
+
+    enum class align_val_t : size_t
+    {
+    };
+
+    struct destroying_delete_t
+    {
+        explicit destroying_delete_t() = default;
+    };
+    inline constexpr destroying_delete_t destroying_delete{};
+
+    struct nothrow_t
+    {
+        explicit nothrow_t() = default;
+    };
+    extern const nothrow_t nothrow;
+
+    using new_handler = void (*)();
+    new_handler set_new_handler(new_handler _Handler) noexcept;
+    new_handler get_new_handler() noexcept;
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty *
+    launder(
+        _Ty *_Pointer) noexcept
+    {
+        static_assert(!is_function_v<_Ty> && !is_void_v<_Ty>, "launder needs an object type");
+        return __builtin_launder(_Pointer);
+    }
+
+    inline constexpr size_t hardware_destructive_interference_size = 64;
+    inline constexpr size_t hardware_constructive_interference_size = 64;
+}
+
+_RTCPP_NODISCARD void *operator new(std::size_t _Size);
+_RTCPP_NODISCARD void *operator new(std::size_t _Size, std::align_val_t _Align);
+_RTCPP_NODISCARD void *operator new(std::size_t _Size, const std::nothrow_t &) noexcept;
+_RTCPP_NODISCARD void *operator new(std::size_t _Size, std::align_val_t _Align, const std::nothrow_t &) noexcept;
+_RTCPP_NODISCARD void *operator new[](std::size_t _Size);
+_RTCPP_NODISCARD void *operator new[](std::size_t _Size, std::align_val_t _Align);
+_RTCPP_NODISCARD void *operator new[](std::size_t _Size, const std::nothrow_t &) noexcept;
+_RTCPP_NODISCARD void *operator new[](std::size_t _Size, std::align_val_t _Align, const std::nothrow_t &) noexcept;
+
+void operator delete(void *_Pointer) noexcept;
+void operator delete(void *_Pointer, std::size_t _Size) noexcept;
+void operator delete(void *_Pointer, std::align_val_t _Align) noexcept;
+void operator delete(void *_Pointer, std::size_t _Size, std::align_val_t _Align) noexcept;
+void operator delete(void *_Pointer, const std::nothrow_t &) noexcept;
+void operator delete(void *_Pointer, std::align_val_t _Align, const std::nothrow_t &) noexcept;
+void operator delete[](void *_Pointer) noexcept;
+void operator delete[](void *_Pointer, std::size_t _Size) noexcept;
+void operator delete[](void *_Pointer, std::align_val_t _Align) noexcept;
+void operator delete[](void *_Pointer, std::size_t _Size, std::align_val_t _Align) noexcept;
+void operator delete[](void *_Pointer, const std::nothrow_t &) noexcept;
+void operator delete[](void *_Pointer, std::align_val_t _Align, const std::nothrow_t &) noexcept;
+
+#ifndef __PLACEMENT_NEW_INLINE
+#define __PLACEMENT_NEW_INLINE
+_RTCPP_NODISCARD _RTCPP_CONSTEXPR_NEW inline void *
+operator new(
+    std::size_t,
+    void *_Where) noexcept
+{
+    return _Where;
+}
+
+inline void
+operator delete(
+    void *,
+    void *) noexcept
+{
+}
+#endif
+
+#ifndef __PLACEMENT_VEC_NEW_INLINE
+#define __PLACEMENT_VEC_NEW_INLINE
+_RTCPP_NODISCARD _RTCPP_CONSTEXPR_NEW inline void *
+operator new[](
+    std::size_t,
+    void *_Where) noexcept
+{
+    return _Where;
+}
+
+inline void
+operator delete[](
+    void *,
+    void *) noexcept
+{
+}
+#endif

@@ -1,0 +1,36 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cwctype>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <wctype.h>
+
+namespace std
+{
+    using ::wint_t;
+    using ::wctrans_t;
+    using ::wctype_t;
+    using ::iswalnum;
+    using ::iswalpha;
+    using ::iswblank;
+    using ::iswcntrl;
+    using ::iswdigit;
+    using ::iswgraph;
+    using ::iswlower;
+    using ::iswprint;
+    using ::iswpunct;
+    using ::iswspace;
+    using ::iswupper;
+    using ::iswxdigit;
+    using ::iswctype;
+    using ::wctype;
+    using ::towlower;
+    using ::towupper;
+    using ::towctrans;
+    using ::wctrans;
+}

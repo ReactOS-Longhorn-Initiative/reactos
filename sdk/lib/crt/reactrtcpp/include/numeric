@@ -1,0 +1,713 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <numeric>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/execution_policy.h>
+#include <iterator>
+#include <limits>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    /* The default operations, kept here so <numeric> does not pull in <functional> */
+    struct _Rt_sum_op
+    {
+        template <class _Ty1, class _Ty2>
+        constexpr decltype(auto)
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const
+        {
+            return static_cast<_Ty1 &&>(_Left) + static_cast<_Ty2 &&>(_Right);
+        }
+    };
+
+    struct _Rt_difference_op
+    {
+        template <class _Ty1, class _Ty2>
+        constexpr decltype(auto)
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const
+        {
+            return static_cast<_Ty1 &&>(_Left) - static_cast<_Ty2 &&>(_Right);
+        }
+    };
+
+    struct _Rt_product_op
+    {
+        template <class _Ty1, class _Ty2>
+        constexpr decltype(auto)
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const
+        {
+            return static_cast<_Ty1 &&>(_Left) * static_cast<_Ty2 &&>(_Right);
+        }
+    };
+
+    template <class _Iter, class _Ty>
+    constexpr void
+    iota(
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Value)
+    {
+        for (; _First != _Last; ++_First, (void)++_Value)
+            *_First = _Value;
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    accumulate(
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init)
+    {
+        for (; _First != _Last; ++_First)
+            _Init = static_cast<_Ty &&>(_Init) + *_First;
+        return _Init;
+    }
+
+    template <class _Iter, class _Ty, class _Op>
+    _RTCPP_NODISCARD constexpr _Ty
+    accumulate(
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init,
+        _Op _Func)
+    {
+        for (; _First != _Last; ++_First)
+            _Init = _Func(static_cast<_Ty &&>(_Init), *_First);
+        return _Init;
+    }
+
+    /* reduce may regroup freely; doing it in order is one valid grouping */
+    template <class _Iter, class _Ty, class _Op>
+    _RTCPP_NODISCARD constexpr _Ty
+    reduce(
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init,
+        _Op _Func)
+    {
+        for (; _First != _Last; ++_First)
+            _Init = _Func(static_cast<_Ty &&>(_Init), *_First);
+        return _Init;
+    }
+
+    template <class _Iter, class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    reduce(
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init)
+    {
+        return std::reduce(_First, _Last, static_cast<_Ty &&>(_Init), _Rt_sum_op());
+    }
+
+    template <class _Iter>
+    _RTCPP_NODISCARD constexpr typename iterator_traits<_Iter>::value_type
+    reduce(
+        _Iter _First,
+        _Iter _Last)
+    {
+        return std::reduce(_First, _Last, typename iterator_traits<_Iter>::value_type{}, _Rt_sum_op());
+    }
+
+    template <class _Iter1, class _Iter2, class _Ty, class _Reduce, class _Transform>
+    _RTCPP_NODISCARD constexpr _Ty
+    transform_reduce(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Ty _Init,
+        _Reduce _Combine,
+        _Transform _Apply)
+    {
+        for (; _First1 != _Last1; ++_First1, (void)++_First2)
+            _Init = _Combine(static_cast<_Ty &&>(_Init), _Apply(*_First1, *_First2));
+        return _Init;
+    }
+
+    template <class _Iter1, class _Iter2, class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    transform_reduce(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Ty _Init)
+    {
+        return std::transform_reduce(_First1, _Last1, _First2, static_cast<_Ty &&>(_Init), _Rt_sum_op(), _Rt_product_op());
+    }
+
+    template <class _Iter, class _Ty, class _Reduce, class _Transform>
+    _RTCPP_NODISCARD constexpr _Ty
+    transform_reduce(
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init,
+        _Reduce _Combine,
+        _Transform _Apply)
+    {
+        for (; _First != _Last; ++_First)
+            _Init = _Combine(static_cast<_Ty &&>(_Init), _Apply(*_First));
+        return _Init;
+    }
+
+    template <class _Iter1, class _Iter2, class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    inner_product(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Ty _Init)
+    {
+        for (; _First1 != _Last1; ++_First1, (void)++_First2)
+            _Init = static_cast<_Ty &&>(_Init) + *_First1 * *_First2;
+        return _Init;
+    }
+
+    template <class _Iter1, class _Iter2, class _Ty, class _Op1, class _Op2>
+    _RTCPP_NODISCARD constexpr _Ty
+    inner_product(
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Ty _Init,
+        _Op1 _Combine,
+        _Op2 _Apply)
+    {
+        for (; _First1 != _Last1; ++_First1, (void)++_First2)
+            _Init = _Combine(static_cast<_Ty &&>(_Init), _Apply(*_First1, *_First2));
+        return _Init;
+    }
+
+    /* The running value is read before each write, so _Dest may equal _First */
+    template <class _Iter, class _Out, class _Op>
+    constexpr _Out
+    adjacent_difference(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func)
+    {
+        using _Value = typename iterator_traits<_Iter>::value_type;
+
+        if (_First == _Last)
+            return _Dest;
+
+        _Value _Previous = *_First;
+        *_Dest = _Previous;
+        while (++_First != _Last)
+        {
+            _Value _Current = *_First;
+            *++_Dest = _Func(_Current, static_cast<_Value &&>(_Previous));
+            _Previous = static_cast<_Value &&>(_Current);
+        }
+        return ++_Dest;
+    }
+
+    template <class _Iter, class _Out>
+    constexpr _Out
+    adjacent_difference(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest)
+    {
+        return std::adjacent_difference(_First, _Last, _Dest, _Rt_difference_op());
+    }
+
+    template <class _Iter, class _Out, class _Op>
+    constexpr _Out
+    partial_sum(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func)
+    {
+        using _Value = typename iterator_traits<_Iter>::value_type;
+
+        if (_First == _Last)
+            return _Dest;
+
+        _Value _Sum = *_First;
+        *_Dest = _Sum;
+        while (++_First != _Last)
+        {
+            _Sum = _Func(static_cast<_Value &&>(_Sum), *_First);
+            *++_Dest = _Sum;
+        }
+        return ++_Dest;
+    }
+
+    template <class _Iter, class _Out>
+    constexpr _Out
+    partial_sum(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest)
+    {
+        return std::partial_sum(_First, _Last, _Dest, _Rt_sum_op());
+    }
+
+    template <class _Iter, class _Out, class _Op, class _Ty>
+    constexpr _Out
+    inclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func,
+        _Ty _Init)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+        {
+            _Init = _Func(static_cast<_Ty &&>(_Init), *_First);
+            *_Dest = _Init;
+        }
+        return _Dest;
+    }
+
+    template <class _Iter, class _Out, class _Op>
+    constexpr _Out
+    inclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func)
+    {
+        using _Value = typename iterator_traits<_Iter>::value_type;
+
+        if (_First == _Last)
+            return _Dest;
+
+        _Value _Sum = *_First;
+        *_Dest = _Sum;
+        return std::inclusive_scan(++_First, _Last, ++_Dest, _Func, static_cast<_Value &&>(_Sum));
+    }
+
+    template <class _Iter, class _Out>
+    constexpr _Out
+    inclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest)
+    {
+        return std::inclusive_scan(_First, _Last, _Dest, _Rt_sum_op());
+    }
+
+    template <class _Iter, class _Out, class _Ty, class _Op>
+    constexpr _Out
+    exclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Ty _Init,
+        _Op _Func)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+        {
+            _Ty _Next = _Func(_Init, *_First);
+            *_Dest = static_cast<_Ty &&>(_Init);
+            _Init = static_cast<_Ty &&>(_Next);
+        }
+        return _Dest;
+    }
+
+    template <class _Iter, class _Out, class _Ty>
+    constexpr _Out
+    exclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Ty _Init)
+    {
+        return std::exclusive_scan(_First, _Last, _Dest, static_cast<_Ty &&>(_Init), _Rt_sum_op());
+    }
+
+    template <class _Iter, class _Out, class _Op, class _Transform, class _Ty>
+    constexpr _Out
+    transform_inclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func,
+        _Transform _Apply,
+        _Ty _Init)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+        {
+            _Init = _Func(static_cast<_Ty &&>(_Init), _Apply(*_First));
+            *_Dest = _Init;
+        }
+        return _Dest;
+    }
+
+    template <class _Iter, class _Out, class _Op, class _Transform>
+    constexpr _Out
+    transform_inclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func,
+        _Transform _Apply)
+    {
+        if (_First == _Last)
+            return _Dest;
+
+        auto _Sum = _Apply(*_First);
+        *_Dest = _Sum;
+        return std::transform_inclusive_scan(++_First, _Last, ++_Dest, _Func, _Apply, static_cast<decltype(_Sum) &&>(_Sum));
+    }
+
+    template <class _Iter, class _Out, class _Ty, class _Op, class _Transform>
+    constexpr _Out
+    transform_exclusive_scan(
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Ty _Init,
+        _Op _Func,
+        _Transform _Apply)
+    {
+        for (; _First != _Last; ++_First, (void)++_Dest)
+        {
+            _Ty _Next = _Func(_Init, _Apply(*_First));
+            *_Dest = static_cast<_Ty &&>(_Init);
+            _Init = static_cast<_Ty &&>(_Next);
+        }
+        return _Dest;
+    }
+
+    /* gcd, lcm and midpoint */
+
+    template <class _Ty>
+    concept _Rt_numeric_integer = is_integral_v<_Ty> && !is_same_v<remove_cv_t<_Ty>, bool>;
+
+    template <class _Ty>
+    constexpr make_unsigned_t<_Ty>
+    _Rt_unsigned_magnitude(
+        _Ty _Value) noexcept
+    {
+        using _Unsigned = make_unsigned_t<_Ty>;
+        if constexpr (is_signed_v<_Ty>)
+        {
+            if (_Value < 0)
+                return static_cast<_Unsigned>(_Unsigned(0) - static_cast<_Unsigned>(_Value));
+        }
+        return static_cast<_Unsigned>(_Value);
+    }
+
+    template <class _Unsigned>
+    constexpr _Unsigned
+    _Rt_unsigned_gcd(
+        _Unsigned _Left,
+        _Unsigned _Right) noexcept
+    {
+        while (_Right != 0)
+        {
+            const _Unsigned _Rest = static_cast<_Unsigned>(_Left % _Right);
+            _Left = _Right;
+            _Right = _Rest;
+        }
+        return _Left;
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires _Rt_numeric_integer<_Ty1> && _Rt_numeric_integer<_Ty2>
+    _RTCPP_NODISCARD constexpr common_type_t<_Ty1, _Ty2>
+    gcd(
+        _Ty1 _Left,
+        _Ty2 _Right)
+    {
+        using _Common = common_type_t<_Ty1, _Ty2>;
+        const auto _Magnitude1 = std::_Rt_unsigned_magnitude(static_cast<_Common>(_Left));
+        const auto _Magnitude2 = std::_Rt_unsigned_magnitude(static_cast<_Common>(_Right));
+        return static_cast<_Common>(std::_Rt_unsigned_gcd(_Magnitude1, _Magnitude2));
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires _Rt_numeric_integer<_Ty1> && _Rt_numeric_integer<_Ty2>
+    _RTCPP_NODISCARD constexpr common_type_t<_Ty1, _Ty2>
+    lcm(
+        _Ty1 _Left,
+        _Ty2 _Right)
+    {
+        using _Common = common_type_t<_Ty1, _Ty2>;
+        const auto _Magnitude1 = std::_Rt_unsigned_magnitude(static_cast<_Common>(_Left));
+        const auto _Magnitude2 = std::_Rt_unsigned_magnitude(static_cast<_Common>(_Right));
+
+        if (_Magnitude1 == 0 || _Magnitude2 == 0)
+            return 0;
+        return static_cast<_Common>(_Magnitude1 / std::_Rt_unsigned_gcd(_Magnitude1, _Magnitude2) * _Magnitude2);
+    }
+
+    /* Integers round toward the first argument; the subtraction runs unsigned so it cannot overflow */
+    template <class _Ty>
+        requires is_arithmetic_v<_Ty> && (!is_same_v<remove_cv_t<_Ty>, bool>)
+    _RTCPP_NODISCARD constexpr _Ty
+    midpoint(
+        _Ty _Left,
+        _Ty _Right) noexcept
+    {
+        if constexpr (is_integral_v<_Ty>)
+        {
+            using _Unsigned = make_unsigned_t<_Ty>;
+            if (_Left > _Right)
+            {
+                const _Unsigned _Half = static_cast<_Unsigned>(static_cast<_Unsigned>(_Left) - static_cast<_Unsigned>(_Right)) / 2;
+                return static_cast<_Ty>(_Left - static_cast<_Ty>(_Half));
+            }
+            const _Unsigned _Half = static_cast<_Unsigned>(static_cast<_Unsigned>(_Right) - static_cast<_Unsigned>(_Left)) / 2;
+            return static_cast<_Ty>(_Left + static_cast<_Ty>(_Half));
+        }
+        else
+        {
+            /* Halve before adding only where the sum could overflow or a half could lose precision */
+            constexpr _Ty _Low = numeric_limits<_Ty>::min() * 2;
+            constexpr _Ty _High = numeric_limits<_Ty>::max() / 2;
+            const _Ty _Size1 = _Left < 0 ? -_Left : _Left;
+            const _Ty _Size2 = _Right < 0 ? -_Right : _Right;
+
+            if (_Size1 <= _High && _Size2 <= _High)
+                return (_Left + _Right) / 2;
+            if (_Size1 < _Low)
+                return _Left + _Right / 2;
+            if (_Size2 < _Low)
+                return _Left / 2 + _Right;
+            return _Left / 2 + _Right / 2;
+        }
+    }
+
+    template <class _Ty>
+        requires is_object_v<_Ty> && (sizeof(_Ty) > 0)
+    _RTCPP_NODISCARD constexpr _Ty *
+    midpoint(
+        _Ty *_Left,
+        _Ty *_Right) noexcept
+    {
+        return _Left + (_Right - _Left) / 2;
+    }
+
+    /* ExecutionPolicy overloads run in order on the calling thread; noexcept turns a throw into terminate */
+
+    template <class _Policy, class _Iter, class _Out>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    adjacent_difference(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest) noexcept
+    {
+        return std::adjacent_difference(_First, _Last, _Dest);
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Op>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    adjacent_difference(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func) noexcept
+    {
+        return std::adjacent_difference(_First, _Last, _Dest, _Func);
+    }
+
+    template <class _Policy, class _Iter>
+        requires _Rt_execution_policy<_Policy>
+    typename iterator_traits<_Iter>::value_type
+    reduce(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last) noexcept
+    {
+        return std::reduce(_First, _Last);
+    }
+
+    template <class _Policy, class _Iter, class _Ty>
+        requires _Rt_execution_policy<_Policy>
+    _Ty
+    reduce(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init) noexcept
+    {
+        return std::reduce(_First, _Last, static_cast<_Ty &&>(_Init));
+    }
+
+    template <class _Policy, class _Iter, class _Ty, class _Op>
+        requires _Rt_execution_policy<_Policy>
+    _Ty
+    reduce(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init,
+        _Op _Func) noexcept
+    {
+        return std::reduce(_First, _Last, static_cast<_Ty &&>(_Init), _Func);
+    }
+
+    template <class _Policy, class _Iter1, class _Iter2, class _Ty>
+        requires _Rt_execution_policy<_Policy>
+    _Ty
+    transform_reduce(
+        _Policy &&,
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Ty _Init) noexcept
+    {
+        return std::transform_reduce(_First1, _Last1, _First2, static_cast<_Ty &&>(_Init));
+    }
+
+    template <class _Policy, class _Iter1, class _Iter2, class _Ty, class _Reduce, class _Transform>
+        requires _Rt_execution_policy<_Policy>
+    _Ty
+    transform_reduce(
+        _Policy &&,
+        _Iter1 _First1,
+        _Iter1 _Last1,
+        _Iter2 _First2,
+        _Ty _Init,
+        _Reduce _Combine,
+        _Transform _Apply) noexcept
+    {
+        return std::transform_reduce(_First1, _Last1, _First2, static_cast<_Ty &&>(_Init), _Combine, _Apply);
+    }
+
+    template <class _Policy, class _Iter, class _Ty, class _Reduce, class _Transform>
+        requires _Rt_execution_policy<_Policy>
+    _Ty
+    transform_reduce(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Ty _Init,
+        _Reduce _Combine,
+        _Transform _Apply) noexcept
+    {
+        return std::transform_reduce(_First, _Last, static_cast<_Ty &&>(_Init), _Combine, _Apply);
+    }
+
+    template <class _Policy, class _Iter, class _Out>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    inclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest) noexcept
+    {
+        return std::inclusive_scan(_First, _Last, _Dest);
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Op>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    inclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func) noexcept
+    {
+        return std::inclusive_scan(_First, _Last, _Dest, _Func);
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Op, class _Ty>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    inclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func,
+        _Ty _Init) noexcept
+    {
+        return std::inclusive_scan(_First, _Last, _Dest, _Func, static_cast<_Ty &&>(_Init));
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Ty>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    exclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Ty _Init) noexcept
+    {
+        return std::exclusive_scan(_First, _Last, _Dest, static_cast<_Ty &&>(_Init));
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Ty, class _Op>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    exclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Ty _Init,
+        _Op _Func) noexcept
+    {
+        return std::exclusive_scan(_First, _Last, _Dest, static_cast<_Ty &&>(_Init), _Func);
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Op, class _Transform>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    transform_inclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func,
+        _Transform _Apply) noexcept
+    {
+        return std::transform_inclusive_scan(_First, _Last, _Dest, _Func, _Apply);
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Op, class _Transform, class _Ty>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    transform_inclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Op _Func,
+        _Transform _Apply,
+        _Ty _Init) noexcept
+    {
+        return std::transform_inclusive_scan(_First, _Last, _Dest, _Func, _Apply, static_cast<_Ty &&>(_Init));
+    }
+
+    template <class _Policy, class _Iter, class _Out, class _Ty, class _Op, class _Transform>
+        requires _Rt_execution_policy<_Policy>
+    _Out
+    transform_exclusive_scan(
+        _Policy &&,
+        _Iter _First,
+        _Iter _Last,
+        _Out _Dest,
+        _Ty _Init,
+        _Op _Func,
+        _Transform _Apply) noexcept
+    {
+        return std::transform_exclusive_scan(_First, _Last, _Dest, static_cast<_Ty &&>(_Init), _Func, _Apply);
+    }
+}

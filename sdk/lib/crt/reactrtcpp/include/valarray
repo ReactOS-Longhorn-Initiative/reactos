@@ -1,0 +1,2329 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <valarray>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/uninitialized.h>
+
+/* math.h repeats float.h declarations with different exception specifications */
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 5043)
+#endif
+#include <cmath>
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+
+#include <initializer_list>
+#include <new>
+#include <type_traits>
+
+namespace std
+{
+    class slice;
+    class gslice;
+
+    template <class _Ty> class valarray;
+    template <class _Ty> class slice_array;
+    template <class _Ty> class gslice_array;
+    template <class _Ty> class mask_array;
+    template <class _Ty> class indirect_array;
+
+    /* Selects the constructor that builds each element from a generator called with its index */
+    struct _Rt_valarray_build
+    {
+        explicit _Rt_valarray_build() = default;
+    };
+
+    class slice
+    {
+    public:
+        slice() : _Start(0), _Length(0), _Stride(0)
+        {
+        }
+
+        slice(
+            size_t _StartIndex,
+            size_t _Count,
+            size_t _Step) :
+            _Start(_StartIndex),
+            _Length(_Count),
+            _Stride(_Step)
+        {
+        }
+
+        size_t start() const { return _Start; }
+        size_t size() const { return _Length; }
+        size_t stride() const { return _Stride; }
+
+        friend bool
+        operator==(
+            const slice &_Left,
+            const slice &_Right)
+        {
+            return _Left._Start == _Right._Start && _Left._Length == _Right._Length && _Left._Stride == _Right._Stride;
+        }
+
+    private:
+        size_t _Start;
+        size_t _Length;
+        size_t _Stride;
+    };
+
+    template <class _Ty>
+    class valarray
+    {
+    public:
+        using value_type = _Ty;
+
+        valarray() noexcept : _Data(nullptr), _Size(0)
+        {
+        }
+
+        explicit valarray(
+            size_t _Count) :
+            valarray(_Rt_valarray_build(), _Count, [](size_t) { return _Ty(); })
+        {
+        }
+
+        valarray(
+            const _Ty &_Value,
+            size_t _Count) :
+            valarray(_Rt_valarray_build(), _Count, [&_Value](size_t) -> const _Ty & { return _Value; })
+        {
+        }
+
+        valarray(
+            const _Ty *_Source,
+            size_t _Count) :
+            valarray(_Rt_valarray_build(), _Count, [_Source](size_t _Index) -> const _Ty & { return _Source[_Index]; })
+        {
+        }
+
+        valarray(
+            const valarray &_Other) :
+            valarray(_Rt_valarray_build(), _Other._Size, [&_Other](size_t _Index) -> const _Ty & { return _Other._Data[_Index]; })
+        {
+        }
+
+        valarray(
+            valarray &&_Other) noexcept :
+            _Data(_Other._Data),
+            _Size(_Other._Size)
+        {
+            _Other._Data = nullptr;
+            _Other._Size = 0;
+        }
+
+        valarray(
+            const slice_array<_Ty> &_Source);
+
+        valarray(
+            const gslice_array<_Ty> &_Source);
+
+        valarray(
+            const mask_array<_Ty> &_Source);
+
+        valarray(
+            const indirect_array<_Ty> &_Source);
+
+        valarray(
+            initializer_list<_Ty> _List) :
+            valarray(_List.begin(), _List.size())
+        {
+        }
+
+        /* Implementation constructor: element i is initialized from _Generator(i) */
+        template <class _Gen>
+        valarray(
+            _Rt_valarray_build,
+            size_t _Count,
+            _Gen _Generator) :
+            _Data(nullptr),
+            _Size(0)
+        {
+            if (_Count == 0)
+                return;
+
+            _Ty *const _Storage = allocator<_Ty>().allocate(_Count);
+            size_t _Built = 0;
+
+            _RTCPP_TRY
+            {
+                for (; _Built < _Count; ++_Built)
+                    ::new (static_cast<void *>(_Storage + _Built)) _Ty(_Generator(_Built));
+            }
+            _RTCPP_CATCH_ALL
+            {
+                std::destroy_n(_Storage, _Built);
+                allocator<_Ty>().deallocate(_Storage, _Count);
+                _RTCPP_RETHROW;
+            }
+
+            _Data = _Storage;
+            _Size = _Count;
+        }
+
+        ~valarray()
+        {
+            _Rt_release();
+        }
+
+        valarray &
+        operator=(
+            const valarray &_Other)
+        {
+            if (_Size == _Other._Size)
+            {
+                for (size_t _Index = 0; _Index < _Size; ++_Index)
+                    _Data[_Index] = _Other._Data[_Index];
+            }
+            else
+            {
+                valarray _Copy(_Other);
+                swap(_Copy);
+            }
+            return *this;
+        }
+
+        valarray &
+        operator=(
+            valarray &&_Other) noexcept
+        {
+            if (this != &_Other)
+            {
+                _Rt_release();
+                _Data = _Other._Data;
+                _Size = _Other._Size;
+                _Other._Data = nullptr;
+                _Other._Size = 0;
+            }
+            return *this;
+        }
+
+        valarray &
+        operator=(
+            initializer_list<_Ty> _List)
+        {
+            if (_Size == _List.size())
+            {
+                for (size_t _Index = 0; _Index < _Size; ++_Index)
+                    _Data[_Index] = _List.begin()[_Index];
+            }
+            else
+            {
+                valarray _Copy(_List);
+                swap(_Copy);
+            }
+            return *this;
+        }
+
+        valarray &
+        operator=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] = _Value;
+            return *this;
+        }
+
+        valarray &
+        operator=(
+            const slice_array<_Ty> &_Source);
+
+        valarray &
+        operator=(
+            const gslice_array<_Ty> &_Source);
+
+        valarray &
+        operator=(
+            const mask_array<_Ty> &_Source);
+
+        valarray &
+        operator=(
+            const indirect_array<_Ty> &_Source);
+
+        const _Ty &
+        operator[](
+            size_t _Index) const
+        {
+            _RTCPP_ASSERT(_Index < _Size, "valarray index out of range");
+            return _Data[_Index];
+        }
+
+        _Ty &
+        operator[](
+            size_t _Index)
+        {
+            _RTCPP_ASSERT(_Index < _Size, "valarray index out of range");
+            return _Data[_Index];
+        }
+
+        valarray
+        operator[](
+            slice _Slice) const;
+
+        slice_array<_Ty>
+        operator[](
+            slice _Slice);
+
+        valarray
+        operator[](
+            const gslice &_Slice) const;
+
+        gslice_array<_Ty>
+        operator[](
+            const gslice &_Slice);
+
+        valarray
+        operator[](
+            const valarray<bool> &_Mask) const;
+
+        mask_array<_Ty>
+        operator[](
+            const valarray<bool> &_Mask);
+
+        valarray
+        operator[](
+            const valarray<size_t> &_Indices) const;
+
+        indirect_array<_Ty>
+        operator[](
+            const valarray<size_t> &_Indices);
+
+        valarray
+        operator+() const
+        {
+            return valarray(_Rt_valarray_build(), _Size, [this](size_t _Index) { return static_cast<_Ty>(+_Data[_Index]); });
+        }
+
+        valarray
+        operator-() const
+        {
+            return valarray(_Rt_valarray_build(), _Size, [this](size_t _Index) {
+                /* Subtracting from zero gives unsigned types the same result without C4146 */
+                if constexpr (is_unsigned_v<_Ty>)
+                    return static_cast<_Ty>(_Ty(0) - _Data[_Index]);
+                else
+                    return static_cast<_Ty>(-_Data[_Index]);
+            });
+        }
+
+        valarray
+        operator~() const
+        {
+            return valarray(_Rt_valarray_build(), _Size, [this](size_t _Index) { return static_cast<_Ty>(~_Data[_Index]); });
+        }
+
+        valarray<bool>
+        operator!() const
+        {
+            return valarray<bool>(_Rt_valarray_build(), _Size, [this](size_t _Index) { return static_cast<bool>(!_Data[_Index]); });
+        }
+
+        valarray &
+        operator*=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] *= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator/=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] /= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator%=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] %= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator+=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] += _Value;
+            return *this;
+        }
+
+        valarray &
+        operator-=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] -= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator^=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] ^= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator&=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] &= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator|=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] |= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator<<=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] <<= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator>>=(
+            const _Ty &_Value)
+        {
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] >>= _Value;
+            return *this;
+        }
+
+        valarray &
+        operator*=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] *= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator/=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] /= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator%=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] %= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator+=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] += _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator-=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] -= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator^=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] ^= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator&=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] &= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator|=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] |= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator<<=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] <<= _Other._Data[_Index];
+            return *this;
+        }
+
+        valarray &
+        operator>>=(
+            const valarray &_Other)
+        {
+            _RTCPP_ASSERT(_Other._Size == _Size, "valarray operands differ in length");
+            for (size_t _Index = 0; _Index < _Size; ++_Index)
+                _Data[_Index] >>= _Other._Data[_Index];
+            return *this;
+        }
+
+        void
+        swap(
+            valarray &_Other) noexcept
+        {
+            _Ty *const _OldData = _Data;
+            const size_t _OldSize = _Size;
+
+            _Data = _Other._Data;
+            _Size = _Other._Size;
+            _Other._Data = _OldData;
+            _Other._Size = _OldSize;
+        }
+
+        size_t size() const { return _Size; }
+
+        _Ty
+        sum() const
+        {
+            _RTCPP_ASSERT(_Size > 0, "valarray::sum needs at least one element");
+            _Ty _Total = _Data[0];
+
+            for (size_t _Index = 1; _Index < _Size; ++_Index)
+                _Total += _Data[_Index];
+            return _Total;
+        }
+
+        _Ty
+        min() const
+        {
+            _RTCPP_ASSERT(_Size > 0, "valarray::min needs at least one element");
+            _Ty _Result = _Data[0];
+
+            for (size_t _Index = 1; _Index < _Size; ++_Index)
+            {
+                if (_Data[_Index] < _Result)
+                    _Result = _Data[_Index];
+            }
+            return _Result;
+        }
+
+        _Ty
+        max() const
+        {
+            _RTCPP_ASSERT(_Size > 0, "valarray::max needs at least one element");
+            _Ty _Result = _Data[0];
+
+            for (size_t _Index = 1; _Index < _Size; ++_Index)
+            {
+                if (_Result < _Data[_Index])
+                    _Result = _Data[_Index];
+            }
+            return _Result;
+        }
+
+        /* Element i takes element i + _Count, or a value initialized one past either end */
+        valarray
+        shift(
+            int _Count) const
+        {
+            return valarray(_Rt_valarray_build(), _Size, [this, _Count](size_t _Index) -> _Ty {
+                const long long _Source = static_cast<long long>(_Index) + _Count;
+
+                if (_Source >= 0 && static_cast<unsigned long long>(_Source) < _Size)
+                    return _Data[static_cast<size_t>(_Source)];
+                return _Ty();
+            });
+        }
+
+        valarray
+        cshift(
+            int _Count) const
+        {
+            if (_Size == 0)
+                return valarray();
+
+            long long _Rotate = static_cast<long long>(_Count) % static_cast<long long>(_Size);
+            if (_Rotate < 0)
+                _Rotate += static_cast<long long>(_Size);
+
+            const size_t _Offset = static_cast<size_t>(_Rotate);
+            return valarray(_Rt_valarray_build(), _Size, [this, _Offset](size_t _Index) -> const _Ty & {
+                const size_t _Source = _Index + _Offset;
+                return _Data[_Source < _Size ? _Source : _Source - _Size];
+            });
+        }
+
+        valarray
+        apply(
+            _Ty _Function(_Ty)) const
+        {
+            return valarray(_Rt_valarray_build(), _Size, [this, _Function](size_t _Index) { return _Function(_Data[_Index]); });
+        }
+
+        valarray
+        apply(
+            _Ty _Function(const _Ty &)) const
+        {
+            return valarray(_Rt_valarray_build(), _Size, [this, _Function](size_t _Index) { return _Function(_Data[_Index]); });
+        }
+
+        void
+        resize(
+            size_t _Count,
+            _Ty _Value = _Ty())
+        {
+            valarray _Fresh(_Value, _Count);
+            swap(_Fresh);
+        }
+
+        _Ty *_Rt_data() noexcept { return _Data; }
+        const _Ty *_Rt_data() const noexcept { return _Data; }
+
+    private:
+        void
+        _Rt_release() noexcept
+        {
+            if (_Data)
+            {
+                std::destroy_n(_Data, _Size);
+                allocator<_Ty>().deallocate(_Data, _Size);
+                _Data = nullptr;
+                _Size = 0;
+            }
+        }
+
+        _Ty *_Data;
+        size_t _Size;
+    };
+
+    template <class _Ty, size_t _Count>
+    valarray(const _Ty (&)[_Count], size_t) -> valarray<_Ty>;
+
+    class gslice
+    {
+    public:
+        gslice() : _Start(0)
+        {
+        }
+
+        gslice(
+            size_t _StartIndex,
+            const valarray<size_t> &_Counts,
+            const valarray<size_t> &_Steps) :
+            _Start(_StartIndex),
+            _Lengths(_Counts),
+            _Strides(_Steps)
+        {
+        }
+
+        size_t start() const { return _Start; }
+        valarray<size_t> size() const { return _Lengths; }
+        valarray<size_t> stride() const { return _Strides; }
+
+        /* Every index the slice selects, with the last dimension varying fastest */
+        valarray<size_t>
+        _Rt_indices() const
+        {
+            const size_t _Dimensions = _Lengths.size();
+            size_t _Total = _Dimensions ? 1 : 0;
+
+            _RTCPP_ASSERT(_Strides.size() == _Dimensions, "gslice needs one stride per length");
+            for (size_t _Dim = 0; _Dim < _Dimensions; ++_Dim)
+                _Total *= _Lengths[_Dim];
+
+            valarray<size_t> _Result(_Total);
+            if (_Total == 0)
+                return _Result;
+
+            valarray<size_t> _Counter(_Dimensions);
+            size_t _Offset = _Start;
+            for (size_t _Position = 0; _Position < _Total; ++_Position)
+            {
+                _Result[_Position] = _Offset;
+                for (size_t _Dim = _Dimensions; _Dim-- > 0;)
+                {
+                    _Offset += _Strides[_Dim];
+                    if (++_Counter[_Dim] < _Lengths[_Dim])
+                        break;
+                    _Offset -= _Lengths[_Dim] * _Strides[_Dim];
+                    _Counter[_Dim] = 0;
+                }
+            }
+            return _Result;
+        }
+
+    private:
+        size_t _Start;
+        valarray<size_t> _Lengths;
+        valarray<size_t> _Strides;
+    };
+
+    /* Positions of the true elements of a mask, in order */
+    inline valarray<size_t>
+    _Rt_mask_indices(
+        const valarray<bool> &_Mask)
+    {
+        size_t _Count = 0;
+
+        for (size_t _Index = 0; _Index < _Mask.size(); ++_Index)
+        {
+            if (_Mask[_Index])
+                ++_Count;
+        }
+
+        valarray<size_t> _Result(_Count);
+        _Count = 0;
+        for (size_t _Index = 0; _Index < _Mask.size(); ++_Index)
+        {
+            if (_Mask[_Index])
+                _Result[_Count++] = _Index;
+        }
+        return _Result;
+    }
+
+    template <class _Ty>
+    class slice_array
+    {
+    public:
+        using value_type = _Ty;
+
+        slice_array() = delete;
+        slice_array(const slice_array &) = default;
+        ~slice_array() = default;
+
+        void
+        operator=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target = _Value; });
+        }
+
+        void
+        operator*=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target *= _Value; });
+        }
+
+        void
+        operator/=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target /= _Value; });
+        }
+
+        void
+        operator%=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target %= _Value; });
+        }
+
+        void
+        operator+=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target += _Value; });
+        }
+
+        void
+        operator-=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target -= _Value; });
+        }
+
+        void
+        operator^=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target ^= _Value; });
+        }
+
+        void
+        operator&=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target &= _Value; });
+        }
+
+        void
+        operator|=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target |= _Value; });
+        }
+
+        void
+        operator<<=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target <<= _Value; });
+        }
+
+        void
+        operator>>=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target >>= _Value; });
+        }
+
+        /* Reads every source element first, since the two selections may overlap */
+        const slice_array &
+        operator=(
+            const slice_array &_Other) const
+        {
+            const valarray<_Ty> _Values(_Other);
+            *this = _Values;
+            return *this;
+        }
+
+        void
+        operator=(
+            const _Ty &_Value) const
+        {
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Base[_Rt_index(_Position)] = _Value;
+        }
+
+    private:
+        friend class valarray<_Ty>;
+
+        slice_array(
+            _Ty *_Target,
+            const slice &_Selection) :
+            _Base(_Target),
+            _Slice(_Selection)
+        {
+        }
+
+        size_t _Rt_count() const { return _Slice.size(); }
+
+        size_t
+        _Rt_index(
+            size_t _Position) const
+        {
+            return _Slice.start() + _Position * _Slice.stride();
+        }
+
+        template <class _Op>
+        void
+        _Rt_update(
+            const valarray<_Ty> &_Source,
+            _Op _Operation) const
+        {
+            /* The source can be the very valarray this selection writes into */
+            if (_Source.size() != 0 && _Source._Rt_data() == _Base)
+            {
+                const valarray<_Ty> _Copy(_Source);
+                _Rt_update(_Copy, _Operation);
+                return;
+            }
+
+            _RTCPP_ASSERT(_Source.size() >= _Rt_count(), "valarray source is shorter than the selection");
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Operation(_Base[_Rt_index(_Position)], _Source[_Position]);
+        }
+
+        _Ty *_Base;
+        slice _Slice;
+    };
+
+    template <class _Ty>
+    class gslice_array
+    {
+    public:
+        using value_type = _Ty;
+
+        gslice_array() = delete;
+        gslice_array(const gslice_array &) = default;
+        ~gslice_array() = default;
+
+        void
+        operator=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target = _Value; });
+        }
+
+        void
+        operator*=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target *= _Value; });
+        }
+
+        void
+        operator/=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target /= _Value; });
+        }
+
+        void
+        operator%=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target %= _Value; });
+        }
+
+        void
+        operator+=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target += _Value; });
+        }
+
+        void
+        operator-=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target -= _Value; });
+        }
+
+        void
+        operator^=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target ^= _Value; });
+        }
+
+        void
+        operator&=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target &= _Value; });
+        }
+
+        void
+        operator|=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target |= _Value; });
+        }
+
+        void
+        operator<<=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target <<= _Value; });
+        }
+
+        void
+        operator>>=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target >>= _Value; });
+        }
+
+        /* Reads every source element first, since the two selections may overlap */
+        const gslice_array &
+        operator=(
+            const gslice_array &_Other) const
+        {
+            const valarray<_Ty> _Values(_Other);
+            *this = _Values;
+            return *this;
+        }
+
+        void
+        operator=(
+            const _Ty &_Value) const
+        {
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Base[_Rt_index(_Position)] = _Value;
+        }
+
+    private:
+        friend class valarray<_Ty>;
+
+        gslice_array(
+            _Ty *_Target,
+            const gslice &_Selection) :
+            _Base(_Target),
+            _Indices(_Selection._Rt_indices())
+        {
+        }
+
+        size_t _Rt_count() const { return _Indices.size(); }
+
+        size_t
+        _Rt_index(
+            size_t _Position) const
+        {
+            return _Indices[_Position];
+        }
+
+        template <class _Op>
+        void
+        _Rt_update(
+            const valarray<_Ty> &_Source,
+            _Op _Operation) const
+        {
+            /* The source can be the very valarray this selection writes into */
+            if (_Source.size() != 0 && _Source._Rt_data() == _Base)
+            {
+                const valarray<_Ty> _Copy(_Source);
+                _Rt_update(_Copy, _Operation);
+                return;
+            }
+
+            _RTCPP_ASSERT(_Source.size() >= _Rt_count(), "valarray source is shorter than the selection");
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Operation(_Base[_Rt_index(_Position)], _Source[_Position]);
+        }
+
+        _Ty *_Base;
+        valarray<size_t> _Indices;
+    };
+
+    template <class _Ty>
+    class mask_array
+    {
+    public:
+        using value_type = _Ty;
+
+        mask_array() = delete;
+        mask_array(const mask_array &) = default;
+        ~mask_array() = default;
+
+        void
+        operator=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target = _Value; });
+        }
+
+        void
+        operator*=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target *= _Value; });
+        }
+
+        void
+        operator/=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target /= _Value; });
+        }
+
+        void
+        operator%=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target %= _Value; });
+        }
+
+        void
+        operator+=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target += _Value; });
+        }
+
+        void
+        operator-=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target -= _Value; });
+        }
+
+        void
+        operator^=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target ^= _Value; });
+        }
+
+        void
+        operator&=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target &= _Value; });
+        }
+
+        void
+        operator|=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target |= _Value; });
+        }
+
+        void
+        operator<<=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target <<= _Value; });
+        }
+
+        void
+        operator>>=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target >>= _Value; });
+        }
+
+        /* Reads every source element first, since the two selections may overlap */
+        const mask_array &
+        operator=(
+            const mask_array &_Other) const
+        {
+            const valarray<_Ty> _Values(_Other);
+            *this = _Values;
+            return *this;
+        }
+
+        void
+        operator=(
+            const _Ty &_Value) const
+        {
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Base[_Rt_index(_Position)] = _Value;
+        }
+
+    private:
+        friend class valarray<_Ty>;
+
+        mask_array(
+            _Ty *_Target,
+            const valarray<bool> &_Mask) :
+            _Base(_Target),
+            _Indices(std::_Rt_mask_indices(_Mask))
+        {
+        }
+
+        size_t _Rt_count() const { return _Indices.size(); }
+
+        size_t
+        _Rt_index(
+            size_t _Position) const
+        {
+            return _Indices[_Position];
+        }
+
+        template <class _Op>
+        void
+        _Rt_update(
+            const valarray<_Ty> &_Source,
+            _Op _Operation) const
+        {
+            /* The source can be the very valarray this selection writes into */
+            if (_Source.size() != 0 && _Source._Rt_data() == _Base)
+            {
+                const valarray<_Ty> _Copy(_Source);
+                _Rt_update(_Copy, _Operation);
+                return;
+            }
+
+            _RTCPP_ASSERT(_Source.size() >= _Rt_count(), "valarray source is shorter than the selection");
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Operation(_Base[_Rt_index(_Position)], _Source[_Position]);
+        }
+
+        _Ty *_Base;
+        valarray<size_t> _Indices;
+    };
+
+    template <class _Ty>
+    class indirect_array
+    {
+    public:
+        using value_type = _Ty;
+
+        indirect_array() = delete;
+        indirect_array(const indirect_array &) = default;
+        ~indirect_array() = default;
+
+        void
+        operator=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target = _Value; });
+        }
+
+        void
+        operator*=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target *= _Value; });
+        }
+
+        void
+        operator/=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target /= _Value; });
+        }
+
+        void
+        operator%=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target %= _Value; });
+        }
+
+        void
+        operator+=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target += _Value; });
+        }
+
+        void
+        operator-=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target -= _Value; });
+        }
+
+        void
+        operator^=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target ^= _Value; });
+        }
+
+        void
+        operator&=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target &= _Value; });
+        }
+
+        void
+        operator|=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target |= _Value; });
+        }
+
+        void
+        operator<<=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target <<= _Value; });
+        }
+
+        void
+        operator>>=(
+            const valarray<_Ty> &_Source) const
+        {
+            _Rt_update(_Source, [](_Ty &_Target, const _Ty &_Value) { _Target >>= _Value; });
+        }
+
+        /* Reads every source element first, since the two selections may overlap */
+        const indirect_array &
+        operator=(
+            const indirect_array &_Other) const
+        {
+            const valarray<_Ty> _Values(_Other);
+            *this = _Values;
+            return *this;
+        }
+
+        void
+        operator=(
+            const _Ty &_Value) const
+        {
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Base[_Rt_index(_Position)] = _Value;
+        }
+
+    private:
+        friend class valarray<_Ty>;
+
+        indirect_array(
+            _Ty *_Target,
+            const valarray<size_t> &_Selection) :
+            _Base(_Target),
+            _Indices(_Selection)
+        {
+        }
+
+        size_t _Rt_count() const { return _Indices.size(); }
+
+        size_t
+        _Rt_index(
+            size_t _Position) const
+        {
+            return _Indices[_Position];
+        }
+
+        template <class _Op>
+        void
+        _Rt_update(
+            const valarray<_Ty> &_Source,
+            _Op _Operation) const
+        {
+            /* The source can be the very valarray this selection writes into */
+            if (_Source.size() != 0 && _Source._Rt_data() == _Base)
+            {
+                const valarray<_Ty> _Copy(_Source);
+                _Rt_update(_Copy, _Operation);
+                return;
+            }
+
+            _RTCPP_ASSERT(_Source.size() >= _Rt_count(), "valarray source is shorter than the selection");
+            for (size_t _Position = 0; _Position < _Rt_count(); ++_Position)
+                _Operation(_Base[_Rt_index(_Position)], _Source[_Position]);
+        }
+
+        _Ty *_Base;
+        valarray<size_t> _Indices;
+    };
+
+    template <class _Ty>
+    valarray<_Ty>::valarray(
+        const slice_array<_Ty> &_Source) :
+        valarray(_Rt_valarray_build(), _Source._Rt_count(),
+                 [&_Source](size_t _Position) -> const _Ty & { return _Source._Base[_Source._Rt_index(_Position)]; })
+    {
+    }
+
+    template <class _Ty>
+    valarray<_Ty> &
+    valarray<_Ty>::operator=(
+        const slice_array<_Ty> &_Source)
+    {
+        valarray _Values(_Source);
+        swap(_Values);
+        return *this;
+    }
+
+    template <class _Ty>
+    valarray<_Ty>::valarray(
+        const gslice_array<_Ty> &_Source) :
+        valarray(_Rt_valarray_build(), _Source._Rt_count(),
+                 [&_Source](size_t _Position) -> const _Ty & { return _Source._Base[_Source._Rt_index(_Position)]; })
+    {
+    }
+
+    template <class _Ty>
+    valarray<_Ty> &
+    valarray<_Ty>::operator=(
+        const gslice_array<_Ty> &_Source)
+    {
+        valarray _Values(_Source);
+        swap(_Values);
+        return *this;
+    }
+
+    template <class _Ty>
+    valarray<_Ty>::valarray(
+        const mask_array<_Ty> &_Source) :
+        valarray(_Rt_valarray_build(), _Source._Rt_count(),
+                 [&_Source](size_t _Position) -> const _Ty & { return _Source._Base[_Source._Rt_index(_Position)]; })
+    {
+    }
+
+    template <class _Ty>
+    valarray<_Ty> &
+    valarray<_Ty>::operator=(
+        const mask_array<_Ty> &_Source)
+    {
+        valarray _Values(_Source);
+        swap(_Values);
+        return *this;
+    }
+
+    template <class _Ty>
+    valarray<_Ty>::valarray(
+        const indirect_array<_Ty> &_Source) :
+        valarray(_Rt_valarray_build(), _Source._Rt_count(),
+                 [&_Source](size_t _Position) -> const _Ty & { return _Source._Base[_Source._Rt_index(_Position)]; })
+    {
+    }
+
+    template <class _Ty>
+    valarray<_Ty> &
+    valarray<_Ty>::operator=(
+        const indirect_array<_Ty> &_Source)
+    {
+        valarray _Values(_Source);
+        swap(_Values);
+        return *this;
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    valarray<_Ty>::operator[](
+        slice _Slice) const
+    {
+        return valarray(slice_array<_Ty>(_Data, _Slice));
+    }
+
+    template <class _Ty>
+    slice_array<_Ty>
+    valarray<_Ty>::operator[](
+        slice _Slice)
+    {
+        return slice_array<_Ty>(_Data, _Slice);
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    valarray<_Ty>::operator[](
+        const gslice &_Slice) const
+    {
+        return valarray(gslice_array<_Ty>(_Data, _Slice));
+    }
+
+    template <class _Ty>
+    gslice_array<_Ty>
+    valarray<_Ty>::operator[](
+        const gslice &_Slice)
+    {
+        return gslice_array<_Ty>(_Data, _Slice);
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    valarray<_Ty>::operator[](
+        const valarray<bool> &_Mask) const
+    {
+        return valarray(mask_array<_Ty>(_Data, _Mask));
+    }
+
+    template <class _Ty>
+    mask_array<_Ty>
+    valarray<_Ty>::operator[](
+        const valarray<bool> &_Mask)
+    {
+        return mask_array<_Ty>(_Data, _Mask);
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    valarray<_Ty>::operator[](
+        const valarray<size_t> &_Indices) const
+    {
+        return valarray(indirect_array<_Ty>(_Data, _Indices));
+    }
+
+    template <class _Ty>
+    indirect_array<_Ty>
+    valarray<_Ty>::operator[](
+        const valarray<size_t> &_Indices)
+    {
+        return indirect_array<_Ty>(_Data, _Indices);
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator*(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] * _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator*(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] * _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator*(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left * _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator/(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] / _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator/(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] / _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator/(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left / _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator%(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] % _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator%(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] % _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator%(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left % _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator+(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] + _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator+(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] + _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator+(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left + _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator-(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] - _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator-(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] - _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator-(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left - _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator^(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] ^ _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator^(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] ^ _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator^(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left ^ _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator&(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] & _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator&(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] & _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator&(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left & _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator|(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] | _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator|(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] | _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator|(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left | _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator<<(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] << _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator<<(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] << _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator<<(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left << _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator>>(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] >> _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator>>(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left[_Index] >> _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    operator>>(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<_Ty>(_Left >> _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator&&(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] && _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator&&(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] && _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator&&(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left && _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator||(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] || _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator||(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] || _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator||(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left || _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator==(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] == _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator==(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] == _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator==(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left == _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator!=(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] != _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator!=(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] != _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator!=(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left != _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator<(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] < _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator<(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] < _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator<(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left < _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator>(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] > _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator>(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] > _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator>(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left > _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator<=(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] <= _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator<=(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] <= _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator<=(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left <= _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator>=(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] >= _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator>=(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left[_Index] >= _Right); });
+    }
+
+    template <class _Ty>
+    valarray<bool>
+    operator>=(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<bool>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return static_cast<bool>(_Left >= _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    abs(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            if constexpr (is_integral_v<_Ty> && is_signed_v<_Ty>)
+                return _Value < 0 ? static_cast<_Ty>(-_Value) : _Value;
+            else if constexpr (is_integral_v<_Ty>)
+                return _Value;
+            else
+                return abs(_Value);
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    acos(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::acos does */
+            return static_cast<_Ty>(acos(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    asin(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::asin does */
+            return static_cast<_Ty>(asin(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    atan(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::atan does */
+            return static_cast<_Ty>(atan(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    cos(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::cos does */
+            return static_cast<_Ty>(cos(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    cosh(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::cosh does */
+            return static_cast<_Ty>(cosh(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    exp(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::exp does */
+            return static_cast<_Ty>(exp(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    log(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::log does */
+            return static_cast<_Ty>(log(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    log10(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::log10 does */
+            return static_cast<_Ty>(log10(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    sin(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::sin does */
+            return static_cast<_Ty>(sin(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    sinh(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::sinh does */
+            return static_cast<_Ty>(sinh(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    sqrt(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::sqrt does */
+            return static_cast<_Ty>(sqrt(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    tan(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::tan does */
+            return static_cast<_Ty>(tan(_Value));
+        });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    tanh(
+        const valarray<_Ty> &_Array)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Array.size(), [&_Array](size_t _Index) -> _Ty {
+            const _Ty &_Value = _Array[_Index];
+
+            /* Integers go through the double overload, as std::tanh does */
+            return static_cast<_Ty>(tanh(_Value));
+        });
+    }
+
+    /* Scalar code for atan2, shared by its three overloads */
+    template <class _Ty>
+    _Ty
+    _Rt_valarray_atan2(
+        const _Ty &_Left,
+        const _Ty &_Right)
+    {
+        return static_cast<_Ty>(atan2(_Left, _Right));
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    atan2(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return std::_Rt_valarray_atan2(_Left[_Index], _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    atan2(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return std::_Rt_valarray_atan2(_Left[_Index], _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    atan2(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return std::_Rt_valarray_atan2(_Left, _Right[_Index]); });
+    }
+
+    /* Scalar code for pow, shared by its three overloads */
+    template <class _Ty>
+    _Ty
+    _Rt_valarray_pow(
+        const _Ty &_Left,
+        const _Ty &_Right)
+    {
+        return static_cast<_Ty>(pow(_Left, _Right));
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    pow(
+        const valarray<_Ty> &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        _RTCPP_ASSERT(_Left.size() == _Right.size(), "valarray operands differ in length");
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return std::_Rt_valarray_pow(_Left[_Index], _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    pow(
+        const valarray<_Ty> &_Left,
+        const typename valarray<_Ty>::value_type &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Left.size(),
+            [&_Left, &_Right](size_t _Index) { return std::_Rt_valarray_pow(_Left[_Index], _Right); });
+    }
+
+    template <class _Ty>
+    valarray<_Ty>
+    pow(
+        const typename valarray<_Ty>::value_type &_Left,
+        const valarray<_Ty> &_Right)
+    {
+        return valarray<_Ty>(_Rt_valarray_build(), _Right.size(),
+            [&_Left, &_Right](size_t _Index) { return std::_Rt_valarray_pow(_Left, _Right[_Index]); });
+    }
+
+    template <class _Ty>
+    void
+    swap(
+        valarray<_Ty> &_Left,
+        valarray<_Ty> &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty>
+    _Ty *
+    begin(
+        valarray<_Ty> &_Array) noexcept
+    {
+        return _Array._Rt_data();
+    }
+
+    template <class _Ty>
+    const _Ty *
+    begin(
+        const valarray<_Ty> &_Array) noexcept
+    {
+        return _Array._Rt_data();
+    }
+
+    template <class _Ty>
+    _Ty *
+    end(
+        valarray<_Ty> &_Array) noexcept
+    {
+        return _Array._Rt_data() + _Array.size();
+    }
+
+    template <class _Ty>
+    const _Ty *
+    end(
+        const valarray<_Ty> &_Array) noexcept
+    {
+        return _Array._Rt_data() + _Array.size();
+    }
+}

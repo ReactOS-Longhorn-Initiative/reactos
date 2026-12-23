@@ -1,0 +1,2466 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <format>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/format_locale.h>
+#include <charconv>
+#include <concepts>
+#include <cstdint>
+#include <iterator>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+namespace std
+{
+    class format_error : public runtime_error
+    {
+    public:
+        explicit format_error(const string &_Message) : runtime_error(_Message) {}
+        explicit format_error(const char *_Message) : runtime_error(_Message) {}
+    };
+
+    template <class _Ty>
+    concept _Rt_format_char = same_as<_Ty, char> || same_as<_Ty, wchar_t>;
+
+    /* Disabled unless specialized */
+    template <class _Ty, class _Elem = char>
+    struct formatter
+    {
+        formatter() = delete;
+        formatter(const formatter &) = delete;
+        formatter &operator=(const formatter &) = delete;
+    };
+
+    /* What a basic_format_arg holds */
+    enum class _Rt_arg_kind : unsigned char
+    {
+        _None,
+        _Bool,
+        _Char,
+        _Int,
+        _UInt,
+        _LLong,
+        _ULLong,
+        _Float,
+        _Double,
+        _LDouble,
+        _CStr,
+        _Str,
+        _Ptr,
+        _Custom
+    };
+
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_is_integer_kind(
+        _Rt_arg_kind _Kind) noexcept
+    {
+        return _Kind == _Rt_arg_kind::_Int || _Kind == _Rt_arg_kind::_UInt || _Kind == _Rt_arg_kind::_LLong ||
+               _Kind == _Rt_arg_kind::_ULLong;
+    }
+
+    /* basic_format_parse_context */
+
+    template <class _Elem>
+    class basic_format_parse_context
+    {
+    public:
+        using char_type = _Elem;
+        using const_iterator = typename basic_string_view<_Elem>::const_iterator;
+        using iterator = const_iterator;
+
+        constexpr explicit basic_format_parse_context(
+            basic_string_view<_Elem> _Format,
+            size_t _Count = 0) noexcept :
+            _Begin(_Format.data()), _End(_Format.data() + _Format.size()), _Num_args(_Count)
+        {
+        }
+
+        basic_format_parse_context(const basic_format_parse_context &) = delete;
+        basic_format_parse_context &operator=(const basic_format_parse_context &) = delete;
+
+        constexpr const_iterator begin() const noexcept { return _Begin; }
+        constexpr const_iterator end() const noexcept { return _End; }
+
+        constexpr void
+        advance_to(
+            const_iterator _It)
+        {
+            _Begin = _It;
+        }
+
+        constexpr size_t
+        next_arg_id()
+        {
+            if (_Indexing == _Rt_manual)
+                _Rt_throw_format_error("cannot switch from manual to automatic argument indexing");
+
+            _Indexing = _Rt_automatic;
+            const size_t _Id = _Next_id++;
+
+            /* Only a compile time check; at run time the argument lookup reports it */
+            if (is_constant_evaluated() && _Id >= _Num_args)
+                _Rt_throw_format_error("format string needs more arguments than were given");
+            return _Id;
+        }
+
+        constexpr void
+        check_arg_id(
+            size_t _Id)
+        {
+            if (_Indexing == _Rt_automatic)
+                _Rt_throw_format_error("cannot switch from automatic to manual argument indexing");
+
+            _Indexing = _Rt_manual;
+            if (is_constant_evaluated() && _Id >= _Num_args)
+                _Rt_throw_format_error("argument index out of range");
+        }
+
+        /* Argument kinds while a format string is checked at compile time, otherwise null */
+        const _Rt_arg_kind *_Rt_kinds = nullptr;
+
+    private:
+        enum _Rt_indexing : unsigned char
+        {
+            _Rt_unknown,
+            _Rt_manual,
+            _Rt_automatic
+        };
+
+        const_iterator _Begin;
+        const_iterator _End;
+        _Rt_indexing _Indexing = _Rt_unknown;
+        size_t _Next_id = 0;
+        size_t _Num_args;
+    };
+
+    using format_parse_context = basic_format_parse_context<char>;
+    using wformat_parse_context = basic_format_parse_context<wchar_t>;
+
+    /* Output buffers. Every format call writes through one of these so the work is compiled once per character type. */
+
+    template <class _Elem>
+    class _Rt_fmt_buffer
+    {
+    public:
+        using value_type = _Elem;
+
+        _Rt_fmt_buffer(const _Rt_fmt_buffer &) = delete;
+        _Rt_fmt_buffer &operator=(const _Rt_fmt_buffer &) = delete;
+
+        void
+        push_back(
+            _Elem _Char)
+        {
+            if (_Rt_size == _Rt_capacity)
+                _Rt_overflow(1);
+            _Rt_data[_Rt_size++] = _Char;
+        }
+
+        void
+        _Rt_append(
+            const _Elem *_Text,
+            size_t _Count)
+        {
+            while (_Count != 0)
+            {
+                if (_Rt_size == _Rt_capacity)
+                    _Rt_overflow(_Count);
+
+                const size_t _Room = _Rt_capacity - _Rt_size;
+                const size_t _Chunk = _Count < _Room ? _Count : _Room;
+                for (size_t _Index = 0; _Index < _Chunk; ++_Index)
+                    _Rt_data[_Rt_size + _Index] = _Text[_Index];
+                _Rt_size += _Chunk;
+                _Text += _Chunk;
+                _Count -= _Chunk;
+            }
+        }
+
+    protected:
+        _Rt_fmt_buffer(
+            _Elem *_Data,
+            size_t _Capacity) noexcept : _Rt_data(_Data), _Rt_size(0), _Rt_capacity(_Capacity)
+        {
+        }
+
+        ~_Rt_fmt_buffer() = default;
+
+        /* Makes room for at least one more element, and for _Wanted when it can */
+        virtual void _Rt_overflow(size_t _Wanted) = 0;
+
+        _Elem *_Rt_data;
+        size_t _Rt_size;
+        size_t _Rt_capacity;
+    };
+
+    /* Collects into a string, starting in place */
+    template <class _Elem>
+    class _Rt_fmt_string_buffer final : public _Rt_fmt_buffer<_Elem>
+    {
+    public:
+        _Rt_fmt_string_buffer() noexcept : _Rt_fmt_buffer<_Elem>(_Local, sizeof(_Local) / sizeof(_Local[0]))
+        {
+        }
+
+        basic_string<_Elem>
+        _Rt_take()
+        {
+            if (this->_Rt_data == _Local)
+                return basic_string<_Elem>(_Local, this->_Rt_size);
+
+            _Heap.resize(this->_Rt_size);
+            return std::move(_Heap);
+        }
+
+    private:
+        void
+        _Rt_overflow(
+            size_t _Wanted) override
+        {
+            const size_t _Needed = this->_Rt_size + _Wanted;
+            size_t _Capacity = this->_Rt_capacity * 2;
+
+            if (_Capacity < _Needed)
+                _Capacity = _Needed;
+
+            const bool _Was_local = this->_Rt_data == _Local;
+            _Heap.resize(_Capacity);
+            if (_Was_local)
+            {
+                for (size_t _Index = 0; _Index < this->_Rt_size; ++_Index)
+                    _Heap[_Index] = _Local[_Index];
+            }
+
+            this->_Rt_data = _Heap.data();
+            this->_Rt_capacity = _Capacity;
+        }
+
+        _Elem _Local[256];
+        basic_string<_Elem> _Heap;
+    };
+
+    /* Writes through any output iterator, keeping at most _Limit elements when _Limit is not negative */
+    template <class _Out, class _Elem>
+    class _Rt_fmt_iter_buffer final : public _Rt_fmt_buffer<_Elem>
+    {
+    public:
+        _Rt_fmt_iter_buffer(
+            _Out &&_Output,
+            ptrdiff_t _Limit) : _Rt_fmt_buffer<_Elem>(_Local, sizeof(_Local) / sizeof(_Local[0])), _Target(std::move(_Output)), _Max(_Limit)
+        {
+        }
+
+        _Out
+        _Rt_finish()
+        {
+            _Rt_flush();
+            return std::move(_Target);
+        }
+
+        ptrdiff_t _Rt_total() const noexcept { return _Total; }
+
+    private:
+        void
+        _Rt_overflow(
+            size_t) override
+        {
+            _Rt_flush();
+        }
+
+        void
+        _Rt_flush()
+        {
+            size_t _Count = this->_Rt_size;
+
+            if (_Max >= 0)
+            {
+                const size_t _Room = _Max > _Total ? static_cast<size_t>(_Max - _Total) : 0;
+                if (_Count > _Room)
+                    _Count = _Room;
+            }
+
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                *_Target = this->_Rt_data[_Index];
+                ++_Target;
+            }
+
+            _Total += static_cast<ptrdiff_t>(this->_Rt_size);
+            this->_Rt_size = 0;
+        }
+
+        _Elem _Local[256];
+        _Out _Target;
+        ptrdiff_t _Max;
+        ptrdiff_t _Total = 0;
+    };
+
+    /* Counts and discards */
+    template <class _Elem>
+    class _Rt_fmt_count_buffer final : public _Rt_fmt_buffer<_Elem>
+    {
+    public:
+        _Rt_fmt_count_buffer() noexcept : _Rt_fmt_buffer<_Elem>(_Local, sizeof(_Local) / sizeof(_Local[0]))
+        {
+        }
+
+        size_t _Rt_total() const noexcept { return _Total + this->_Rt_size; }
+
+    private:
+        void
+        _Rt_overflow(
+            size_t) override
+        {
+            _Total += this->_Rt_size;
+            this->_Rt_size = 0;
+        }
+
+        _Elem _Local[128];
+        size_t _Total = 0;
+    };
+
+    /* The output iterator of format_context and wformat_context */
+    template <class _Elem>
+    class _Rt_fmt_out
+    {
+    public:
+        using iterator_category = output_iterator_tag;
+        using value_type = void;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = void;
+
+        _Rt_fmt_out() noexcept = default;
+
+        explicit _Rt_fmt_out(
+            _Rt_fmt_buffer<_Elem> *_Target) noexcept : _Rt_buffer(_Target)
+        {
+        }
+
+        _Rt_fmt_out &
+        operator=(
+            _Elem _Char)
+        {
+            _Rt_buffer->push_back(_Char);
+            return *this;
+        }
+
+        _Rt_fmt_out &operator*() noexcept { return *this; }
+        _Rt_fmt_out &operator++() noexcept { return *this; }
+        _Rt_fmt_out operator++(int) noexcept { return *this; }
+
+        _Rt_fmt_buffer<_Elem> *_Rt_buffer = nullptr;
+    };
+
+    template <class _Out, class _Elem>
+    class basic_format_context;
+
+    using format_context = basic_format_context<_Rt_fmt_out<char>, char>;
+    using wformat_context = basic_format_context<_Rt_fmt_out<wchar_t>, wchar_t>;
+
+    /* basic_format_arg */
+
+    template <class _Ty> inline constexpr bool _Rt_is_standard_signed =
+        is_same_v<_Ty, signed char> || is_same_v<_Ty, short> || is_same_v<_Ty, int> || is_same_v<_Ty, long> || is_same_v<_Ty, long long>;
+
+    template <class _Ty> inline constexpr bool _Rt_is_standard_unsigned =
+        is_same_v<_Ty, unsigned char> || is_same_v<_Ty, unsigned short> || is_same_v<_Ty, unsigned int> ||
+        is_same_v<_Ty, unsigned long> || is_same_v<_Ty, unsigned long long>;
+
+    template <class _Elem, class _Ty> inline constexpr bool _Rt_is_string_of = false;
+    template <class _Elem, class _Traits> inline constexpr bool _Rt_is_string_of<_Elem, basic_string_view<_Elem, _Traits>> = true;
+    template <class _Elem, class _Traits, class _Alloc> inline constexpr bool _Rt_is_string_of<_Elem, basic_string<_Elem, _Traits, _Alloc>> = true;
+
+    /* How an argument of type _Ty (no reference, no const) is stored for character type _Elem */
+    template <class _Elem, class _Ty>
+    _RTCPP_NODISCARD consteval _Rt_arg_kind
+    _Rt_kind_of() noexcept
+    {
+        if constexpr (is_same_v<_Ty, bool>)
+            return _Rt_arg_kind::_Bool;
+        else if constexpr (is_same_v<_Ty, _Elem> || (is_same_v<_Ty, char> && is_same_v<_Elem, wchar_t>))
+            return _Rt_arg_kind::_Char;
+        else if constexpr (_Rt_is_standard_signed<_Ty>)
+            return sizeof(_Ty) <= sizeof(int) ? _Rt_arg_kind::_Int : _Rt_arg_kind::_LLong;
+        else if constexpr (_Rt_is_standard_unsigned<_Ty>)
+            return sizeof(_Ty) <= sizeof(unsigned int) ? _Rt_arg_kind::_UInt : _Rt_arg_kind::_ULLong;
+        else if constexpr (is_same_v<_Ty, float>)
+            return _Rt_arg_kind::_Float;
+        else if constexpr (is_same_v<_Ty, double>)
+            return _Rt_arg_kind::_Double;
+        else if constexpr (is_same_v<_Ty, long double>)
+            return _Rt_arg_kind::_LDouble;
+        else if constexpr (is_same_v<decay_t<_Ty>, _Elem *> || is_same_v<decay_t<_Ty>, const _Elem *>)
+            return _Rt_arg_kind::_CStr;
+        else if constexpr (_Rt_is_string_of<_Elem, _Ty>)
+            return _Rt_arg_kind::_Str;
+        else if constexpr (is_same_v<_Ty, nullptr_t> || is_same_v<_Ty, void *> || is_same_v<_Ty, const void *>)
+            return _Rt_arg_kind::_Ptr;
+        else
+            return _Rt_arg_kind::_Custom;
+    }
+
+    template <class _Elem, class _Ty>
+    constexpr auto
+    _Rt_mapped_identity() noexcept
+    {
+        constexpr _Rt_arg_kind _Kind = _Rt_kind_of<_Elem, _Ty>();
+
+        if constexpr (_Kind == _Rt_arg_kind::_Bool)
+            return type_identity<bool>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_Char)
+            return type_identity<_Elem>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_Int)
+            return type_identity<int>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_UInt)
+            return type_identity<unsigned int>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_LLong)
+            return type_identity<long long>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_ULLong)
+            return type_identity<unsigned long long>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_CStr)
+            return type_identity<const _Elem *>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_Str)
+            return type_identity<basic_string_view<_Elem>>{};
+        else if constexpr (_Kind == _Rt_arg_kind::_Ptr)
+            return type_identity<const void *>{};
+        else
+            return type_identity<_Ty>{};
+    }
+
+    /* The type whose formatter handles an argument of type _Ty */
+    template <class _Elem, class _Ty>
+    using _Rt_mapped_t = typename decltype(_Rt_mapped_identity<_Elem, _Ty>())::type;
+
+    /* formattable as C++23 spells it, used for the Mandates of make_format_args */
+    template <class _Ty, class _Context, class _Formatter = formatter<remove_const_t<_Ty>, typename _Context::char_type>>
+    concept _Rt_formattable_with = semiregular<_Formatter> &&
+        requires(_Formatter &_Fmt, const _Formatter &_Const_fmt, _Ty &&_Value, _Context &_Ctx,
+                 basic_format_parse_context<typename _Context::char_type> &_Parse) {
+            { _Fmt.parse(_Parse) } -> same_as<typename basic_format_parse_context<typename _Context::char_type>::iterator>;
+            { _Fmt.format(_Value, _Ctx) } -> same_as<typename _Context::iterator>;
+        };
+
+    struct _Rt_arg_tag
+    {
+        explicit _Rt_arg_tag() = default;
+    };
+
+    template <class _Context>
+    class basic_format_arg
+    {
+    public:
+        using _Rt_char = typename _Context::char_type;
+
+        class handle
+        {
+        public:
+            void
+            format(
+                basic_format_parse_context<_Rt_char> &_Parse,
+                _Context &_Ctx) const
+            {
+                _Routine(_Parse, _Ctx, _Object);
+            }
+
+        private:
+            template <class _Ty>
+            explicit handle(
+                _Ty &_Value) noexcept : _Object(static_cast<const void *>(__builtin_addressof(_Value))), _Routine(&_Rt_format_object<_Ty>)
+            {
+            }
+
+            /* Formats through formatter<_Td>, passing const when that formatter accepts it (P2418) */
+            template <class _Ty>
+            static void
+            _Rt_format_object(
+                basic_format_parse_context<_Rt_char> &_Parse,
+                _Context &_Ctx,
+                const void *_Object)
+            {
+                using _Td = remove_const_t<_Ty>;
+                using _Tq = conditional_t<_Rt_formattable_with<const _Td, _Context>, const _Td, _Td>;
+                typename _Context::template formatter_type<_Td> _Formatter;
+
+                _Parse.advance_to(_Formatter.parse(_Parse));
+                _Ctx.advance_to(_Formatter.format(*const_cast<_Tq *>(static_cast<const _Td *>(_Object)), _Ctx));
+            }
+
+            const void *_Object;
+            void (*_Routine)(basic_format_parse_context<_Rt_char> &, _Context &, const void *);
+
+            friend class basic_format_arg<_Context>;
+        };
+
+        basic_format_arg() noexcept : _Rt_kind(_Rt_arg_kind::_None)
+        {
+        }
+
+        template <class _Ty>
+        explicit basic_format_arg(
+            _Rt_arg_tag,
+            _Ty &_Value) noexcept
+        {
+            using _Td = remove_const_t<_Ty>;
+            constexpr _Rt_arg_kind _Kind = _Rt_kind_of<_Rt_char, _Td>();
+
+            _Rt_kind = _Kind;
+            if constexpr (_Kind == _Rt_arg_kind::_Bool)
+                _Rt_value._Bool = _Value;
+            else if constexpr (_Kind == _Rt_arg_kind::_Char)
+                _Rt_value._Char = static_cast<_Rt_char>(static_cast<make_unsigned_t<_Td>>(_Value));
+            else if constexpr (_Kind == _Rt_arg_kind::_Int)
+                _Rt_value._Int = static_cast<int>(_Value);
+            else if constexpr (_Kind == _Rt_arg_kind::_UInt)
+                _Rt_value._UInt = static_cast<unsigned int>(_Value);
+            else if constexpr (_Kind == _Rt_arg_kind::_LLong)
+                _Rt_value._LLong = static_cast<long long>(_Value);
+            else if constexpr (_Kind == _Rt_arg_kind::_ULLong)
+                _Rt_value._ULLong = static_cast<unsigned long long>(_Value);
+            else if constexpr (_Kind == _Rt_arg_kind::_Float)
+                _Rt_value._Float = _Value;
+            else if constexpr (_Kind == _Rt_arg_kind::_Double)
+                _Rt_value._Double = _Value;
+            else if constexpr (_Kind == _Rt_arg_kind::_LDouble)
+                _Rt_value._LDouble = _Value;
+            else if constexpr (_Kind == _Rt_arg_kind::_CStr)
+                _Rt_value._CStr = static_cast<const _Rt_char *>(_Value);
+            else if constexpr (_Kind == _Rt_arg_kind::_Str)
+                _Rt_value._Str = basic_string_view<_Rt_char>(_Value.data(), _Value.size());
+            else if constexpr (_Kind == _Rt_arg_kind::_Ptr)
+                _Rt_value._Ptr = static_cast<const void *>(_Value);
+            else
+                _Rt_value._Handle = handle(_Value);
+        }
+
+        explicit operator bool() const noexcept { return _Rt_kind != _Rt_arg_kind::_None; }
+
+        union _Rt_storage
+        {
+            monostate _None;
+            bool _Bool;
+            _Rt_char _Char;
+            int _Int;
+            unsigned int _UInt;
+            long long _LLong;
+            unsigned long long _ULLong;
+            float _Float;
+            double _Double;
+            long double _LDouble;
+            const _Rt_char *_CStr;
+            basic_string_view<_Rt_char> _Str;
+            const void *_Ptr;
+            handle _Handle;
+
+            _Rt_storage() noexcept : _None()
+            {
+            }
+        };
+
+        _Rt_arg_kind _Rt_kind;
+        _Rt_storage _Rt_value;
+    };
+
+    template <class _Visitor, class _Context>
+    decltype(auto)
+    visit_format_arg(
+        _Visitor &&_Vis,
+        basic_format_arg<_Context> _Arg)
+    {
+        switch (_Arg._Rt_kind)
+        {
+            case _Rt_arg_kind::_None:
+                return std::forward<_Visitor>(_Vis)(monostate{});
+            case _Rt_arg_kind::_Bool:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Bool);
+            case _Rt_arg_kind::_Char:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Char);
+            case _Rt_arg_kind::_Int:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Int);
+            case _Rt_arg_kind::_UInt:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._UInt);
+            case _Rt_arg_kind::_LLong:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._LLong);
+            case _Rt_arg_kind::_ULLong:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._ULLong);
+            case _Rt_arg_kind::_Float:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Float);
+            case _Rt_arg_kind::_Double:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Double);
+            case _Rt_arg_kind::_LDouble:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._LDouble);
+            case _Rt_arg_kind::_CStr:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._CStr);
+            case _Rt_arg_kind::_Str:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Str);
+            case _Rt_arg_kind::_Ptr:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Ptr);
+            default:
+                return std::forward<_Visitor>(_Vis)(_Arg._Rt_value._Handle);
+        }
+    }
+
+    /* basic_format_args and the store make_format_args returns */
+
+    template <class _Context, class... _Args>
+    struct _Rt_format_arg_store
+    {
+        basic_format_arg<_Context> _Rt_args[sizeof...(_Args) == 0 ? 1 : sizeof...(_Args)];
+    };
+
+    template <class _Context>
+    class basic_format_args
+    {
+    public:
+        basic_format_args() noexcept : _Count(0), _Data(nullptr)
+        {
+        }
+
+        template <class... _Args>
+        basic_format_args(
+            const _Rt_format_arg_store<_Context, _Args...> &_Store) noexcept : _Count(sizeof...(_Args)), _Data(_Store._Rt_args)
+        {
+        }
+
+        _RTCPP_NODISCARD basic_format_arg<_Context>
+        get(
+            size_t _Index) const noexcept
+        {
+            return _Index < _Count ? _Data[_Index] : basic_format_arg<_Context>();
+        }
+
+        size_t _Rt_size() const noexcept { return _Count; }
+
+    private:
+        size_t _Count;
+        const basic_format_arg<_Context> *_Data;
+    };
+
+    template <class _Context, class... _Args>
+    basic_format_args(_Rt_format_arg_store<_Context, _Args...>) -> basic_format_args<_Context>;
+
+    using format_args = basic_format_args<format_context>;
+    using wformat_args = basic_format_args<wformat_context>;
+
+    template <class _Context = format_context, class... _Args>
+    _RTCPP_NODISCARD _Rt_format_arg_store<_Context, _Args...>
+    make_format_args(
+        _Args &&..._Values)
+    {
+        static_assert((_Rt_formattable_with<remove_reference_t<_Args>, _Context> && ...),
+                      "make_format_args: an argument has no usable formatter for this character type");
+
+        if constexpr (sizeof...(_Args) == 0)
+            return _Rt_format_arg_store<_Context>{};
+        else
+            return _Rt_format_arg_store<_Context, _Args...>{ { basic_format_arg<_Context>(_Rt_arg_tag{}, _Values)... } };
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD _Rt_format_arg_store<wformat_context, _Args...>
+    make_wformat_args(
+        _Args &&..._Values)
+    {
+        return std::make_format_args<wformat_context>(std::forward<_Args>(_Values)...);
+    }
+
+    /* basic_format_context */
+
+    struct _Rt_context_tag
+    {
+        explicit _Rt_context_tag() = default;
+    };
+
+    template <class _Ty, class>
+    struct _Rt_dependent_type
+    {
+        using type = _Ty;
+    };
+
+    template <class _Out, class _Elem>
+    class basic_format_context
+    {
+    public:
+        using iterator = _Out;
+        using char_type = _Elem;
+
+        template <class _Ty>
+        using formatter_type = formatter<_Ty, _Elem>;
+
+        basic_format_context(
+            _Rt_context_tag,
+            _Out _Output,
+            basic_format_args<basic_format_context> _Arguments,
+            const std::locale *_Locale) : _Rt_locale(_Locale), _Args(_Arguments), _Target(std::move(_Output))
+        {
+        }
+
+        basic_format_context(const basic_format_context &) = delete;
+        basic_format_context &operator=(const basic_format_context &) = delete;
+
+        _RTCPP_NODISCARD basic_format_arg<basic_format_context>
+        arg(
+            size_t _Id) const noexcept
+        {
+            return _Args.get(_Id);
+        }
+
+        /* Needs <locale>; a member template so the type is only looked at when this is called */
+        template <class _Self = basic_format_context, class _Locale_type = typename _Rt_dependent_type<std::locale, _Self>::type>
+        _RTCPP_NODISCARD _Locale_type
+        locale()
+        {
+            if (_Rt_locale)
+                return _Locale_type(*_Rt_locale);
+            return _Locale_type();
+        }
+
+        _RTCPP_NODISCARD iterator
+        out()
+        {
+            if constexpr (copyable<_Out>)
+                return _Target;
+            else
+                return std::move(_Target);
+        }
+
+        void
+        advance_to(
+            iterator _It)
+        {
+            _Target = std::move(_It);
+        }
+
+        /* Locale given to format, or null for the global one */
+        const std::locale *_Rt_locale;
+
+    private:
+        basic_format_args<basic_format_context> _Args;
+        _Out _Target;
+    };
+
+    /* Unicode width estimates (C++20 [format.string.std]) */
+
+    /* Decodes one code point; an invalid sequence yields U+FFFD and consumes one code unit */
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr char32_t
+    _Rt_decode(
+        const _Elem *&_It,
+        const _Elem *_End) noexcept
+    {
+        if constexpr (sizeof(_Elem) == 1)
+        {
+            const unsigned char _Lead = static_cast<unsigned char>(*_It);
+            int _Trail;
+            char32_t _Value;
+            unsigned char _Low = 0x80;
+            unsigned char _High = 0xBF;
+
+            if (_Lead < 0x80)
+            {
+                ++_It;
+                return _Lead;
+            }
+
+            if (_Lead >= 0xC2 && _Lead <= 0xDF)
+            {
+                _Trail = 1;
+                _Value = _Lead & 0x1F;
+            }
+            else if (_Lead >= 0xE0 && _Lead <= 0xEF)
+            {
+                _Trail = 2;
+                _Value = _Lead & 0x0F;
+                if (_Lead == 0xE0)
+                    _Low = 0xA0;
+                else if (_Lead == 0xED)
+                    _High = 0x9F;
+            }
+            else if (_Lead >= 0xF0 && _Lead <= 0xF4)
+            {
+                _Trail = 3;
+                _Value = _Lead & 0x07;
+                if (_Lead == 0xF0)
+                    _Low = 0x90;
+                else if (_Lead == 0xF4)
+                    _High = 0x8F;
+            }
+            else
+            {
+                ++_It;
+                return 0xFFFD;
+            }
+
+            if (_End - _It <= _Trail)
+            {
+                ++_It;
+                return 0xFFFD;
+            }
+
+            for (int _Index = 1; _Index <= _Trail; ++_Index)
+            {
+                const unsigned char _Unit = static_cast<unsigned char>(_It[_Index]);
+                if (_Unit < _Low || _Unit > _High)
+                {
+                    ++_It;
+                    return 0xFFFD;
+                }
+                _Value = (_Value << 6) | (_Unit & 0x3F);
+                _Low = 0x80;
+                _High = 0xBF;
+            }
+
+            _It += _Trail + 1;
+            return _Value;
+        }
+        else
+        {
+            const char32_t _Unit = static_cast<char32_t>(*_It);
+
+            if (_Unit >= 0xD800 && _Unit <= 0xDBFF && _End - _It >= 2)
+            {
+                const char32_t _Next = static_cast<char32_t>(_It[1]);
+                if (_Next >= 0xDC00 && _Next <= 0xDFFF)
+                {
+                    _It += 2;
+                    return 0x10000 + ((_Unit - 0xD800) << 10) + (_Next - 0xDC00);
+                }
+            }
+
+            ++_It;
+            if (_Unit >= 0xD800 && _Unit <= 0xDFFF)
+                return 0xFFFD;
+            return _Unit;
+        }
+    }
+
+    struct _Rt_code_range
+    {
+        char32_t _First;
+        char32_t _Last;
+    };
+
+    /* The code points the standard estimates at width 2 */
+    inline constexpr _Rt_code_range _Rt_wide_ranges[] = {
+        { 0x1100, 0x115F }, { 0x2329, 0x232A }, { 0x2E80, 0x303E }, { 0x3040, 0xA4CF }, { 0xAC00, 0xD7A3 },
+        { 0xF900, 0xFAFF }, { 0xFE10, 0xFE19 }, { 0xFE30, 0xFE6F }, { 0xFF00, 0xFF60 }, { 0xFFE0, 0xFFE6 },
+        { 0x1F300, 0x1F64F }, { 0x1F900, 0x1F9FF }, { 0x20000, 0x2FFFD }, { 0x30000, 0x3FFFD },
+    };
+
+    /* Common Grapheme_Extend blocks, enough to keep combining marks, variation selectors and emoji modifiers in their cluster */
+    inline constexpr _Rt_code_range _Rt_extend_ranges[] = {
+        { 0x0300, 0x036F }, { 0x0483, 0x0489 }, { 0x0591, 0x05BD }, { 0x0610, 0x061A }, { 0x064B, 0x065F },
+        { 0x1AB0, 0x1AFF }, { 0x1DC0, 0x1DFF }, { 0x200C, 0x200C }, { 0x20D0, 0x20FF }, { 0x302A, 0x302F },
+        { 0x3099, 0x309A }, { 0xFE00, 0xFE0F }, { 0xFE20, 0xFE2F }, { 0x1F3FB, 0x1F3FF }, { 0xE0020, 0xE007F },
+        { 0xE0100, 0xE01EF },
+    };
+
+    template <size_t _Count>
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_in_ranges(
+        const _Rt_code_range (&_Ranges)[_Count],
+        char32_t _Code) noexcept
+    {
+        for (const _Rt_code_range &_Range : _Ranges)
+        {
+            if (_Code < _Range._First)
+                return false;
+            if (_Code <= _Range._Last)
+                return true;
+        }
+        return false;
+    }
+
+    /*
+     * Estimated width of [_It, _End), taking whole clusters while the total stays within _Limit. _Stop gets the
+     * end of what was taken. Clusters are approximated: a base code point plus following extenders, ZWJ
+     * joined code points, and regional indicator pairs.
+     */
+    template <class _Elem>
+    constexpr size_t
+    _Rt_text_width(
+        const _Elem *_It,
+        const _Elem *_End,
+        size_t _Limit,
+        const _Elem **_Stop) noexcept
+    {
+        size_t _Width = 0;
+        bool _After_join = false;
+        bool _Open_flag = false;
+        bool _First = true;
+
+        while (_It != _End)
+        {
+            const _Elem *_Start = _It;
+            const char32_t _Code = static_cast<unsigned int>(*_It) < 0x80 ? static_cast<char32_t>(*_It++) : _Rt_decode(_It, _End);
+            const bool _Regional = _Code >= 0x1F1E6 && _Code <= 0x1F1FF;
+            bool _Joins = !_First && (_Code == 0x200D || _After_join || _Rt_in_ranges(_Rt_extend_ranges, _Code));
+
+            if (!_Joins && _Regional && _Open_flag)
+            {
+                _Joins = true;
+                _Open_flag = false;
+            }
+            else if (!_Joins)
+            {
+                _Open_flag = _Regional;
+            }
+
+            if (!_Joins)
+            {
+                const size_t _Cluster = _Rt_in_ranges(_Rt_wide_ranges, _Code) ? 2 : 1;
+                if (_Width + _Cluster > _Limit)
+                {
+                    _It = _Start;
+                    break;
+                }
+                _Width += _Cluster;
+            }
+
+            _After_join = _Code == 0x200D;
+            _First = false;
+        }
+
+        if (_Stop)
+            *_Stop = _It;
+        return _Width;
+    }
+
+    /* Code units in the first code point of [_It, _End), at least one */
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr size_t
+    _Rt_code_point_units(
+        const _Elem *_It,
+        const _Elem *_End) noexcept
+    {
+        const _Elem *_Next = _It;
+        (void)_Rt_decode(_Next, _End);
+        return static_cast<size_t>(_Next - _It);
+    }
+
+    /* std-format-spec */
+
+    template <class _Elem>
+    struct _Rt_format_spec
+    {
+        int _Width = 0;
+        int _Precision = -1;
+        int _Width_arg = -1;
+        int _Precision_arg = -1;
+        _Elem _Fill[4] = { static_cast<_Elem>(' '), 0, 0, 0 };
+        unsigned char _Fill_length = 1;
+        char _Align = 0;
+        char _Sign = 0;
+        bool _Alternate = false;
+        bool _Zero = false;
+        bool _Localized = false;
+        char _Type = 0;
+    };
+
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_is_digit(
+        _Elem _Char) noexcept
+    {
+        return _Char >= static_cast<_Elem>('0') && _Char <= static_cast<_Elem>('9');
+    }
+
+    template <class _Elem>
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_is_align(
+        _Elem _Char) noexcept
+    {
+        return _Char == static_cast<_Elem>('<') || _Char == static_cast<_Elem>('>') || _Char == static_cast<_Elem>('^');
+    }
+
+    /* Decimal number in [0, INT_MAX] */
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_number(
+        const _Elem *_It,
+        const _Elem *_End,
+        int &_Value)
+    {
+        long long _Total = 0;
+
+        for (; _It != _End && _Rt_is_digit(*_It); ++_It)
+        {
+            _Total = _Total * 10 + (*_It - static_cast<_Elem>('0'));
+            if (_Total > 0x7FFFFFFF)
+                _Rt_throw_format_error("number in format string is too large");
+        }
+
+        _Value = static_cast<int>(_Total);
+        return _It;
+    }
+
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_arg_id(
+        const _Elem *_It,
+        const _Elem *_End,
+        size_t &_Id)
+    {
+        if (*_It == static_cast<_Elem>('0'))
+        {
+            _Id = 0;
+            ++_It;
+            if (_It != _End && _Rt_is_digit(*_It))
+                _Rt_throw_format_error("argument index has a leading zero");
+            return _It;
+        }
+
+        if (!_Rt_is_digit(*_It))
+            _Rt_throw_format_error("invalid argument index");
+
+        int _Value;
+        _It = _Rt_parse_number(_It, _End, _Value);
+        _Id = static_cast<size_t>(_Value);
+        return _It;
+    }
+
+    /* A nested {arg-id} for width or precision; _It is just past the '{' */
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_dynamic(
+        const _Elem *_It,
+        const _Elem *_End,
+        basic_format_parse_context<_Elem> &_Parse,
+        int &_Arg)
+    {
+        size_t _Id;
+
+        if (_It == _End)
+            _Rt_throw_format_error("unterminated nested replacement field");
+
+        if (*_It == static_cast<_Elem>('}'))
+        {
+            _Id = _Parse.next_arg_id();
+        }
+        else
+        {
+            _It = _Rt_parse_arg_id(_It, _End, _Id);
+            _Parse.check_arg_id(_Id);
+        }
+
+        if (_It == _End || *_It != static_cast<_Elem>('}'))
+            _Rt_throw_format_error("invalid nested replacement field");
+
+        if (is_constant_evaluated() && _Parse._Rt_kinds && !_Rt_is_integer_kind(_Parse._Rt_kinds[_Id]))
+            _Rt_throw_format_error("width and precision arguments must be integers");
+
+        _Arg = static_cast<int>(_Id);
+        return _It + 1;
+    }
+
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_fill_align(
+        const _Elem *_It,
+        const _Elem *_End,
+        _Rt_format_spec<_Elem> &_Spec)
+    {
+        if (_It == _End)
+            return _It;
+
+        const size_t _Units = _Rt_code_point_units(_It, _End);
+        if (static_cast<size_t>(_End - _It) > _Units && _Rt_is_align(_It[_Units]))
+        {
+            if (*_It == static_cast<_Elem>('{') || *_It == static_cast<_Elem>('}'))
+                _Rt_throw_format_error("invalid fill character");
+
+            for (size_t _Index = 0; _Index < _Units; ++_Index)
+                _Spec._Fill[_Index] = _It[_Index];
+            _Spec._Fill_length = static_cast<unsigned char>(_Units);
+            _Spec._Align = static_cast<char>(_It[_Units]);
+            return _It + _Units + 1;
+        }
+
+        if (_Rt_is_align(*_It))
+        {
+            _Spec._Align = static_cast<char>(*_It);
+            return _It + 1;
+        }
+        return _It;
+    }
+
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_width(
+        const _Elem *_It,
+        const _Elem *_End,
+        basic_format_parse_context<_Elem> &_Parse,
+        _Rt_format_spec<_Elem> &_Spec)
+    {
+        if (_It == _End)
+            return _It;
+        if (*_It == static_cast<_Elem>('{'))
+            return _Rt_parse_dynamic(_It + 1, _End, _Parse, _Spec._Width_arg);
+        if (*_It >= static_cast<_Elem>('1') && *_It <= static_cast<_Elem>('9'))
+            return _Rt_parse_number(_It, _End, _Spec._Width);
+        return _It;
+    }
+
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_precision(
+        const _Elem *_It,
+        const _Elem *_End,
+        basic_format_parse_context<_Elem> &_Parse,
+        _Rt_format_spec<_Elem> &_Spec)
+    {
+        if (_It == _End || *_It != static_cast<_Elem>('.'))
+            return _It;
+
+        ++_It;
+        if (_It != _End && *_It == static_cast<_Elem>('{'))
+            return _Rt_parse_dynamic(_It + 1, _End, _Parse, _Spec._Precision_arg);
+        if (_It == _End || !_Rt_is_digit(*_It))
+            _Rt_throw_format_error("missing precision after '.'");
+        return _Rt_parse_number(_It, _End, _Spec._Precision);
+    }
+
+    /* Parses the whole std-format-spec at the front of _Parse; returns the position of the closing '}' */
+    template <class _Elem>
+    constexpr const _Elem *
+    _Rt_parse_std_spec(
+        basic_format_parse_context<_Elem> &_Parse,
+        _Rt_format_spec<_Elem> &_Spec)
+    {
+        const _Elem *_It = _Parse.begin();
+        const _Elem *const _End = _Parse.end();
+
+        if (_It == _End || *_It == static_cast<_Elem>('}'))
+            return _It;
+
+        _It = _Rt_parse_fill_align(_It, _End, _Spec);
+
+        if (_It != _End && (*_It == static_cast<_Elem>('+') || *_It == static_cast<_Elem>('-') || *_It == static_cast<_Elem>(' ')))
+            _Spec._Sign = static_cast<char>(*_It++);
+
+        if (_It != _End && *_It == static_cast<_Elem>('#'))
+        {
+            _Spec._Alternate = true;
+            ++_It;
+        }
+
+        if (_It != _End && *_It == static_cast<_Elem>('0'))
+        {
+            _Spec._Zero = true;
+            ++_It;
+        }
+
+        _It = _Rt_parse_width(_It, _End, _Parse, _Spec);
+        _It = _Rt_parse_precision(_It, _End, _Parse, _Spec);
+
+        if (_It != _End && *_It == static_cast<_Elem>('L'))
+        {
+            _Spec._Localized = true;
+            ++_It;
+        }
+
+        if (_It != _End && *_It != static_cast<_Elem>('}'))
+        {
+            if (static_cast<unsigned int>(*_It) >= 0x80 || *_It == static_cast<_Elem>('{'))
+                _Rt_throw_format_error("invalid format specification");
+            _Spec._Type = static_cast<char>(*_It++);
+        }
+
+        if (_It != _End && *_It != static_cast<_Elem>('}'))
+            _Rt_throw_format_error("invalid format specification");
+        return _It;
+    }
+
+    enum class _Rt_spec_category : unsigned char
+    {
+        _Integer,
+        _Char,
+        _Bool,
+        _Float,
+        _String,
+        _Pointer
+    };
+
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_is_one_of(
+        char _Type,
+        const char *_Allowed) noexcept
+    {
+        for (; *_Allowed; ++_Allowed)
+        {
+            if (*_Allowed == _Type)
+                return true;
+        }
+        return false;
+    }
+
+    /* Rejects the options the argument's type does not take */
+    template <class _Elem>
+    constexpr void
+    _Rt_check_spec(
+        const _Rt_format_spec<_Elem> &_Spec,
+        _Rt_spec_category _Category)
+    {
+        const char _Type = _Spec._Type;
+        const bool _Has_precision = _Spec._Precision >= 0 || _Spec._Precision_arg >= 0;
+        bool _As_text = false;
+
+        switch (_Category)
+        {
+            case _Rt_spec_category::_Integer:
+                if (_Type != 0 && !_Rt_is_one_of(_Type, "bBcdoxX"))
+                    _Rt_throw_format_error("invalid presentation type for an integer");
+                _As_text = _Type == 'c';
+                break;
+            case _Rt_spec_category::_Char:
+                if (_Type != 0 && !_Rt_is_one_of(_Type, "bBcdoxX"))
+                    _Rt_throw_format_error("invalid presentation type for a character");
+                _As_text = _Type == 0 || _Type == 'c';
+                break;
+            case _Rt_spec_category::_Bool:
+                if (_Type != 0 && !_Rt_is_one_of(_Type, "sbBcdoxX"))
+                    _Rt_throw_format_error("invalid presentation type for bool");
+                _As_text = _Type == 0 || _Type == 's' || _Type == 'c';
+                break;
+            case _Rt_spec_category::_Float:
+                if (_Type != 0 && !_Rt_is_one_of(_Type, "aAeEfFgG"))
+                    _Rt_throw_format_error("invalid presentation type for a floating point value");
+                return;
+            case _Rt_spec_category::_String:
+                if (_Type != 0 && _Type != 's')
+                    _Rt_throw_format_error("invalid presentation type for a string");
+                if (_Spec._Localized)
+                    _Rt_throw_format_error("the L option is only valid for arithmetic types");
+                _As_text = true;
+                break;
+            case _Rt_spec_category::_Pointer:
+                if (_Type != 0 && _Type != 'p')
+                    _Rt_throw_format_error("invalid presentation type for a pointer");
+                if (_Spec._Localized)
+                    _Rt_throw_format_error("the L option is only valid for arithmetic types");
+                if (_Has_precision)
+                    _Rt_throw_format_error("precision is not valid for a pointer");
+                _As_text = true;
+                break;
+        }
+
+        if (_Category != _Rt_spec_category::_String && _Has_precision)
+            _Rt_throw_format_error("precision is only valid for floating point values and strings");
+
+        if (_As_text && (_Spec._Sign || _Spec._Alternate || _Spec._Zero))
+            _Rt_throw_format_error("sign, '#' and '0' are only valid for numeric presentations");
+    }
+
+    /* Writers */
+
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_fmt_copy(
+        _Out _Output,
+        const _Elem *_Text,
+        size_t _Count)
+    {
+        if constexpr (is_same_v<_Out, _Rt_fmt_out<_Elem>>)
+        {
+            _Output._Rt_buffer->_Rt_append(_Text, _Count);
+            return _Output;
+        }
+        else
+        {
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                *_Output = _Text[_Index];
+                ++_Output;
+            }
+            return _Output;
+        }
+    }
+
+    /* Copies ASCII text into the output's character type */
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_fmt_widen(
+        _Out _Output,
+        const char *_Text,
+        size_t _Count)
+    {
+        if constexpr (is_same_v<_Elem, char>)
+        {
+            return std::_Rt_fmt_copy<char>(std::move(_Output), _Text, _Count);
+        }
+        else
+        {
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                *_Output = static_cast<_Elem>(static_cast<unsigned char>(_Text[_Index]));
+                ++_Output;
+            }
+            return _Output;
+        }
+    }
+
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_fmt_repeat(
+        _Out _Output,
+        _Elem _Char,
+        size_t _Count)
+    {
+        for (; _Count != 0; --_Count)
+        {
+            *_Output = _Char;
+            ++_Output;
+        }
+        return _Output;
+    }
+
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_fmt_fill(
+        _Out _Output,
+        const _Rt_format_spec<_Elem> &_Spec,
+        size_t _Count)
+    {
+        if (_Spec._Fill_length == 1)
+            return std::_Rt_fmt_repeat(std::move(_Output), _Spec._Fill[0], _Count);
+
+        for (; _Count != 0; --_Count)
+            _Output = std::_Rt_fmt_copy(std::move(_Output), _Spec._Fill, _Spec._Fill_length);
+        return _Output;
+    }
+
+    /* Pads _Content columns of output made by _Write to the spec's width */
+    template <class _Elem, class _Out, class _Writer>
+    _Out
+    _Rt_write_padded(
+        _Out _Output,
+        const _Rt_format_spec<_Elem> &_Spec,
+        size_t _Content,
+        char _Default_align,
+        _Writer &&_Write)
+    {
+        const size_t _Width = static_cast<size_t>(_Spec._Width);
+        const size_t _Padding = _Width > _Content ? _Width - _Content : 0;
+        const char _Align = _Spec._Align ? _Spec._Align : _Default_align;
+        const size_t _Before = _Align == '<' ? 0 : (_Align == '^' ? _Padding / 2 : _Padding);
+
+        _Output = std::_Rt_fmt_fill(std::move(_Output), _Spec, _Before);
+        _Output = _Write(std::move(_Output));
+        return std::_Rt_fmt_fill(std::move(_Output), _Spec, _Padding - _Before);
+    }
+
+    /* Text with precision as a width limit, padded and left aligned by default */
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_write_text(
+        _Out _Output,
+        const _Elem *_Text,
+        size_t _Count,
+        const _Rt_format_spec<_Elem> &_Spec,
+        char _Default_align = '<')
+    {
+        const _Elem *_Stop = _Text + _Count;
+        size_t _Width = 0;
+        const size_t _Limit = _Spec._Precision >= 0 ? static_cast<size_t>(_Spec._Precision) : static_cast<size_t>(-1);
+
+        if (_Spec._Width > 0 || _Spec._Precision >= 0)
+            _Width = std::_Rt_text_width(_Text, _Text + _Count, _Limit, &_Stop);
+
+        const size_t _Taken = static_cast<size_t>(_Stop - _Text);
+        if (_Spec._Width <= 0)
+            return std::_Rt_fmt_copy(std::move(_Output), _Text, _Taken);
+
+        return std::_Rt_write_padded(std::move(_Output), _Spec, _Width, _Default_align, [&](_Out _Inner) {
+            return std::_Rt_fmt_copy(std::move(_Inner), _Text, _Taken);
+        });
+    }
+
+    /* Digit grouping as numpunct describes it */
+
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_grouping_active(
+        const string &_Grouping) noexcept
+    {
+        return !_Grouping.empty() && _Grouping[0] > 0 && _Grouping[0] != numeric_limits<char>::max();
+    }
+
+    /* Group sizes from the right, returned in _Sizes; the count is the return value */
+    inline size_t
+    _Rt_group_sizes(
+        size_t _Count,
+        const string &_Grouping,
+        unsigned short *_Sizes,
+        size_t _Max_groups) noexcept
+    {
+        size_t _Groups = 0;
+        size_t _Index = 0;
+
+        while (_Count > 0 && _Groups < _Max_groups)
+        {
+            const char _Size = _Grouping[_Index < _Grouping.size() ? _Index : _Grouping.size() - 1];
+
+            if (_Size <= 0 || _Size == numeric_limits<char>::max() || static_cast<size_t>(_Size) >= _Count || _Groups + 1 == _Max_groups)
+            {
+                _Sizes[_Groups++] = static_cast<unsigned short>(_Count);
+                break;
+            }
+
+            _Sizes[_Groups++] = static_cast<unsigned short>(_Size);
+            _Count -= static_cast<size_t>(_Size);
+            ++_Index;
+        }
+        return _Groups;
+    }
+
+    /* Writes ASCII digits with _Separator between the groups */
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_write_grouped(
+        _Out _Output,
+        const char *_Digits,
+        size_t _Count,
+        const string &_Grouping,
+        _Elem _Separator)
+    {
+        unsigned short _Sizes[512];
+        const size_t _Groups = std::_Rt_group_sizes(_Count, _Grouping, _Sizes, 512);
+
+        for (size_t _Group = _Groups; _Group-- > 0;)
+        {
+            _Output = std::_Rt_fmt_widen<_Elem>(std::move(_Output), _Digits, _Sizes[_Group]);
+            _Digits += _Sizes[_Group];
+            if (_Group != 0)
+                _Output = std::_Rt_fmt_repeat(std::move(_Output), _Separator, 1);
+        }
+        return _Output;
+    }
+
+    inline size_t
+    _Rt_grouped_length(
+        size_t _Count,
+        const string &_Grouping) noexcept
+    {
+        unsigned short _Sizes[512];
+        const size_t _Groups = std::_Rt_group_sizes(_Count, _Grouping, _Sizes, 512);
+        return _Count + (_Groups > 0 ? _Groups - 1 : 0);
+    }
+
+    /* Value of a dynamic width or precision argument */
+    template <class _Context>
+    int
+    _Rt_dynamic_value(
+        basic_format_arg<_Context> _Arg)
+    {
+        if (!_Rt_is_integer_kind(_Arg._Rt_kind))
+            _Rt_throw_format_error("width and precision arguments must be integers");
+
+        return std::visit_format_arg([](auto _Value) -> int {
+            using _Ty = decltype(_Value);
+            if constexpr (is_same_v<_Ty, int> || is_same_v<_Ty, long long>)
+            {
+                if (_Value < 0)
+                    _Rt_throw_format_error("negative width or precision");
+                if (static_cast<unsigned long long>(_Value) > 0x7FFFFFFFULL)
+                    _Rt_throw_format_error("width or precision is too large");
+                return static_cast<int>(_Value);
+            }
+            else if constexpr (is_same_v<_Ty, unsigned int> || is_same_v<_Ty, unsigned long long>)
+            {
+                if (static_cast<unsigned long long>(_Value) > 0x7FFFFFFFULL)
+                    _Rt_throw_format_error("width or precision is too large");
+                return static_cast<int>(_Value);
+            }
+            else
+            {
+                return 0;
+            }
+        }, _Arg);
+    }
+
+    template <class _Elem, class _FormatContext>
+    void
+    _Rt_resolve_dynamic(
+        _Rt_format_spec<_Elem> &_Spec,
+        _FormatContext &_Ctx)
+    {
+        if (_Spec._Width_arg >= 0)
+            _Spec._Width = std::_Rt_dynamic_value(_Ctx.arg(static_cast<size_t>(_Spec._Width_arg)));
+        if (_Spec._Precision_arg >= 0)
+            _Spec._Precision = std::_Rt_dynamic_value(_Ctx.arg(static_cast<size_t>(_Spec._Precision_arg)));
+    }
+
+    /* Integers */
+
+    template <class _Elem, class _FormatContext>
+    typename _FormatContext::iterator
+    _Rt_write_integer(
+        _FormatContext &_Ctx,
+        unsigned long long _Magnitude,
+        bool _Negative,
+        const _Rt_format_spec<_Elem> &_Spec)
+    {
+        char _Digits[72];
+        const char *_Prefix = "";
+        int _Base = 10;
+
+        switch (_Spec._Type)
+        {
+            case 'b':
+                _Base = 2;
+                _Prefix = "0b";
+                break;
+            case 'B':
+                _Base = 2;
+                _Prefix = "0B";
+                break;
+            case 'o':
+                _Base = 8;
+                _Prefix = _Magnitude != 0 ? "0" : "";
+                break;
+            case 'x':
+                _Base = 16;
+                _Prefix = "0x";
+                break;
+            case 'X':
+                _Base = 16;
+                _Prefix = "0X";
+                break;
+            default:
+                break;
+        }
+
+        if (!_Spec._Alternate)
+            _Prefix = "";
+
+        const to_chars_result _Result = std::to_chars(_Digits, _Digits + sizeof(_Digits), _Magnitude, _Base);
+        const size_t _Count = static_cast<size_t>(_Result.ptr - _Digits);
+        if (_Spec._Type == 'X')
+        {
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                if (_Digits[_Index] >= 'a' && _Digits[_Index] <= 'f')
+                    _Digits[_Index] = static_cast<char>(_Digits[_Index] - 'a' + 'A');
+            }
+        }
+
+        char _Head[4];
+        size_t _Head_length = 0;
+        if (_Negative)
+            _Head[_Head_length++] = '-';
+        else if (_Spec._Sign == '+' || _Spec._Sign == ' ')
+            _Head[_Head_length++] = _Spec._Sign;
+        for (; *_Prefix; ++_Prefix)
+            _Head[_Head_length++] = *_Prefix;
+
+        _Rt_format_numpunct<_Elem> _Punct;
+        bool _Grouped = false;
+        if (_Spec._Localized)
+        {
+            std::_Rt_format_get_numpunct(_Ctx._Rt_locale, _Punct);
+            _Grouped = std::_Rt_grouping_active(_Punct._Grouping);
+        }
+
+        const size_t _Shown = _Grouped ? std::_Rt_grouped_length(_Count, _Punct._Grouping) : _Count;
+        const size_t _Content = _Head_length + _Shown;
+        auto _Write_digits = [&](auto _Output) {
+            if (_Grouped)
+                return std::_Rt_write_grouped(std::move(_Output), _Digits, _Count, _Punct._Grouping, _Punct._Thousands_sep);
+            return std::_Rt_fmt_widen<_Elem>(std::move(_Output), _Digits, _Count);
+        };
+
+        if (_Spec._Zero && !_Spec._Align)
+        {
+            auto _Output = std::_Rt_fmt_widen<_Elem>(_Ctx.out(), _Head, _Head_length);
+            const size_t _Width = static_cast<size_t>(_Spec._Width);
+            _Output = std::_Rt_fmt_repeat(std::move(_Output), static_cast<_Elem>('0'), _Width > _Content ? _Width - _Content : 0);
+            return _Write_digits(std::move(_Output));
+        }
+
+        return std::_Rt_write_padded(_Ctx.out(), _Spec, _Content, '>', [&](auto _Output) {
+            return _Write_digits(std::_Rt_fmt_widen<_Elem>(std::move(_Output), _Head, _Head_length));
+        });
+    }
+
+    template <class _Elem, class _Ty, class _FormatContext>
+    typename _FormatContext::iterator
+    _Rt_format_integer(
+        _Ty _Value,
+        const _Rt_format_spec<_Elem> &_Spec,
+        _FormatContext &_Ctx)
+    {
+        if (_Spec._Type == 'c')
+        {
+            using _Common = conditional_t<is_signed_v<_Ty>, long long, unsigned long long>;
+            const _Common _Wide = static_cast<_Common>(_Value);
+
+            if (_Wide < static_cast<_Common>(numeric_limits<_Elem>::min()) || _Wide > static_cast<_Common>(numeric_limits<_Elem>::max()))
+            {
+                _Rt_throw_format_error("integer value is out of range for the 'c' presentation type");
+            }
+
+            const _Elem _Char = static_cast<_Elem>(_Value);
+            return std::_Rt_write_text(_Ctx.out(), &_Char, 1, _Spec);
+        }
+
+        if constexpr (is_signed_v<_Ty>)
+        {
+            const bool _Negative = _Value < 0;
+            unsigned long long _Magnitude = static_cast<unsigned long long>(static_cast<long long>(_Value));
+            if (_Negative)
+                _Magnitude = 0 - _Magnitude;
+            return std::_Rt_write_integer(_Ctx, _Magnitude, _Negative, _Spec);
+        }
+        else
+        {
+            return std::_Rt_write_integer(_Ctx, static_cast<unsigned long long>(_Value), false, _Spec);
+        }
+    }
+
+    /* Floating point */
+
+    template <class _Elem, class _Float, class _FormatContext>
+    typename _FormatContext::iterator
+    _Rt_format_float(
+        _Float _Value,
+        const _Rt_format_spec<_Elem> &_Spec,
+        _FormatContext &_Ctx)
+    {
+        char _Stack[512];
+        string _Heap;
+        char *_Buffer = _Stack;
+        size_t _Capacity = sizeof(_Stack);
+        const int _Precision = _Spec._Precision;
+        bool _General = false;
+
+        /* Fixed output of a double is at most 310 digits before the point; leave room for the alternate form */
+        if (_Precision > 100)
+        {
+            _Capacity = static_cast<size_t>(_Precision) + 512;
+            _Heap.resize(_Capacity);
+            _Buffer = _Heap.data();
+        }
+
+        char *const _Limit = _Buffer + _Capacity - 8;
+        to_chars_result _Result;
+        switch (_Spec._Type)
+        {
+            case 'a':
+            case 'A':
+                _Result = _Precision < 0 ? std::to_chars(_Buffer, _Limit, _Value, chars_format::hex)
+                                         : std::to_chars(_Buffer, _Limit, _Value, chars_format::hex, _Precision);
+                break;
+            case 'e':
+            case 'E':
+                _Result = std::to_chars(_Buffer, _Limit, _Value, chars_format::scientific, _Precision < 0 ? 6 : _Precision);
+                break;
+            case 'f':
+            case 'F':
+                _Result = std::to_chars(_Buffer, _Limit, _Value, chars_format::fixed, _Precision < 0 ? 6 : _Precision);
+                break;
+            case 'g':
+            case 'G':
+                _Result = std::to_chars(_Buffer, _Limit, _Value, chars_format::general, _Precision < 0 ? 6 : _Precision);
+                _General = true;
+                break;
+            default:
+                if (_Precision < 0)
+                {
+                    _Result = std::to_chars(_Buffer, _Limit, _Value);
+                }
+                else
+                {
+                    _Result = std::to_chars(_Buffer, _Limit, _Value, chars_format::general, _Precision);
+                }
+                break;
+        }
+
+        char *_First = _Buffer;
+        char *_Last = _Result.ptr;
+        const bool _Negative = *_First == '-';
+        if (_Negative)
+            ++_First;
+        const bool _Finite = *_First != 'i' && *_First != 'n';
+
+        if (_Spec._Alternate && _Finite)
+        {
+            char *_Exponent = _First;
+            while (_Exponent != _Last && *_Exponent != 'e' && *_Exponent != 'p')
+                ++_Exponent;
+
+            bool _Has_point = false;
+            size_t _Significant = 0;
+            bool _Seen_nonzero = false;
+            for (char *_It = _First; _It != _Exponent; ++_It)
+            {
+                if (*_It == '.')
+                {
+                    _Has_point = true;
+                    continue;
+                }
+                if (*_It != '0')
+                    _Seen_nonzero = true;
+                if (_Seen_nonzero)
+                    ++_Significant;
+            }
+
+            size_t _Zeros = 0;
+            if (_General)
+            {
+                const size_t _Wanted = _Precision < 0 ? 6 : (_Precision == 0 ? 1 : static_cast<size_t>(_Precision));
+                if (_Significant == 0)
+                    _Significant = 1;
+                _Zeros = _Wanted > _Significant ? _Wanted - _Significant : 0;
+            }
+
+            const size_t _Insert = (_Has_point ? 0 : 1) + _Zeros;
+            if (_Insert != 0)
+            {
+                for (char *_It = _Last; _It-- != _Exponent;)
+                    _It[_Insert] = *_It;
+                char *_Out = _Exponent;
+                if (!_Has_point)
+                    *_Out++ = '.';
+                for (size_t _Index = 0; _Index < _Zeros; ++_Index)
+                    *_Out++ = '0';
+                _Last += _Insert;
+            }
+        }
+
+        if (_Spec._Type == 'A' || _Spec._Type == 'E' || _Spec._Type == 'F' || _Spec._Type == 'G')
+        {
+            for (char *_It = _First; _It != _Last; ++_It)
+            {
+                if (*_It >= 'a' && *_It <= 'z')
+                    *_It = static_cast<char>(*_It - 'a' + 'A');
+            }
+        }
+
+        char _Sign = 0;
+        if (_Negative)
+            _Sign = '-';
+        else if (_Spec._Sign == '+' || _Spec._Sign == ' ')
+            _Sign = _Spec._Sign;
+
+        _Rt_format_numpunct<_Elem> _Punct;
+        bool _Localized = false;
+        bool _Grouped = false;
+        size_t _Integer_digits = 0;
+        if (_Spec._Localized && _Finite)
+        {
+            std::_Rt_format_get_numpunct(_Ctx._Rt_locale, _Punct);
+            _Localized = true;
+            while (_First + _Integer_digits != _Last && _First[_Integer_digits] >= '0' && _First[_Integer_digits] <= '9')
+                ++_Integer_digits;
+            _Grouped = std::_Rt_grouping_active(_Punct._Grouping) && _Spec._Type != 'a' && _Spec._Type != 'A';
+        }
+
+        const size_t _Body = static_cast<size_t>(_Last - _First);
+        const size_t _Content = (_Sign ? 1 : 0) + _Body + (_Grouped ? std::_Rt_grouped_length(_Integer_digits, _Punct._Grouping) - _Integer_digits : 0);
+
+        auto _Write_body = [&](auto _Output) {
+            if (!_Localized)
+                return std::_Rt_fmt_widen<_Elem>(std::move(_Output), _First, _Body);
+
+            if (_Grouped)
+                _Output = std::_Rt_write_grouped(std::move(_Output), _First, _Integer_digits, _Punct._Grouping, _Punct._Thousands_sep);
+            else
+                _Output = std::_Rt_fmt_widen<_Elem>(std::move(_Output), _First, _Integer_digits);
+
+            for (const char *_It = _First + _Integer_digits; _It != _Last; ++_It)
+            {
+                if (*_It == '.')
+                    _Output = std::_Rt_fmt_repeat(std::move(_Output), _Punct._Decimal_point, 1);
+                else
+                    _Output = std::_Rt_fmt_widen<_Elem>(std::move(_Output), _It, 1);
+            }
+            return _Output;
+        };
+
+        if (_Spec._Zero && !_Spec._Align && _Finite)
+        {
+            auto _Output = std::_Rt_fmt_widen<_Elem>(_Ctx.out(), &_Sign, _Sign ? 1 : 0);
+            const size_t _Width = static_cast<size_t>(_Spec._Width);
+            _Output = std::_Rt_fmt_repeat(std::move(_Output), static_cast<_Elem>('0'), _Width > _Content ? _Width - _Content : 0);
+            return _Write_body(std::move(_Output));
+        }
+
+        return std::_Rt_write_padded(_Ctx.out(), _Spec, _Content, '>', [&](auto _Output) {
+            return _Write_body(std::_Rt_fmt_widen<_Elem>(std::move(_Output), &_Sign, _Sign ? 1 : 0));
+        });
+    }
+
+    /* The standard formatters */
+
+    template <class _Ty, class _Elem, _Rt_spec_category _Category>
+    struct _Rt_std_formatter
+    {
+        constexpr typename basic_format_parse_context<_Elem>::iterator
+        parse(
+            basic_format_parse_context<_Elem> &_Parse)
+        {
+            const _Elem *_It = std::_Rt_parse_std_spec(_Parse, _Rt_spec);
+            std::_Rt_check_spec(_Rt_spec, _Category);
+            return _It;
+        }
+
+        template <class _FormatContext>
+        typename _FormatContext::iterator
+        format(
+            const _Ty &_Value,
+            _FormatContext &_Ctx) const
+        {
+            _Rt_format_spec<_Elem> _Spec = _Rt_spec;
+            std::_Rt_resolve_dynamic(_Spec, _Ctx);
+
+            if constexpr (_Category == _Rt_spec_category::_Integer)
+            {
+                return std::_Rt_format_integer(_Value, _Spec, _Ctx);
+            }
+            else if constexpr (_Category == _Rt_spec_category::_Char)
+            {
+                const _Elem _Char = static_cast<_Elem>(static_cast<make_unsigned_t<_Ty>>(_Value));
+                if (_Spec._Type == 0 || _Spec._Type == 'c')
+                    return std::_Rt_write_text(_Ctx.out(), &_Char, 1, _Spec);
+                return std::_Rt_format_integer(static_cast<make_unsigned_t<_Ty>>(_Value), _Spec, _Ctx);
+            }
+            else if constexpr (_Category == _Rt_spec_category::_Bool)
+            {
+                if (_Spec._Type == 0 || _Spec._Type == 's')
+                {
+                    if (_Spec._Localized)
+                    {
+                        _Rt_format_numpunct<_Elem> _Punct;
+                        std::_Rt_format_get_numpunct(_Ctx._Rt_locale, _Punct);
+                        const basic_string<_Elem> &_Name = _Value ? _Punct._Truename : _Punct._Falsename;
+                        return std::_Rt_write_text(_Ctx.out(), _Name.data(), _Name.size(), _Spec);
+                    }
+
+                    _Elem _Name[5];
+                    const char *const _Source = _Value ? "true" : "false";
+                    const size_t _Length = _Value ? 4 : 5;
+                    for (size_t _Index = 0; _Index < _Length; ++_Index)
+                        _Name[_Index] = static_cast<_Elem>(_Source[_Index]);
+                    return std::_Rt_write_text(_Ctx.out(), _Name, _Length, _Spec);
+                }
+                return std::_Rt_format_integer(static_cast<unsigned char>(_Value), _Spec, _Ctx);
+            }
+            else if constexpr (_Category == _Rt_spec_category::_Float)
+            {
+                return std::_Rt_format_float(_Value, _Spec, _Ctx);
+            }
+            else if constexpr (_Category == _Rt_spec_category::_String)
+            {
+                const basic_string_view<_Elem> _Text(_Value);
+                return std::_Rt_write_text(_Ctx.out(), _Text.data(), _Text.size(), _Spec);
+            }
+            else
+            {
+                char _Text[2 + sizeof(void *) * 2];
+                _Text[0] = '0';
+                _Text[1] = 'x';
+                const to_chars_result _Result = std::to_chars(_Text + 2, _Text + sizeof(_Text),
+                                                              reinterpret_cast<uintptr_t>(static_cast<const void *>(_Value)), 16);
+                const size_t _Count = static_cast<size_t>(_Result.ptr - _Text);
+                return std::_Rt_write_padded(_Ctx.out(), _Spec, _Count, '>', [&](auto _Output) {
+                    return std::_Rt_fmt_widen<_Elem>(std::move(_Output), _Text, _Count);
+                });
+            }
+        }
+
+        _Rt_format_spec<_Elem> _Rt_spec;
+    };
+
+    template <_Rt_format_char _Elem> struct formatter<signed char, _Elem> : _Rt_std_formatter<signed char, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<short, _Elem> : _Rt_std_formatter<short, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<int, _Elem> : _Rt_std_formatter<int, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<long, _Elem> : _Rt_std_formatter<long, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<long long, _Elem> : _Rt_std_formatter<long long, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<unsigned char, _Elem> : _Rt_std_formatter<unsigned char, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<unsigned short, _Elem> : _Rt_std_formatter<unsigned short, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<unsigned int, _Elem> : _Rt_std_formatter<unsigned int, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<unsigned long, _Elem> : _Rt_std_formatter<unsigned long, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<unsigned long long, _Elem> : _Rt_std_formatter<unsigned long long, _Elem, _Rt_spec_category::_Integer> {};
+    template <_Rt_format_char _Elem> struct formatter<bool, _Elem> : _Rt_std_formatter<bool, _Elem, _Rt_spec_category::_Bool> {};
+    template <_Rt_format_char _Elem> struct formatter<float, _Elem> : _Rt_std_formatter<float, _Elem, _Rt_spec_category::_Float> {};
+    template <_Rt_format_char _Elem> struct formatter<double, _Elem> : _Rt_std_formatter<double, _Elem, _Rt_spec_category::_Float> {};
+    template <_Rt_format_char _Elem> struct formatter<long double, _Elem> : _Rt_std_formatter<long double, _Elem, _Rt_spec_category::_Float> {};
+
+    template <> struct formatter<char, char> : _Rt_std_formatter<char, char, _Rt_spec_category::_Char> {};
+    template <> struct formatter<char, wchar_t> : _Rt_std_formatter<char, wchar_t, _Rt_spec_category::_Char> {};
+    template <> struct formatter<wchar_t, wchar_t> : _Rt_std_formatter<wchar_t, wchar_t, _Rt_spec_category::_Char> {};
+
+    template <_Rt_format_char _Elem> struct formatter<_Elem *, _Elem> : _Rt_std_formatter<const _Elem *, _Elem, _Rt_spec_category::_String> {};
+    template <_Rt_format_char _Elem> struct formatter<const _Elem *, _Elem> : _Rt_std_formatter<const _Elem *, _Elem, _Rt_spec_category::_String> {};
+    template <_Rt_format_char _Elem, size_t _Size> struct formatter<_Elem[_Size], _Elem> : _Rt_std_formatter<const _Elem *, _Elem, _Rt_spec_category::_String> {};
+
+    template <_Rt_format_char _Elem, class _Traits, class _Alloc>
+    struct formatter<basic_string<_Elem, _Traits, _Alloc>, _Elem> : _Rt_std_formatter<basic_string_view<_Elem>, _Elem, _Rt_spec_category::_String>
+    {
+        template <class _FormatContext>
+        typename _FormatContext::iterator
+        format(
+            const basic_string<_Elem, _Traits, _Alloc> &_Value,
+            _FormatContext &_Ctx) const
+        {
+            return _Rt_std_formatter<basic_string_view<_Elem>, _Elem, _Rt_spec_category::_String>::format(
+                basic_string_view<_Elem>(_Value.data(), _Value.size()), _Ctx);
+        }
+    };
+
+    template <_Rt_format_char _Elem, class _Traits>
+    struct formatter<basic_string_view<_Elem, _Traits>, _Elem> : _Rt_std_formatter<basic_string_view<_Elem>, _Elem, _Rt_spec_category::_String>
+    {
+        template <class _FormatContext>
+        typename _FormatContext::iterator
+        format(
+            basic_string_view<_Elem, _Traits> _Value,
+            _FormatContext &_Ctx) const
+        {
+            return _Rt_std_formatter<basic_string_view<_Elem>, _Elem, _Rt_spec_category::_String>::format(
+                basic_string_view<_Elem>(_Value.data(), _Value.size()), _Ctx);
+        }
+    };
+
+    template <_Rt_format_char _Elem> struct formatter<nullptr_t, _Elem> : _Rt_std_formatter<const void *, _Elem, _Rt_spec_category::_Pointer> {};
+    template <_Rt_format_char _Elem> struct formatter<void *, _Elem> : _Rt_std_formatter<const void *, _Elem, _Rt_spec_category::_Pointer> {};
+    template <_Rt_format_char _Elem> struct formatter<const void *, _Elem> : _Rt_std_formatter<const void *, _Elem, _Rt_spec_category::_Pointer> {};
+
+    /* Walking a format string, shared by the compile time check and the run time formatting */
+
+    template <class _Elem, class _Handler>
+    constexpr const _Elem *
+    _Rt_parse_replacement_field(
+        const _Elem *_It,
+        const _Elem *_End,
+        _Handler &_Hand)
+    {
+        size_t _Id;
+
+        if (_It == _End)
+            _Rt_throw_format_error("unmatched '{' in format string");
+
+        if (*_It == static_cast<_Elem>('}') || *_It == static_cast<_Elem>(':'))
+        {
+            _Id = _Hand._Parse.next_arg_id();
+        }
+        else
+        {
+            _It = std::_Rt_parse_arg_id(_It, _End, _Id);
+            _Hand._Parse.check_arg_id(_Id);
+        }
+
+        if (_It == _End)
+            _Rt_throw_format_error("unmatched '{' in format string");
+        if (*_It == static_cast<_Elem>(':'))
+            ++_It;
+        else if (*_It != static_cast<_Elem>('}'))
+            _Rt_throw_format_error("invalid replacement field");
+
+        _Hand._Parse.advance_to(_It);
+        _It = _Hand._On_field(_Id);
+        if (_It == _End || *_It != static_cast<_Elem>('}'))
+            _Rt_throw_format_error("missing '}' after format specification");
+        return _It + 1;
+    }
+
+    template <class _Elem, class _Handler>
+    constexpr void
+    _Rt_walk_format(
+        basic_string_view<_Elem> _Format,
+        _Handler &_Hand)
+    {
+        const _Elem *_It = _Format.data();
+        const _Elem *const _End = _It + _Format.size();
+        const _Elem *_Text = _It;
+
+        while (_It != _End)
+        {
+            if (*_It == static_cast<_Elem>('{'))
+            {
+                _Hand._On_text(_Text, _It);
+                ++_It;
+                if (_It != _End && *_It == static_cast<_Elem>('{'))
+                {
+                    _Text = _It++;
+                    continue;
+                }
+                _It = std::_Rt_parse_replacement_field(_It, _End, _Hand);
+                _Text = _It;
+            }
+            else if (*_It == static_cast<_Elem>('}'))
+            {
+                ++_It;
+                if (_It == _End || *_It != static_cast<_Elem>('}'))
+                    _Rt_throw_format_error("unmatched '}' in format string");
+                _Hand._On_text(_Text, _It);
+                _Text = ++_It;
+            }
+            else
+            {
+                ++_It;
+            }
+        }
+
+        _Hand._On_text(_Text, _End);
+    }
+
+    /* Compile time check (P2216) */
+
+    template <class _Elem, class _Ty>
+    constexpr const _Elem *
+    _Rt_parse_arg_spec(
+        basic_format_parse_context<_Elem> &_Parse)
+    {
+        using _Mapped = _Rt_mapped_t<_Elem, _Ty>;
+        static_assert(semiregular<formatter<_Mapped, _Elem>>, "format: an argument has no usable formatter for this character type");
+
+        if constexpr (semiregular<formatter<_Mapped, _Elem>>)
+        {
+            formatter<_Mapped, _Elem> _Formatter;
+            return _Formatter.parse(_Parse);
+        }
+        else
+        {
+            return _Parse.begin();
+        }
+    }
+
+    template <class _Elem, class... _Args>
+    struct _Rt_format_checker
+    {
+        using _Parse_routine = const _Elem *(*)(basic_format_parse_context<_Elem> &);
+
+        static constexpr _Rt_arg_kind _Kinds[] = { _Rt_kind_of<_Elem, _Args>()..., _Rt_arg_kind::_None };
+        static constexpr _Parse_routine _Parsers[] = { &_Rt_parse_arg_spec<_Elem, _Args>..., nullptr };
+
+        constexpr explicit _Rt_format_checker(
+            basic_string_view<_Elem> _Format) : _Parse(_Format, sizeof...(_Args))
+        {
+            _Parse._Rt_kinds = _Kinds;
+        }
+
+        constexpr void
+        _On_text(
+            const _Elem *,
+            const _Elem *) noexcept
+        {
+        }
+
+        constexpr const _Elem *
+        _On_field(
+            size_t _Id)
+        {
+            return _Parsers[_Id](_Parse);
+        }
+
+        basic_format_parse_context<_Elem> _Parse;
+    };
+
+    template <class _Elem, class... _Args>
+    consteval void
+    _Rt_check_format_string(
+        basic_string_view<_Elem> _Format)
+    {
+        _Rt_format_checker<_Elem, _Args...> _Checker(_Format);
+        std::_Rt_walk_format(_Format, _Checker);
+    }
+
+    template <class _Elem, class... _Args>
+    struct basic_format_string
+    {
+        template <class _Ty>
+            requires convertible_to<const _Ty &, basic_string_view<_Elem>>
+        consteval basic_format_string(
+            const _Ty &_Text) : _Rt_text(_Text)
+        {
+            std::_Rt_check_format_string<_Elem, remove_cvref_t<_Args>...>(_Rt_text);
+        }
+
+        _RTCPP_NODISCARD constexpr basic_string_view<_Elem> get() const noexcept { return _Rt_text; }
+
+        basic_string_view<_Elem> _Rt_text;
+    };
+
+    template <class... _Args>
+    using format_string = basic_format_string<char, type_identity_t<_Args>...>;
+
+    template <class... _Args>
+    using wformat_string = basic_format_string<wchar_t, type_identity_t<_Args>...>;
+
+    /* Run time formatting */
+
+    template <class _Elem>
+    struct _Rt_format_runner
+    {
+        using _Context = basic_format_context<_Rt_fmt_out<_Elem>, _Elem>;
+
+        _Rt_format_runner(
+            _Rt_fmt_buffer<_Elem> &_Buffer,
+            basic_string_view<_Elem> _Format,
+            basic_format_args<_Context> _Args,
+            const locale *_Locale) :
+            _Parse(_Format, _Args._Rt_size()), _Ctx(_Rt_context_tag{}, _Rt_fmt_out<_Elem>(&_Buffer), _Args, _Locale)
+        {
+        }
+
+        void
+        _On_text(
+            const _Elem *_First,
+            const _Elem *_Last)
+        {
+            if (_First != _Last)
+                _Ctx.advance_to(std::_Rt_fmt_copy(_Ctx.out(), _First, static_cast<size_t>(_Last - _First)));
+        }
+
+        const _Elem *
+        _On_field(
+            size_t _Id)
+        {
+            const basic_format_arg<_Context> _Arg = _Ctx.arg(_Id);
+
+            if (!_Arg)
+                _Rt_throw_format_error("argument index out of range");
+
+            if (_Arg._Rt_kind == _Rt_arg_kind::_Custom)
+            {
+                _Arg._Rt_value._Handle.format(_Parse, _Ctx);
+                return _Parse.begin();
+            }
+
+            std::visit_format_arg([this](auto _Value) {
+                using _Ty = decltype(_Value);
+                if constexpr (!is_same_v<_Ty, monostate> && !is_same_v<_Ty, typename basic_format_arg<_Context>::handle>)
+                {
+                    formatter<_Ty, _Elem> _Formatter;
+                    _Parse.advance_to(_Formatter.parse(_Parse));
+                    _Ctx.advance_to(_Formatter.format(_Value, _Ctx));
+                }
+            }, _Arg);
+            return _Parse.begin();
+        }
+
+        basic_format_parse_context<_Elem> _Parse;
+        _Context _Ctx;
+    };
+
+    template <class _Elem>
+    void
+    _Rt_vformat_impl(
+        _Rt_fmt_buffer<_Elem> &_Buffer,
+        basic_string_view<_Elem> _Format,
+        basic_format_args<basic_format_context<_Rt_fmt_out<_Elem>, _Elem>> _Args,
+        const locale *_Locale)
+    {
+        _Rt_format_runner<_Elem> _Runner(_Buffer, _Format, _Args, _Locale);
+        std::_Rt_walk_format(_Format, _Runner);
+    }
+
+    /* Compiled once in src/format.cpp */
+    void
+    _Rt_vformat(
+        _Rt_fmt_buffer<char> &_Buffer,
+        string_view _Format,
+        format_args _Args,
+        const locale *_Locale);
+
+    void
+    _Rt_vformat(
+        _Rt_fmt_buffer<wchar_t> &_Buffer,
+        wstring_view _Format,
+        wformat_args _Args,
+        const locale *_Locale);
+
+    _RTCPP_NODISCARD string
+    vformat(
+        string_view _Format,
+        format_args _Args);
+
+    _RTCPP_NODISCARD wstring
+    vformat(
+        wstring_view _Format,
+        wformat_args _Args);
+
+    _RTCPP_NODISCARD string
+    vformat(
+        const locale &_Locale,
+        string_view _Format,
+        format_args _Args);
+
+    _RTCPP_NODISCARD wstring
+    vformat(
+        const locale &_Locale,
+        wstring_view _Format,
+        wformat_args _Args);
+
+    template <class _Elem, class _Out>
+    _Out
+    _Rt_vformat_to(
+        _Out _Output,
+        basic_string_view<_Elem> _Format,
+        basic_format_args<basic_format_context<_Rt_fmt_out<_Elem>, _Elem>> _Args,
+        const locale *_Locale)
+    {
+        if constexpr (is_same_v<_Out, _Rt_fmt_out<_Elem>>)
+        {
+            std::_Rt_vformat(*_Output._Rt_buffer, _Format, _Args, _Locale);
+            return _Output;
+        }
+        else
+        {
+            _Rt_fmt_iter_buffer<_Out, _Elem> _Buffer(std::move(_Output), -1);
+            std::_Rt_vformat(_Buffer, _Format, _Args, _Locale);
+            return _Buffer._Rt_finish();
+        }
+    }
+
+    template <output_iterator<const char &> _Out>
+    _Out
+    vformat_to(
+        _Out _Output,
+        string_view _Format,
+        format_args _Args)
+    {
+        return std::_Rt_vformat_to<char>(std::move(_Output), _Format, _Args, nullptr);
+    }
+
+    template <output_iterator<const wchar_t &> _Out>
+    _Out
+    vformat_to(
+        _Out _Output,
+        wstring_view _Format,
+        wformat_args _Args)
+    {
+        return std::_Rt_vformat_to<wchar_t>(std::move(_Output), _Format, _Args, nullptr);
+    }
+
+    template <output_iterator<const char &> _Out>
+    _Out
+    vformat_to(
+        _Out _Output,
+        const locale &_Locale,
+        string_view _Format,
+        format_args _Args)
+    {
+        return std::_Rt_vformat_to<char>(std::move(_Output), _Format, _Args, &_Locale);
+    }
+
+    template <output_iterator<const wchar_t &> _Out>
+    _Out
+    vformat_to(
+        _Out _Output,
+        const locale &_Locale,
+        wstring_view _Format,
+        wformat_args _Args)
+    {
+        return std::_Rt_vformat_to<wchar_t>(std::move(_Output), _Format, _Args, &_Locale);
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD string
+    format(
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::vformat(_Format.get(), std::make_format_args(_Values...));
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD wstring
+    format(
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::vformat(_Format.get(), std::make_wformat_args(_Values...));
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD string
+    format(
+        const locale &_Locale,
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::vformat(_Locale, _Format.get(), std::make_format_args(_Values...));
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD wstring
+    format(
+        const locale &_Locale,
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::vformat(_Locale, _Format.get(), std::make_wformat_args(_Values...));
+    }
+
+    template <output_iterator<const char &> _Out, class... _Args>
+    _Out
+    format_to(
+        _Out _Output,
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to<char>(std::move(_Output), _Format.get(), std::make_format_args(_Values...), nullptr);
+    }
+
+    template <output_iterator<const wchar_t &> _Out, class... _Args>
+    _Out
+    format_to(
+        _Out _Output,
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to<wchar_t>(std::move(_Output), _Format.get(), std::make_wformat_args(_Values...), nullptr);
+    }
+
+    template <output_iterator<const char &> _Out, class... _Args>
+    _Out
+    format_to(
+        _Out _Output,
+        const locale &_Locale,
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to<char>(std::move(_Output), _Format.get(), std::make_format_args(_Values...), &_Locale);
+    }
+
+    template <output_iterator<const wchar_t &> _Out, class... _Args>
+    _Out
+    format_to(
+        _Out _Output,
+        const locale &_Locale,
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to<wchar_t>(std::move(_Output), _Format.get(), std::make_wformat_args(_Values...), &_Locale);
+    }
+
+    template <class _Out>
+    struct format_to_n_result
+    {
+        _Out out;
+        iter_difference_t<_Out> size;
+    };
+
+    template <class _Elem, class _Out>
+    format_to_n_result<_Out>
+    _Rt_vformat_to_n(
+        _Out _Output,
+        iter_difference_t<_Out> _Limit,
+        basic_string_view<_Elem> _Format,
+        basic_format_args<basic_format_context<_Rt_fmt_out<_Elem>, _Elem>> _Args,
+        const locale *_Locale)
+    {
+        _Rt_fmt_iter_buffer<_Out, _Elem> _Buffer(std::move(_Output), _Limit > 0 ? static_cast<ptrdiff_t>(_Limit) : 0);
+
+        std::_Rt_vformat(_Buffer, _Format, _Args, _Locale);
+        _Out _End = _Buffer._Rt_finish();
+        return { std::move(_End), static_cast<iter_difference_t<_Out>>(_Buffer._Rt_total()) };
+    }
+
+    template <output_iterator<const char &> _Out, class... _Args>
+    format_to_n_result<_Out>
+    format_to_n(
+        _Out _Output,
+        iter_difference_t<_Out> _Limit,
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to_n<char>(std::move(_Output), _Limit, _Format.get(), std::make_format_args(_Values...), nullptr);
+    }
+
+    template <output_iterator<const wchar_t &> _Out, class... _Args>
+    format_to_n_result<_Out>
+    format_to_n(
+        _Out _Output,
+        iter_difference_t<_Out> _Limit,
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to_n<wchar_t>(std::move(_Output), _Limit, _Format.get(), std::make_wformat_args(_Values...), nullptr);
+    }
+
+    template <output_iterator<const char &> _Out, class... _Args>
+    format_to_n_result<_Out>
+    format_to_n(
+        _Out _Output,
+        iter_difference_t<_Out> _Limit,
+        const locale &_Locale,
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to_n<char>(std::move(_Output), _Limit, _Format.get(), std::make_format_args(_Values...), &_Locale);
+    }
+
+    template <output_iterator<const wchar_t &> _Out, class... _Args>
+    format_to_n_result<_Out>
+    format_to_n(
+        _Out _Output,
+        iter_difference_t<_Out> _Limit,
+        const locale &_Locale,
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        return std::_Rt_vformat_to_n<wchar_t>(std::move(_Output), _Limit, _Format.get(), std::make_wformat_args(_Values...), &_Locale);
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD size_t
+    formatted_size(
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        _Rt_fmt_count_buffer<char> _Buffer;
+        std::_Rt_vformat(_Buffer, _Format.get(), std::make_format_args(_Values...), nullptr);
+        return _Buffer._Rt_total();
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD size_t
+    formatted_size(
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        _Rt_fmt_count_buffer<wchar_t> _Buffer;
+        std::_Rt_vformat(_Buffer, _Format.get(), std::make_wformat_args(_Values...), nullptr);
+        return _Buffer._Rt_total();
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD size_t
+    formatted_size(
+        const locale &_Locale,
+        format_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        _Rt_fmt_count_buffer<char> _Buffer;
+        std::_Rt_vformat(_Buffer, _Format.get(), std::make_format_args(_Values...), &_Locale);
+        return _Buffer._Rt_total();
+    }
+
+    template <class... _Args>
+    _RTCPP_NODISCARD size_t
+    formatted_size(
+        const locale &_Locale,
+        wformat_string<_Args...> _Format,
+        _Args &&..._Values)
+    {
+        _Rt_fmt_count_buffer<wchar_t> _Buffer;
+        std::_Rt_vformat(_Buffer, _Format.get(), std::make_wformat_args(_Values...), &_Locale);
+        return _Buffer._Rt_total();
+    }
+}
+
+#include <rtcpp/chrono_format.h>

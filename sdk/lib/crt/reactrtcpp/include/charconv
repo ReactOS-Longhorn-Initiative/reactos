@@ -1,0 +1,540 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <charconv>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/errc.h>
+#include <type_traits>
+
+namespace std
+{
+    enum class chars_format
+    {
+        scientific = 1,
+        fixed = 2,
+        hex = 4,
+        general = fixed | scientific
+    };
+
+    _RTCPP_NODISCARD constexpr chars_format
+    operator&(
+        chars_format _Left,
+        chars_format _Right) noexcept
+    {
+        return static_cast<chars_format>(static_cast<int>(_Left) & static_cast<int>(_Right));
+    }
+
+    _RTCPP_NODISCARD constexpr chars_format
+    operator|(
+        chars_format _Left,
+        chars_format _Right) noexcept
+    {
+        return static_cast<chars_format>(static_cast<int>(_Left) | static_cast<int>(_Right));
+    }
+
+    _RTCPP_NODISCARD constexpr chars_format
+    operator^(
+        chars_format _Left,
+        chars_format _Right) noexcept
+    {
+        return static_cast<chars_format>(static_cast<int>(_Left) ^ static_cast<int>(_Right));
+    }
+
+    _RTCPP_NODISCARD constexpr chars_format
+    operator~(
+        chars_format _Value) noexcept
+    {
+        return static_cast<chars_format>(~static_cast<int>(_Value));
+    }
+
+    constexpr chars_format &
+    operator&=(
+        chars_format &_Left,
+        chars_format _Right) noexcept
+    {
+        return _Left = _Left & _Right;
+    }
+
+    constexpr chars_format &
+    operator|=(
+        chars_format &_Left,
+        chars_format _Right) noexcept
+    {
+        return _Left = _Left | _Right;
+    }
+
+    constexpr chars_format &
+    operator^=(
+        chars_format &_Left,
+        chars_format _Right) noexcept
+    {
+        return _Left = _Left ^ _Right;
+    }
+
+    struct to_chars_result
+    {
+        char *ptr;
+        errc ec;
+
+        friend bool operator==(const to_chars_result &, const to_chars_result &) = default;
+    };
+
+    struct from_chars_result
+    {
+        const char *ptr;
+        errc ec;
+
+        friend bool operator==(const from_chars_result &, const from_chars_result &) = default;
+    };
+
+    template <class _Ty>
+    to_chars_result
+    _Rt_to_chars_integer(
+        char *_First,
+        char *_Last,
+        _Ty _Value,
+        int _Base) noexcept
+    {
+        using _Unsigned = make_unsigned_t<_Ty>;
+        char _Buffer[sizeof(_Ty) * 8 + 1];
+        char *const _End = _Buffer + sizeof(_Buffer);
+        char *_Cursor = _End;
+        _Unsigned _Magnitude = static_cast<_Unsigned>(_Value);
+        bool _Negative = false;
+
+        _RTCPP_ASSERT(_Base >= 2 && _Base <= 36, "to_chars base must be in [2, 36]");
+
+        if constexpr (is_signed_v<_Ty>)
+        {
+            if (_Value < 0)
+            {
+                _Negative = true;
+                _Magnitude = static_cast<_Unsigned>(static_cast<_Unsigned>(0) - _Magnitude);
+            }
+        }
+
+        const _Unsigned _Radix = static_cast<_Unsigned>(_Base);
+        do
+        {
+            *--_Cursor = "0123456789abcdefghijklmnopqrstuvwxyz"[_Magnitude % _Radix];
+            _Magnitude = static_cast<_Unsigned>(_Magnitude / _Radix);
+        } while (_Magnitude != 0);
+
+        if (_Negative)
+            *--_Cursor = '-';
+
+        const ptrdiff_t _Length = _End - _Cursor;
+        if (_Length > _Last - _First)
+            return { _Last, errc::value_too_large };
+
+        for (ptrdiff_t _Index = 0; _Index < _Length; ++_Index)
+            _First[_Index] = _Cursor[_Index];
+        return { _First + _Length, errc{} };
+    }
+
+    /* Digit value of a character in bases up to 36, or 36 or more when it is not a digit */
+    _RTCPP_NODISCARD constexpr unsigned int
+    _Rt_digit_value(
+        char _Char) noexcept
+    {
+        if (_Char >= '0' && _Char <= '9')
+            return static_cast<unsigned int>(_Char - '0');
+        if (_Char >= 'a' && _Char <= 'z')
+            return static_cast<unsigned int>(_Char - 'a' + 10);
+        if (_Char >= 'A' && _Char <= 'Z')
+            return static_cast<unsigned int>(_Char - 'A' + 10);
+        return 255;
+    }
+
+    template <class _Ty>
+    from_chars_result
+    _Rt_from_chars_integer(
+        const char *_First,
+        const char *_Last,
+        _Ty &_Value,
+        int _Base) noexcept
+    {
+        using _Unsigned = make_unsigned_t<_Ty>;
+        const char *_Cursor = _First;
+        const _Unsigned _Max = static_cast<_Unsigned>(~static_cast<_Unsigned>(0));
+        _Unsigned _Limit = _Max;
+        _Unsigned _Accumulator = 0;
+        bool _Negative = false;
+        bool _Overflow = false;
+
+        _RTCPP_ASSERT(_Base >= 2 && _Base <= 36, "from_chars base must be in [2, 36]");
+
+        if constexpr (is_signed_v<_Ty>)
+        {
+            if (_Cursor != _Last && *_Cursor == '-')
+            {
+                _Negative = true;
+                ++_Cursor;
+            }
+
+            /* The negative range reaches one further than the positive one */
+            _Limit = static_cast<_Unsigned>(_Max / 2 + (_Negative ? 1 : 0));
+        }
+
+        const char *const _Digits = _Cursor;
+        const _Unsigned _Radix = static_cast<_Unsigned>(_Base);
+        for (; _Cursor != _Last; ++_Cursor)
+        {
+            const unsigned int _Digit = _Rt_digit_value(*_Cursor);
+            if (_Digit >= static_cast<unsigned int>(_Base))
+                break;
+            if (_Overflow)
+                continue;
+
+            if (_Accumulator > static_cast<_Unsigned>((_Limit - _Digit) / _Radix))
+                _Overflow = true;
+            else
+                _Accumulator = static_cast<_Unsigned>(_Accumulator * _Radix + _Digit);
+        }
+
+        if (_Cursor == _Digits)
+            return { _First, errc::invalid_argument };
+        if (_Overflow)
+            return { _Cursor, errc::result_out_of_range };
+
+        if (_Negative)
+            _Value = static_cast<_Ty>(static_cast<_Unsigned>(0) - _Accumulator);
+        else
+            _Value = static_cast<_Ty>(_Accumulator);
+        return { _Cursor, errc{} };
+    }
+
+inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        char _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        char &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        signed char _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        signed char &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        unsigned char _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        unsigned char &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        short _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        short &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        unsigned short _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        unsigned short &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        int _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        int &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        unsigned int _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        unsigned int &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        long _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        long &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        unsigned long _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        unsigned long &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        long long _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        long long &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        unsigned long long _Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_to_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        unsigned long long &_Value,
+        int _Base = 10) noexcept
+    {
+        return _Rt_from_chars_integer(_First, _Last, _Value, _Base);
+    }
+
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        bool _Value,
+        int _Base = 10) = delete;
+
+    /* Floating point, in src/charconv.cpp; long double has the same format as double here */
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        float _Value) noexcept;
+
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        double _Value) noexcept;
+
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        float _Value,
+        chars_format _Format) noexcept;
+
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        double _Value,
+        chars_format _Format) noexcept;
+
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        float _Value,
+        chars_format _Format,
+        int _Precision) noexcept;
+
+    to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        double _Value,
+        chars_format _Format,
+        int _Precision) noexcept;
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        long double _Value) noexcept
+    {
+        return to_chars(_First, _Last, static_cast<double>(_Value));
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        long double _Value,
+        chars_format _Format) noexcept
+    {
+        return to_chars(_First, _Last, static_cast<double>(_Value), _Format);
+    }
+
+    inline to_chars_result
+    to_chars(
+        char *_First,
+        char *_Last,
+        long double _Value,
+        chars_format _Format,
+        int _Precision) noexcept
+    {
+        return to_chars(_First, _Last, static_cast<double>(_Value), _Format, _Precision);
+    }
+
+    from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        float &_Value,
+        chars_format _Format = chars_format::general) noexcept;
+
+    from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        double &_Value,
+        chars_format _Format = chars_format::general) noexcept;
+
+    inline from_chars_result
+    from_chars(
+        const char *_First,
+        const char *_Last,
+        long double &_Value,
+        chars_format _Format = chars_format::general) noexcept
+    {
+        double _Parsed;
+        const from_chars_result _Result = from_chars(_First, _Last, _Parsed, _Format);
+
+        if (_Result.ec == errc{})
+            _Value = _Parsed;
+        return _Result;
+    }
+}

@@ -1,0 +1,27 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <iostream>; the objects are built in src/iostream.cpp before any user initializer runs
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <ios>
+#include <istream>
+#include <ostream>
+#include <streambuf>
+
+namespace std
+{
+    extern istream cin;
+    extern ostream cout;
+    extern ostream cerr;
+    extern ostream clog;
+
+    extern wistream wcin;
+    extern wostream wcout;
+    extern wostream wcerr;
+    extern wostream wclog;
+}

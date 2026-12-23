@@ -1,0 +1,72 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <latch>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <atomic>
+#include <cstddef>
+#include <limits>
+
+namespace std
+{
+    class latch
+    {
+    public:
+        _RTCPP_NODISCARD static constexpr ptrdiff_t(max)() noexcept { return (numeric_limits<ptrdiff_t>::max)(); }
+
+        constexpr explicit latch(
+            ptrdiff_t _Expected) : _Count(_Expected)
+        {
+            _RTCPP_ASSERT(_Expected >= 0, "latch needs a non negative count");
+        }
+
+        ~latch() = default;
+        latch(const latch &) = delete;
+        latch &operator=(const latch &) = delete;
+
+        void
+        count_down(
+            ptrdiff_t _Update = 1)
+        {
+            const ptrdiff_t _Left = _Count.fetch_sub(_Update, memory_order::release) - _Update;
+
+            _RTCPP_ASSERT(_Left >= 0, "latch counted below zero");
+            if (_Left == 0)
+                _Count.notify_all();
+        }
+
+        _RTCPP_NODISCARD bool
+        try_wait() const noexcept
+        {
+            return _Count.load(memory_order::acquire) == 0;
+        }
+
+        void
+        wait() const
+        {
+            for (;;)
+            {
+                const ptrdiff_t _Seen = _Count.load(memory_order::acquire);
+                if (_Seen == 0)
+                    return;
+                _Count.wait(_Seen, memory_order::acquire);
+            }
+        }
+
+        void
+        arrive_and_wait(
+            ptrdiff_t _Update = 1)
+        {
+            count_down(_Update);
+            wait();
+        }
+
+    private:
+        atomic<ptrdiff_t> _Count;
+    };
+}
