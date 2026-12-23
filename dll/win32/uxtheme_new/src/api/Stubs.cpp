@@ -10,25 +10,6 @@
 #include <uxundoc.h>
 
 extern "C" {
-HRESULT WINAPI DrawThemeEdge(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
-                             const RECT* pDestRect, UINT uEdge, UINT uFlags,
-                             RECT* pContentRect)
-{
-    UXSTUB();
-    (void)hTheme; (void)hdc; (void)iPartId; (void)iStateId;
-    (void)pDestRect; (void)uEdge; (void)uFlags; (void)pContentRect;
-    return E_NOTIMPL;
-}
-
-HRESULT WINAPI DrawThemeIcon(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
-                             const RECT* pRect, HIMAGELIST himl, int iImageIndex)
-{
-    UXSTUB();
-    (void)hTheme; (void)hdc; (void)iPartId; (void)iStateId;
-    (void)pRect; (void)himl; (void)iImageIndex;
-    return E_NOTIMPL;
-}
-
 HRESULT WINAPI HitTestThemeBackground(HTHEME hTheme, HDC hdc, int iPartId, int iStateId,
                                       DWORD dwOptions, const RECT* pRect, HRGN hrgn,
                                       POINT ptTest, WORD* pwHitTestCode)
@@ -45,14 +26,6 @@ HRESULT WINAPI GetThemeTransitionDuration(HTHEME hTheme, int iPartId, int iState
     UXSTUB();
     (void)hTheme; (void)iPartId; (void)iStateIdFrom; (void)iStateIdTo;
     (void)iPropId; (void)pdwDuration;
-    return E_NOTIMPL;
-}
-
-HRESULT WINAPI SetWindowThemeAttribute(HWND hwnd, int eAttribute,
-                                       PVOID pvAttribute, DWORD cbAttribute)
-{
-    UXSTUB();
-    (void)hwnd; (void)eAttribute; (void)pvAttribute; (void)cbAttribute;
     return E_NOTIMPL;
 }
 
