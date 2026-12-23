@@ -77,12 +77,11 @@ static void Check(bool ok, const char* what, const char* got)
 
 int wmain(int argc, wchar_t** argv)
 {
-    const WCHAR* pszDll = (argc > 1) ? argv[1]
-        : L"C:\\Users\\darkfire\\Desktop\\ReactOSDev\\DwmReversingEnvironment"
-          L"\\build-msvc-amd64\\DarkFiresReactOSModules\\uxtheme_new\\uxtheme.dll";
-    const WCHAR* pszStyle = (argc > 2) ? argv[2]
-        : L"C:\\Users\\darkfire\\Desktop\\ReactOSDev\\DwmReversingEnvironment"
-          L"\\build-msvc-amd64\\media\\themes\\Aero\\aero.msstyles";
+    if (argc < 3)
+        return 1;
+
+    const WCHAR* pszDll = argv[1];
+    const WCHAR* pszStyle = argv[2];
 
     HMODULE hMod;
     void* hThemeFile = NULL;
@@ -145,7 +144,7 @@ int wmain(int argc, wchar_t** argv)
     printf("\n[open]\n");
     hr = pfnOpenThemeFile(pszStyle, NULL, NULL, &hThemeFile, 0);
     sprintf(szGot, "hr=%08lx file=%p", (unsigned long)hr, hThemeFile);
-    Check(SUCCEEDED(hr) && hThemeFile, "OpenThemeFile(aero.msstyles)", szGot);
+    Check(SUCCEEDED(hr) && hThemeFile, "OpenThemeFile opens the test style", szGot);
     if (FAILED(hr))
         return 1;
 
@@ -328,7 +327,7 @@ int wmain(int argc, wchar_t** argv)
             sprintf(szGot, "hr=%08lx hits=%d first=\"%ls\" in %ls",
                     (unsigned long)hr, g_cEnumHits, g_szEnumName, szThemes);
             Check(SUCCEEDED(hr) && g_cEnumHits >= 1,
-                  "EnumThemes finds the built Aero", szGot);
+                  "EnumThemes finds the test style", szGot);
         }
     }
 

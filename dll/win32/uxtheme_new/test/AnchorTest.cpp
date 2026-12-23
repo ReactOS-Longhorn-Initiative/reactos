@@ -177,12 +177,48 @@ static const CThemeProperty* RootProp(int sym, int nSkip)
     return NULL;
 }
 
+static VOID
+TestCaptionDpi(
+    _In_ PCWSTR path,
+    _In_ UINT dpi,
+    _In_ int expected)
+{
+    CThemeFile* file = NULL;
+    HRESULT hr = CThemeLoader::LoadTheme(path, NULL, NULL, &file, dpi);
+    if (FAILED(hr))
+    {
+        Check(false, "load style at requested DPI", "");
+        return;
+    }
+
+    int window = file->FindPlainClass(L"Window");
+    int best = 0;
+    for (int i = 0; i < UX_IMAGE_SLOTS; i++)
+    {
+        const CThemeProperty* threshold = file->ResolveProperty(window, 18, 0, UxMinDpiSymbol(i));
+        if (!threshold)
+            continue;
+
+        int minimum = threshold->value.GetInt();
+        if (minimum > best && minimum <= (int)dpi &&
+            file->ResolveProperty(window, 18, 0, UxImageFileSymbol(i)))
+        {
+            best = minimum;
+        }
+    }
+
+    char details[100];
+    StringCchPrintfA(details, ARRAYSIZE(details), "%u DPI, threshold %d", dpi, best);
+    Check(best == expected, "close button image threshold", details);
+    file->Release();
+}
+
 int wmain(int argc, wchar_t** argv)
 {
-    const WCHAR* pszPath =
-        (argc > 1) ? argv[1]
-                   : L"C:\\Users\\darkfire\\Desktop\\ReactOSDev\\DwmReversingEnvironment"
-                     L"\\build-msvc-amd64\\media\\themes\\Aero\\aero.msstyles";
+    if (argc < 3)
+        return 1;
+
+    const WCHAR* pszPath = argv[1];
     HRESULT hr;
     char szGot[256];
 
@@ -210,7 +246,8 @@ int wmain(int argc, wchar_t** argv)
     Check(g_pFile->strSizeName.EqualsI(L"NormalSize"), "VMAP size", szGot);
 
     sprintf(szGot, "= %d", g_pFile->classes.GetCount());
-    Check(g_pFile->classes.GetCount() == 247, "classes carrying data (vtheme: 247)", szGot);
+    Check(g_pFile->classes.GetCount() == g_pFile->classNames.GetCount() - 4,
+          "one class per CMAP entry after the four metadata entries", szGot);
 
     sprintf(szGot, "= %d entries", g_pFile->classNames.GetCount());
     Check(g_pFile->classNames.GetCount() >= 6, "CMAP has the 6-entry prologue", szGot);
@@ -227,7 +264,13 @@ int wmain(int argc, wchar_t** argv)
 
     printf("\n[RMAP - STRING primitives]\n");
     CheckString(RootProp(TMT_NAME, 0), L"Aero", "RMAP NAME");
-    CheckString(RootProp(TMT_DISPLAYNAME, 0), L"Aero style", "RMAP DISPLAYNAME");
+    const WCHAR* fileName = wcsrchr(pszPath, L'\\');
+    fileName = fileName ? fileName + 1 : pszPath;
+    const WCHAR* slash = wcsrchr(fileName, L'/');
+    if (slash)
+        fileName = slash + 1;
+    BOOL horizon = !_wcsicmp(fileName, L"Horizon.msstyles");
+    CheckString(RootProp(TMT_DISPLAYNAME, 0), horizon ? L"Horizon" : L"Aero style", "RMAP DISPLAYNAME");
     CheckString(RootProp(TMT_AUTHOR, 0), L"MSX", "RMAP AUTHOR");
     CheckString(RootProp(TMT_VERSION, 0), L"1.0", "RMAP VERSION");
     CheckString(RootProp(TMT_URL, 0), L"http://www.microsoft.com", "RMAP URL");
@@ -314,8 +357,8 @@ int wmain(int argc, wchar_t** argv)
             sprintf(szGot, "kind=%d cbData=%d", (int)p->value.Kind(),
                     p->value.GetDataSize());
             Check(p->value.Kind() == TPID_BITMAPIMAGE &&
-                  p->value.GetDataSize() == 16,
-                  "Button IMAGEFILE is a 16-byte BITMAPIMAGE descriptor", szGot);
+                  p->value.GetDataSize() == sizeof(VSIMAGEREF),
+                  "Button IMAGEFILE is a BITMAPIMAGE descriptor", szGot);
         }
     }
     {
@@ -394,15 +437,81 @@ int wmain(int argc, wchar_t** argv)
         }
     }
 
+    printf("\n[AMAP - storyboards and timing functions]\n");
+    if (g_pFile->FindPlainClass(L"animations") < 0)
+    {
+        printf("  skip  style has no animation map\n");
+    }
+    else
+    {
+        const CThemeProperty* p = Prop(L"timingfunction", 1, 0, TMT_TIMINGFUNCTION);
+        const DWORD* pdw = p ? (const DWORD*)p->value.GetData() : NULL;
+        const float* pfl;
+
+        if (!pdw || p->value.GetDataSize() != 20)
+        {
+            Check(false, "timingfunction 1 cubic bezier", "<not found>");
+        }
+        else
+        {
+            pfl = (const float*)(pdw + 1);
+            sprintf(szGot, "= type %lu (%g,%g,%g,%g)", pdw[0], pfl[0], pfl[1], pfl[2], pfl[3]);
+            Check(pdw[0] == 1 && pfl[0] == 0.0f && pfl[2] == 1.0f && pfl[3] == 1.0f,
+                  "timingfunction 1 cubic bezier", szGot);
+        }
+
+        p = Prop(L"animations", 1, 1, TMT_ANIMATION);
+        pdw = p ? (const DWORD*)p->value.GetData() : NULL;
+        if (!pdw || p->value.GetDataSize() < 24)
+        {
+            Check(false, "animations 1/1 storyboard", "<not found>");
+        }
+        else
+        {
+            const DWORD* pBlock = (const DWORD*)((const BYTE*)pdw + pdw[1]);
+
+            sprintf(szGot, "= size %lu, props at %lu, flags %lu, %lu transforms",
+                    pdw[0], pdw[1], pBlock[0], pBlock[1]);
+            Check(pdw[0] == (DWORD)p->value.GetDataSize() && pdw[1] == 16 && pBlock[1] == 1,
+                  "animations 1/1 storyboard", szGot);
+        }
+    }
+
+    printf("\n[Dark mode classes]\n");
+    {
+        int iDark = g_pFile->FindAppClass(L"DarkMode_Explorer", L"TreeView");
+        int iPlain = g_pFile->FindPlainClass(L"TreeView");
+
+        sprintf(szGot, "= dark %d, plain %d", iDark, iPlain);
+        Check(iPlain >= 0 && iDark != iPlain && (iDark >= 0 || g_pFile->FindAppClass(L"DarkMode", L"TreeView") < 0),
+              "DarkMode_Explorer::TreeView is its own class", szGot);
+        Check(g_pFile->FindPlainClass(L"Explorer::TreeView") < 0,
+              "plain lookup ignores app classes", "");
+    }
+
+    {
+        const CThemeProperty* p = Prop(L"Button", 1, 0, TMT_TRANSITIONDURATIONS);
+        const int* pn = NULL;
+        int c = p ? p->value.GetIntListValues(&pn) : 0;
+
+        sprintf(szGot, "= %d values, [0] = %d (want 37, 6)", c, c > 0 ? pn[0] : -1);
+        Check(c == 37 && pn[0] == 6, "Button TRANSITIONDURATIONS values", szGot);
+    }
+
+    if (horizon)
+    {
+        TestCaptionDpi(pszPath, 96, 96);
+        TestCaptionDpi(pszPath, 125, 96);
+        TestCaptionDpi(pszPath, 126, 126);
+        TestCaptionDpi(pszPath, 192, 170);
+    }
+
     printf("\n[v3 rejection]\n");
     {
         static const WCHAR* const rgszV3[] = {
             L"Lautus\\lautus", L"Lunar\\lunar", L"Mizu\\mizu", L"Modern\\modern",
         };
-        const WCHAR* pszBuildDir =
-            (argc > 2) ? argv[2]
-                       : L"C:\\Users\\darkfire\\Desktop\\ReactOSDev"
-                         L"\\DwmReversingEnvironment\\build-msvc-amd64";
+        const WCHAR* pszBuildDir = argv[2];
         WCHAR szPath[MAX_PATH];
         char szWhat[160];
 
