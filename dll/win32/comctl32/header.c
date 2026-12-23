@@ -570,8 +570,9 @@ HEADER_DrawItem (HEADER_INFO *infoPtr, HDC hdc, INT iItem, BOOL bHotTrack, LRESU
 	}
 
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
-        /* The themed arrow sits above the text and takes no width. */
-        if ((phdi->fmt & (HDF_SORTUP | HDF_SORTDOWN)) && theme)
+        /* The themed arrow sits above the text and takes no width; XP styles have no arrow part. */
+        if ((phdi->fmt & (HDF_SORTUP | HDF_SORTDOWN)) && theme &&
+            IsThemePartDefined(theme, HP_HEADERSORTARROW, 0))
             HEADER_DrawThemeSortArrow(theme, hdc, &phdi->rect, (phdi->fmt & HDF_SORTUP) != 0);
         else
 #endif
