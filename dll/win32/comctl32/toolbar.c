@@ -2514,9 +2514,10 @@ TOOLBAR_AutoSizeButtonWidth(const TOOLBAR_INFO *infoPtr, const TBUTTON_INFO *btn
 static void
 TOOLBAR_CalcToolbar (TOOLBAR_INFO *infoPtr)
 {
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
     SIZE  sizeString;
-#if !defined(__REACTOS__) || __WINE_COMCTL32_VERSION != 6
-    SIZE  sizeButton;
+#else
+    SIZE  sizeString, sizeButton;
     BOOL validImageList = FALSE;
 #endif
 
