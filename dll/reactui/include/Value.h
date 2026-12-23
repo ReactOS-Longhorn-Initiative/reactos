@@ -94,8 +94,8 @@ enum class ValueType : int
 class UILIB_API Value
 {
 public:
-    inline Value(_In_ ValueType Type);
-    inline Value(_In_ ValueType Type, _In_ int Number);
+    Value(_In_ ValueType Type);
+    Value(_In_ ValueType Type, _In_ int Number);
     inline Value(_In_ int Id)
     {
         m_Type = (int)ValueType::Null;
