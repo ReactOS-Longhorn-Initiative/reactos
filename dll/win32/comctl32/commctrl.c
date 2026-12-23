@@ -82,6 +82,9 @@ HBRUSH  COMCTL32_hPattern55AABrush = NULL;
 COMCTL32_SysColor  comctl32_color;
 
 static HBITMAP COMCTL32_hPattern55AABitmap = NULL;
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+static HMODULE COMCTL32_hImageRes = NULL;
+#endif
 
 static const WORD wPattern55AA[] =
 {
@@ -233,6 +236,13 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
             /* delete global subclassing atom */
             GlobalDeleteAtom (LOWORD(COMCTL32_wSubclass));
             TRACE("Subclassing atom deleted: %p\n", COMCTL32_wSubclass);
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+            if (COMCTL32_hImageRes)
+            {
+                FreeLibrary(COMCTL32_hImageRes);
+                COMCTL32_hImageRes = NULL;
+            }
+#endif
             break;
     }
 
@@ -3306,6 +3316,24 @@ LRESULT COMCTL32_NCPaint(HWND hwnd, WPARAM wp, LPARAM lp, const WCHAR *theme_cla
 }
 
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/**
+ * @brief Returns imageres.dll loaded as a data file, loading it once per process.
+ */
+HMODULE
+COMCTL32_GetImageRes(VOID)
+{
+    HMODULE hModule;
+
+    if (COMCTL32_hImageRes)
+        return COMCTL32_hImageRes;
+
+    hModule = LoadLibraryExW(L"imageres.dll", NULL, LOAD_LIBRARY_AS_DATAFILE);
+    if (hModule && InterlockedCompareExchangePointer((PVOID *)&COMCTL32_hImageRes, hModule, NULL))
+        FreeLibrary(hModule);
+
+    return COMCTL32_hImageRes;
+}
+
 /**
  * @brief Paints a themed client edge, then lets DefWindowProc paint the rest of the frame.
  *
