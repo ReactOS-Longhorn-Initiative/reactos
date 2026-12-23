@@ -186,6 +186,9 @@ typedef struct
     INT      ihitoffset;  /* offset of hotspot from gripper.left */
     INT      ichevronhotBand; /* last band that had a hot chevron */
     INT      iGrabbedBand;/* band number of band whose gripper was grabbed */
+#ifdef __REACTOS__
+    DWORD    dwExStyle;   /* RBS_EX_* styles */
+#endif
 
     HDPA     bands;       /* pointer to the array of rebar bands */
 } REBAR_INFO;
@@ -2920,6 +2923,23 @@ REBAR_SetUnicodeFormat (REBAR_INFO *infoPtr, BOOL unicode)
    return bTemp;
 }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+static LRESULT
+REBAR_SetExtendedStyle(
+    _In_ REBAR_INFO *infoPtr,
+    _In_ DWORD dwMask,
+    _In_ DWORD dwExStyle)
+{
+    DWORD dwOld = infoPtr->dwExStyle;
+
+    infoPtr->dwExStyle = dwMask ? (dwOld & ~dwMask) | (dwExStyle & dwMask) : dwExStyle;
+    if ((dwOld ^ infoPtr->dwExStyle) & RBS_EX_TRANSPARENT)
+        REBAR_Layout(infoPtr);
+
+    return dwOld;
+}
+#endif
+
 
 static LRESULT
 REBAR_SetVersion (REBAR_INFO *infoPtr, INT iVersion)
@@ -3716,6 +3736,19 @@ REBAR_WindowProc (HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	case CCM_SETVERSION:
 	    return REBAR_SetVersion (infoPtr, (INT)wParam);
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+	case RB_SETEXTENDEDSTYLE:
+	    return REBAR_SetExtendedStyle(infoPtr, (DWORD)wParam, (DWORD)lParam);
+
+	case RB_GETEXTENDEDSTYLE:
+	    return infoPtr->dwExStyle;
+
+	case RB_SETWINDOWTHEME:
+	    if (lParam)
+	        SetWindowTheme(infoPtr->hwndSelf, (LPCWSTR)lParam, NULL);
+	    return 0;
+#endif
 
 	case RB_SHOWBAND:
 	    return REBAR_ShowBand (infoPtr, wParam, lParam);
