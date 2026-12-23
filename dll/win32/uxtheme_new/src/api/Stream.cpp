@@ -94,7 +94,7 @@ HRESULT WINAPI GetThemeStream(HTHEME hTheme, int iPartId, int iStateId,
         }
     }
 
-    return MakeErrorLast();
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 
 }
