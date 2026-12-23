@@ -38,6 +38,7 @@ list(APPEND SOURCE
     src/api/CurrentVisualStyle.cpp
     src/api/Stream.cpp
     src/api/BufferedPaint.cpp
+    src/api/Panning.cpp
     src/api/Stubs.cpp)
 
 file(GLOB uxtheme_rc_deps ${CMAKE_CURRENT_SOURCE_DIR}/lang/*.rc)
@@ -57,5 +58,9 @@ set_module_type(uxtheme win32dll)
 target_include_directories(uxtheme PRIVATE ${REACTOS_SOURCE_DIR}/sdk/include/reactos/libs/zlib)
 target_link_libraries(uxtheme zlib)
 add_importlibs(uxtheme user32 gdi32 advapi32 msvcrt kernel32 ntdll)
+if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)
+    target_compile_definitions(uxtheme PRIVATE UXTHEME_USE_DWM)
+    add_delay_importlibs(uxtheme dwmapi)
+endif()
 add_dependencies(uxtheme psdk)
 add_cd_file(TARGET uxtheme DESTINATION reactos/system32 FOR all)
