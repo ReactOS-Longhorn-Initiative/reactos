@@ -157,15 +157,16 @@ TouchButton::OnInput(
     if (IsClicked)
     {
         MouseEvent* Mouse = (MouseEvent*)Input;
-        Value* ContentValue = NULL;
-        LPCWSTR Label;
 
         FireClickEvent(1, Input->uModifiers, ClickDevice_Mouse, &Mouse->ptClientPxl);
 
-        Label = GetContentString(&ContentValue);
+#ifndef NDEBUG
+        Value* ContentValue = NULL;
+        LPCWSTR Label = GetContentString(&ContentValue);
         DPRINT("TouchButton clicked: %ws\n", Label ? Label : L"(no content)");
         if (ContentValue)
             ContentValue->Release();
+#endif
     }
 
     if (!Input->fHandled)
