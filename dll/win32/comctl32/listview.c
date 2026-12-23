@@ -8537,10 +8537,11 @@ static BOOL LISTVIEW_GetItemT(const LISTVIEW_INFO *infoPtr, LPLVITEMW lpLVItem, 
 	pItemHdr = &lpItem->hdr;
 
     /* Do we need to query the state from the app? */
-    if ((lpLVItem->mask & LVIF_STATE) && infoPtr->uCallbackMask && (!lpLVItem->iSubItem || is_subitem_invalid))
+    if ((lpLVItem->mask & LVIF_STATE) && (lpLVItem->stateMask & infoPtr->uCallbackMask) &&
+        (!lpLVItem->iSubItem || is_subitem_invalid))
     {
-	dispInfo.item.mask |= LVIF_STATE;
-	dispInfo.item.stateMask = infoPtr->uCallbackMask;
+        dispInfo.item.mask |= LVIF_STATE;
+        dispInfo.item.stateMask = lpLVItem->stateMask & infoPtr->uCallbackMask;
     }
   
     /* Do we need to enquire about the image? */
@@ -9118,6 +9119,8 @@ static INT LISTVIEW_GetNextItem(const LISTVIEW_INFO *infoPtr, INT nItem, UINT uF
 
     TRACE("nItem=%d, uFlags=%x, nItemCount=%d\n", nItem, uFlags, infoPtr->nItemCount);
     if (nItem < -1 || nItem >= infoPtr->nItemCount) return -1;
+    if (uFlags == LVNI_ALL)
+        return nItem + 1 < infoPtr->nItemCount ? nItem + 1 : -1;
 
     ZeroMemory(&lvFindInfo, sizeof(lvFindInfo));
 
