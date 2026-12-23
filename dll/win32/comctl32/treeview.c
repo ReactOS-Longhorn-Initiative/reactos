@@ -3108,12 +3108,12 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
 #if __WINE_COMCTL32_VERSION == 6
     HTHEME theme = GetWindowTheme(infoPtr->hwnd);
     BOOL themed = theme && IsThemePartDefined(theme, TVP_TREEITEM, 0);
-#else
-    BOOL themed = FALSE;
-#endif
     int themeState = TREIS_NORMAL;
     COLORREF clrDefaultText;
     BOOL customText;
+#else
+    BOOL themed = FALSE;
+#endif
 #endif
 
 #ifdef __REACTOS__
@@ -3125,6 +3125,7 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
 #endif
 
 #ifdef __REACTOS__
+#if __WINE_COMCTL32_VERSION == 6
     /* Themed items keep their text color and get a theme background for each state */
     if (themed)
     {
@@ -3146,7 +3147,9 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
         else
             nmcdhdr.clrText = GETTXTCOLOR(infoPtr->clrText);
     }
-    else if (item->uStateEx & TVIS_EX_DISABLED)
+    else
+#endif
+    if (item->uStateEx & TVIS_EX_DISABLED)
     {
         nmcdhdr.clrTextBk = comctl32_color.clrBtnFace;
         nmcdhdr.clrText = comctl32_color.clrGrayText;
@@ -3212,7 +3215,7 @@ TREEVIEW_DrawItem(const TREEVIEW_INFO *infoPtr, HDC hdc, TREEVIEW_ITEM *item)
     if (cditem & CDRF_NEWFONT)
 	TREEVIEW_ComputeTextWidth(infoPtr, item, hdc);
 
-#ifdef __REACTOS__
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
     /* The theme text color wins unless the owner picked one */
     clrDefaultText = (item->uStateEx & TVIS_EX_DISABLED) ? comctl32_color.clrGrayText : GETTXTCOLOR(infoPtr->clrText);
     customText = !themed || nmcdhdr.clrText != clrDefaultText || infoPtr->clrText != CLR_NONE;
