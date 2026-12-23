@@ -8,6 +8,7 @@
 
 #include "precomp.h"
 #include <windowsx.h>
+#include <initguid.h>
 #include <d3d11.h>
 #include "dcompapi.h"
 #include <dxgi1_2.h>
@@ -329,10 +330,10 @@ RootGadget::InitDComp(
         return;
     }
 
-    hr = m_D3DDevice->QueryInterface(__uuidof(IDXGIDevice), (void**)&DxgiDevice);
+    hr = m_D3DDevice->QueryInterface(IID_IDXGIDevice, (void**)&DxgiDevice);
     if (SUCCEEDED(hr))
     {
-        hr = DCompositionCreateDevice(DxgiDevice, __uuidof(IDCompositionDevice),
+        hr = DCompositionCreateDevice(DxgiDevice, IID_IDCompositionDevice,
                                       (void**)&m_DCompDevice);
         DxgiDevice->Release();
     }
@@ -407,7 +408,7 @@ RootGadget::RenderDComp(
         m_DCompVisual->SetContent(m_DCompSurface);
     }
 
-    hr = m_DCompSurface->BeginDraw(NULL, __uuidof(IDXGISurface1), (void**)&DxgiSurface,
+    hr = m_DCompSurface->BeginDraw(NULL, IID_IDXGISurface1, (void**)&DxgiSurface,
                                    &DrawOffset);
     if (FAILED(hr) || !DxgiSurface)
         return;
