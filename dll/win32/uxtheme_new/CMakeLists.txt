@@ -33,6 +33,7 @@ list(APPEND SOURCE
     src/nc/ThemeHooks.c
     src/nc/NonClient.c
     src/nc/NcScrollBar.c
+    src/nc/NcMenu.cpp
     src/api/OpenThemeData.cpp
     src/api/Property.cpp
     src/api/WindowTheme.cpp
