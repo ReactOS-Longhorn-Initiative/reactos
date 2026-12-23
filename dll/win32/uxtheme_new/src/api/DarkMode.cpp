@@ -571,6 +571,16 @@ AllowDarkModeForWindowWithParentFallback(
     return fWasActive;
 }
 
+extern "C" void UxFlushMenuThemes(void);
+
+/* Drops the cached menu themes so the next menu paint picks the light or dark class again */
+void
+WINAPI
+FlushMenuThemes(VOID)
+{
+    UxFlushMenuThemes();
+}
+
 void
 WINAPI
 EnableTextScalingForCurrentProcess(VOID)
