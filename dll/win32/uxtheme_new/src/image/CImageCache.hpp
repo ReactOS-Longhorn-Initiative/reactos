@@ -10,24 +10,37 @@
 #include "../UxThemeP.hpp"
 #include "CUxImage.hpp"
 
-class CCachedImage
-{
-public:
-    CCachedImage() : uResId(0) { }
-
-    UINT     uResId;
-    CUxImage image;
-
-private:
-    CCachedImage(const CCachedImage&);
-    CCachedImage& operator=(const CCachedImage&);
-};
-
 class CImageCache
 {
 public:
-    CUxImage* GetOrDecode(UINT uResId, const void* pvBits, DWORD cbBits);
+    CImageCache()
+    {
+        InitializeCriticalSection(&m_lock);
+    }
+
+    ~CImageCache()
+    {
+        for (int i = 0; i < m_images.GetCount(); i++)
+        {
+            m_images[i]->~Entry();
+            ThemeHeapFree(m_images[i]);
+        }
+        DeleteCriticalSection(&m_lock);
+    }
+
+    CUxImage* GetOrDecode(
+        _In_ UINT uResId,
+        _In_ const void* pvBits,
+        _In_ DWORD cbBits);
 
 private:
-    CArray<CCachedImage> m_images;
+    struct Entry
+    {
+        const void* Data;
+        UINT Id;
+        CUxImage Image;
+    };
+
+    CRITICAL_SECTION m_lock;
+    CArray<Entry*> m_images;
 };
