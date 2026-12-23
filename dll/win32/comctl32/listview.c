@@ -378,6 +378,13 @@ typedef struct tagLISTVIEW_INFO
   RECT rcWorkAreas[LV_MAX_WORKAREAS];
   INT iCurrWorkArea;        /* area currIconPos walks through */
 #endif
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  /* insert mark */
+  INT nInsertMarkItem;
+  BOOL bInsertMarkAfter;
+  COLORREF clrInsertMark;   /* CLR_DEFAULT follows the text color */
+  INT nDragItem;            /* item of the LVN_BEGIN(R)DRAG in progress */
+#endif
   HBITMAP hBkBitmap;
 
   /* font */
@@ -5404,7 +5411,13 @@ static LRESULT LISTVIEW_MouseMove(LISTVIEW_INFO *infoPtr, WORD fwKeys, INT x, IN
                     nmlv.iItem = ht.iItem;
                     nmlv.ptAction = infoPtr->ptClickPos;
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+                    infoPtr->nDragItem = ht.iItem;
                     notify_listview(infoPtr, LVN_BEGINDRAG, &nmlv);
+                    infoPtr->nDragItem = -1;
+#else
+                    notify_listview(infoPtr, LVN_BEGINDRAG, &nmlv);
+#endif
                     infoPtr->bDragging = TRUE;
                 }
             }
@@ -7273,6 +7286,619 @@ LISTVIEW_RefreshGroups(
 }
 #endif
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+/***
+ * DESCRIPTION:
+ * Finds the grid slot an icon sits in.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] nItem : item index
+ * [O] lprcSlot : slot rectangle, not offset by Origin (may be NULL)
+ *
+ * RETURN:
+ *   Slot index inside the icon's work area
+ */
+static INT
+LISTVIEW_GetIconSlot(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ INT nItem,
+    _Out_opt_ LPRECT lprcSlot)
+{
+    INT cx = max(1, infoPtr->nItemWidth), cy = max(1, infoPtr->nItemHeight);
+    INT nColumns, nRows, nColumn, nRow;
+    RECT rcArea;
+    POINT pt;
+
+    if (infoPtr->nWorkAreas > 0)
+        rcArea = infoPtr->rcWorkAreas[LISTVIEW_GetItemWorkArea(infoPtr, nItem)];
+    else
+        SetRect(&rcArea, 0, 0, infoPtr->rcList.right - infoPtr->rcList.left,
+                infoPtr->rcList.bottom - infoPtr->rcList.top);
+
+    nColumns = max(1, (rcArea.right - rcArea.left) / cx);
+    nRows = max(1, (rcArea.bottom - rcArea.top) / cy);
+
+    LISTVIEW_GetItemOrigin(infoPtr, nItem, &pt);
+    nColumn = max(0, (pt.x - rcArea.left + cx / 2) / cx);
+    nRow = max(0, (pt.y - rcArea.top + cy / 2) / cy);
+
+    if (lprcSlot)
+    {
+        lprcSlot->left = rcArea.left + nColumn * cx;
+        lprcSlot->top = rcArea.top + nRow * cy;
+        lprcSlot->right = lprcSlot->left + cx;
+        lprcSlot->bottom = lprcSlot->top + cy;
+    }
+
+    if (infoPtr->dwStyle & LVS_ALIGNMASK)
+        return nColumn * nRows + nRow;
+
+    return nRow * nColumns + nColumn;
+}
+
+/***
+ * DESCRIPTION:
+ * Finds the icon in a slot of a work area.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] iArea : work area, -1 for all icons
+ * [I] nSlot : slot index
+ *
+ * RETURN:
+ *   Item index, -1 if the slot is empty
+ */
+static INT
+LISTVIEW_FindItemInSlot(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ INT iArea,
+    _In_ INT nSlot)
+{
+    INT i;
+
+    for (i = 0; i < infoPtr->nItemCount; i++)
+    {
+        if (iArea >= 0 && LISTVIEW_GetItemWorkArea(infoPtr, i) != iArea)
+            continue;
+
+        if (LISTVIEW_GetIconSlot(infoPtr, i, NULL) == nSlot)
+            return i;
+    }
+
+    return -1;
+}
+
+/***
+ * DESCRIPTION:
+ * Tells if the insert mark is drawn as a vertical bar.
+ */
+static inline BOOL
+LISTVIEW_IsInsertMarkVertical(
+    _In_ const LISTVIEW_INFO *infoPtr)
+{
+    if (infoPtr->uView == LV_VIEW_DETAILS || infoPtr->uView == LV_VIEW_LIST)
+        return FALSE;
+
+    return !(infoPtr->dwStyle & LVS_ALIGNMASK);
+}
+
+/***
+ * DESCRIPTION:
+ * Retrieves the insert mark rectangle. It is in client coordinates in
+ * report view and not offset by Origin in the other views.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [O] lprc : insert mark rectangle
+ *
+ * RETURN:
+ *   TRUE if the insert mark is on an item
+ */
+static BOOL
+LISTVIEW_GetInsertMarkRect(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _Out_ LPRECT lprc)
+{
+    INT nItem = infoPtr->nInsertMarkItem;
+    BOOL bVertical;
+    RECT rcItem;
+    POINT Origin;
+    LONG lEdge;
+
+    if (!lprc || nItem < 0 || nItem >= infoPtr->nItemCount)
+        return FALSE;
+
+    if (infoPtr->uView == LV_VIEW_DETAILS || infoPtr->uView == LV_VIEW_LIST ||
+        (infoPtr->dwStyle & LVS_OWNERDATA))
+    {
+        LISTVIEW_GetItemBox(infoPtr, nItem, &rcItem);
+        if (infoPtr->uView != LV_VIEW_DETAILS)
+        {
+            LISTVIEW_GetOrigin(infoPtr, &Origin);
+            OffsetRect(&rcItem, -Origin.x, -Origin.y);
+        }
+        bVertical = FALSE;
+    }
+    else
+    {
+        LISTVIEW_GetIconSlot(infoPtr, nItem, &rcItem);
+        bVertical = !(infoPtr->dwStyle & LVS_ALIGNMASK);
+    }
+
+    if (bVertical)
+    {
+        lEdge = infoPtr->bInsertMarkAfter ? rcItem.right : rcItem.left;
+        SetRect(lprc, lEdge - 3, rcItem.top, lEdge + 4, rcItem.bottom);
+    }
+    else
+    {
+        lEdge = infoPtr->bInsertMarkAfter ? rcItem.bottom : rcItem.top;
+        SetRect(lprc, rcItem.left, lEdge - 3, rcItem.right, lEdge + 4);
+    }
+
+    return TRUE;
+}
+
+/***
+ * DESCRIPTION:
+ * Retrieves the insert mark rectangle in client coordinates.
+ */
+static BOOL
+LISTVIEW_GetInsertMarkClientRect(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _Out_ LPRECT lprc)
+{
+    POINT Origin;
+
+    if (!LISTVIEW_GetInsertMarkRect(infoPtr, lprc))
+        return FALSE;
+
+    if (infoPtr->uView != LV_VIEW_DETAILS)
+    {
+        LISTVIEW_GetOrigin(infoPtr, &Origin);
+        OffsetRect(lprc, Origin.x, Origin.y);
+    }
+
+    return TRUE;
+}
+
+/***
+ * DESCRIPTION:
+ * Retrieves the insert mark color, CLR_DEFAULT resolves to the text color.
+ */
+static COLORREF
+LISTVIEW_GetInsertMarkColor(
+    _In_ const LISTVIEW_INFO *infoPtr)
+{
+    if (infoPtr->clrInsertMark == CLR_DEFAULT)
+        return infoPtr->clrText;
+
+    return infoPtr->clrInsertMark;
+}
+
+/***
+ * DESCRIPTION:
+ * Invalidates the area of the insert mark.
+ */
+static void
+LISTVIEW_InvalidateInsertMark(
+    _In_ const LISTVIEW_INFO *infoPtr)
+{
+    RECT rc;
+
+    if (LISTVIEW_GetInsertMarkClientRect(infoPtr, &rc))
+        InvalidateRect(infoPtr->hwndSelf, &rc, TRUE);
+}
+
+/***
+ * DESCRIPTION:
+ * Moves the insert mark, repainting the old and new spots.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] nItem : item the mark is next to, -1 removes the mark
+ * [I] bAfter : the mark goes after the item
+ */
+static void
+LISTVIEW_MoveInsertMark(
+    _In_ LISTVIEW_INFO *infoPtr,
+    _In_ INT nItem,
+    _In_ BOOL bAfter)
+{
+    bAfter = !!bAfter;
+    if (nItem == infoPtr->nInsertMarkItem && bAfter == infoPtr->bInsertMarkAfter)
+        return;
+
+    if (infoPtr->nInsertMarkItem != -1)
+        LISTVIEW_InvalidateInsertMark(infoPtr);
+
+    infoPtr->nInsertMarkItem = nItem;
+    infoPtr->bInsertMarkAfter = bAfter;
+
+    if (nItem != -1)
+        LISTVIEW_InvalidateInsertMark(infoPtr);
+}
+
+/***
+ * DESCRIPTION:
+ * Draws the insert mark, an I beam with arrow ends.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] hdc : device context handle
+ */
+static void
+LISTVIEW_DrawInsertMark(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ HDC hdc)
+{
+    static const DWORD acPoints[] = { 4, 4, 4 };
+    POINT apt[12];
+    COLORREF clr;
+    HPEN hPen, hOldPen;
+    BOOL bVertical;
+    LONG lMid, lStart, lEnd, cxAcross, cyAlong;
+    RECT rc;
+    INT i;
+
+    if (!LISTVIEW_GetInsertMarkClientRect(infoPtr, &rc))
+        return;
+
+    bVertical = LISTVIEW_IsInsertMarkVertical(infoPtr);
+    if (bVertical)
+    {
+        cxAcross = rc.right - rc.left;
+        cyAlong = rc.bottom - rc.top;
+        lMid = rc.left + cxAcross / 2;
+        lStart = rc.top;
+        lEnd = rc.bottom;
+    }
+    else
+    {
+        cxAcross = rc.bottom - rc.top;
+        cyAlong = rc.right - rc.left;
+        lMid = rc.top + cxAcross / 2;
+        lStart = rc.left;
+        lEnd = rc.right;
+    }
+
+    if (cxAcross <= 6 || cyAlong <= 3)
+        return;
+
+    /* Points as (across, along), swapped below for a vertical bar */
+    apt[0].x = lMid + 1;  apt[0].y = lStart + 2;
+    apt[1].x = lMid + 3;  apt[1].y = lStart;
+    apt[2].x = lMid - 2;  apt[2].y = lStart;
+    apt[3].x = lMid;      apt[3].y = lStart + 2;
+
+    apt[4].x = lMid;      apt[4].y = lStart;
+    apt[5].x = lMid;      apt[5].y = lEnd - 1;
+    apt[6].x = lMid + 1;  apt[6].y = lEnd - 1;
+    apt[7].x = lMid + 1;  apt[7].y = lStart;
+
+    apt[8].x = lMid + 1;  apt[8].y = lEnd - 3;
+    apt[9].x = lMid + 3;  apt[9].y = lEnd - 1;
+    apt[10].x = lMid - 2; apt[10].y = lEnd - 1;
+    apt[11].x = lMid;     apt[11].y = lEnd - 3;
+
+    if (!bVertical)
+    {
+        for (i = 0; i < ARRAY_SIZE(apt); i++)
+        {
+            LONG lTemp = apt[i].x;
+
+            apt[i].x = apt[i].y;
+            apt[i].y = lTemp;
+        }
+    }
+
+    clr = LISTVIEW_GetInsertMarkColor(infoPtr);
+    if (clr == CLR_DEFAULT)
+        clr = comctl32_color.clrWindowText;
+
+    hPen = CreatePen(PS_SOLID, 1, clr);
+    hOldPen = SelectObject(hdc, hPen ? hPen : GetStockObject(BLACK_PEN));
+    PolyPolyline(hdc, apt, acPoints, ARRAY_SIZE(acPoints));
+    SelectObject(hdc, hOldPen);
+    if (hPen)
+        DeleteObject(hPen);
+}
+
+/***
+ * DESCRIPTION:
+ * Tells if an insert mark would sit next to the item being dragged.
+ */
+static BOOL
+LISTVIEW_IsNextToDragItem(
+    _In_ INT nDrag,
+    _In_ INT nItem,
+    _In_ BOOL bAfter)
+{
+    if (nDrag == -1)
+        return FALSE;
+
+    return nDrag == nItem || (nDrag == nItem - 1 && !bAfter) || (nDrag == nItem + 1 && bAfter);
+}
+
+/***
+ * DESCRIPTION:
+ * Finds the insert mark spot closest to a point in the icon views.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] pt : point, not offset by Origin
+ * [O] lpim : insert mark spot
+ */
+static void
+LISTVIEW_IconInsertMarkHitTest(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_ POINT pt,
+    _Inout_ LVINSERTMARK *lpim)
+{
+    ULONGLONG ullBest = ~(ULONGLONG)0, ullDist;
+    INT iArea = -1, nBest = -1, nSlot = -1, nDragSlot = -1, nOther, i;
+    LONG dx, dy;
+    RECT rcSlot, rcBest, rcArea;
+    BOOL bAfter;
+
+    lpim->iItem = -1;
+    lpim->dwFlags = 0;
+
+    if (infoPtr->nItemCount == 0 || !is_positioned_view(infoPtr) ||
+        (infoPtr->dwStyle & LVS_OWNERDATA))
+        return;
+
+    if (infoPtr->nWorkAreas > 0)
+        iArea = max(0, LISTVIEW_FindWorkAreaAt(infoPtr->rcWorkAreas, infoPtr->nWorkAreas, pt));
+
+    for (i = 0; i < infoPtr->nItemCount; i++)
+    {
+        if (iArea >= 0 && LISTVIEW_GetItemWorkArea(infoPtr, i) != iArea)
+            continue;
+
+        nOther = LISTVIEW_GetIconSlot(infoPtr, i, &rcSlot);
+        if (PtInRect(&rcSlot, pt))
+        {
+            nBest = i;
+            nSlot = nOther;
+            rcBest = rcSlot;
+            break;
+        }
+
+        dx = pt.x - (rcSlot.right - rcSlot.left) / 2 - rcSlot.left;
+        dy = pt.y - (rcSlot.bottom - rcSlot.top) / 2 - rcSlot.top;
+        ullDist = (ULONGLONG)((LONGLONG)dx * dx + (LONGLONG)dy * dy);
+        if (ullDist < ullBest)
+        {
+            ullBest = ullDist;
+            nBest = i;
+            nSlot = nOther;
+            rcBest = rcSlot;
+        }
+    }
+
+    if (nBest == -1)
+        return;
+
+    if (infoPtr->nDragItem != -1 && infoPtr->nDragItem < infoPtr->nItemCount)
+        nDragSlot = LISTVIEW_GetIconSlot(infoPtr, infoPtr->nDragItem, NULL);
+
+    if (infoPtr->dwStyle & LVS_ALIGNMASK)
+        bAfter = pt.y > rcBest.top + (rcBest.bottom - rcBest.top) / 2;
+    else
+        bAfter = pt.x > rcBest.left + (rcBest.right - rcBest.left) / 2;
+
+    if (LISTVIEW_IsNextToDragItem(nDragSlot, nSlot, bAfter))
+        return;
+
+    lpim->iItem = nBest;
+    lpim->dwFlags = bAfter;
+
+    /* Auto arranged rows wrap, so a row edge belongs to the row next to it */
+    if (!(infoPtr->dwStyle & LVS_AUTOARRANGE) || (infoPtr->dwLvExStyle & LVS_EX_SINGLEROW) ||
+        (infoPtr->dwStyle & LVS_ALIGNMASK))
+        return;
+
+    if (iArea >= 0)
+        rcArea = infoPtr->rcWorkAreas[iArea];
+    else
+        LISTVIEW_GetAreaRect(infoPtr, &rcArea);
+
+    if (nDragSlot != -1 && nSlot > nDragSlot)
+    {
+        if (bAfter || rcBest.left - (rcBest.right - rcBest.left) / 2 >= rcArea.left)
+            return;
+
+        nOther = LISTVIEW_FindItemInSlot(infoPtr, iArea, nSlot - 1);
+        if (nOther == -1)
+            return;
+
+        lpim->iItem = nOther;
+        lpim->dwFlags = LVIM_AFTER;
+        return;
+    }
+
+    if (!bAfter || rcBest.right + (rcBest.right - rcBest.left) / 2 <= rcArea.right)
+        return;
+
+    nOther = LISTVIEW_FindItemInSlot(infoPtr, iArea, nSlot + 1);
+    if (nOther == -1)
+        return;
+
+    lpim->iItem = nOther;
+    lpim->dwFlags = 0;
+}
+
+/***
+ * DESCRIPTION:
+ * Finds the insert mark spot closest to a point.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] lppt : point in client coordinates
+ * [O] lpim : insert mark spot
+ *
+ * RETURN:
+ *   SUCCESS : TRUE
+ *   FAILURE : FALSE
+ */
+static BOOL
+LISTVIEW_InsertMarkHitTest(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _In_opt_ const POINT *lppt,
+    _Inout_opt_ LVINSERTMARK *lpim)
+{
+    INT nCount = infoPtr->nItemCount, nPerColumn, nRow, nColumn, nItem;
+    INT cx = infoPtr->nItemWidth, cy = infoPtr->nItemHeight;
+    POINT Origin, pt;
+    RECT rcLast;
+    BOOL bAfter;
+
+    if (!lppt || !lpim)
+        return FALSE;
+
+    LISTVIEW_GetOrigin(infoPtr, &Origin);
+    pt.x = lppt->x - Origin.x;
+    pt.y = lppt->y - Origin.y;
+
+    if (infoPtr->uView == LV_VIEW_DETAILS)
+    {
+        if (nCount == 0 || (infoPtr->dwStyle & LVS_OWNERDATA) || cy == 0)
+        {
+            lpim->iItem = -1;
+            lpim->dwFlags = 0;
+            return TRUE;
+        }
+
+        nItem = pt.y / cy;
+        bAfter = pt.y % cy > cy / 2;
+        if (nItem > nCount - 1)
+        {
+            nItem = nCount - 1;
+            bAfter = TRUE;
+        }
+
+        if (LISTVIEW_IsNextToDragItem(infoPtr->nDragItem, nItem, bAfter))
+        {
+            nItem = -1;
+            bAfter = FALSE;
+        }
+
+        lpim->iItem = nItem;
+        lpim->dwFlags = bAfter;
+        return TRUE;
+    }
+
+    if (infoPtr->uView == LV_VIEW_LIST)
+    {
+        if (nCount == 0 || (infoPtr->dwStyle & LVS_OWNERDATA) || cx == 0 || cy == 0)
+        {
+            lpim->iItem = -1;
+            lpim->dwFlags = 0;
+            return TRUE;
+        }
+
+        nPerColumn = max(1, LISTVIEW_GetCountPerColumn(infoPtr));
+        nRow = min(max(0, pt.y / cy), nPerColumn - 1);
+        nColumn = pt.x / cx;
+        nItem = min(max(0, nPerColumn * nColumn + nRow), nCount - 1);
+        bAfter = pt.y % cy > cy / 2;
+
+        if (pt.y / cy > nPerColumn - 1)
+        {
+            bAfter = TRUE;
+        }
+        else
+        {
+            LISTVIEW_GetItemBox(infoPtr, nCount - 1, &rcLast);
+            OffsetRect(&rcLast, -Origin.x, -Origin.y);
+            if (pt.x > rcLast.right)
+            {
+                nItem = -1;
+                bAfter = FALSE;
+            }
+            else if (pt.y > rcLast.bottom && pt.x >= rcLast.left)
+            {
+                bAfter = TRUE;
+            }
+        }
+
+        if (LISTVIEW_IsNextToDragItem(infoPtr->nDragItem, nItem, bAfter))
+        {
+            nItem = -1;
+            bAfter = FALSE;
+        }
+
+        lpim->iItem = nItem;
+        lpim->dwFlags = bAfter;
+        return TRUE;
+    }
+
+    if (lpim->cbSize != sizeof(*lpim))
+        return FALSE;
+
+    LISTVIEW_IconInsertMarkHitTest(infoPtr, pt, lpim);
+    return TRUE;
+}
+
+/***
+ * DESCRIPTION:
+ * Sets the insert mark. Only views that keep the item order can show it.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [I] lpim : insert mark spot
+ *
+ * RETURN:
+ *   SUCCESS : TRUE
+ *   FAILURE : FALSE
+ */
+static BOOL
+LISTVIEW_SetInsertMark(
+    _In_ LISTVIEW_INFO *infoPtr,
+    _In_opt_ const LVINSERTMARK *lpim)
+{
+    BOOL bOrdered;
+
+    if (infoPtr->bGroupView && infoPtr->uView != LV_VIEW_LIST)
+        return FALSE;
+
+    bOrdered = infoPtr->uView == LV_VIEW_DETAILS || infoPtr->uView == LV_VIEW_LIST ||
+               (is_positioned_view(infoPtr) && (infoPtr->dwStyle & LVS_AUTOARRANGE));
+    if (!bOrdered || !lpim || lpim->cbSize != sizeof(*lpim))
+        return FALSE;
+
+    LISTVIEW_MoveInsertMark(infoPtr, lpim->iItem, lpim->dwFlags & LVIM_AFTER);
+    return TRUE;
+}
+
+/***
+ * DESCRIPTION:
+ * Retrieves the insert mark.
+ *
+ * PARAMETER(S):
+ * [I] infoPtr : valid pointer to the listview structure
+ * [O] lpim : insert mark spot
+ *
+ * RETURN:
+ *   TRUE if the mark is on an item
+ */
+static BOOL
+LISTVIEW_GetInsertMark(
+    _In_ const LISTVIEW_INFO *infoPtr,
+    _Inout_opt_ LVINSERTMARK *lpim)
+{
+    if (!lpim || lpim->cbSize != sizeof(*lpim))
+        return FALSE;
+
+    /* The high bit is always set on Windows */
+    lpim->dwFlags = (infoPtr->bInsertMarkAfter ? LVIM_AFTER : 0) | 0x80000000;
+    lpim->iItem = infoPtr->nInsertMarkItem;
+    return lpim->iItem != -1;
+}
+#endif
+
 /***
  * DESCRIPTION:
  * Draws listview items.
@@ -7406,6 +8032,9 @@ static void LISTVIEW_Refresh(LISTVIEW_INFO *infoPtr, HDC hdc, const RECT *prcEra
                         (range.upper - 1) >= infoPtr->nFocusedItem)
 	    LISTVIEW_DrawFocusRect(infoPtr, hdc);
     }
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    LISTVIEW_DrawInsertMark(infoPtr, hdc);
+#endif
     iterator_destroy(&i);
     
 enddraw:
@@ -10188,6 +10817,10 @@ static INT LISTVIEW_InsertItemT(LISTVIEW_INFO *infoPtr, const LVITEMW *lpLVItem,
 	}
     }
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    LISTVIEW_MoveInsertMark(infoPtr, -1, FALSE);
+#endif
+
     /* send LVN_INSERTITEM notification */
     memset(&nmlv, 0, sizeof(NMLISTVIEW));
     nmlv.iItem = nItem;
@@ -12001,6 +12634,12 @@ static LRESULT LISTVIEW_NCCreate(HWND hwnd, WPARAM wParam, const CREATESTRUCTW *
   infoPtr->bGroupLayoutDirty = TRUE;
 #endif
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  infoPtr->nInsertMarkItem = -1;
+  infoPtr->clrInsertMark = CLR_DEFAULT;
+  infoPtr->nDragItem = -1;
+#endif
+
   /* set default values */
   infoPtr->nFocusedItem = -1;
   infoPtr->nSelectionMark = -1;
@@ -13426,7 +14065,13 @@ static LRESULT LISTVIEW_RButtonDown(LISTVIEW_INFO *infoPtr, WORD wKey, INT x, IN
             nmlv.iItem = ht.iItem;
             nmlv.ptAction = ht.pt;
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+            infoPtr->nDragItem = ht.iItem;
             notify_listview(infoPtr, LVN_BEGINRDRAG, &nmlv);
+            infoPtr->nDragItem = -1;
+#else
+            notify_listview(infoPtr, LVN_BEGINRDRAG, &nmlv);
+#endif
 	}
     }
     else
@@ -13743,6 +14388,11 @@ static INT LISTVIEW_StyleChanged(LISTVIEW_INFO *infoPtr, WPARAM wStyleType,
 
     uNewView = lpss->styleNew & LVS_TYPEMASK;
     uOldView = lpss->styleOld & LVS_TYPEMASK;
+
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+    if ((lpss->styleOld & LVS_AUTOARRANGE) && !(lpss->styleNew & LVS_AUTOARRANGE))
+        LISTVIEW_MoveInsertMark(infoPtr, -1, FALSE);
+#endif
 
     if (uNewView != uOldView)
     {
@@ -14739,6 +15389,11 @@ LISTVIEW_EnableGroupView(
     if (infoPtr->bGroupView == bEnable)
         return 0;
 
+#if __WINE_COMCTL32_VERSION == 6
+    if (bEnable)
+        LISTVIEW_MoveInsertMark(infoPtr, -1, FALSE);
+#endif
+
     infoPtr->bGroupView = bEnable;
     infoPtr->bGroupLayoutDirty = TRUE;
 
@@ -14885,11 +15540,26 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
   case LVM_GETIMAGELIST:
     return (LRESULT)LISTVIEW_GetImageList(infoPtr, (INT)wParam);
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  case LVM_GETINSERTMARK:
+    return LISTVIEW_GetInsertMark(infoPtr, (LVINSERTMARK *)lParam);
+#else
   /* case LVM_GETINSERTMARK: */
+#endif
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  case LVM_GETINSERTMARKCOLOR:
+    return LISTVIEW_GetInsertMarkColor(infoPtr);
+#else
   /* case LVM_GETINSERTMARKCOLOR: */
+#endif
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  case LVM_GETINSERTMARKRECT:
+    return LISTVIEW_GetInsertMarkRect(infoPtr, (LPRECT)lParam);
+#else
   /* case LVM_GETINSERTMARKRECT: */
+#endif
 
   case LVM_GETISEARCHSTRINGA:
   case LVM_GETISEARCHSTRINGW:
@@ -15051,7 +15721,12 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
   case LVM_INSERTITEMW:
     return LISTVIEW_InsertItemT(infoPtr, (LPLVITEMW)lParam, uMsg == LVM_INSERTITEMW);
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  case LVM_INSERTMARKHITTEST:
+    return LISTVIEW_InsertMarkHitTest(infoPtr, (const POINT *)wParam, (LVINSERTMARK *)lParam);
+#else
   /* case LVM_INSERTMARKHITTEST: */
+#endif
 
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
   case LVM_ISGROUPVIEWENABLED:
@@ -15152,9 +15827,24 @@ LISTVIEW_WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
   /* case LVM_SETINFOTIP: */
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  case LVM_SETINSERTMARK:
+    return LISTVIEW_SetInsertMark(infoPtr, (const LVINSERTMARK *)lParam);
+#else
   /* case LVM_SETINSERTMARK: */
+#endif
 
+#if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
+  case LVM_SETINSERTMARKCOLOR:
+  {
+    COLORREF clrOld = LISTVIEW_GetInsertMarkColor(infoPtr);
+
+    infoPtr->clrInsertMark = (COLORREF)lParam;
+    return clrOld;
+  }
+#else
   /* case LVM_SETINSERTMARKCOLOR: */
+#endif
 
   case LVM_SETITEMA:
   case LVM_SETITEMW:
