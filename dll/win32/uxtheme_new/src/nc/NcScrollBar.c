@@ -389,18 +389,35 @@ static UINT SCROLL_GetThumbVal( SCROLLINFO *psi, RECT *rect,
     return psi->nMin + MulDiv(pos, range, pixels);
 }
 
-static void 
-SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POINT pt)
+typedef struct
 {
-      /* Previous mouse position for timer events */
-    static POINT prevPt;
-      /* Thumb position when tracking started. */
-    static UINT trackThumbPos;
-      /* Position in the scroll-bar of the last button-down event. */
-    static INT lastClickPos;
-      /* Position in the scroll-bar of the last mouse event. */
-    static INT lastMousePos;
+    POINT Previous;
+    UINT ThumbStart;
+    INT ClickPos;
+    INT MousePos;
+    UINT_PTR Timer;
+} SCROLL_TRACKING;
 
+static VOID
+SCROLL_StopTimer(
+    _Inout_ SCROLL_TRACKING* track)
+{
+    if (track->Timer)
+    {
+        KillTimer(NULL, track->Timer);
+        track->Timer = 0;
+    }
+}
+
+static VOID
+SCROLL_HandleScrollEvent(
+    _Inout_ SCROLL_TRACKING* track,
+    _Inout_ PWND_DATA pwndData,
+    _In_ HWND hwnd,
+    _In_ INT nBar,
+    _In_ UINT msg,
+    _In_ POINT pt)
+{
     enum SCROLL_HITTEST hittest;
     HWND hwndOwner, hwndCtl;
     BOOL vertical;
@@ -433,20 +450,20 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
 
     switch(msg)
     {
-      case WM_LBUTTONDOWN:  /* Initialise mouse tracking */
+      case WM_LBUTTONDOWN:  /* Initialize mouse tracking */
           HideCaret(hwnd);  /* hide caret while holding down LBUTTON */
           pwndData->SCROLL_trackVertical = vertical;
           pwndData->SCROLL_trackHitTest  = hittest = SCROLL_HitTest( hwnd, &sbi, vertical, pt, FALSE );
-          lastClickPos  = vertical ? (pt.y - sbi.rcScrollBar.top) : (pt.x - sbi.rcScrollBar.left);
-          lastMousePos  = lastClickPos;
-          trackThumbPos = sbi.xyThumbTop;
-          prevPt = pt;
+          track->ClickPos  = vertical ? (pt.y - sbi.rcScrollBar.top) : (pt.x - sbi.rcScrollBar.left);
+          track->MousePos  = track->ClickPos;
+          track->ThumbStart = sbi.xyThumbTop;
+          track->Previous = pt;
           SetCapture( hwnd );
           break;
 
       case WM_MOUSEMOVE:
           hittest = SCROLL_HitTest( hwnd, &sbi, vertical, pt, TRUE );
-          prevPt = pt;
+          track->Previous = pt;
           break;
 
       case WM_LBUTTONUP:
@@ -457,17 +474,26 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
               ShowCaret(hwnd);
           break;
 
-      case WM_SYSTIMER:
-          pt = prevPt;
+      case WM_TIMER:
+          pt = track->Previous;
           hittest = SCROLL_HitTest( hwnd, &sbi, vertical, pt, FALSE );
           break;
 
       default:
-          return;  /* Should never happen */
+          ThemeCleanupDrawContext(&context);
+          return;
     }
 
-    //TRACE("Event: hwnd=%p bar=%d msg=%s pt=%d,%d hit=%d\n",
-    //      hwnd, nBar, SPY_GetMsgName(msg,hwnd), pt.x, pt.y, hittest );
+    if (hittest != pwndData->SCROLL_trackHitTest || hittest == SCROLL_NOWHERE)
+    {
+        SCROLL_StopTimer(track);
+    }
+    else if (hittest != SCROLL_THUMB && (!track->Timer || msg == WM_TIMER))
+    {
+        UINT delay = msg == WM_LBUTTONDOWN ? SCROLL_FIRST_DELAY : SCROLL_REPEAT_DELAY;
+        SCROLL_StopTimer(track);
+        track->Timer = SetTimer(NULL, 0, delay, NULL);
+    }
 
     switch(pwndData->SCROLL_trackHitTest)
     {
@@ -478,19 +504,15 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         if (hittest == pwndData->SCROLL_trackHitTest)
         {
             SCROLL_DrawArrows( &context, &sbi, vertical, pwndData->SCROLL_trackHitTest, 0 );
-            if ((msg == WM_LBUTTONDOWN) || (msg == WM_SYSTIMER))
+            if ((msg == WM_LBUTTONDOWN) || (msg == WM_TIMER))
             {
                 SendMessageW( hwndOwner, vertical ? WM_VSCROLL : WM_HSCROLL,
                                 SB_LINEUP, (LPARAM)hwndCtl );
-	        }
-
-        SetSystemTimer( hwnd, SCROLL_TIMER, (msg == WM_LBUTTONDOWN) ?
-                            SCROLL_FIRST_DELAY : SCROLL_REPEAT_DELAY, NULL );
+            }
         }
         else
         {
             SCROLL_DrawArrows( &context, &sbi, vertical, 0, 0 );
-            KillSystemTimer( hwnd, SCROLL_TIMER );
         }
 
         break;
@@ -499,15 +521,12 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         SCROLL_DrawInterior( &context, &sbi, sbi.xyThumbTop, vertical, pwndData->SCROLL_trackHitTest, 0);
         if (hittest == pwndData->SCROLL_trackHitTest)
         {
-            if ((msg == WM_LBUTTONDOWN) || (msg == WM_SYSTIMER))
+            if ((msg == WM_LBUTTONDOWN) || (msg == WM_TIMER))
             {
                 SendMessageW( hwndOwner, vertical ? WM_VSCROLL : WM_HSCROLL,
                                 SB_PAGEUP, (LPARAM)hwndCtl );
             }
-            SetSystemTimer( hwnd, SCROLL_TIMER, (msg == WM_LBUTTONDOWN) ?
-                              SCROLL_FIRST_DELAY : SCROLL_REPEAT_DELAY, NULL );
         }
-        else KillSystemTimer( hwnd, SCROLL_TIMER );
         break;
 
     case SCROLL_THUMB:
@@ -515,7 +534,7 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         {
             pwndData->SCROLL_TrackingWin = hwnd;
             pwndData->SCROLL_TrackingBar = nBar;
-            pwndData->SCROLL_TrackingPos = trackThumbPos + lastMousePos - lastClickPos;
+            pwndData->SCROLL_TrackingPos = track->ThumbStart + track->MousePos - track->ClickPos;
             pwndData->SCROLL_TrackingVal = SCROLL_GetThumbVal( &si, &sbi.rcScrollBar, 
                                                      vertical, pwndData->SCROLL_TrackingPos );
 	        if (!pwndData->SCROLL_MovingThumb)
@@ -533,18 +552,18 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
             INT pos;
 
             if (!SCROLL_PtInRectEx( &sbi.rcScrollBar, pt, vertical )) 
-                pos = lastClickPos;
+                pos = track->ClickPos;
             else
             {
                 pt = SCROLL_ClipPos( &sbi.rcScrollBar, pt );
                 pos = vertical ? (pt.y - sbi.rcScrollBar.top) : (pt.x - sbi.rcScrollBar.left);
             }
-            if ( (pos != lastMousePos) || (!pwndData->SCROLL_MovingThumb) )
+            if ( (pos != track->MousePos) || (!pwndData->SCROLL_MovingThumb) )
             {
                 if (pwndData->SCROLL_MovingThumb)
                     SCROLL_DrawMovingThumb(pwndData, &context, &sbi, vertical);
-                lastMousePos = pos;
-                pwndData->SCROLL_TrackingPos = trackThumbPos + pos - lastClickPos;
+                track->MousePos = pos;
+                pwndData->SCROLL_TrackingPos = track->ThumbStart + pos - track->ClickPos;
                 pwndData->SCROLL_TrackingVal = SCROLL_GetThumbVal( &si, &sbi.rcScrollBar,
                                                          vertical,
                                                          pwndData->SCROLL_TrackingPos );
@@ -561,18 +580,15 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         if (hittest == pwndData->SCROLL_trackHitTest)
         {
             SCROLL_DrawInterior(  &context, &sbi, sbi.xyThumbTop, vertical, pwndData->SCROLL_trackHitTest, 0 );
-            if ((msg == WM_LBUTTONDOWN) || (msg == WM_SYSTIMER))
+            if ((msg == WM_LBUTTONDOWN) || (msg == WM_TIMER))
             {
                 SendMessageW( hwndOwner, vertical ? WM_VSCROLL : WM_HSCROLL,
                                 SB_PAGEDOWN, (LPARAM)hwndCtl );
             }
-            SetSystemTimer( hwnd, SCROLL_TIMER, (msg == WM_LBUTTONDOWN) ?
-                              SCROLL_FIRST_DELAY : SCROLL_REPEAT_DELAY, NULL );
         }
         else
         {
             SCROLL_DrawInterior(  &context, &sbi, sbi.xyThumbTop, vertical, 0, 0 );
-            KillSystemTimer( hwnd, SCROLL_TIMER );
         }
         break;
 
@@ -580,19 +596,15 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         if (hittest == pwndData->SCROLL_trackHitTest)
         {
             SCROLL_DrawArrows(  &context, &sbi, vertical, pwndData->SCROLL_trackHitTest, 0 );
-            if ((msg == WM_LBUTTONDOWN) || (msg == WM_SYSTIMER))
+            if ((msg == WM_LBUTTONDOWN) || (msg == WM_TIMER))
             {
                 SendMessageW( hwndOwner, vertical ? WM_VSCROLL : WM_HSCROLL,
                                 SB_LINEDOWN, (LPARAM)hwndCtl );
-	        }
-
-        SetSystemTimer( hwnd, SCROLL_TIMER, (msg == WM_LBUTTONDOWN) ?
-                            SCROLL_FIRST_DELAY : SCROLL_REPEAT_DELAY, NULL );
+            }
         }
         else
         {
             SCROLL_DrawArrows(  &context, &sbi, vertical, 0, 0 );
-            KillSystemTimer( hwnd, SCROLL_TIMER );
         }
         break;
     }
@@ -603,7 +615,7 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         if (hittest == SCROLL_THUMB)
         {
             UINT val = SCROLL_GetThumbVal( &si, &sbi.rcScrollBar, vertical,
-                                 trackThumbPos + lastMousePos - lastClickPos );
+                                 track->ThumbStart + track->MousePos - track->ClickPos );
             SendMessageW( hwndOwner, vertical ? WM_VSCROLL : WM_HSCROLL,
                             MAKEWPARAM( SB_THUMBTRACK, val ), (LPARAM)hwndCtl );
         }
@@ -617,7 +629,7 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
         if (hittest == SCROLL_THUMB)
         {
             UINT val = SCROLL_GetThumbVal( &si, &sbi.rcScrollBar, vertical,
-                                 trackThumbPos + lastMousePos - lastClickPos );
+                                 track->ThumbStart + track->MousePos - track->ClickPos );
             SendMessageW( hwndOwner, vertical ? WM_VSCROLL : WM_HSCROLL,
                             MAKEWPARAM( SB_THUMBPOSITION, val ), (LPARAM)hwndCtl );
         }
@@ -632,43 +644,58 @@ SCROLL_HandleScrollEvent(PWND_DATA pwndData, HWND hwnd, INT nBar, UINT msg, POIN
     ThemeCleanupDrawContext(&context);
 }
 
-static void 
-SCROLL_TrackScrollBar( HWND hwnd, INT scrollbar, POINT pt )
+static VOID
+SCROLL_TrackScrollBar(
+    _In_ HWND hwnd,
+    _In_ INT scrollbar,
+    _In_ POINT pt)
 {
     MSG msg;
+    SCROLL_TRACKING track = {0};
     PWND_DATA pwndData = ThemeGetWndData(hwnd);
-    if(!pwndData)
+    if (!pwndData)
         return;
 
     ScreenToWindow(hwnd, &pt);
+    SCROLL_HandleScrollEvent(&track, pwndData, hwnd, scrollbar, WM_LBUTTONDOWN, pt);
 
-    SCROLL_HandleScrollEvent(pwndData, hwnd, scrollbar, WM_LBUTTONDOWN, pt );
-
-    do
+    while (GetCapture() == hwnd)
     {
-        if (!GetMessageW( &msg, 0, 0, 0 )) break;
-        if (CallMsgFilterW( &msg, MSGF_SCROLLBAR )) continue;
-        if (msg.message == WM_LBUTTONUP ||
-            msg.message == WM_MOUSEMOVE ||
-            (msg.message == WM_SYSTIMER && msg.wParam == SCROLL_TIMER))
+        int result = GetMessageW(&msg, NULL, 0, 0);
+        if (result <= 0)
+        {
+            if (!result)
+                PostQuitMessage((int)msg.wParam);
+            break;
+        }
+
+        if (CallMsgFilterW(&msg, MSGF_SCROLLBAR))
+            continue;
+
+        if (msg.message == WM_MOUSEMOVE || msg.message == WM_LBUTTONUP)
         {
             pt.x = GET_X_LPARAM(msg.lParam);
             pt.y = GET_Y_LPARAM(msg.lParam);
             ClientToScreen(hwnd, &pt);
             ScreenToWindow(hwnd, &pt);
-            SCROLL_HandleScrollEvent(pwndData, hwnd, scrollbar, msg.message, pt );
+            SCROLL_HandleScrollEvent(&track, pwndData, hwnd, scrollbar, msg.message, pt);
+            if (msg.message == WM_LBUTTONUP)
+                break;
+        }
+        else if (msg.message == WM_TIMER && !msg.hwnd && track.Timer && msg.wParam == track.Timer)
+        {
+            SCROLL_HandleScrollEvent(&track, pwndData, hwnd, scrollbar, WM_TIMER, track.Previous);
         }
         else
         {
-            TranslateMessage( &msg );
-            DispatchMessageW( &msg );
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
-        if (!IsWindow( hwnd ))
-        {
-            ReleaseCapture();
-            break;
-        }
-    } while (msg.message != WM_LBUTTONUP && GetCapture() == hwnd);
+    }
+
+    SCROLL_StopTimer(&track);
+    if (GetCapture() == hwnd)
+        ReleaseCapture();
 }
 
 void NC_TrackScrollBar( HWND hwnd, WPARAM wParam, POINT pt )
