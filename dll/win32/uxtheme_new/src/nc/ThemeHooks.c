@@ -238,6 +238,10 @@ int OnPostWinPosChanged(HWND hWnd, WINDOWPOS* pWinPos)
     if (pwndData->HasAppDefinedRgn != FALSE)
         return 0;
 
+    /* The DWM shapes and draws the frame it composes */
+    if (pwndData->DwmNcRendering)
+        return 0;
+
     /* Calling SetWindowRgn will call SetWindowPos again so we need to avoid this recursion */
     if (pwndData->UpdatingRgn != FALSE)
         return 0;
@@ -261,6 +265,81 @@ int OnPostWinPosChanged(HWND hWnd, WINDOWPOS* pWinPos)
      return 0;
  }
 
+/* While the DWM draws a window's frame the theme leaves it, and its region, alone */
+static VOID
+ThemeSetDwmNcRendering(
+    _In_ HWND hWnd,
+    _In_ BOOL Enabled)
+{
+    PWND_DATA pwndData = ThemeGetWndData(hWnd);
+
+    if (pwndData == NULL || pwndData->DwmNcRendering == Enabled)
+        return;
+
+    pwndData->DwmNcRendering = Enabled;
+    if (Enabled)
+    {
+        if (pwndData->HasThemeRgn)
+        {
+            pwndData->HasThemeRgn = FALSE;
+            pwndData->UpdatingRgn = TRUE;
+            g_user32ApiHook.SetWindowRgn(hWnd, 0, TRUE);
+            pwndData->UpdatingRgn = FALSE;
+        }
+        return;
+    }
+
+    /* Back to a themed frame: shape it again and draw it */
+    pwndData->DirtyThemeRegion = TRUE;
+    SetWindowPos(hWnd, NULL, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+/* Dialogs of any class carry a dialog procedure slot */
+static BOOL
+ThemeIsDialogWindow(
+    _In_ HWND hWnd)
+{
+    if (GetClassLongPtrW(hWnd, GCW_ATOM) == (ULONG_PTR)(ATOM)(ULONG_PTR)WC_DIALOG)
+        return TRUE;
+
+    return GetWindowLongPtrW(hWnd, DWLP_DLGPROC) != 0;
+}
+
+/*
+ * A dialog's WM_CTLCOLOR* only reaches DefWindowProc when the dialog
+ * procedure left it unanswered, which is when a dark tree supplies its colors.
+ */
+static HBRUSH
+ThemeDarkDialogCtlColor(
+    _In_ HWND hWnd,
+    _In_ UINT Msg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam)
+{
+    HDC hdc = (HDC)wParam;
+    HWND hwndTarget = (HWND)lParam;
+    HBRUSH hbrDark;
+    RECT rcTarget;
+
+    if (!ThemeIsDialogWindow(hWnd))
+        return NULL;
+
+    hbrDark = UxDarkDialogCtlColor(hWnd, Msg, hdc);
+    if (!hbrDark)
+        return NULL;
+
+    /* Keeps a tab texture brush aligned with the dialog */
+    if (Msg != WM_CTLCOLORDLG && hwndTarget && GetWindowRect(hwndTarget, &rcTarget))
+    {
+        MapWindowPoints(NULL, hWnd, (LPPOINT)&rcTarget, 2);
+        SetBrushOrgEx(hdc, -rcTarget.left, -rcTarget.top, NULL);
+    }
+
+    SetBkMode(hdc, (Msg == WM_CTLCOLOREDIT) ? OPAQUE : TRANSPARENT);
+    return hbrDark;
+}
+
 /**********************************************************************
  *      Hook Functions
  */
@@ -270,11 +349,22 @@ ThemeDefWindowProcW(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
     PWND_DATA pwndData;
 
+    if (Msg >= WM_CTLCOLORMSGBOX && Msg <= WM_CTLCOLORSTATIC)
+    {
+        HBRUSH hbrDark = ThemeDarkDialogCtlColor(hWnd, Msg, wParam, lParam);
+
+        if (hbrDark)
+            return (LRESULT)hbrDark;
+    }
+
+    if (Msg == WM_DWMNCRENDERINGCHANGED)
+        ThemeSetDwmNcRendering(hWnd, (BOOL)wParam);
+
     pwndData = (PWND_DATA)GetPropW(hWnd, (LPCWSTR)MAKEINTATOM(atWndContext));
 
     if(!IsAppThemed() ||
        !(GetThemeAppProperties() & STAP_ALLOW_NONCLIENT) ||
-       (pwndData && pwndData->HasAppDefinedRgn))
+       (pwndData && (pwndData->HasAppDefinedRgn || pwndData->DwmNcRendering)))
     {
         return g_user32ApiHook.DefWindowProcW(hWnd,
                                             Msg,
@@ -294,11 +384,22 @@ ThemeDefWindowProcA(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
     PWND_DATA pwndData;
 
+    if (Msg >= WM_CTLCOLORMSGBOX && Msg <= WM_CTLCOLORSTATIC)
+    {
+        HBRUSH hbrDark = ThemeDarkDialogCtlColor(hWnd, Msg, wParam, lParam);
+
+        if (hbrDark)
+            return (LRESULT)hbrDark;
+    }
+
+    if (Msg == WM_DWMNCRENDERINGCHANGED)
+        ThemeSetDwmNcRendering(hWnd, (BOOL)wParam);
+
     pwndData = (PWND_DATA)GetPropW(hWnd, (LPCWSTR)MAKEINTATOM(atWndContext));
 
     if(!IsAppThemed() ||
        !(GetThemeAppProperties() & STAP_ALLOW_NONCLIENT) ||
-       (pwndData && pwndData->HasAppDefinedRgn))
+       (pwndData && (pwndData->HasAppDefinedRgn || pwndData->DwmNcRendering)))
     {
         return g_user32ApiHook.DefWindowProcA(hWnd,
                                             Msg,
@@ -380,6 +481,47 @@ ThemePreWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_PTR 
 }
 
 
+/*
+ * Metric and color scheme changes reach top level windows here. The cached
+ * frame themes are dropped so a light or dark class is picked again.
+ */
+static VOID
+OnPostSettingChange(
+    _In_ HWND hWnd,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam)
+{
+    PWND_DATA pwndData;
+    DWORD style;
+
+    if (!UxDarkModeSettingChange(hWnd, lParam) && wParam != SPI_SETNONCLIENTMETRICS)
+        return;
+
+    pwndData = ThemeGetWndData(hWnd);
+    if (pwndData == NULL)
+        return;
+
+    if (pwndData->hthemeWindow)
+    {
+        CloseThemeData(pwndData->hthemeWindow);
+        pwndData->hthemeWindow = NULL;
+    }
+
+    if (pwndData->hthemeScrollbar)
+    {
+        CloseThemeData(pwndData->hthemeScrollbar);
+        pwndData->hthemeScrollbar = NULL;
+    }
+
+    style = GetWindowLongW(hWnd, GWL_STYLE);
+    if (GetNCCaptionTheme(hWnd, style))
+    {
+        pwndData->DirtyThemeRegion = TRUE;
+        SetWindowPos(hWnd, NULL, 0, 0, 0, 0,
+                     SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+}
+
 static LRESULT CALLBACK
 ThemePostWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_PTR ret,PDWORD unknown)
 {
@@ -392,6 +534,12 @@ ThemePostWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_PTR
         case WM_NCDESTROY:
         {
             ThemeDestroyWndData(hWnd);
+            RemovePropW(hWnd, (LPCWSTR)MAKEINTATOM(UX_PROP_NCATTRIBUTES));
+            return 0;
+        }
+        case WM_SETTINGCHANGE:
+        {
+            OnPostSettingChange(hWnd, wParam, lParam);
             return 0;
         }
     }
@@ -446,13 +594,19 @@ HRESULT GetDiaogTextureBrush(HTHEME theme, HWND hwnd, HDC hdc, HBRUSH* result, B
             DeleteDC(hdcPattern);
             DeleteDC(hdcHackPattern);
 
-            /* Keep the handle of the bitmap we created so that it can be used later */
-            pwndData->hTabBackgroundBmp = hbmpHack;
+            /* The loaded image is a fresh copy, only the shifted one is kept */
+            DeleteObject(hbmp);
             hbmp = hbmpHack;
         }
 
-        /* hbmp is cached so there is no need to free it */
+        /* The window data owns the pattern's bitmap and frees it with the brush */
+        pwndData->hTabBackgroundBmp = hbmp;
         pwndData->hTabBackgroundBrush = CreatePatternBrush(hbmp);
+        if (!pwndData->hTabBackgroundBrush)
+        {
+            DeleteObject(hbmp);
+            pwndData->hTabBackgroundBmp = NULL;
+        }
     }
 
     if (!pwndData->hTabBackgroundBrush)
@@ -484,6 +638,31 @@ ThemeDlgPostWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_
 {
     switch(Msg)
     {
+        case WM_PRINTCLIENT:
+        {
+            HBRUSH* phbrush = (HBRUSH*)ret;
+            HBRUSH hbrDark;
+            HDC hdc = (HDC)wParam;
+            RECT rcFill;
+            POINT ptOrg;
+
+            /* The dialog procedure's own answer wins */
+            if (*phbrush)
+                break;
+
+            hbrDark = UxDarkDialogCtlColor(hWnd, Msg, hdc);
+            if (!hbrDark)
+                break;
+
+            if (GetClipBox(hdc, &rcFill) == NULLREGION)
+                GetClientRect(hWnd, &rcFill);
+
+            SetBrushOrgEx(hdc, -rcFill.left, -rcFill.top, &ptOrg);
+            FillRect(hdc, &rcFill, hbrDark);
+            SetBrushOrgEx(hdc, ptOrg.x, ptOrg.y, NULL);
+            *phbrush = (HBRUSH)1;
+            break;
+        }
         case WM_CTLCOLORDLG:
         case WM_CTLCOLORBTN:
         case WM_CTLCOLORSTATIC:
@@ -492,6 +671,10 @@ ThemeDlgPostWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam, ULONG_
             HDC hdc = (HDC)wParam;
             HBRUSH* phbrush = (HBRUSH*)ret;
             HTHEME hTheme;
+
+            /* A dark tree was answered by the dialog or by DefWindowProc; the light texture stays out */
+            if (UxDarkDialogActive(hWnd))
+                break;
 
             if(!IsAppThemed() || !(GetThemeAppProperties() & STAP_ALLOW_NONCLIENT))
                 break;
@@ -611,6 +794,7 @@ ThemeInitApiHook(UAPIHK State, PUSERAPIHOOK puah)
         UXTHEME_LoadTheme(FALSE);
         ThemeCleanupWndContext(NULL, 0);
         g_bThemeHooksActive = FALSE;
+        UxDarkModeHookInit();
         return TRUE;
     }
 
@@ -652,8 +836,13 @@ ThemeInitApiHook(UAPIHK State, PUSERAPIHOOK puah)
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_NCDESTROY);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_SYSCOMMAND);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLORMSGBOX);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLOREDIT);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLORLISTBOX);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLORBTN);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLORDLG);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLORSCROLLBAR);
     UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_CTLCOLORSTATIC);
+    UAH_HOOK_MESSAGE(puah->DefWndProcArray, WM_DWMNCRENDERINGCHANGED);
 
     UAH_HOOK_MESSAGE(puah->WndProcArray, WM_CREATE);
     UAH_HOOK_MESSAGE(puah->WndProcArray, WM_SETTINGCHANGE);
@@ -676,12 +865,16 @@ ThemeInitApiHook(UAPIHK State, PUSERAPIHOOK puah)
 
     UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_INITDIALOG);
     UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLORMSGBOX);
+    UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLOREDIT);
+    UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLORLISTBOX);
     UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLORBTN);
     UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLORDLG);
+    UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLORSCROLLBAR);
     UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_CTLCOLORSTATIC);
     UAH_HOOK_MESSAGE(puah->DlgProcArray, WM_PRINTCLIENT);
 
     UXTHEME_LoadTheme(TRUE);
+    UxDarkModeHookInit();
 
     return TRUE;
 }
