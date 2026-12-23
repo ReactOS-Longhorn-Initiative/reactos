@@ -52,7 +52,8 @@ list(APPEND SOURCE
     ../comctl32/tooltips.c
     ../comctl32/trackbar.c
     ../comctl32/treeview.c
-    ../comctl32/updown.c)
+    ../comctl32/updown.c
+    reactos_misc.c)
 
 list(APPEND PCH_SKIP_SOURCE
     ../comctl32/stubs.c)
