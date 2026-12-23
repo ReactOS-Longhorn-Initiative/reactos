@@ -26,6 +26,8 @@ HRESULT ThemeHeapInit(void)
 
 void ThemeHeapTerm(void)
 {
+    if (g_hThemeHeap)
+        HeapDestroy(g_hThemeHeap);
     g_hThemeHeap = NULL;
 }
 
