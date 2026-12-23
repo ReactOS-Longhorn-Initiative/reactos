@@ -2008,6 +2008,9 @@ static void PB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
     BOOL pushedState = (state & BST_PUSHED);
     HWND parent;
     HRGN hrgn;
+#ifdef __REACTOS__
+    RECT rcBounds;
+#endif
 
     GetClientRect( infoPtr->hwnd, &rc );
 
@@ -2075,11 +2078,33 @@ static void PB_Paint( const BUTTON_INFO *infoPtr, HDC hDC, UINT action )
         labelRect = rc;
         /* Shrink label rect at all sides by 2 so that the content won't touch the surrounding frame */
         InflateRect(&labelRect, -2, -2);
+#ifdef __REACTOS__
+        rcBounds = labelRect;
+#endif
         dtFlags = BUTTON_CalcLayoutRects(infoPtr, hDC, &labelRect, &imageRect, &textRect);
 
         if (dtFlags != (UINT)-1L)
         {
+#ifdef __REACTOS__
+            UINT uVertical = style & BS_VCENTER;
+
+            /* Text alone is centered as a box one pixel taller than its extent. */
+            if (!show_image(infoPtr) && (uVertical == 0 || uVertical == BS_VCENTER))
+            {
+                LONG cyText = textRect.bottom - textRect.top + 1;
+
+                textRect.top = (rcBounds.top + rcBounds.bottom - cyText) / 2;
+                textRect.bottom = textRect.top + cyText;
+            }
+
+            if (pushedState)
+            {
+                OffsetRect(&imageRect, GetSystemMetrics(SM_CXBORDER), GetSystemMetrics(SM_CYBORDER));
+                OffsetRect(&textRect, GetSystemMetrics(SM_CXBORDER), GetSystemMetrics(SM_CYBORDER));
+            }
+#else
             if (pushedState) OffsetRect(&labelRect, 1, 1);
+#endif
 
             oldTxtColor = SetTextColor( hDC, GetSysColor(COLOR_BTNTEXT) );
 
