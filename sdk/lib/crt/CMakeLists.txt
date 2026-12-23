@@ -1,4 +1,7 @@
 
+# Comes first so it does not inherit the CRT's own definitions
+add_subdirectory(reactrtcpp)
+
 include_directories(include)
 
 add_definitions(-D_CRTBLD)

@@ -1,0 +1,418 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <queue>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator_arg.h>
+#include <rtcpp/comparisons.h>
+#include <rtcpp/node_container.h>
+#include <algorithm>
+#include <compare>
+#include <deque>
+#include <initializer_list>
+#include <type_traits>
+#include <vector>
+
+namespace std
+{
+    template <class _Ty, class _Container = deque<_Ty>>
+    class queue
+    {
+    public:
+        using value_type = typename _Container::value_type;
+        using reference = typename _Container::reference;
+        using const_reference = typename _Container::const_reference;
+        using size_type = typename _Container::size_type;
+        using container_type = _Container;
+
+    protected:
+        _Container c;
+
+    public:
+        queue() : queue(_Container())
+        {
+        }
+
+        explicit queue(
+            const _Container &_Source) : c(_Source)
+        {
+        }
+
+        explicit queue(
+            _Container &&_Source) : c(static_cast<_Container &&>(_Source))
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        explicit queue(
+            const _Alloc &_Allocator) : c(_Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        queue(
+            const _Container &_Source,
+            const _Alloc &_Allocator) : c(_Source, _Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        queue(
+            _Container &&_Source,
+            const _Alloc &_Allocator) : c(static_cast<_Container &&>(_Source), _Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        queue(
+            const queue &_Other,
+            const _Alloc &_Allocator) : c(_Other.c, _Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        queue(
+            queue &&_Other,
+            const _Alloc &_Allocator) : c(static_cast<_Container &&>(_Other.c), _Allocator)
+        {
+        }
+
+        _RTCPP_NODISCARD bool empty() const { return c.empty(); }
+        _RTCPP_NODISCARD size_type size() const { return c.size(); }
+        _RTCPP_NODISCARD reference front() { return c.front(); }
+        _RTCPP_NODISCARD const_reference front() const { return c.front(); }
+        _RTCPP_NODISCARD reference back() { return c.back(); }
+        _RTCPP_NODISCARD const_reference back() const { return c.back(); }
+
+        void
+        push(
+            const value_type &_Value)
+        {
+            c.push_back(_Value);
+        }
+
+        void
+        push(
+            value_type &&_Value)
+        {
+            c.push_back(static_cast<value_type &&>(_Value));
+        }
+
+        template <class... _Args>
+        decltype(auto)
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return c.emplace_back(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        void pop() { c.pop_front(); }
+
+        void
+        swap(
+            queue &_Other) noexcept(is_nothrow_swappable_v<_Container>)
+        {
+            using std::swap;
+            swap(c, _Other.c);
+        }
+
+        /* The comparisons below read the protected container through this */
+        _RTCPP_NODISCARD const _Container &_Rt_container() const noexcept { return c; }
+    };
+
+    template <class _Container>
+        requires(!_Rt_qualifies_as_allocator<_Container>)
+    queue(_Container) -> queue<typename _Container::value_type, _Container>;
+
+    template <class _Container, class _Alloc>
+        requires(!_Rt_qualifies_as_allocator<_Container>) && uses_allocator_v<_Container, _Alloc>
+    queue(_Container, _Alloc) -> queue<typename _Container::value_type, _Container>;
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() == _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator!=(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() != _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator<(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() < _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator>(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() > _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator<=(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() <= _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator>=(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() >= _Right._Rt_container();
+    }
+
+    template <class _Ty, three_way_comparable _Container>
+    _RTCPP_NODISCARD compare_three_way_result_t<_Container>
+    operator<=>(
+        const queue<_Ty, _Container> &_Left,
+        const queue<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() <=> _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+        requires is_swappable_v<_Container>
+    void
+    swap(
+        queue<_Ty, _Container> &_Left,
+        queue<_Ty, _Container> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Container, class _Alloc>
+    struct uses_allocator<queue<_Ty, _Container>, _Alloc> : uses_allocator<_Container, _Alloc>::type
+    {
+    };
+
+    template <class _Ty, class _Container = vector<_Ty>, class _Compare = less<typename _Container::value_type>>
+    class priority_queue
+    {
+    public:
+        using value_type = typename _Container::value_type;
+        using reference = typename _Container::reference;
+        using const_reference = typename _Container::const_reference;
+        using size_type = typename _Container::size_type;
+        using container_type = _Container;
+        using value_compare = _Compare;
+
+    protected:
+        _Container c;
+        _Compare comp;
+
+    public:
+        priority_queue() : priority_queue(_Compare())
+        {
+        }
+
+        explicit priority_queue(
+            const _Compare &_Less) : priority_queue(_Less, _Container())
+        {
+        }
+
+        priority_queue(
+            const _Compare &_Less,
+            const _Container &_Source) : c(_Source), comp(_Less)
+        {
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        priority_queue(
+            const _Compare &_Less,
+            _Container &&_Source) : c(static_cast<_Container &&>(_Source)), comp(_Less)
+        {
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        priority_queue(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Less = _Compare()) : c(_First, _Last), comp(_Less)
+        {
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        priority_queue(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Less,
+            const _Container &_Source) : c(_Source), comp(_Less)
+        {
+            c.insert(c.end(), _First, _Last);
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        priority_queue(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Less,
+            _Container &&_Source) : c(static_cast<_Container &&>(_Source)), comp(_Less)
+        {
+            c.insert(c.end(), _First, _Last);
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        explicit priority_queue(
+            const _Alloc &_Allocator) : c(_Allocator), comp()
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        priority_queue(
+            const _Compare &_Less,
+            const _Alloc &_Allocator) : c(_Allocator), comp(_Less)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        priority_queue(
+            const _Compare &_Less,
+            const _Container &_Source,
+            const _Alloc &_Allocator) : c(_Source, _Allocator), comp(_Less)
+        {
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        priority_queue(
+            const _Compare &_Less,
+            _Container &&_Source,
+            const _Alloc &_Allocator) : c(static_cast<_Container &&>(_Source), _Allocator), comp(_Less)
+        {
+            std::make_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        priority_queue(
+            const priority_queue &_Other,
+            const _Alloc &_Allocator) : c(_Other.c, _Allocator), comp(_Other.comp)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        priority_queue(
+            priority_queue &&_Other,
+            const _Alloc &_Allocator) : c(static_cast<_Container &&>(_Other.c), _Allocator), comp(static_cast<_Compare &&>(_Other.comp))
+        {
+        }
+
+        _RTCPP_NODISCARD bool empty() const { return c.empty(); }
+        _RTCPP_NODISCARD size_type size() const { return c.size(); }
+        _RTCPP_NODISCARD const_reference top() const { return c.front(); }
+
+        void
+        push(
+            const value_type &_Value)
+        {
+            c.push_back(_Value);
+            std::push_heap(c.begin(), c.end(), comp);
+        }
+
+        void
+        push(
+            value_type &&_Value)
+        {
+            c.push_back(static_cast<value_type &&>(_Value));
+            std::push_heap(c.begin(), c.end(), comp);
+        }
+
+        template <class... _Args>
+        void
+        emplace(
+            _Args &&..._Arguments)
+        {
+            c.emplace_back(static_cast<_Args &&>(_Arguments)...);
+            std::push_heap(c.begin(), c.end(), comp);
+        }
+
+        void
+        pop()
+        {
+            std::pop_heap(c.begin(), c.end(), comp);
+            c.pop_back();
+        }
+
+        void
+        swap(
+            priority_queue &_Other) noexcept(is_nothrow_swappable_v<_Container> && is_nothrow_swappable_v<_Compare>)
+        {
+            using std::swap;
+            swap(c, _Other.c);
+            swap(comp, _Other.comp);
+        }
+    };
+
+    template <class _Compare, class _Container>
+        requires(!_Rt_qualifies_as_allocator<_Compare>) && (!_Rt_qualifies_as_allocator<_Container>)
+    priority_queue(_Compare, _Container) -> priority_queue<typename _Container::value_type, _Container, _Compare>;
+
+    template <class _Iter, class _Compare = less<typename iterator_traits<_Iter>::value_type>,
+              class _Container = vector<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter> && (!_Rt_qualifies_as_allocator<_Compare>) && (!_Rt_qualifies_as_allocator<_Container>)
+    priority_queue(_Iter, _Iter, _Compare = _Compare(), _Container = _Container())
+        -> priority_queue<typename iterator_traits<_Iter>::value_type, _Container, _Compare>;
+
+    template <class _Compare, class _Container, class _Alloc>
+        requires(!_Rt_qualifies_as_allocator<_Compare>) && (!_Rt_qualifies_as_allocator<_Container>) &&
+                uses_allocator_v<_Container, _Alloc>
+    priority_queue(_Compare, _Container, _Alloc) -> priority_queue<typename _Container::value_type, _Container, _Compare>;
+
+    template <class _Ty, class _Container, class _Compare>
+        requires is_swappable_v<_Container> && is_swappable_v<_Compare>
+    void
+    swap(
+        priority_queue<_Ty, _Container, _Compare> &_Left,
+        priority_queue<_Ty, _Container, _Compare> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Container, class _Compare, class _Alloc>
+    struct uses_allocator<priority_queue<_Ty, _Container, _Compare>, _Alloc> : uses_allocator<_Container, _Alloc>::type
+    {
+    };
+}

@@ -1,0 +1,683 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <set>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/comparisons.h>
+#include <rtcpp/node_container.h>
+#include <rtcpp/tree.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
+
+namespace std
+{
+    template <class _Key, class _Compare = less<_Key>, class _Alloc = allocator<_Key>>
+    class set;
+
+    template <class _Key, class _Compare = less<_Key>, class _Alloc = allocator<_Key>>
+    class multiset;
+
+    template <class _Key, class _Compare, class _Alloc, bool _Is_multi>
+    struct _Rt_set_traits
+    {
+        using key_type = _Key;
+        using value_type = _Key;
+        using key_compare = _Compare;
+        using allocator_type = _Alloc;
+
+        static constexpr bool _Multi = _Is_multi;
+        static constexpr bool _Is_set = true;
+
+        static const _Key &
+        _Key_of(
+            const _Key &_Value) noexcept
+        {
+            return _Value;
+        }
+    };
+
+    template <class _Key, class _Compare, class _Alloc>
+    class set : public _Rt_tree<_Rt_set_traits<_Key, _Compare, _Alloc, false>>
+    {
+        using _Base = _Rt_tree<_Rt_set_traits<_Key, _Compare, _Alloc, false>>;
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        using key_type = _Key;
+        using key_compare = _Compare;
+        using value_type = _Key;
+        using value_compare = _Compare;
+        using allocator_type = _Alloc;
+        using typename _Base::size_type;
+        using typename _Base::difference_type;
+        using typename _Base::reference;
+        using typename _Base::const_reference;
+        using typename _Base::pointer;
+        using typename _Base::const_pointer;
+        using typename _Base::iterator;
+        using typename _Base::const_iterator;
+        using typename _Base::reverse_iterator;
+        using typename _Base::const_reverse_iterator;
+        using node_type = _Rt_set_node_handle<_Rt_tree_node<value_type>, _Alloc, _Key>;
+        using insert_return_type = _Rt_insert_return<iterator, node_type>;
+
+        /* Construction */
+
+        set() : set(_Compare())
+        {
+        }
+
+        explicit set(
+            const _Compare &_Comp,
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        set(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_First, _Last);
+        }
+
+        set(
+            const set &_Other) : _Base(_Other, _Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+        }
+
+        set(
+            set &&_Other) noexcept(is_nothrow_move_constructible_v<_Compare>) : _Base(static_cast<_Base &&>(_Other))
+        {
+        }
+
+        explicit set(
+            const _Alloc &_Allocator) : _Base(_Compare(), _Allocator)
+        {
+        }
+
+        set(
+            const set &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(_Other, _Allocator)
+        {
+        }
+
+        set(
+            set &&_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(static_cast<_Base &&>(_Other), _Allocator)
+        {
+        }
+
+        set(
+            initializer_list<value_type> _List,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        set(
+            _Iter _First,
+            _Iter _Last,
+            const _Alloc &_Allocator) : set(_First, _Last, _Compare(), _Allocator)
+        {
+        }
+
+        set(
+            initializer_list<value_type> _List,
+            const _Alloc &_Allocator) : set(_List, _Compare(), _Allocator)
+        {
+        }
+
+        ~set() = default;
+
+        set &
+        operator=(
+            const set &_Other)
+        {
+            this->_Copy_assign(_Other);
+            return *this;
+        }
+
+        set &
+        operator=(
+            set &&_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_move_assignable_v<_Compare>)
+        {
+            this->_Move_assign(_Other);
+            return *this;
+        }
+
+        set &
+        operator=(
+            initializer_list<value_type> _List)
+        {
+            this->_Assign_list(_List.begin(), _List.end());
+            return *this;
+        }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        pair<iterator, bool>
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_unique(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        emplace_hint(
+            const_iterator _Hint,
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_unique_hint(_Hint, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        pair<iterator, bool>
+        insert(
+            const value_type &_Value)
+        {
+            return this->_Emplace_unique(_Value);
+        }
+
+        pair<iterator, bool>
+        insert(
+            value_type &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<value_type &&>(_Value));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            const value_type &_Value)
+        {
+            return this->_Emplace_unique_hint(_Hint, _Value);
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            value_type &&_Value)
+        {
+            return this->_Emplace_unique_hint(_Hint, static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Iter>
+        void
+        insert(
+            _Iter _First,
+            _Iter _Last)
+        {
+            for (; _First != _Last; ++_First)
+                this->_Emplace_unique_hint(this->cend(), *_First);
+        }
+
+        void
+        insert(
+            initializer_list<value_type> _List)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        node_type
+        extract(
+            const_iterator _Where)
+        {
+            return this->template _Extract_at<node_type>(_Where._Rt_link());
+        }
+
+        node_type
+        extract(
+            const key_type &_Key_value)
+        {
+            return this->template _Extract_key<node_type>(_Key_value);
+        }
+
+        insert_return_type
+        insert(
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_unique(static_cast<node_type &&>(_Node_handle));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_unique_hint(_Hint, static_cast<node_type &&>(_Node_handle));
+        }
+
+        void
+        swap(
+            set &_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_swappable_v<_Compare>)
+        {
+            this->_Swap(_Other);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            set<_Key, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            set<_Key, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multiset<_Key, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multiset<_Key, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        /* Observers */
+
+        _RTCPP_NODISCARD value_compare value_comp() const { return this->_Compare; }
+    };
+
+    template <class _Key, class _Compare, class _Alloc>
+    class multiset : public _Rt_tree<_Rt_set_traits<_Key, _Compare, _Alloc, true>>
+    {
+        using _Base = _Rt_tree<_Rt_set_traits<_Key, _Compare, _Alloc, true>>;
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        using key_type = _Key;
+        using key_compare = _Compare;
+        using value_type = _Key;
+        using value_compare = _Compare;
+        using allocator_type = _Alloc;
+        using typename _Base::size_type;
+        using typename _Base::difference_type;
+        using typename _Base::reference;
+        using typename _Base::const_reference;
+        using typename _Base::pointer;
+        using typename _Base::const_pointer;
+        using typename _Base::iterator;
+        using typename _Base::const_iterator;
+        using typename _Base::reverse_iterator;
+        using typename _Base::const_reverse_iterator;
+        using node_type = _Rt_set_node_handle<_Rt_tree_node<value_type>, _Alloc, _Key>;
+
+        /* Construction */
+
+        multiset() : multiset(_Compare())
+        {
+        }
+
+        explicit multiset(
+            const _Compare &_Comp,
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        multiset(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_First, _Last);
+        }
+
+        multiset(
+            const multiset &_Other) : _Base(_Other, _Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+        }
+
+        multiset(
+            multiset &&_Other) noexcept(is_nothrow_move_constructible_v<_Compare>) : _Base(static_cast<_Base &&>(_Other))
+        {
+        }
+
+        explicit multiset(
+            const _Alloc &_Allocator) : _Base(_Compare(), _Allocator)
+        {
+        }
+
+        multiset(
+            const multiset &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(_Other, _Allocator)
+        {
+        }
+
+        multiset(
+            multiset &&_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(static_cast<_Base &&>(_Other), _Allocator)
+        {
+        }
+
+        multiset(
+            initializer_list<value_type> _List,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        multiset(
+            _Iter _First,
+            _Iter _Last,
+            const _Alloc &_Allocator) : multiset(_First, _Last, _Compare(), _Allocator)
+        {
+        }
+
+        multiset(
+            initializer_list<value_type> _List,
+            const _Alloc &_Allocator) : multiset(_List, _Compare(), _Allocator)
+        {
+        }
+
+        ~multiset() = default;
+
+        multiset &
+        operator=(
+            const multiset &_Other)
+        {
+            this->_Copy_assign(_Other);
+            return *this;
+        }
+
+        multiset &
+        operator=(
+            multiset &&_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_move_assignable_v<_Compare>)
+        {
+            this->_Move_assign(_Other);
+            return *this;
+        }
+
+        multiset &
+        operator=(
+            initializer_list<value_type> _List)
+        {
+            this->_Assign_list(_List.begin(), _List.end());
+            return *this;
+        }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        iterator
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_multi(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        emplace_hint(
+            const_iterator _Hint,
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        iterator
+        insert(
+            const value_type &_Value)
+        {
+            return this->_Emplace_multi(_Value);
+        }
+
+        iterator
+        insert(
+            value_type &&_Value)
+        {
+            return this->_Emplace_multi(static_cast<value_type &&>(_Value));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            const value_type &_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, _Value);
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            value_type &&_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Iter>
+        void
+        insert(
+            _Iter _First,
+            _Iter _Last)
+        {
+            for (; _First != _Last; ++_First)
+                this->_Emplace_multi_hint(this->cend(), *_First);
+        }
+
+        void
+        insert(
+            initializer_list<value_type> _List)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        node_type
+        extract(
+            const_iterator _Where)
+        {
+            return this->template _Extract_at<node_type>(_Where._Rt_link());
+        }
+
+        node_type
+        extract(
+            const key_type &_Key_value)
+        {
+            return this->template _Extract_key<node_type>(_Key_value);
+        }
+
+        iterator
+        insert(
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_multi(static_cast<node_type &&>(_Node_handle));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_multi_hint(_Hint, static_cast<node_type &&>(_Node_handle));
+        }
+
+        void
+        swap(
+            multiset &_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_swappable_v<_Compare>)
+        {
+            this->_Swap(_Other);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multiset<_Key, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multiset<_Key, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            set<_Key, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            set<_Key, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        /* Observers */
+
+        _RTCPP_NODISCARD value_compare value_comp() const { return this->_Compare; }
+    };
+
+    /* Deduction guides */
+
+    template <class _Iter, class _Compare = less<typename iterator_traits<_Iter>::value_type>,
+              class _Alloc = allocator<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter> && (!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    set(_Iter, _Iter, _Compare = _Compare(), _Alloc = _Alloc()) -> set<typename iterator_traits<_Iter>::value_type, _Compare, _Alloc>;
+
+    template <class _Key, class _Compare = less<_Key>, class _Alloc = allocator<_Key>>
+        requires(!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    set(initializer_list<_Key>, _Compare = _Compare(), _Alloc = _Alloc()) -> set<_Key, _Compare, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    set(_Iter, _Iter, _Alloc)
+        -> set<typename iterator_traits<_Iter>::value_type, less<typename iterator_traits<_Iter>::value_type>, _Alloc>;
+
+    template <class _Key, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    set(initializer_list<_Key>, _Alloc) -> set<_Key, less<_Key>, _Alloc>;
+
+    template <class _Iter, class _Compare = less<typename iterator_traits<_Iter>::value_type>,
+              class _Alloc = allocator<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter> && (!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    multiset(_Iter, _Iter, _Compare = _Compare(), _Alloc = _Alloc()) -> multiset<typename iterator_traits<_Iter>::value_type, _Compare, _Alloc>;
+
+    template <class _Key, class _Compare = less<_Key>, class _Alloc = allocator<_Key>>
+        requires(!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    multiset(initializer_list<_Key>, _Compare = _Compare(), _Alloc = _Alloc()) -> multiset<_Key, _Compare, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    multiset(_Iter, _Iter, _Alloc)
+        -> multiset<typename iterator_traits<_Iter>::value_type, less<typename iterator_traits<_Iter>::value_type>, _Alloc>;
+
+    template <class _Key, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    multiset(initializer_list<_Key>, _Alloc) -> multiset<_Key, less<_Key>, _Alloc>;
+
+    /* Comparisons, swap and erase_if */
+
+    template <class _Key, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const set<_Key, _Compare, _Alloc> &_Left,
+        const set<_Key, _Compare, _Alloc> &_Right)
+    {
+        return _Left.size() == _Right.size() && std::_Rt_ranges_equal(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD _Rt_synth_three_way_result<_Key>
+    operator<=>(
+        const set<_Key, _Compare, _Alloc> &_Left,
+        const set<_Key, _Compare, _Alloc> &_Right)
+    {
+        return std::_Rt_ranges_three_way(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Compare, class _Alloc>
+    void
+    swap(
+        set<_Key, _Compare, _Alloc> &_Left,
+        set<_Key, _Compare, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Key, class _Compare, class _Alloc, class _Predicate>
+    typename set<_Key, _Compare, _Alloc>::size_type
+    erase_if(
+        set<_Key, _Compare, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return std::_Rt_erase_nodes_if(_Target, _Remove);
+    }
+
+    template <class _Key, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const multiset<_Key, _Compare, _Alloc> &_Left,
+        const multiset<_Key, _Compare, _Alloc> &_Right)
+    {
+        return _Left.size() == _Right.size() && std::_Rt_ranges_equal(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD _Rt_synth_three_way_result<_Key>
+    operator<=>(
+        const multiset<_Key, _Compare, _Alloc> &_Left,
+        const multiset<_Key, _Compare, _Alloc> &_Right)
+    {
+        return std::_Rt_ranges_three_way(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Compare, class _Alloc>
+    void
+    swap(
+        multiset<_Key, _Compare, _Alloc> &_Left,
+        multiset<_Key, _Compare, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Key, class _Compare, class _Alloc, class _Predicate>
+    typename multiset<_Key, _Compare, _Alloc>::size_type
+    erase_if(
+        multiset<_Key, _Compare, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return std::_Rt_erase_nodes_if(_Target, _Remove);
+    }
+}

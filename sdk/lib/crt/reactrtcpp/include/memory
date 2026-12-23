@@ -1,0 +1,350 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <memory>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/allocator_arg.h>
+#include <rtcpp/pointer_traits.h>
+#include <rtcpp/uninitialized.h>
+#include <rtcpp/unique_ptr.h>
+#include <rtcpp/shared_ptr.h>
+#include <rtcpp/temporary_buffer.h>
+#include <iterator>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <cstdint>
+
+namespace std
+{
+    /* Bumps _Pointer up to _Alignment when _Size bytes still fit in _Space */
+    inline void *
+    align(
+        size_t _Alignment,
+        size_t _Size,
+        void *&_Pointer,
+        size_t &_Space) noexcept
+    {
+        const uintptr_t _Address = reinterpret_cast<uintptr_t>(_Pointer);
+        const uintptr_t _Aligned = (_Address + _Alignment - 1) & ~(static_cast<uintptr_t>(_Alignment) - 1);
+        const size_t _Padding = static_cast<size_t>(_Aligned - _Address);
+
+        if (_Space < _Padding || _Space - _Padding < _Size)
+            return nullptr;
+        _Space -= _Padding;
+        _Pointer = reinterpret_cast<void *>(_Aligned);
+        return _Pointer;
+    }
+
+    template <size_t _Alignment, class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty *
+    assume_aligned(
+        _Ty *_Pointer) noexcept
+    {
+        static_assert(_Alignment != 0 && (_Alignment & (_Alignment - 1)) == 0, "alignment must be a power of two");
+        if (is_constant_evaluated())
+            return _Pointer;
+        __assume((reinterpret_cast<uintptr_t>(_Pointer) & (_Alignment - 1)) == 0);
+        return _Pointer;
+    }
+
+    /* Pointer safety, which this implementation does not enforce */
+    enum class pointer_safety
+    {
+        relaxed,
+        preferred,
+        strict
+    };
+
+    inline void
+    declare_reachable(
+        void *) noexcept
+    {
+    }
+
+    template <class _Ty>
+    _Ty *
+    undeclare_reachable(
+        _Ty *_Pointer) noexcept
+    {
+        return _Pointer;
+    }
+
+    inline void
+    declare_no_pointers(
+        char *,
+        size_t) noexcept
+    {
+    }
+
+    inline void
+    undeclare_no_pointers(
+        char *,
+        size_t) noexcept
+    {
+    }
+
+    _RTCPP_NODISCARD inline pointer_safety
+    get_pointer_safety() noexcept
+    {
+        return pointer_safety::relaxed;
+    }
+
+    /* Uses-allocator construction */
+
+    template <class _Ty>
+    inline constexpr bool _Rt_is_pair = false;
+    template <class _Ty1, class _Ty2>
+    inline constexpr bool _Rt_is_pair<pair<_Ty1, _Ty2>> = true;
+
+    template <class _Ty, class _Alloc, class... _Args>
+        requires(!_Rt_is_pair<remove_cv_t<_Ty>>)
+    _RTCPP_NODISCARD constexpr auto
+    uses_allocator_construction_args(
+        const _Alloc &_Allocator,
+        _Args &&..._Arguments) noexcept
+    {
+        if constexpr (!uses_allocator_v<remove_cv_t<_Ty>, _Alloc>)
+        {
+            static_assert(is_constructible_v<_Ty, _Args...>, "the type cannot be built from these arguments");
+            (void)_Allocator;
+            return std::forward_as_tuple(std::forward<_Args>(_Arguments)...);
+        }
+        else if constexpr (is_constructible_v<_Ty, allocator_arg_t, const _Alloc &, _Args...>)
+        {
+            return tuple<allocator_arg_t, const _Alloc &, _Args &&...>(allocator_arg, _Allocator, std::forward<_Args>(_Arguments)...);
+        }
+        else
+        {
+            static_assert(is_constructible_v<_Ty, _Args..., const _Alloc &>, "the type takes no allocator these ways");
+            return std::forward_as_tuple(std::forward<_Args>(_Arguments)..., _Allocator);
+        }
+    }
+
+    template <class _Ty, class _Alloc, class _Tuple1, class _Tuple2>
+        requires _Rt_is_pair<remove_cv_t<_Ty>>
+    _RTCPP_NODISCARD constexpr auto
+    uses_allocator_construction_args(
+        const _Alloc &_Allocator,
+        piecewise_construct_t,
+        _Tuple1 &&_First_args,
+        _Tuple2 &&_Second_args) noexcept
+    {
+        using _First = typename remove_cv_t<_Ty>::first_type;
+        using _Second = typename remove_cv_t<_Ty>::second_type;
+
+        return std::make_tuple(
+            piecewise_construct,
+            std::apply(
+                [&_Allocator](auto &&..._Args) {
+                    return std::uses_allocator_construction_args<_First>(_Allocator, std::forward<decltype(_Args)>(_Args)...);
+                },
+                std::forward<_Tuple1>(_First_args)),
+            std::apply(
+                [&_Allocator](auto &&..._Args) {
+                    return std::uses_allocator_construction_args<_Second>(_Allocator, std::forward<decltype(_Args)>(_Args)...);
+                },
+                std::forward<_Tuple2>(_Second_args)));
+    }
+
+    template <class _Ty, class _Alloc>
+        requires _Rt_is_pair<remove_cv_t<_Ty>>
+    _RTCPP_NODISCARD constexpr auto
+    uses_allocator_construction_args(
+        const _Alloc &_Allocator) noexcept
+    {
+        return std::uses_allocator_construction_args<_Ty>(_Allocator, piecewise_construct, tuple<>{}, tuple<>{});
+    }
+
+    template <class _Ty, class _Alloc, class _Other1, class _Other2>
+        requires _Rt_is_pair<remove_cv_t<_Ty>>
+    _RTCPP_NODISCARD constexpr auto
+    uses_allocator_construction_args(
+        const _Alloc &_Allocator,
+        _Other1 &&_First,
+        _Other2 &&_Second) noexcept
+    {
+        return std::uses_allocator_construction_args<_Ty>(_Allocator, piecewise_construct,
+                                                          std::forward_as_tuple(std::forward<_Other1>(_First)),
+                                                          std::forward_as_tuple(std::forward<_Other2>(_Second)));
+    }
+
+    template <class _Ty, class _Alloc, class _Other1, class _Other2>
+        requires _Rt_is_pair<remove_cv_t<_Ty>>
+    _RTCPP_NODISCARD constexpr auto
+    uses_allocator_construction_args(
+        const _Alloc &_Allocator,
+        const pair<_Other1, _Other2> &_Source) noexcept
+    {
+        return std::uses_allocator_construction_args<_Ty>(_Allocator, piecewise_construct, std::forward_as_tuple(_Source.first),
+                                                          std::forward_as_tuple(_Source.second));
+    }
+
+    template <class _Ty, class _Alloc, class _Other1, class _Other2>
+        requires _Rt_is_pair<remove_cv_t<_Ty>>
+    _RTCPP_NODISCARD constexpr auto
+    uses_allocator_construction_args(
+        const _Alloc &_Allocator,
+        pair<_Other1, _Other2> &&_Source) noexcept
+    {
+        return std::uses_allocator_construction_args<_Ty>(_Allocator, piecewise_construct,
+                                                          std::forward_as_tuple(std::get<0>(std::move(_Source))),
+                                                          std::forward_as_tuple(std::get<1>(std::move(_Source))));
+    }
+
+    template <class _Ty, class _Alloc, class... _Args>
+    _RTCPP_NODISCARD constexpr _Ty
+    make_obj_using_allocator(
+        const _Alloc &_Allocator,
+        _Args &&..._Arguments)
+    {
+        return std::make_from_tuple<_Ty>(std::uses_allocator_construction_args<_Ty>(_Allocator, std::forward<_Args>(_Arguments)...));
+    }
+
+    template <class _Ty, class _Alloc, class... _Args>
+    constexpr _Ty *
+    uninitialized_construct_using_allocator(
+        _Ty *_Location,
+        const _Alloc &_Allocator,
+        _Args &&..._Arguments)
+    {
+        return std::apply(
+            [&_Location](auto &&..._Built) { return std::construct_at(_Location, std::forward<decltype(_Built)>(_Built)...); },
+            std::uses_allocator_construction_args<_Ty>(_Allocator, std::forward<_Args>(_Arguments)...));
+    }
+
+    /* Deprecated atomic access to shared_ptr, serialized through a small lock table */
+    void _Rt_shared_ptr_lock(const void *_Address) noexcept;
+    void _Rt_shared_ptr_unlock(const void *_Address) noexcept;
+
+    template <class _Ty>
+    _RTCPP_NODISCARD bool
+    atomic_is_lock_free(
+        const shared_ptr<_Ty> *) noexcept
+    {
+        return false;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD shared_ptr<_Ty>
+    atomic_load(
+        const shared_ptr<_Ty> *_Source) noexcept
+    {
+        _Rt_shared_ptr_lock(_Source);
+        shared_ptr<_Ty> _Result = *_Source;
+        _Rt_shared_ptr_unlock(_Source);
+        return _Result;
+    }
+
+    template <class _Ty, class _Order>
+    _RTCPP_NODISCARD shared_ptr<_Ty>
+    atomic_load_explicit(
+        const shared_ptr<_Ty> *_Source,
+        _Order) noexcept
+    {
+        return std::atomic_load(_Source);
+    }
+
+    template <class _Ty>
+    void
+    atomic_store(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> _Value) noexcept
+    {
+        _Rt_shared_ptr_lock(_Target);
+        _Target->swap(_Value);
+        _Rt_shared_ptr_unlock(_Target);
+    }
+
+    template <class _Ty, class _Order>
+    void
+    atomic_store_explicit(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> _Value,
+        _Order) noexcept
+    {
+        std::atomic_store(_Target, std::move(_Value));
+    }
+
+    template <class _Ty>
+    shared_ptr<_Ty>
+    atomic_exchange(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> _Value) noexcept
+    {
+        _Rt_shared_ptr_lock(_Target);
+        _Target->swap(_Value);
+        _Rt_shared_ptr_unlock(_Target);
+        return _Value;
+    }
+
+    template <class _Ty, class _Order>
+    shared_ptr<_Ty>
+    atomic_exchange_explicit(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> _Value,
+        _Order) noexcept
+    {
+        return std::atomic_exchange(_Target, std::move(_Value));
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_strong(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> *_Expected,
+        shared_ptr<_Ty> _Desired) noexcept
+    {
+        shared_ptr<_Ty> _Old;
+        bool _Swapped;
+
+        _Rt_shared_ptr_lock(_Target);
+        _Swapped = _Target->get() == _Expected->get() && !_Target->owner_before(*_Expected) && !_Expected->owner_before(*_Target);
+        if (_Swapped)
+            _Old = std::exchange(*_Target, std::move(_Desired));
+        else
+            _Old = std::exchange(*_Expected, *_Target);
+        _Rt_shared_ptr_unlock(_Target);
+        return _Swapped;
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_weak(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> *_Expected,
+        shared_ptr<_Ty> _Desired) noexcept
+    {
+        return std::atomic_compare_exchange_strong(_Target, _Expected, std::move(_Desired));
+    }
+
+    template <class _Ty, class _Order>
+    bool
+    atomic_compare_exchange_strong_explicit(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> *_Expected,
+        shared_ptr<_Ty> _Desired,
+        _Order,
+        _Order) noexcept
+    {
+        return std::atomic_compare_exchange_strong(_Target, _Expected, std::move(_Desired));
+    }
+
+    template <class _Ty, class _Order>
+    bool
+    atomic_compare_exchange_weak_explicit(
+        shared_ptr<_Ty> *_Target,
+        shared_ptr<_Ty> *_Expected,
+        shared_ptr<_Ty> _Desired,
+        _Order,
+        _Order) noexcept
+    {
+        return std::atomic_compare_exchange_strong(_Target, _Expected, std::move(_Desired));
+    }
+}

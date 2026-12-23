@@ -1,0 +1,2522 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <filesystem>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/throw.h>
+#include <chrono>
+#include <compare>
+#include <cstdint>
+#include <cwchar>
+#include <iosfwd>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace std
+{
+    class locale;
+
+    template <class _Facet>
+    const _Facet &use_facet(const locale &_Loc);
+
+    template <class _Elem, class _Byte, class _State>
+    class codecvt;
+}
+
+namespace std::filesystem
+{
+    class path;
+    class directory_entry;
+
+    /* Text conversions between the native UTF-16 form and the other encodings, in src/filesystem.cpp */
+    void
+    _Rt_fs_append_narrow(
+        wstring &_Out,
+        const char *_Text,
+        size_t _Count);
+
+    void
+    _Rt_fs_append_utf8(
+        wstring &_Out,
+        const char8_t *_Text,
+        size_t _Count);
+
+    void
+    _Rt_fs_append_utf32(
+        wstring &_Out,
+        const char32_t *_Text,
+        size_t _Count);
+
+    std::string
+    _Rt_fs_to_narrow(
+        const wchar_t *_Text,
+        size_t _Count);
+
+    u8string
+    _Rt_fs_to_utf8(
+        const wchar_t *_Text,
+        size_t _Count);
+
+    u32string
+    _Rt_fs_to_utf32(
+        const wchar_t *_Text,
+        size_t _Count);
+
+    template <class _Ty>
+    inline constexpr bool _Rt_fs_encoded_char = is_same_v<_Ty, char> || is_same_v<_Ty, wchar_t> || is_same_v<_Ty, char8_t> ||
+                                                is_same_v<_Ty, char16_t> || is_same_v<_Ty, char32_t>;
+
+    /* Character type of a path source, or void when the type is not one */
+    template <class _Ty, class = void>
+    struct _Rt_fs_iter_char
+    {
+        using type = void;
+    };
+
+    template <class _Ty>
+    struct _Rt_fs_iter_char<_Ty, void_t<typename iterator_traits<_Ty>::value_type>>
+    {
+        using type = conditional_t<_Rt_fs_encoded_char<remove_cv_t<typename iterator_traits<_Ty>::value_type>>,
+                                   remove_cv_t<typename iterator_traits<_Ty>::value_type>, void>;
+    };
+
+    template <class _Ty>
+    struct _Rt_fs_source_char : _Rt_fs_iter_char<_Ty>
+    {
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    struct _Rt_fs_source_char<basic_string<_Elem, _Traits, _Alloc>>
+    {
+        using type = conditional_t<_Rt_fs_encoded_char<_Elem>, _Elem, void>;
+    };
+
+    template <class _Elem, class _Traits>
+    struct _Rt_fs_source_char<basic_string_view<_Elem, _Traits>>
+    {
+        using type = conditional_t<_Rt_fs_encoded_char<_Elem>, _Elem, void>;
+    };
+
+    /* A walkable copy of a source: arrays become pointers to const */
+    template <class _Src>
+    using _Rt_fs_cursor = conditional_t<is_array_v<_Src>, const remove_extent_t<_Src> *, decay_t<_Src>>;
+
+    template <class _Src>
+    concept _Rt_fs_source = !is_same_v<remove_cvref_t<_Src>, path> &&
+                            !is_void_v<typename _Rt_fs_source_char<decay_t<_Src>>::type>;
+
+    template <class _Iter>
+    concept _Rt_fs_input_iter = !is_void_v<typename _Rt_fs_iter_char<_Iter>::type>;
+
+    /* Delays a name until a template argument is known, so incomplete locale types stay unevaluated */
+    template <class _Ty, class>
+    struct _Rt_fs_dependent
+    {
+        using type = _Ty;
+    };
+
+    template <class _Elem>
+    void
+    _Rt_fs_append_text(
+        wstring &_Out,
+        const _Elem *_Text,
+        size_t _Count)
+    {
+        if constexpr (is_same_v<_Elem, wchar_t>)
+            _Out.append(_Text, _Count);
+        else if constexpr (is_same_v<_Elem, char16_t>)
+            _Out.append(reinterpret_cast<const wchar_t *>(_Text), _Count);
+        else if constexpr (is_same_v<_Elem, char>)
+            _Rt_fs_append_narrow(_Out, _Text, _Count);
+        else if constexpr (is_same_v<_Elem, char8_t>)
+            _Rt_fs_append_utf8(_Out, _Text, _Count);
+        else
+            _Rt_fs_append_utf32(_Out, _Text, _Count);
+    }
+
+    template <class _Iter>
+    void
+    _Rt_fs_append_range(
+        wstring &_Out,
+        _Iter _First,
+        _Iter _Last)
+    {
+        using _Elem = typename _Rt_fs_iter_char<_Iter>::type;
+
+        if constexpr (is_pointer_v<_Iter>)
+        {
+            _Rt_fs_append_text(_Out, _First, static_cast<size_t>(_Last - _First));
+        }
+        else
+        {
+            basic_string<_Elem> _Copy;
+            for (; _First != _Last; ++_First)
+                _Copy.push_back(*_First);
+            _Rt_fs_append_text(_Out, _Copy.data(), _Copy.size());
+        }
+    }
+
+    template <class _Src>
+    void
+    _Rt_fs_append_source(
+        wstring &_Out,
+        const _Src &_Source)
+    {
+        using _Decayed = decay_t<_Src>;
+        using _Elem = typename _Rt_fs_source_char<_Decayed>::type;
+
+        if constexpr (requires(const _Src &_Probe) { _Probe.data(); _Probe.size(); })
+        {
+            _Rt_fs_append_text(_Out, _Source.data(), _Source.size());
+        }
+        else if constexpr (is_pointer_v<_Decayed>)
+        {
+            const _Elem *_Text = _Source;
+            size_t _Count = 0;
+            while (_Text[_Count] != _Elem())
+                ++_Count;
+            _Rt_fs_append_text(_Out, _Text, _Count);
+        }
+        else
+        {
+            basic_string<_Elem> _Copy;
+            for (_Decayed _Where = _Source; *_Where != _Elem(); ++_Where)
+                _Copy.push_back(*_Where);
+            _Rt_fs_append_text(_Out, _Copy.data(), _Copy.size());
+        }
+    }
+
+    /* Narrow text decoded with the codecvt<wchar_t, char, mbstate_t> facet of a locale */
+    template <class _Facet>
+    void
+    _Rt_fs_append_with_facet(
+        wstring &_Out,
+        const _Facet &_Cvt,
+        const char *_First,
+        const char *_Last)
+    {
+        mbstate_t _State{};
+        wchar_t _Buffer[64];
+
+        while (_First != _Last)
+        {
+            const char *_Next = _First;
+            wchar_t *_Written = _Buffer;
+            const auto _Result = _Cvt.in(_State, _First, _Last, _Next, _Buffer, _Buffer + 64, _Written);
+
+            if (_Result == _Facet::noconv)
+            {
+                for (; _First != _Last; ++_First)
+                    _Out.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*_First)));
+                return;
+            }
+            if (_Result == _Facet::error || (_Next == _First && _Written == _Buffer))
+                _Rt_throw_system_error(static_cast<int>(errc::illegal_byte_sequence), "path conversion");
+
+            _Out.append(_Buffer, static_cast<size_t>(_Written - _Buffer));
+            _First = _Next;
+        }
+    }
+
+    _RTCPP_NODISCARD constexpr bool
+    _Rt_fs_is_separator(
+        wchar_t _Char) noexcept
+    {
+        return _Char == L'\\' || _Char == L'/';
+    }
+
+    /* Length of the root-name: a drive "X:", a UNC "\\server" or a "\\?\" style device prefix */
+    _RTCPP_NODISCARD constexpr size_t
+    _Rt_fs_root_name_length(
+        const wchar_t *_Text,
+        size_t _Size) noexcept
+    {
+        const auto _Is_letter = [](wchar_t _Char) { return (_Char >= L'a' && _Char <= L'z') || (_Char >= L'A' && _Char <= L'Z'); };
+        const auto _Name_end = [&](size_t _Where) {
+            while (_Where < _Size && !_Rt_fs_is_separator(_Text[_Where]))
+                ++_Where;
+            return _Where;
+        };
+
+        if (_Size >= 2 && _Text[1] == L':' && _Is_letter(_Text[0]))
+            return 2;
+        if (_Size < 2 || !_Rt_fs_is_separator(_Text[0]))
+            return 0;
+
+        const bool _Device = _Size >= 4 && _Rt_fs_is_separator(_Text[3]) &&
+                             ((_Rt_fs_is_separator(_Text[1]) && (_Text[2] == L'?' || _Text[2] == L'.')) ||
+                              (_Text[1] == L'?' && _Text[2] == L'?'));
+        if (_Device)
+        {
+            if (_Size >= 6 && _Text[5] == L':' && _Is_letter(_Text[4]))
+                return 6;
+            if (_Size >= 8 && (_Text[4] == L'U' || _Text[4] == L'u') && (_Text[5] == L'N' || _Text[5] == L'n') &&
+                (_Text[6] == L'C' || _Text[6] == L'c') && _Rt_fs_is_separator(_Text[7]))
+            {
+                return _Name_end(8);
+            }
+            return _Name_end(4);
+        }
+
+        if (_Rt_fs_is_separator(_Text[1]) && _Size >= 3 && !_Rt_fs_is_separator(_Text[2]))
+            return _Name_end(2);
+        return 0;
+    }
+
+    /* Steps through the filenames of a relative part; a separator at the end yields one empty element */
+    struct _Rt_fs_walker
+    {
+        constexpr _Rt_fs_walker(
+            const wchar_t *_New_text,
+            size_t _New_size,
+            size_t _Root_end) noexcept : _Text(_New_text), _Size(_New_size), _Where(_Root_end)
+        {
+            while (_Where < _Size && _Rt_fs_is_separator(_Text[_Where]))
+                ++_Where;
+            _Done = _Where >= _Size;
+        }
+
+        constexpr bool
+        _Rt_next(
+            size_t &_Start,
+            size_t &_Length) noexcept
+        {
+            if (_Done)
+                return false;
+
+            _Start = _Where;
+            if (_Where == _Size)
+            {
+                _Length = 0;
+                _Done = true;
+                return true;
+            }
+
+            size_t _End = _Where;
+            while (_End < _Size && !_Rt_fs_is_separator(_Text[_End]))
+                ++_End;
+            _Length = _End - _Where;
+
+            _Where = _End;
+            while (_Where < _Size && _Rt_fs_is_separator(_Text[_Where]))
+                ++_Where;
+            if (_End == _Size)
+                _Done = true;
+            return true;
+        }
+
+        const wchar_t *_Text;
+        size_t _Size;
+        size_t _Where;
+        bool _Done = false;
+    };
+
+    class path
+    {
+    public:
+        using value_type = wchar_t;
+        using string_type = basic_string<value_type>;
+        static constexpr value_type preferred_separator = L'\\';
+
+        enum format
+        {
+            native_format,
+            generic_format,
+            auto_format
+        };
+
+        class iterator;
+        using const_iterator = iterator;
+
+        path() noexcept = default;
+        path(const path &) = default;
+        path(path &&) noexcept = default;
+        ~path() = default;
+
+        path(
+            string_type &&_Source,
+            format = auto_format) : _Text(std::move(_Source))
+        {
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path(
+            const _Src &_Source,
+            format = auto_format)
+        {
+            _Rt_fs_append_source(_Text, _Source);
+        }
+
+        template <class _Iter>
+            requires _Rt_fs_input_iter<_Iter>
+        path(
+            _Iter _First,
+            _Iter _Last,
+            format = auto_format)
+        {
+            _Rt_fs_append_range(_Text, _First, _Last);
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path(
+            const _Src &_Source,
+            const locale &_Loc,
+            format = auto_format)
+        {
+            using _Elem = typename _Rt_fs_source_char<decay_t<_Src>>::type;
+
+            if constexpr (is_same_v<_Elem, char>)
+            {
+                std::string _Narrow;
+                _Rt_fs_collect_narrow(_Narrow, _Source);
+                _Rt_fs_append_with_facet(_Text, use_facet<codecvt<typename _Rt_fs_dependent<wchar_t, _Src>::type, char, mbstate_t>>(_Loc),
+                                         _Narrow.data(), _Narrow.data() + _Narrow.size());
+            }
+            else
+            {
+                _Rt_fs_append_source(_Text, _Source);
+            }
+        }
+
+        template <class _Iter>
+            requires _Rt_fs_input_iter<_Iter>
+        path(
+            _Iter _First,
+            _Iter _Last,
+            const locale &_Loc,
+            format = auto_format)
+        {
+            using _Elem = typename _Rt_fs_iter_char<_Iter>::type;
+
+            if constexpr (is_same_v<_Elem, char>)
+            {
+                std::string _Narrow;
+                for (; _First != _Last; ++_First)
+                    _Narrow.push_back(*_First);
+                _Rt_fs_append_with_facet(_Text, use_facet<codecvt<typename _Rt_fs_dependent<wchar_t, _Iter>::type, char, mbstate_t>>(_Loc),
+                                         _Narrow.data(), _Narrow.data() + _Narrow.size());
+            }
+            else
+            {
+                _Rt_fs_append_range(_Text, _First, _Last);
+            }
+        }
+
+        path &operator=(const path &) = default;
+        path &operator=(path &&) noexcept = default;
+
+        path &
+        operator=(
+            string_type &&_Source)
+        {
+            _Text = std::move(_Source);
+            return *this;
+        }
+
+        path &
+        assign(
+            string_type &&_Source)
+        {
+            _Text = std::move(_Source);
+            return *this;
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path &
+        operator=(
+            const _Src &_Source)
+        {
+            return assign(_Source);
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path &
+        assign(
+            const _Src &_Source)
+        {
+            string_type _Converted;
+            _Rt_fs_append_source(_Converted, _Source);
+            _Text = std::move(_Converted);
+            return *this;
+        }
+
+        template <class _Iter>
+            requires _Rt_fs_input_iter<_Iter>
+        path &
+        assign(
+            _Iter _First,
+            _Iter _Last)
+        {
+            string_type _Converted;
+            _Rt_fs_append_range(_Converted, _First, _Last);
+            _Text = std::move(_Converted);
+            return *this;
+        }
+
+        path &
+        operator/=(
+            const path &_Other)
+        {
+            _Rt_append(_Other._Text.data(), _Other._Text.size());
+            return *this;
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path &
+        operator/=(
+            const _Src &_Source)
+        {
+            return *this /= path(_Source);
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path &
+        append(
+            const _Src &_Source)
+        {
+            return *this /= path(_Source);
+        }
+
+        template <class _Iter>
+            requires _Rt_fs_input_iter<_Iter>
+        path &
+        append(
+            _Iter _First,
+            _Iter _Last)
+        {
+            return *this /= path(_First, _Last);
+        }
+
+        path &
+        operator+=(
+            const path &_Other)
+        {
+            _Text += _Other._Text;
+            return *this;
+        }
+
+        path &
+        operator+=(
+            const string_type &_Other)
+        {
+            _Text += _Other;
+            return *this;
+        }
+
+        path &
+        operator+=(
+            basic_string_view<value_type> _Other)
+        {
+            _Text += _Other;
+            return *this;
+        }
+
+        path &
+        operator+=(
+            const value_type *_Other)
+        {
+            _Text += _Other;
+            return *this;
+        }
+
+        path &
+        operator+=(
+            value_type _Char)
+        {
+            _Text += _Char;
+            return *this;
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path &
+        operator+=(
+            const _Src &_Source)
+        {
+            _Rt_fs_append_source(_Text, _Source);
+            return *this;
+        }
+
+        template <class _Elem>
+            requires _Rt_fs_encoded_char<_Elem>
+        path &
+        operator+=(
+            _Elem _Char)
+        {
+            _Rt_fs_append_text(_Text, &_Char, 1);
+            return *this;
+        }
+
+        template <class _Src>
+            requires _Rt_fs_source<_Src>
+        path &
+        concat(
+            const _Src &_Source)
+        {
+            _Rt_fs_append_source(_Text, _Source);
+            return *this;
+        }
+
+        template <class _Iter>
+            requires _Rt_fs_input_iter<_Iter>
+        path &
+        concat(
+            _Iter _First,
+            _Iter _Last)
+        {
+            _Rt_fs_append_range(_Text, _First, _Last);
+            return *this;
+        }
+
+        void clear() noexcept { _Text.clear(); }
+
+        path &
+        make_preferred() noexcept
+        {
+            for (wchar_t &_Char : _Text)
+            {
+                if (_Char == L'/')
+                    _Char = L'\\';
+            }
+            return *this;
+        }
+
+        path &
+        remove_filename() noexcept
+        {
+            _Text.erase(_Rt_filename_start());
+            return *this;
+        }
+
+        path &
+        replace_filename(
+            const path &_Replacement)
+        {
+            remove_filename();
+            return *this /= _Replacement;
+        }
+
+        path &
+        replace_extension(
+            const path &_Replacement = path())
+        {
+            const size_t _Start = _Rt_filename_start();
+            const size_t _Dot = _Rt_extension_offset(_Start);
+
+            _Text.erase(_Dot);
+            if (!_Replacement._Text.empty() && _Replacement._Text[0] != L'.')
+                _Text += L'.';
+            _Text += _Replacement._Text;
+            return *this;
+        }
+
+        void
+        swap(
+            path &_Other) noexcept
+        {
+            _Text.swap(_Other._Text);
+        }
+
+        _RTCPP_NODISCARD const string_type &native() const noexcept { return _Text; }
+        _RTCPP_NODISCARD const value_type *c_str() const noexcept { return _Text.c_str(); }
+        operator string_type() const { return _Text; }
+
+        template <class _Elem, class _Traits = char_traits<_Elem>, class _Alloc = allocator<_Elem>>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc>
+        string(
+            const _Alloc &_Al = _Alloc()) const
+        {
+            return _Rt_convert<_Elem, _Traits, _Alloc>(_Text, _Al);
+        }
+
+        _RTCPP_NODISCARD std::string string() const { return _Rt_fs_to_narrow(_Text.data(), _Text.size()); }
+        _RTCPP_NODISCARD std::wstring wstring() const { return _Text; }
+        _RTCPP_NODISCARD std::u8string u8string() const { return _Rt_fs_to_utf8(_Text.data(), _Text.size()); }
+        _RTCPP_NODISCARD std::u16string u16string() const { return std::u16string(reinterpret_cast<const char16_t *>(_Text.data()), _Text.size()); }
+        _RTCPP_NODISCARD std::u32string u32string() const { return _Rt_fs_to_utf32(_Text.data(), _Text.size()); }
+
+        template <class _Elem, class _Traits = char_traits<_Elem>, class _Alloc = allocator<_Elem>>
+        _RTCPP_NODISCARD basic_string<_Elem, _Traits, _Alloc>
+        generic_string(
+            const _Alloc &_Al = _Alloc()) const
+        {
+            return _Rt_convert<_Elem, _Traits, _Alloc>(_Rt_generic(), _Al);
+        }
+
+        _RTCPP_NODISCARD std::string
+        generic_string() const
+        {
+            const string_type _Generic = _Rt_generic();
+            return _Rt_fs_to_narrow(_Generic.data(), _Generic.size());
+        }
+
+        _RTCPP_NODISCARD std::wstring generic_wstring() const { return _Rt_generic(); }
+
+        _RTCPP_NODISCARD std::u8string
+        generic_u8string() const
+        {
+            const string_type _Generic = _Rt_generic();
+            return _Rt_fs_to_utf8(_Generic.data(), _Generic.size());
+        }
+
+        _RTCPP_NODISCARD std::u16string
+        generic_u16string() const
+        {
+            const string_type _Generic = _Rt_generic();
+            return std::u16string(reinterpret_cast<const char16_t *>(_Generic.data()), _Generic.size());
+        }
+
+        _RTCPP_NODISCARD std::u32string
+        generic_u32string() const
+        {
+            const string_type _Generic = _Rt_generic();
+            return _Rt_fs_to_utf32(_Generic.data(), _Generic.size());
+        }
+
+        _RTCPP_NODISCARD int
+        compare(
+            const path &_Other) const noexcept
+        {
+            return _Rt_compare(_Other._Text.data(), _Other._Text.size());
+        }
+
+        _RTCPP_NODISCARD int
+        compare(
+            const string_type &_Other) const
+        {
+            return _Rt_compare(_Other.data(), _Other.size());
+        }
+
+        _RTCPP_NODISCARD int
+        compare(
+            basic_string_view<value_type> _Other) const
+        {
+            return _Rt_compare(_Other.data(), _Other.size());
+        }
+
+        _RTCPP_NODISCARD int
+        compare(
+            const value_type *_Other) const
+        {
+            return _Rt_compare(_Other, char_traits<wchar_t>::length(_Other));
+        }
+
+        _RTCPP_NODISCARD path root_name() const { return path(_Text.substr(0, _Rt_root_name_end())); }
+
+        _RTCPP_NODISCARD path
+        root_directory() const
+        {
+            const size_t _End = _Rt_root_name_end();
+
+            if (_End < _Text.size() && _Rt_fs_is_separator(_Text[_End]))
+                return path(_Text.substr(_End, 1));
+            return path();
+        }
+
+        _RTCPP_NODISCARD path
+        root_path() const
+        {
+            const size_t _End = _Rt_root_name_end();
+
+            if (_End < _Text.size() && _Rt_fs_is_separator(_Text[_End]))
+                return path(_Text.substr(0, _End + 1));
+            return path(_Text.substr(0, _End));
+        }
+
+        _RTCPP_NODISCARD path relative_path() const { return path(_Text.substr(_Rt_relative_start())); }
+
+        _RTCPP_NODISCARD path
+        parent_path() const
+        {
+            const size_t _Relative = _Rt_relative_start();
+
+            if (_Relative == _Text.size())
+                return *this;
+
+            size_t _End = _Rt_filename_start();
+            while (_End > _Relative && _Rt_fs_is_separator(_Text[_End - 1]))
+                --_End;
+            return path(_Text.substr(0, _End));
+        }
+
+        _RTCPP_NODISCARD path filename() const { return path(_Text.substr(_Rt_filename_start())); }
+
+        _RTCPP_NODISCARD path
+        stem() const
+        {
+            const size_t _Start = _Rt_filename_start();
+            return path(_Text.substr(_Start, _Rt_extension_offset(_Start) - _Start));
+        }
+
+        _RTCPP_NODISCARD path extension() const { return path(_Text.substr(_Rt_extension_offset(_Rt_filename_start()))); }
+
+        _RTCPP_NODISCARD bool empty() const noexcept { return _Text.empty(); }
+        _RTCPP_NODISCARD bool has_root_name() const { return _Rt_root_name_end() != 0; }
+
+        _RTCPP_NODISCARD bool
+        has_root_directory() const
+        {
+            const size_t _End = _Rt_root_name_end();
+            return _End < _Text.size() && _Rt_fs_is_separator(_Text[_End]);
+        }
+
+        _RTCPP_NODISCARD bool has_root_path() const { return has_root_name() || has_root_directory(); }
+        _RTCPP_NODISCARD bool has_relative_path() const { return _Rt_relative_start() != _Text.size(); }
+        _RTCPP_NODISCARD bool has_parent_path() const { return !parent_path().empty(); }
+        _RTCPP_NODISCARD bool has_filename() const { return _Rt_filename_start() != _Text.size(); }
+        _RTCPP_NODISCARD bool has_stem() const { return !stem().empty(); }
+        _RTCPP_NODISCARD bool has_extension() const { return !extension().empty(); }
+        _RTCPP_NODISCARD bool is_absolute() const { return has_root_name() && has_root_directory(); }
+        _RTCPP_NODISCARD bool is_relative() const { return !is_absolute(); }
+
+        _RTCPP_NODISCARD path lexically_normal() const;
+        _RTCPP_NODISCARD path lexically_relative(const path &_Base) const;
+
+        _RTCPP_NODISCARD path
+        lexically_proximate(
+            const path &_Base) const
+        {
+            path _Result = lexically_relative(_Base);
+            return _Result.empty() ? *this : _Result;
+        }
+
+        _RTCPP_NODISCARD iterator begin() const;
+        _RTCPP_NODISCARD iterator end() const;
+
+        friend void
+        swap(
+            path &_Left,
+            path &_Right) noexcept
+        {
+            _Left.swap(_Right);
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const path &_Left,
+            const path &_Right) noexcept
+        {
+            return _Left.compare(_Right) == 0;
+        }
+
+        _RTCPP_NODISCARD friend strong_ordering
+        operator<=>(
+            const path &_Left,
+            const path &_Right) noexcept
+        {
+            return _Left.compare(_Right) <=> 0;
+        }
+
+        _RTCPP_NODISCARD friend path
+        operator/(
+            const path &_Left,
+            const path &_Right)
+        {
+            path _Result(_Left);
+            _Result /= _Right;
+            return _Result;
+        }
+
+        /* Writes the path quoted the way std::quoted does, with '"' as delimiter and '\\' as escape */
+        template <class _Elem, class _Traits>
+        friend basic_ostream<_Elem, _Traits> &
+        operator<<(
+            basic_ostream<_Elem, _Traits> &_Stream,
+            const path &_Path)
+        {
+            const basic_string<_Elem, _Traits> _Plain = _Path.string<_Elem, _Traits>();
+            basic_string<_Elem, _Traits> _Quoted;
+
+            _Quoted.push_back(static_cast<_Elem>('"'));
+            for (const _Elem _Char : _Plain)
+            {
+                if (_Char == static_cast<_Elem>('"') || _Char == static_cast<_Elem>('\\'))
+                    _Quoted.push_back(static_cast<_Elem>('\\'));
+                _Quoted.push_back(_Char);
+            }
+            _Quoted.push_back(static_cast<_Elem>('"'));
+            return _Stream << _Quoted;
+        }
+
+        template <class _Elem, class _Traits>
+        friend basic_istream<_Elem, _Traits> &
+        operator>>(
+            basic_istream<_Elem, _Traits> &_Stream,
+            path &_Path)
+        {
+            basic_string<_Elem, _Traits> _Read;
+            _Elem _Char;
+
+            if (!(_Stream >> _Char))
+                return _Stream;
+
+            if (_Char != static_cast<_Elem>('"'))
+            {
+                _Stream.unget();
+                _Stream >> _Read;
+            }
+            else
+            {
+                for (;;)
+                {
+                    if (!_Stream.get(_Char))
+                        break;
+                    if (_Char == static_cast<_Elem>('"'))
+                        break;
+                    if (_Char == static_cast<_Elem>('\\') && !_Stream.get(_Char))
+                        break;
+                    _Read.push_back(_Char);
+                }
+            }
+
+            _Path = path(_Read);
+            return _Stream;
+        }
+
+    private:
+        friend class iterator;
+
+        template <class _Src>
+        static void
+        _Rt_fs_collect_narrow(
+            std::string &_Out,
+            const _Src &_Source)
+        {
+            if constexpr (requires(const _Src &_Probe) { _Probe.data(); _Probe.size(); })
+            {
+                _Out.assign(_Source.data(), _Source.size());
+            }
+            else
+            {
+                for (_Rt_fs_cursor<_Src> _Where = _Source; *_Where != '\0'; ++_Where)
+                    _Out.push_back(*_Where);
+            }
+        }
+
+        template <class _Elem, class _Traits, class _Alloc>
+        static basic_string<_Elem, _Traits, _Alloc>
+        _Rt_convert(
+            const string_type &_Source,
+            const _Alloc &_Al)
+        {
+            if constexpr (is_same_v<_Elem, wchar_t>)
+            {
+                return basic_string<_Elem, _Traits, _Alloc>(_Source.data(), _Source.size(), _Al);
+            }
+            else if constexpr (is_same_v<_Elem, char16_t>)
+            {
+                return basic_string<_Elem, _Traits, _Alloc>(reinterpret_cast<const char16_t *>(_Source.data()), _Source.size(), _Al);
+            }
+            else if constexpr (is_same_v<_Elem, char>)
+            {
+                const std::string _Converted = _Rt_fs_to_narrow(_Source.data(), _Source.size());
+                return basic_string<_Elem, _Traits, _Alloc>(_Converted.data(), _Converted.size(), _Al);
+            }
+            else if constexpr (is_same_v<_Elem, char8_t>)
+            {
+                const std::u8string _Converted = _Rt_fs_to_utf8(_Source.data(), _Source.size());
+                return basic_string<_Elem, _Traits, _Alloc>(_Converted.data(), _Converted.size(), _Al);
+            }
+            else
+            {
+                static_assert(is_same_v<_Elem, char32_t>, "path converts only to encoded character types");
+                const std::u32string _Converted = _Rt_fs_to_utf32(_Source.data(), _Source.size());
+                return basic_string<_Elem, _Traits, _Alloc>(_Converted.data(), _Converted.size(), _Al);
+            }
+        }
+
+        _RTCPP_NODISCARD string_type
+        _Rt_generic() const
+        {
+            string_type _Generic = _Text;
+            for (wchar_t &_Char : _Generic)
+            {
+                if (_Char == L'\\')
+                    _Char = L'/';
+            }
+            return _Generic;
+        }
+
+        _RTCPP_NODISCARD size_t _Rt_root_name_end() const noexcept { return _Rt_fs_root_name_length(_Text.data(), _Text.size()); }
+
+        _RTCPP_NODISCARD size_t
+        _Rt_relative_start() const noexcept
+        {
+            size_t _Where = _Rt_root_name_end();
+            while (_Where < _Text.size() && _Rt_fs_is_separator(_Text[_Where]))
+                ++_Where;
+            return _Where;
+        }
+
+        /* Start of the filename; the size when the path ends in a separator or has no relative part */
+        _RTCPP_NODISCARD size_t
+        _Rt_filename_start() const noexcept
+        {
+            const size_t _Relative = _Rt_relative_start();
+            size_t _Where = _Text.size();
+
+            while (_Where > _Relative && !_Rt_fs_is_separator(_Text[_Where - 1]))
+                --_Where;
+            return _Where;
+        }
+
+        _RTCPP_NODISCARD size_t
+        _Rt_extension_offset(
+            size_t _Start) const noexcept
+        {
+            const size_t _Length = _Text.size() - _Start;
+            const wchar_t *_Name = _Text.data() + _Start;
+
+            if ((_Length == 1 && _Name[0] == L'.') || (_Length == 2 && _Name[0] == L'.' && _Name[1] == L'.'))
+                return _Text.size();
+
+            for (size_t _Where = _Length; _Where > 1; --_Where)
+            {
+                if (_Name[_Where - 1] == L'.')
+                    return _Start + _Where - 1;
+            }
+            return _Text.size();
+        }
+
+        void
+        _Rt_append(
+            const wchar_t *_Other,
+            size_t _Other_size)
+        {
+            const size_t _Other_root = _Rt_fs_root_name_length(_Other, _Other_size);
+            const bool _Other_root_dir = _Other_root < _Other_size && _Rt_fs_is_separator(_Other[_Other_root]);
+            const size_t _Root = _Rt_root_name_end();
+
+            if ((_Other_root != 0 && _Other_root_dir) ||
+                (_Other_root != 0 && _Rt_root_compare(_Other, _Other_root, _Text.data(), _Root) != 0))
+            {
+                _Text.assign(_Other, _Other_size);
+                return;
+            }
+
+            if (_Other_root_dir)
+            {
+                _Text.erase(_Root);
+            }
+            else if (has_filename() || (_Root != 0 && _Root == _Text.size() && _Rt_root_name_is_absolute()))
+            {
+                _Text += preferred_separator;
+            }
+            _Text.append(_Other + _Other_root, _Other_size - _Other_root);
+        }
+
+        /* A UNC or device root-name alone already names an absolute location */
+        _RTCPP_NODISCARD bool
+        _Rt_root_name_is_absolute() const noexcept
+        {
+            return _Text.size() >= 2 && _Rt_fs_is_separator(_Text[0]) && (_Rt_fs_is_separator(_Text[1]) || _Text[1] == L'?');
+        }
+
+        _RTCPP_NODISCARD static int
+        _Rt_root_compare(
+            const wchar_t *_Left,
+            size_t _Left_size,
+            const wchar_t *_Right,
+            size_t _Right_size) noexcept
+        {
+            const size_t _Common = _Left_size < _Right_size ? _Left_size : _Right_size;
+
+            for (size_t _Index = 0; _Index < _Common; ++_Index)
+            {
+                const wchar_t _A = _Rt_fs_is_separator(_Left[_Index]) ? L'\\' : _Left[_Index];
+                const wchar_t _B = _Rt_fs_is_separator(_Right[_Index]) ? L'\\' : _Right[_Index];
+
+                if (_A != _B)
+                    return _A < _B ? -1 : 1;
+            }
+            return _Left_size == _Right_size ? 0 : (_Left_size < _Right_size ? -1 : 1);
+        }
+
+        _RTCPP_NODISCARD int
+        _Rt_compare(
+            const wchar_t *_Other,
+            size_t _Other_size) const noexcept
+        {
+            const wchar_t *const _Mine = _Text.data();
+            const size_t _Mine_size = _Text.size();
+            const size_t _Mine_root = _Rt_root_name_end();
+            const size_t _Other_root = _Rt_fs_root_name_length(_Other, _Other_size);
+
+            if (const int _Result = _Rt_root_compare(_Mine, _Mine_root, _Other, _Other_root); _Result != 0)
+                return _Result;
+
+            const bool _Mine_dir = _Mine_root < _Mine_size && _Rt_fs_is_separator(_Mine[_Mine_root]);
+            const bool _Other_dir = _Other_root < _Other_size && _Rt_fs_is_separator(_Other[_Other_root]);
+            if (_Mine_dir != _Other_dir)
+                return _Mine_dir ? 1 : -1;
+
+            _Rt_fs_walker _Left(_Mine, _Mine_size, _Mine_root);
+            _Rt_fs_walker _Right(_Other, _Other_size, _Other_root);
+            for (;;)
+            {
+                size_t _Left_start, _Left_length, _Right_start, _Right_length;
+                const bool _Left_more = _Left._Rt_next(_Left_start, _Left_length);
+                const bool _Right_more = _Right._Rt_next(_Right_start, _Right_length);
+
+                if (!_Left_more || !_Right_more)
+                    return _Left_more == _Right_more ? 0 : (_Left_more ? 1 : -1);
+
+                const int _Result = _Rt_text_compare<char_traits<wchar_t>>(_Mine + _Left_start, _Left_length, _Other + _Right_start,
+                                                                          _Right_length);
+                if (_Result != 0)
+                    return _Result;
+            }
+        }
+
+        string_type _Text;
+    };
+
+    class path::iterator
+    {
+    public:
+        using iterator_category = bidirectional_iterator_tag;
+        using value_type = path;
+        using difference_type = ptrdiff_t;
+        using pointer = const path *;
+        using reference = const path &;
+
+        iterator() noexcept = default;
+
+        _RTCPP_NODISCARD reference operator*() const noexcept { return _Element; }
+        _RTCPP_NODISCARD pointer operator->() const noexcept { return &_Element; }
+
+        iterator &
+        operator++()
+        {
+            _Rt_next();
+            return *this;
+        }
+
+        iterator
+        operator++(int)
+        {
+            iterator _Old = *this;
+            _Rt_next();
+            return _Old;
+        }
+
+        iterator &
+        operator--()
+        {
+            _Rt_previous();
+            return *this;
+        }
+
+        iterator
+        operator--(int)
+        {
+            iterator _Old = *this;
+            _Rt_previous();
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const iterator &_Left,
+            const iterator &_Right) noexcept
+        {
+            return _Left._Owner == _Right._Owner && _Left._Kind == _Right._Kind && _Left._Pos == _Right._Pos;
+        }
+
+    private:
+        friend class path;
+
+        enum _Rt_kind : unsigned char
+        {
+            _Rt_root_name_kind,
+            _Rt_root_dir_kind,
+            _Rt_filename_kind,
+            _Rt_end_kind
+        };
+
+        void
+        _Rt_set(
+            _Rt_kind _New_kind,
+            size_t _New_pos,
+            size_t _New_len)
+        {
+            _Kind = _New_kind;
+            _Pos = _New_pos;
+            _Len = _New_len;
+            if (_New_kind == _Rt_end_kind)
+                _Element.clear();
+            else
+                _Element = path(_Owner->_Text.substr(_New_pos, _New_len));
+        }
+
+        void
+        _Rt_first_filename(
+            size_t _From)
+        {
+            const string_type &_Text = _Owner->_Text;
+
+            if (_From >= _Text.size())
+            {
+                _Rt_set(_Rt_end_kind, _Text.size(), 0);
+                return;
+            }
+
+            size_t _End = _From;
+            while (_End < _Text.size() && !_Rt_fs_is_separator(_Text[_End]))
+                ++_End;
+            _Rt_set(_Rt_filename_kind, _From, _End - _From);
+        }
+
+        void
+        _Rt_begin()
+        {
+            const string_type &_Text = _Owner->_Text;
+            const size_t _Root = _Owner->_Rt_root_name_end();
+
+            if (_Root != 0)
+                _Rt_set(_Rt_root_name_kind, 0, _Root);
+            else if (!_Text.empty() && _Rt_fs_is_separator(_Text[0]))
+                _Rt_set(_Rt_root_dir_kind, 0, 1);
+            else
+                _Rt_first_filename(0);
+        }
+
+        void
+        _Rt_next()
+        {
+            const string_type &_Text = _Owner->_Text;
+            const size_t _Size = _Text.size();
+
+            if (_Kind == _Rt_root_name_kind)
+            {
+                if (_Pos + _Len < _Size && _Rt_fs_is_separator(_Text[_Pos + _Len]))
+                    _Rt_set(_Rt_root_dir_kind, _Pos + _Len, 1);
+                else
+                    _Rt_first_filename(_Pos + _Len);
+                return;
+            }
+
+            if (_Kind == _Rt_root_dir_kind)
+            {
+                _Rt_first_filename(_Owner->_Rt_relative_start());
+                return;
+            }
+
+            size_t _Where = _Pos + _Len;
+            if (_Where >= _Size)
+            {
+                _Rt_set(_Rt_end_kind, _Size, 0);
+                return;
+            }
+
+            while (_Where < _Size && _Rt_fs_is_separator(_Text[_Where]))
+                ++_Where;
+
+            /* A separator that ends the path gives one last empty element */
+            if (_Where == _Size)
+                _Rt_set(_Rt_filename_kind, _Size, 0);
+            else
+                _Rt_first_filename(_Where);
+        }
+
+        void
+        _Rt_previous()
+        {
+            const string_type &_Text = _Owner->_Text;
+            const size_t _Size = _Text.size();
+            const size_t _Root = _Owner->_Rt_root_name_end();
+            const size_t _Relative = _Owner->_Rt_relative_start();
+            const bool _Has_root_dir = _Root < _Size && _Rt_fs_is_separator(_Text[_Root]);
+
+            if (_Kind == _Rt_root_dir_kind)
+            {
+                _Rt_set(_Rt_root_name_kind, 0, _Root);
+                return;
+            }
+
+            if (_Kind == _Rt_end_kind && _Size > _Relative && _Rt_fs_is_separator(_Text[_Size - 1]))
+            {
+                _Rt_set(_Rt_filename_kind, _Size, 0);
+                return;
+            }
+
+            size_t _End = _Kind == _Rt_end_kind ? _Size : _Pos;
+            if (_End <= _Relative)
+            {
+                if (_Has_root_dir)
+                    _Rt_set(_Rt_root_dir_kind, _Root, 1);
+                else
+                    _Rt_set(_Rt_root_name_kind, 0, _Root);
+                return;
+            }
+
+            while (_End > _Relative && _Rt_fs_is_separator(_Text[_End - 1]))
+                --_End;
+            size_t _Start = _End;
+            while (_Start > _Relative && !_Rt_fs_is_separator(_Text[_Start - 1]))
+                --_Start;
+            _Rt_set(_Rt_filename_kind, _Start, _End - _Start);
+        }
+
+        const path *_Owner = nullptr;
+        path _Element;
+        size_t _Pos = 0;
+        size_t _Len = 0;
+        _Rt_kind _Kind = _Rt_end_kind;
+    };
+
+    inline path::iterator
+    path::begin() const
+    {
+        iterator _Result;
+        _Result._Owner = this;
+        _Result._Rt_begin();
+        return _Result;
+    }
+
+    inline path::iterator
+    path::end() const
+    {
+        iterator _Result;
+        _Result._Owner = this;
+        _Result._Kind = iterator::_Rt_end_kind;
+        _Result._Pos = _Text.size();
+        return _Result;
+    }
+
+    inline path
+    path::lexically_normal() const
+    {
+        if (_Text.empty())
+            return path();
+
+        const size_t _Root = _Rt_root_name_end();
+        const size_t _Relative = _Rt_relative_start();
+        const bool _Has_root_dir = _Root < _Text.size() && _Rt_fs_is_separator(_Text[_Root]);
+        vector<basic_string_view<wchar_t>> _Names;
+        bool _Trailing = false;
+
+        size_t _Where = _Relative;
+        while (_Where < _Text.size())
+        {
+            size_t _End = _Where;
+            while (_End < _Text.size() && !_Rt_fs_is_separator(_Text[_End]))
+                ++_End;
+
+            const basic_string_view<wchar_t> _Name(_Text.data() + _Where, _End - _Where);
+            _Where = _End;
+            while (_Where < _Text.size() && _Rt_fs_is_separator(_Text[_Where]))
+                ++_Where;
+            const bool _Followed = _End < _Text.size();
+
+            if (_Name == L".")
+            {
+                _Trailing = true;
+            }
+            else if (_Name == L"..")
+            {
+                if (!_Names.empty() && _Names.back() != L"..")
+                {
+                    _Names.pop_back();
+                    _Trailing = true;
+                }
+                else if (_Names.empty() && _Has_root_dir)
+                {
+                    _Trailing = false;
+                }
+                else
+                {
+                    _Names.push_back(_Name);
+                    _Trailing = false;
+                }
+            }
+            else
+            {
+                _Names.push_back(_Name);
+                _Trailing = _Followed;
+            }
+        }
+
+        if (!_Names.empty() && _Names.back() == L"..")
+            _Trailing = false;
+
+        string_type _Result(_Text.data(), _Root);
+        for (wchar_t &_Char : _Result)
+        {
+            if (_Char == L'/')
+                _Char = L'\\';
+        }
+        if (_Has_root_dir)
+            _Result += L'\\';
+
+        for (size_t _Index = 0; _Index < _Names.size(); ++_Index)
+        {
+            if (_Index != 0)
+                _Result += L'\\';
+            _Result += _Names[_Index];
+        }
+        if (_Trailing && !_Names.empty())
+            _Result += L'\\';
+        if (_Result.empty())
+            _Result = L".";
+        return path(std::move(_Result));
+    }
+
+    inline path
+    path::lexically_relative(
+        const path &_Base) const
+    {
+        if (root_name() != _Base.root_name() || is_absolute() != _Base.is_absolute() ||
+            (!has_root_directory() && _Base.has_root_directory()))
+        {
+            return path();
+        }
+
+        const auto _Has_root_like = [](const path &_Which) {
+            for (const path &_Element : _Which.relative_path())
+            {
+                if (_Rt_fs_root_name_length(_Element._Text.data(), _Element._Text.size()) != 0)
+                    return true;
+            }
+            return false;
+        };
+        if (_Has_root_like(*this) || _Has_root_like(_Base))
+            return path();
+
+        iterator _Mine = begin();
+        iterator _Theirs = _Base.begin();
+        const iterator _Mine_end = end();
+        const iterator _Theirs_end = _Base.end();
+
+        while (_Mine != _Mine_end && _Theirs != _Theirs_end && *_Mine == *_Theirs)
+        {
+            ++_Mine;
+            ++_Theirs;
+        }
+
+        if (_Mine == _Mine_end && _Theirs == _Theirs_end)
+            return path(L".");
+
+        long long _Depth = 0;
+        for (; _Theirs != _Theirs_end; ++_Theirs)
+        {
+            const string_type &_Name = _Theirs->_Text;
+
+            if (_Name == L"..")
+                --_Depth;
+            else if (!_Name.empty() && _Name != L".")
+                ++_Depth;
+        }
+
+        if (_Depth < 0)
+            return path();
+        if (_Depth == 0 && (_Mine == _Mine_end || _Mine->empty()))
+            return path(L".");
+
+        path _Result;
+        for (; _Depth > 0; --_Depth)
+            _Result /= L"..";
+        for (; _Mine != _Mine_end; ++_Mine)
+            _Result /= *_Mine;
+        return _Result;
+    }
+
+    _RTCPP_NODISCARD inline size_t
+    hash_value(
+        const path &_Path) noexcept
+    {
+        size_t _Hash = _Rt_hash_offset;
+
+        for (const path &_Element : _Path)
+        {
+            const wstring &_Text = _Element.native();
+            for (wchar_t _Char : _Text)
+            {
+                const wchar_t _Normal = _Char == L'/' ? L'\\' : _Char;
+                _Hash = _Rt_hash_append(_Hash, reinterpret_cast<const unsigned char *>(&_Normal), sizeof(_Normal));
+            }
+
+            /* Marks the element boundary, so "ab" and "a","b" differ */
+            const unsigned char _Boundary = 0xFF;
+            _Hash = _Rt_hash_append(_Hash, &_Boundary, 1);
+        }
+        return _Hash;
+    }
+
+    template <class _Src>
+        requires _Rt_fs_source<_Src>
+    [[deprecated("u8path is deprecated in C++20; construct path from char8_t text")]] _RTCPP_NODISCARD path
+    u8path(
+        const _Src &_Source)
+    {
+        using _Elem = typename _Rt_fs_source_char<decay_t<_Src>>::type;
+
+        if constexpr (is_same_v<_Elem, char>)
+        {
+            std::string _Narrow;
+            if constexpr (requires(const _Src &_Probe) { _Probe.data(); _Probe.size(); })
+            {
+                _Narrow.assign(_Source.data(), _Source.size());
+            }
+            else
+            {
+                for (_Rt_fs_cursor<_Src> _Where = _Source; *_Where != '\0'; ++_Where)
+                    _Narrow.push_back(*_Where);
+            }
+
+            wstring _Wide;
+            _Rt_fs_append_utf8(_Wide, reinterpret_cast<const char8_t *>(_Narrow.data()), _Narrow.size());
+            return path(std::move(_Wide));
+        }
+        else
+        {
+            return path(_Source);
+        }
+    }
+
+    template <class _Iter>
+        requires _Rt_fs_input_iter<_Iter>
+    [[deprecated("u8path is deprecated in C++20; construct path from char8_t text")]] _RTCPP_NODISCARD path
+    u8path(
+        _Iter _First,
+        _Iter _Last)
+    {
+        using _Elem = typename _Rt_fs_iter_char<_Iter>::type;
+
+        if constexpr (is_same_v<_Elem, char>)
+        {
+            std::string _Narrow;
+            for (; _First != _Last; ++_First)
+                _Narrow.push_back(*_First);
+
+            wstring _Wide;
+            _Rt_fs_append_utf8(_Wide, reinterpret_cast<const char8_t *>(_Narrow.data()), _Narrow.size());
+            return path(std::move(_Wide));
+        }
+        else
+        {
+            return path(_First, _Last);
+        }
+    }
+
+    class filesystem_error : public system_error
+    {
+    public:
+        filesystem_error(
+            const std::string &_What,
+            error_code _Code) : system_error(_Code, _What), _Data(_Rt_make(_What, nullptr, nullptr, _Code))
+        {
+        }
+
+        filesystem_error(
+            const std::string &_What,
+            const path &_Path1,
+            error_code _Code) : system_error(_Code, _What), _Data(_Rt_make(_What, &_Path1, nullptr, _Code))
+        {
+        }
+
+        filesystem_error(
+            const std::string &_What,
+            const path &_Path1,
+            const path &_Path2,
+            error_code _Code) : system_error(_Code, _What), _Data(_Rt_make(_What, &_Path1, &_Path2, _Code))
+        {
+        }
+
+        _RTCPP_NODISCARD const path &path1() const noexcept { return _Data->_First; }
+        _RTCPP_NODISCARD const path &path2() const noexcept { return _Data->_Second; }
+        _RTCPP_NODISCARD const char *what() const noexcept override { return _Data->_Message.c_str(); }
+
+    private:
+        struct _Rt_data
+        {
+            path _First;
+            path _Second;
+            std::string _Message;
+        };
+
+        static shared_ptr<const _Rt_data>
+        _Rt_make(
+            const std::string &_What,
+            const path *_Path1,
+            const path *_Path2,
+            const error_code &_Code)
+        {
+            auto _Result = make_shared<_Rt_data>();
+
+            _Result->_Message = "filesystem error: ";
+            _Result->_Message += _What;
+            _Result->_Message += ": ";
+            _Result->_Message += _Code.message();
+            if (_Path1)
+            {
+                _Result->_First = *_Path1;
+                _Result->_Message += " [";
+                _Result->_Message += _Path1->string();
+                _Result->_Message += "]";
+            }
+            if (_Path2)
+            {
+                _Result->_Second = *_Path2;
+                _Result->_Message += " [";
+                _Result->_Message += _Path2->string();
+                _Result->_Message += "]";
+            }
+            return _Result;
+        }
+
+        shared_ptr<const _Rt_data> _Data;
+    };
+
+    enum class file_type : signed char
+    {
+        none = 0,
+        not_found = -1,
+        regular = 1,
+        directory = 2,
+        symlink = 3,
+        block = 4,
+        character = 5,
+        fifo = 6,
+        socket = 7,
+        unknown = 8,
+        junction = 9
+    };
+
+    enum class perms : unsigned
+    {
+        none = 0,
+        owner_read = 0400,
+        owner_write = 0200,
+        owner_exec = 0100,
+        owner_all = 0700,
+        group_read = 040,
+        group_write = 020,
+        group_exec = 010,
+        group_all = 070,
+        others_read = 04,
+        others_write = 02,
+        others_exec = 01,
+        others_all = 07,
+        all = 0777,
+        set_uid = 04000,
+        set_gid = 02000,
+        sticky_bit = 01000,
+        mask = 07777,
+        unknown = 0xFFFF
+    };
+
+    enum class perm_options : unsigned char
+    {
+        replace = 1,
+        add = 2,
+        remove = 4,
+        nofollow = 8
+    };
+
+    enum class copy_options : unsigned
+    {
+        none = 0,
+        skip_existing = 1,
+        overwrite_existing = 2,
+        update_existing = 4,
+        recursive = 8,
+        copy_symlinks = 0x10,
+        skip_symlinks = 0x20,
+        directories_only = 0x40,
+        create_symlinks = 0x80,
+        create_hard_links = 0x100,
+        _Rt_in_recursive_copy = 0x10000
+    };
+
+    enum class directory_options : unsigned char
+    {
+        none = 0,
+        follow_directory_symlink = 1,
+        skip_permission_denied = 2
+    };
+
+    template <class _Ty>
+    concept _Rt_fs_bitmask = is_same_v<_Ty, perms> || is_same_v<_Ty, perm_options> || is_same_v<_Ty, copy_options> ||
+                             is_same_v<_Ty, directory_options>;
+
+    template <_Rt_fs_bitmask _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    operator&(
+        _Ty _Left,
+        _Ty _Right) noexcept
+    {
+        return static_cast<_Ty>(static_cast<underlying_type_t<_Ty>>(_Left) & static_cast<underlying_type_t<_Ty>>(_Right));
+    }
+
+    template <_Rt_fs_bitmask _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    operator|(
+        _Ty _Left,
+        _Ty _Right) noexcept
+    {
+        return static_cast<_Ty>(static_cast<underlying_type_t<_Ty>>(_Left) | static_cast<underlying_type_t<_Ty>>(_Right));
+    }
+
+    template <_Rt_fs_bitmask _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    operator^(
+        _Ty _Left,
+        _Ty _Right) noexcept
+    {
+        return static_cast<_Ty>(static_cast<underlying_type_t<_Ty>>(_Left) ^ static_cast<underlying_type_t<_Ty>>(_Right));
+    }
+
+    template <_Rt_fs_bitmask _Ty>
+    _RTCPP_NODISCARD constexpr _Ty
+    operator~(
+        _Ty _Value) noexcept
+    {
+        return static_cast<_Ty>(static_cast<underlying_type_t<_Ty>>(~static_cast<underlying_type_t<_Ty>>(_Value)));
+    }
+
+    template <_Rt_fs_bitmask _Ty>
+    constexpr _Ty &
+    operator&=(
+        _Ty &_Left,
+        _Ty _Right) noexcept
+    {
+        return _Left = _Left & _Right;
+    }
+
+    template <_Rt_fs_bitmask _Ty>
+    constexpr _Ty &
+    operator|=(
+        _Ty &_Left,
+        _Ty _Right) noexcept
+    {
+        return _Left = _Left | _Right;
+    }
+
+    template <_Rt_fs_bitmask _Ty>
+    constexpr _Ty &
+    operator^=(
+        _Ty &_Left,
+        _Ty _Right) noexcept
+    {
+        return _Left = _Left ^ _Right;
+    }
+
+    class file_status
+    {
+    public:
+        file_status() noexcept : file_status(file_type::none)
+        {
+        }
+
+        explicit file_status(
+            file_type _New_type,
+            perms _New_perms = perms::unknown) noexcept : _Type(_New_type), _Perms(_New_perms)
+        {
+        }
+
+        file_status(const file_status &) noexcept = default;
+        file_status(file_status &&) noexcept = default;
+        ~file_status() = default;
+        file_status &operator=(const file_status &) noexcept = default;
+        file_status &operator=(file_status &&) noexcept = default;
+
+        void
+        type(
+            file_type _New_type) noexcept
+        {
+            _Type = _New_type;
+        }
+
+        void
+        permissions(
+            perms _New_perms) noexcept
+        {
+            _Perms = _New_perms;
+        }
+
+        _RTCPP_NODISCARD file_type type() const noexcept { return _Type; }
+        _RTCPP_NODISCARD perms permissions() const noexcept { return _Perms; }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const file_status &_Left,
+            const file_status &_Right) noexcept
+        {
+            return _Left._Type == _Right._Type && _Left._Perms == _Right._Perms;
+        }
+
+    private:
+        file_type _Type;
+        perms _Perms;
+    };
+
+    struct space_info
+    {
+        uintmax_t capacity;
+        uintmax_t free;
+        uintmax_t available;
+
+        friend bool operator==(const space_info &, const space_info &) = default;
+    };
+
+    using file_time_type = chrono::time_point<chrono::file_clock>;
+
+    _RTCPP_NODISCARD inline bool
+    status_known(
+        file_status _Status) noexcept
+    {
+        return _Status.type() != file_type::none;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    exists(
+        file_status _Status) noexcept
+    {
+        return status_known(_Status) && _Status.type() != file_type::not_found;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_block_file(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::block;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_character_file(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::character;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_directory(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::directory;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_fifo(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::fifo;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_regular_file(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::regular;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_socket(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::socket;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_symlink(
+        file_status _Status) noexcept
+    {
+        return _Status.type() == file_type::symlink;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_other(
+        file_status _Status) noexcept
+    {
+        return exists(_Status) && !is_regular_file(_Status) && !is_directory(_Status) && !is_symlink(_Status);
+    }
+
+    /* What a directory scan or refresh learned about an entry; _State 0 means nothing is cached */
+    struct _Rt_fs_cache
+    {
+        unsigned char _State = 0;
+        unsigned long _Attributes = 0;
+        unsigned long _Reparse_tag = 0;
+        unsigned long long _Size = 0;
+        long long _Write_time = 0;
+    };
+
+    class directory_entry
+    {
+    public:
+        directory_entry() noexcept = default;
+        directory_entry(const directory_entry &) = default;
+        directory_entry(directory_entry &&) noexcept = default;
+        ~directory_entry() = default;
+        directory_entry &operator=(const directory_entry &) = default;
+        directory_entry &operator=(directory_entry &&) noexcept = default;
+
+        explicit directory_entry(
+            const filesystem::path &_Where) : _Path(_Where)
+        {
+            refresh();
+        }
+
+        directory_entry(
+            const filesystem::path &_Where,
+            error_code &_Code) : _Path(_Where)
+        {
+            refresh(_Code);
+        }
+
+        void
+        assign(
+            const filesystem::path &_Where)
+        {
+            _Path = _Where;
+            refresh();
+        }
+
+        void
+        assign(
+            const filesystem::path &_Where,
+            error_code &_Code)
+        {
+            _Path = _Where;
+            refresh(_Code);
+        }
+
+        void
+        replace_filename(
+            const filesystem::path &_Name)
+        {
+            _Path.replace_filename(_Name);
+            refresh();
+        }
+
+        void
+        replace_filename(
+            const filesystem::path &_Name,
+            error_code &_Code)
+        {
+            _Path.replace_filename(_Name);
+            refresh(_Code);
+        }
+
+        void refresh();
+        void refresh(error_code &_Code) noexcept;
+
+        _RTCPP_NODISCARD const filesystem::path &path() const noexcept { return _Path; }
+        operator const filesystem::path &() const noexcept { return _Path; }
+
+        _RTCPP_NODISCARD bool exists() const { return filesystem::exists(status()); }
+        _RTCPP_NODISCARD bool is_block_file() const { return filesystem::is_block_file(status()); }
+        _RTCPP_NODISCARD bool is_character_file() const { return filesystem::is_character_file(status()); }
+        _RTCPP_NODISCARD bool is_directory() const { return filesystem::is_directory(status()); }
+        _RTCPP_NODISCARD bool is_fifo() const { return filesystem::is_fifo(status()); }
+        _RTCPP_NODISCARD bool is_other() const { return filesystem::is_other(status()); }
+        _RTCPP_NODISCARD bool is_regular_file() const { return filesystem::is_regular_file(status()); }
+        _RTCPP_NODISCARD bool is_socket() const { return filesystem::is_socket(status()); }
+        _RTCPP_NODISCARD bool is_symlink() const { return filesystem::is_symlink(symlink_status()); }
+
+        _RTCPP_NODISCARD bool
+        exists(
+            error_code &_Code) const noexcept
+        {
+            const file_status _Status = status(_Code);
+
+            if (filesystem::status_known(_Status))
+                _Code.clear();
+            return filesystem::exists(_Status);
+        }
+
+        _RTCPP_NODISCARD bool
+        is_block_file(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_block_file(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_character_file(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_character_file(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_directory(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_directory(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_fifo(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_fifo(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_other(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_other(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_regular_file(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_regular_file(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_socket(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_socket(status(_Code));
+        }
+
+        _RTCPP_NODISCARD bool
+        is_symlink(
+            error_code &_Code) const noexcept
+        {
+            return filesystem::is_symlink(symlink_status(_Code));
+        }
+
+        _RTCPP_NODISCARD uintmax_t file_size() const;
+        _RTCPP_NODISCARD uintmax_t file_size(error_code &_Code) const noexcept;
+        _RTCPP_NODISCARD uintmax_t hard_link_count() const;
+        _RTCPP_NODISCARD uintmax_t hard_link_count(error_code &_Code) const noexcept;
+        _RTCPP_NODISCARD file_time_type last_write_time() const;
+        _RTCPP_NODISCARD file_time_type last_write_time(error_code &_Code) const noexcept;
+        _RTCPP_NODISCARD file_status status() const;
+        _RTCPP_NODISCARD file_status status(error_code &_Code) const noexcept;
+        _RTCPP_NODISCARD file_status symlink_status() const;
+        _RTCPP_NODISCARD file_status symlink_status(error_code &_Code) const noexcept;
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            const directory_entry &_Other) const noexcept
+        {
+            return _Path == _Other._Path;
+        }
+
+        _RTCPP_NODISCARD strong_ordering
+        operator<=>(
+            const directory_entry &_Other) const noexcept
+        {
+            return _Path <=> _Other._Path;
+        }
+
+        template <class _Elem, class _Traits>
+        friend basic_ostream<_Elem, _Traits> &
+        operator<<(
+            basic_ostream<_Elem, _Traits> &_Stream,
+            const directory_entry &_Entry)
+        {
+            return _Stream << _Entry.path();
+        }
+
+    private:
+        filesystem::path _Path;
+
+        /* Filled by refresh and by the directory iterators from the scan data */
+        _Rt_fs_cache _Cache;
+
+        friend struct _Rt_fs_dir_state;
+    };
+
+    /* What a postfix increment of a directory iterator returns: the entry it was on */
+    class _Rt_fs_entry_proxy
+    {
+    public:
+        explicit _Rt_fs_entry_proxy(
+            const directory_entry &_Entry) : _Saved(_Entry)
+        {
+        }
+
+        _RTCPP_NODISCARD const directory_entry &operator*() const & noexcept { return _Saved; }
+        _RTCPP_NODISCARD directory_entry operator*() && noexcept { return std::move(_Saved); }
+
+    private:
+        directory_entry _Saved;
+    };
+
+    /* One open directory scan, shared by copies of an iterator */
+    struct _Rt_fs_dir_state
+    {
+        void *_Handle = nullptr;
+        path _Directory;
+        directory_entry _Entry;
+        directory_options _Options = directory_options::none;
+
+        _Rt_fs_dir_state() = default;
+        _Rt_fs_dir_state(const _Rt_fs_dir_state &) = delete;
+        _Rt_fs_dir_state &operator=(const _Rt_fs_dir_state &) = delete;
+        ~_Rt_fs_dir_state();
+
+        /* Both return false at the end of the directory or on an error, which they report through _Code */
+        bool
+        _Rt_open(
+            const path &_Where,
+            directory_options _Opts,
+            error_code &_Code);
+
+        bool
+        _Rt_advance(
+            error_code &_Code);
+    };
+
+    class directory_iterator
+    {
+    public:
+        using iterator_category = input_iterator_tag;
+        using value_type = directory_entry;
+        using difference_type = ptrdiff_t;
+        using pointer = const directory_entry *;
+        using reference = const directory_entry &;
+
+        directory_iterator() noexcept = default;
+        explicit directory_iterator(const path &_Where);
+
+        directory_iterator(
+            const path &_Where,
+            directory_options _Opts);
+
+        directory_iterator(
+            const path &_Where,
+            error_code &_Code);
+
+        directory_iterator(
+            const path &_Where,
+            directory_options _Opts,
+            error_code &_Code);
+
+        directory_iterator(const directory_iterator &) = default;
+        directory_iterator(directory_iterator &&) noexcept = default;
+        ~directory_iterator() = default;
+        directory_iterator &operator=(const directory_iterator &) = default;
+        directory_iterator &operator=(directory_iterator &&) noexcept = default;
+
+        _RTCPP_NODISCARD const directory_entry &operator*() const noexcept { return _State->_Entry; }
+        _RTCPP_NODISCARD const directory_entry *operator->() const noexcept { return &_State->_Entry; }
+
+        directory_iterator &operator++();
+        directory_iterator &increment(error_code &_Code);
+
+        _Rt_fs_entry_proxy
+        operator++(int)
+        {
+            _Rt_fs_entry_proxy _Old(_State->_Entry);
+            ++*this;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const directory_iterator &_Left,
+            const directory_iterator &_Right) noexcept
+        {
+            return _Left._State == _Right._State;
+        }
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            default_sentinel_t) const noexcept
+        {
+            return !_State;
+        }
+
+    private:
+        shared_ptr<_Rt_fs_dir_state> _State;
+    };
+
+    _RTCPP_NODISCARD inline directory_iterator
+    begin(
+        directory_iterator _Iter) noexcept
+    {
+        return _Iter;
+    }
+
+    _RTCPP_NODISCARD inline directory_iterator
+    end(
+        directory_iterator) noexcept
+    {
+        return directory_iterator();
+    }
+
+    struct _Rt_fs_recursive_state
+    {
+        vector<shared_ptr<_Rt_fs_dir_state>> _Stack;
+        directory_options _Options = directory_options::none;
+        bool _Pending = true;
+    };
+
+    class recursive_directory_iterator
+    {
+    public:
+        using iterator_category = input_iterator_tag;
+        using value_type = directory_entry;
+        using difference_type = ptrdiff_t;
+        using pointer = const directory_entry *;
+        using reference = const directory_entry &;
+
+        recursive_directory_iterator() noexcept = default;
+        explicit recursive_directory_iterator(const path &_Where);
+
+        recursive_directory_iterator(
+            const path &_Where,
+            directory_options _Opts);
+
+        recursive_directory_iterator(
+            const path &_Where,
+            directory_options _Opts,
+            error_code &_Code);
+
+        recursive_directory_iterator(
+            const path &_Where,
+            error_code &_Code);
+
+        recursive_directory_iterator(const recursive_directory_iterator &) = default;
+        recursive_directory_iterator(recursive_directory_iterator &&) noexcept = default;
+        ~recursive_directory_iterator() = default;
+        recursive_directory_iterator &operator=(const recursive_directory_iterator &) = default;
+        recursive_directory_iterator &operator=(recursive_directory_iterator &&) noexcept = default;
+
+        _RTCPP_NODISCARD directory_options options() const { return _State->_Options; }
+        _RTCPP_NODISCARD int depth() const { return static_cast<int>(_State->_Stack.size()) - 1; }
+        _RTCPP_NODISCARD bool recursion_pending() const { return _State->_Pending; }
+
+        _RTCPP_NODISCARD const directory_entry &operator*() const { return _State->_Stack.back()->_Entry; }
+        _RTCPP_NODISCARD const directory_entry *operator->() const { return &_State->_Stack.back()->_Entry; }
+
+        recursive_directory_iterator &operator++();
+        recursive_directory_iterator &increment(error_code &_Code);
+
+        _Rt_fs_entry_proxy
+        operator++(int)
+        {
+            _Rt_fs_entry_proxy _Old(_State->_Stack.back()->_Entry);
+            ++*this;
+            return _Old;
+        }
+
+        void pop();
+        void pop(error_code &_Code);
+        void disable_recursion_pending() { _State->_Pending = false; }
+
+        _RTCPP_NODISCARD friend bool
+        operator==(
+            const recursive_directory_iterator &_Left,
+            const recursive_directory_iterator &_Right) noexcept
+        {
+            return _Left._State == _Right._State;
+        }
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            default_sentinel_t) const noexcept
+        {
+            return !_State;
+        }
+
+    private:
+        void
+        _Rt_start(
+            const path &_Where,
+            directory_options _Opts,
+            error_code &_Code);
+
+        void
+        _Rt_unwind(
+            error_code &_Code);
+
+        shared_ptr<_Rt_fs_recursive_state> _State;
+    };
+
+    _RTCPP_NODISCARD inline recursive_directory_iterator
+    begin(
+        recursive_directory_iterator _Iter) noexcept
+    {
+        return _Iter;
+    }
+
+    _RTCPP_NODISCARD inline recursive_directory_iterator
+    end(
+        recursive_directory_iterator) noexcept
+    {
+        return recursive_directory_iterator();
+    }
+
+    /* Operations, in src/filesystem.cpp; each error_code form clears the code on success */
+    _RTCPP_NODISCARD path absolute(const path &_Where);
+    _RTCPP_NODISCARD path absolute(const path &_Where, error_code &_Code);
+
+    _RTCPP_NODISCARD path canonical(const path &_Where);
+    _RTCPP_NODISCARD path canonical(const path &_Where, error_code &_Code);
+
+    void copy(const path &_From, const path &_To);
+    void copy(const path &_From, const path &_To, error_code &_Code);
+    void copy(const path &_From, const path &_To, copy_options _Options);
+    void copy(const path &_From, const path &_To, copy_options _Options, error_code &_Code);
+
+    bool copy_file(const path &_From, const path &_To);
+    bool copy_file(const path &_From, const path &_To, error_code &_Code);
+    bool copy_file(const path &_From, const path &_To, copy_options _Options);
+    bool copy_file(const path &_From, const path &_To, copy_options _Options, error_code &_Code);
+
+    void copy_symlink(const path &_Existing, const path &_New_link);
+    void copy_symlink(const path &_Existing, const path &_New_link, error_code &_Code) noexcept;
+
+    bool create_directories(const path &_Where);
+    bool create_directories(const path &_Where, error_code &_Code);
+
+    bool create_directory(const path &_Where);
+    bool create_directory(const path &_Where, error_code &_Code) noexcept;
+    bool create_directory(const path &_Where, const path &_Existing);
+    bool create_directory(const path &_Where, const path &_Existing, error_code &_Code) noexcept;
+
+    void create_directory_symlink(const path &_Target, const path &_New_link);
+    void create_directory_symlink(const path &_Target, const path &_New_link, error_code &_Code) noexcept;
+
+    void create_hard_link(const path &_Target, const path &_New_link);
+    void create_hard_link(const path &_Target, const path &_New_link, error_code &_Code) noexcept;
+
+    void create_symlink(const path &_Target, const path &_New_link);
+    void create_symlink(const path &_Target, const path &_New_link, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD path current_path();
+    _RTCPP_NODISCARD path current_path(error_code &_Code);
+    void current_path(const path &_Where);
+    void current_path(const path &_Where, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD bool equivalent(const path &_Left, const path &_Right);
+    _RTCPP_NODISCARD bool equivalent(const path &_Left, const path &_Right, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD uintmax_t file_size(const path &_Where);
+    _RTCPP_NODISCARD uintmax_t file_size(const path &_Where, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD uintmax_t hard_link_count(const path &_Where);
+    _RTCPP_NODISCARD uintmax_t hard_link_count(const path &_Where, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD bool is_empty(const path &_Where);
+    _RTCPP_NODISCARD bool is_empty(const path &_Where, error_code &_Code);
+
+    _RTCPP_NODISCARD file_time_type last_write_time(const path &_Where);
+    _RTCPP_NODISCARD file_time_type last_write_time(const path &_Where, error_code &_Code) noexcept;
+    void last_write_time(const path &_Where, file_time_type _New_time);
+    void last_write_time(const path &_Where, file_time_type _New_time, error_code &_Code) noexcept;
+
+    void permissions(const path &_Where, perms _Perms, perm_options _Options = perm_options::replace);
+    void permissions(const path &_Where, perms _Perms, error_code &_Code) noexcept;
+    void permissions(const path &_Where, perms _Perms, perm_options _Options, error_code &_Code);
+
+    _RTCPP_NODISCARD path proximate(const path &_Where, error_code &_Code);
+    _RTCPP_NODISCARD path proximate(const path &_Where, const path &_Base = current_path());
+    _RTCPP_NODISCARD path proximate(const path &_Where, const path &_Base, error_code &_Code);
+
+    _RTCPP_NODISCARD path read_symlink(const path &_Link);
+    _RTCPP_NODISCARD path read_symlink(const path &_Link, error_code &_Code);
+
+    _RTCPP_NODISCARD path relative(const path &_Where, error_code &_Code);
+    _RTCPP_NODISCARD path relative(const path &_Where, const path &_Base = current_path());
+    _RTCPP_NODISCARD path relative(const path &_Where, const path &_Base, error_code &_Code);
+
+    bool remove(const path &_Where);
+    bool remove(const path &_Where, error_code &_Code) noexcept;
+
+    uintmax_t remove_all(const path &_Where);
+    uintmax_t remove_all(const path &_Where, error_code &_Code);
+
+    void rename(const path &_From, const path &_To);
+    void rename(const path &_From, const path &_To, error_code &_Code) noexcept;
+
+    void resize_file(const path &_Where, uintmax_t _New_size);
+    void resize_file(const path &_Where, uintmax_t _New_size, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD space_info space(const path &_Where);
+    _RTCPP_NODISCARD space_info space(const path &_Where, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD file_status status(const path &_Where);
+    _RTCPP_NODISCARD file_status status(const path &_Where, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD file_status symlink_status(const path &_Where);
+    _RTCPP_NODISCARD file_status symlink_status(const path &_Where, error_code &_Code) noexcept;
+
+    _RTCPP_NODISCARD path temp_directory_path();
+    _RTCPP_NODISCARD path temp_directory_path(error_code &_Code);
+
+    _RTCPP_NODISCARD path weakly_canonical(const path &_Where);
+    _RTCPP_NODISCARD path weakly_canonical(const path &_Where, error_code &_Code);
+
+    _RTCPP_NODISCARD inline bool
+    exists(
+        const path &_Where)
+    {
+        return exists(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    exists(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        const file_status _Status = status(_Where, _Code);
+
+        if (status_known(_Status))
+            _Code.clear();
+        return exists(_Status);
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_block_file(
+        const path &_Where)
+    {
+        return is_block_file(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_block_file(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_block_file(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_character_file(
+        const path &_Where)
+    {
+        return is_character_file(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_character_file(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_character_file(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_directory(
+        const path &_Where)
+    {
+        return is_directory(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_directory(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_directory(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_fifo(
+        const path &_Where)
+    {
+        return is_fifo(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_fifo(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_fifo(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_other(
+        const path &_Where)
+    {
+        return is_other(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_other(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_other(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_regular_file(
+        const path &_Where)
+    {
+        return is_regular_file(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_regular_file(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_regular_file(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_socket(
+        const path &_Where)
+    {
+        return is_socket(status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_socket(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_socket(status(_Where, _Code));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_symlink(
+        const path &_Where)
+    {
+        return is_symlink(symlink_status(_Where));
+    }
+
+    _RTCPP_NODISCARD inline bool
+    is_symlink(
+        const path &_Where,
+        error_code &_Code) noexcept
+    {
+        return is_symlink(symlink_status(_Where, _Code));
+    }
+}
+
+namespace std::ranges
+{
+    template <>
+    inline constexpr bool enable_borrowed_range<filesystem::directory_iterator> = true;
+
+    template <>
+    inline constexpr bool enable_borrowed_range<filesystem::recursive_directory_iterator> = true;
+
+    template <>
+    inline constexpr bool enable_view<filesystem::directory_iterator> = true;
+
+    template <>
+    inline constexpr bool enable_view<filesystem::recursive_directory_iterator> = true;
+}

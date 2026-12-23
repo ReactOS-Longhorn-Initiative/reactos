@@ -1,0 +1,82 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <typeinfo>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <exception>
+
+/* type_info is the global class the compiler emits RTTI for; its members come from msvcrt */
+extern "C++"
+{
+    class type_info
+    {
+    public:
+        type_info(const type_info &) = delete;
+        type_info &operator=(const type_info &) = delete;
+        virtual ~type_info();
+
+        int before(const type_info &_Other) const;
+        const char *name() const;
+        const char *raw_name() const;
+        int operator==(const type_info &_Other) const;
+        int operator!=(const type_info &_Other) const;
+
+        /* FNV-1a over the decorated name, which is unique per type */
+        size_t
+        hash_code() const noexcept
+        {
+            size_t _Hash = sizeof(size_t) == 8 ? 14695981039346656037ULL : 2166136261U;
+            const size_t _Prime = sizeof(size_t) == 8 ? 1099511628211ULL : 16777619U;
+
+            for (const char *_Char = _Mangled; *_Char; ++_Char)
+            {
+                _Hash ^= static_cast<unsigned char>(*_Char);
+                _Hash *= _Prime;
+            }
+            return _Hash;
+        }
+
+    private:
+        mutable char *_Name;
+        char _Mangled[1];
+    };
+
+    class bad_cast : public exception
+    {
+    public:
+        bad_cast(const char *_Message = "bad cast") noexcept;
+        bad_cast(const bad_cast &_Other) noexcept;
+        bad_cast &operator=(const bad_cast &_Other) noexcept;
+        virtual ~bad_cast();
+    };
+
+    class bad_typeid : public exception
+    {
+    public:
+        bad_typeid(const char *_Message = "bad typeid") noexcept;
+        bad_typeid(const bad_typeid &_Other) noexcept;
+        bad_typeid &operator=(const bad_typeid &_Other) noexcept;
+        virtual ~bad_typeid();
+    };
+
+    class __non_rtti_object : public bad_typeid
+    {
+    public:
+        __non_rtti_object(const char *_Message) noexcept;
+        __non_rtti_object(const __non_rtti_object &_Other) noexcept;
+        __non_rtti_object &operator=(const __non_rtti_object &_Other) noexcept;
+        virtual ~__non_rtti_object();
+    };
+}
+
+namespace std
+{
+    using ::type_info;
+    using ::bad_cast;
+    using ::bad_typeid;
+}

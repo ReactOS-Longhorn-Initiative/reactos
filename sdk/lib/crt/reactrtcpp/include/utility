@@ -1,0 +1,586 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <utility>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <compare>
+#include <initializer_list>
+#include <limits>
+
+namespace std
+{
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr remove_reference_t<_Ty> &&
+    move(
+        _Ty &&_Value) noexcept
+    {
+        return static_cast<remove_reference_t<_Ty> &&>(_Value);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty &&
+    forward(
+        remove_reference_t<_Ty> &_Value) noexcept
+    {
+        return static_cast<_Ty &&>(_Value);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr _Ty &&
+    forward(
+        remove_reference_t<_Ty> &&_Value) noexcept
+    {
+        static_assert(!is_lvalue_reference_v<_Ty>, "an rvalue cannot be forwarded as an lvalue");
+        return static_cast<_Ty &&>(_Value);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr conditional_t<!is_nothrow_move_constructible_v<_Ty> && is_copy_constructible_v<_Ty>, const _Ty &, _Ty &&>
+    move_if_noexcept(
+        _Ty &_Value) noexcept
+    {
+        return std::move(_Value);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr add_const_t<_Ty> &
+    as_const(
+        _Ty &_Value) noexcept
+    {
+        return _Value;
+    }
+
+    template <class _Ty>
+    void as_const(const _Ty &&) = delete;
+
+    template <class _Ty, class _Other = _Ty>
+    constexpr _Ty
+    exchange(
+        _Ty &_Target,
+        _Other &&_New) noexcept(is_nothrow_move_constructible_v<_Ty> && is_nothrow_assignable_v<_Ty &, _Other>)
+    {
+        _Ty _Old = std::move(_Target);
+        _Target = std::forward<_Other>(_New);
+        return _Old;
+    }
+
+    template <class _Enum>
+    _RTCPP_NODISCARD constexpr underlying_type_t<_Enum>
+    to_underlying(
+        _Enum _Value) noexcept
+    {
+        return static_cast<underlying_type_t<_Enum>>(_Value);
+    }
+
+    _RTCPP_NORETURN inline void
+    unreachable()
+    {
+        __assume(false);
+    }
+
+    /* Integer comparisons that do not convert between signed and unsigned */
+
+    template <class _Ty>
+    inline constexpr bool _Rt_standard_integer =
+        is_integral_v<_Ty> && !is_same_v<remove_cv_t<_Ty>, bool> && !is_same_v<remove_cv_t<_Ty>, char> &&
+        !is_same_v<remove_cv_t<_Ty>, wchar_t> && !is_same_v<remove_cv_t<_Ty>, char8_t> &&
+        !is_same_v<remove_cv_t<_Ty>, char16_t> && !is_same_v<remove_cv_t<_Ty>, char32_t>;
+
+    template <class _Ty1, class _Ty2>
+        requires(_Rt_standard_integer<_Ty1> && _Rt_standard_integer<_Ty2>)
+    _RTCPP_NODISCARD constexpr bool
+    cmp_equal(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        if constexpr (is_signed_v<_Ty1> == is_signed_v<_Ty2>)
+            return _Left == _Right;
+        else if constexpr (is_signed_v<_Ty2>)
+            return _Right >= 0 && _Left == make_unsigned_t<_Ty2>(_Right);
+        else
+            return _Left >= 0 && make_unsigned_t<_Ty1>(_Left) == _Right;
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(_Rt_standard_integer<_Ty1> && _Rt_standard_integer<_Ty2>)
+    _RTCPP_NODISCARD constexpr bool
+    cmp_not_equal(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        return !cmp_equal(_Left, _Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(_Rt_standard_integer<_Ty1> && _Rt_standard_integer<_Ty2>)
+    _RTCPP_NODISCARD constexpr bool
+    cmp_less(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        if constexpr (is_signed_v<_Ty1> == is_signed_v<_Ty2>)
+            return _Left < _Right;
+        else if constexpr (is_signed_v<_Ty2>)
+            return _Right > 0 && _Left < make_unsigned_t<_Ty2>(_Right);
+        else
+            return _Left < 0 || make_unsigned_t<_Ty1>(_Left) < _Right;
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(_Rt_standard_integer<_Ty1> && _Rt_standard_integer<_Ty2>)
+    _RTCPP_NODISCARD constexpr bool
+    cmp_greater(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        return cmp_less(_Right, _Left);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(_Rt_standard_integer<_Ty1> && _Rt_standard_integer<_Ty2>)
+    _RTCPP_NODISCARD constexpr bool
+    cmp_less_equal(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        return !cmp_less(_Right, _Left);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(_Rt_standard_integer<_Ty1> && _Rt_standard_integer<_Ty2>)
+    _RTCPP_NODISCARD constexpr bool
+    cmp_greater_equal(
+        _Ty1 _Left,
+        _Ty2 _Right) noexcept
+    {
+        return !cmp_less(_Left, _Right);
+    }
+
+    template <class _Result, class _Ty>
+        requires(_Rt_standard_integer<_Result> && _Rt_standard_integer<_Ty>)
+    _RTCPP_NODISCARD constexpr bool
+    in_range(
+        _Ty _Value) noexcept
+    {
+        return cmp_greater_equal(_Value, numeric_limits<_Result>::min()) && cmp_less_equal(_Value, numeric_limits<_Result>::max());
+    }
+
+    /* Compile time integer sequences */
+
+    template <class _Ty, _Ty... _Values>
+    struct integer_sequence
+    {
+        static_assert(is_integral_v<_Ty>, "integer_sequence needs an integral type");
+        using value_type = _Ty;
+
+        static constexpr size_t
+        size() noexcept
+        {
+            return sizeof...(_Values);
+        }
+    };
+
+    template <class _Ty, _Ty _Count>
+    using make_integer_sequence = __make_integer_seq<integer_sequence, _Ty, _Count>;
+
+    template <size_t... _Values>
+    using index_sequence = integer_sequence<size_t, _Values...>;
+
+    template <size_t _Count>
+    using make_index_sequence = make_integer_sequence<size_t, _Count>;
+
+    template <class... _Types>
+    using index_sequence_for = make_index_sequence<sizeof...(_Types)>;
+
+    /* Construction tags */
+
+    struct piecewise_construct_t
+    {
+        explicit piecewise_construct_t() = default;
+    };
+    inline constexpr piecewise_construct_t piecewise_construct{};
+
+    struct in_place_t
+    {
+        explicit in_place_t() = default;
+    };
+    inline constexpr in_place_t in_place{};
+
+    template <class _Ty>
+    struct in_place_type_t
+    {
+        explicit in_place_type_t() = default;
+    };
+    template <class _Ty>
+    inline constexpr in_place_type_t<_Ty> in_place_type{};
+
+    template <size_t _Index>
+    struct in_place_index_t
+    {
+        explicit in_place_index_t() = default;
+    };
+    template <size_t _Index>
+    inline constexpr in_place_index_t<_Index> in_place_index{};
+
+    /* Tuple protocol, shared with <tuple>, <array> and the ranges subrange */
+
+    template <class _Ty> struct tuple_size;
+    template <size_t _Index, class _Ty> struct tuple_element;
+
+    template <class _Ty, class = void>
+    struct _Rt_tuple_size_cv {};
+    template <class _Ty>
+    struct _Rt_tuple_size_cv<_Ty, void_t<decltype(tuple_size<_Ty>::value)>> : integral_constant<size_t, tuple_size<_Ty>::value> {};
+
+    template <class _Ty> struct tuple_size<const _Ty> : _Rt_tuple_size_cv<_Ty> {};
+    template <class _Ty> struct tuple_size<volatile _Ty> : _Rt_tuple_size_cv<_Ty> {};
+    template <class _Ty> struct tuple_size<const volatile _Ty> : _Rt_tuple_size_cv<_Ty> {};
+
+    template <class _Ty> inline constexpr size_t tuple_size_v = tuple_size<_Ty>::value;
+
+    template <size_t _Index, class _Ty> struct tuple_element<_Index, const _Ty> { using type = add_const_t<typename tuple_element<_Index, _Ty>::type>; };
+    template <size_t _Index, class _Ty> struct tuple_element<_Index, volatile _Ty> { using type = add_volatile_t<typename tuple_element<_Index, _Ty>::type>; };
+    template <size_t _Index, class _Ty> struct tuple_element<_Index, const volatile _Ty> { using type = add_cv_t<typename tuple_element<_Index, _Ty>::type>; };
+
+    template <size_t _Index, class _Ty> using tuple_element_t = typename tuple_element<_Index, _Ty>::type;
+
+    template <class... _Types> class tuple;
+
+    /* synth-three-way from the standard: <=> when available, otherwise built from < */
+    struct _Rt_synth_three_way_fn
+    {
+        template <class _Ty1, class _Ty2>
+        constexpr auto
+        operator()(
+            const _Ty1 &_Left,
+            const _Ty2 &_Right) const
+            requires requires {
+                { _Left < _Right } -> _Rt_boolean_testable;
+                { _Right < _Left } -> _Rt_boolean_testable;
+            }
+        {
+            if constexpr (three_way_comparable_with<_Ty1, _Ty2>)
+            {
+                return _Left <=> _Right;
+            }
+            else
+            {
+                if (_Left < _Right)
+                    return weak_ordering::less;
+                if (_Right < _Left)
+                    return weak_ordering::greater;
+                return weak_ordering::equivalent;
+            }
+        }
+    };
+    inline constexpr _Rt_synth_three_way_fn _Rt_synth_three_way{};
+
+    template <class _Ty1, class _Ty2 = _Ty1>
+    using _Rt_synth_three_way_result = decltype(_Rt_synth_three_way(declval<_Ty1 &>(), declval<_Ty2 &>()));
+
+    /* Copy-list-initialization from {} works, which decides whether pair's default constructor is explicit */
+    template <class _Ty>
+    void _Rt_copy_list_target(const _Ty &);
+
+    template <class _Ty>
+    concept _Rt_implicitly_default_constructible = requires { _Rt_copy_list_target<_Ty>({}); };
+
+    template <class _Ty1, class _Ty2>
+    struct pair
+    {
+        using first_type = _Ty1;
+        using second_type = _Ty2;
+
+        _Ty1 first;
+        _Ty2 second;
+
+        pair(const pair &) = default;
+        pair(pair &&) = default;
+
+        constexpr explicit(!_Rt_implicitly_default_constructible<_Ty1> || !_Rt_implicitly_default_constructible<_Ty2>)
+        pair() noexcept(is_nothrow_default_constructible_v<_Ty1> && is_nothrow_default_constructible_v<_Ty2>)
+            requires(is_default_constructible_v<_Ty1> && is_default_constructible_v<_Ty2>)
+            : first(), second()
+        {
+        }
+
+        constexpr explicit(!is_convertible_v<const _Ty1 &, _Ty1> || !is_convertible_v<const _Ty2 &, _Ty2>)
+        pair(
+            const _Ty1 &_First,
+            const _Ty2 &_Second) noexcept(is_nothrow_copy_constructible_v<_Ty1> && is_nothrow_copy_constructible_v<_Ty2>)
+            requires(is_copy_constructible_v<_Ty1> && is_copy_constructible_v<_Ty2>)
+            : first(_First), second(_Second)
+        {
+        }
+
+        template <class _Other1 = _Ty1, class _Other2 = _Ty2>
+            requires(is_constructible_v<_Ty1, _Other1> && is_constructible_v<_Ty2, _Other2>)
+        constexpr explicit(!is_convertible_v<_Other1, _Ty1> || !is_convertible_v<_Other2, _Ty2>)
+        pair(
+            _Other1 &&_First,
+            _Other2 &&_Second) noexcept(is_nothrow_constructible_v<_Ty1, _Other1> && is_nothrow_constructible_v<_Ty2, _Other2>)
+            : first(std::forward<_Other1>(_First)), second(std::forward<_Other2>(_Second))
+        {
+        }
+
+        template <class _Other1, class _Other2>
+            requires(is_constructible_v<_Ty1, const _Other1 &> && is_constructible_v<_Ty2, const _Other2 &>)
+        constexpr explicit(!is_convertible_v<const _Other1 &, _Ty1> || !is_convertible_v<const _Other2 &, _Ty2>)
+        pair(
+            const pair<_Other1, _Other2> &_Other) noexcept(is_nothrow_constructible_v<_Ty1, const _Other1 &> &&
+                                                          is_nothrow_constructible_v<_Ty2, const _Other2 &>)
+            : first(_Other.first), second(_Other.second)
+        {
+        }
+
+        template <class _Other1, class _Other2>
+            requires(is_constructible_v<_Ty1, _Other1> && is_constructible_v<_Ty2, _Other2>)
+        constexpr explicit(!is_convertible_v<_Other1, _Ty1> || !is_convertible_v<_Other2, _Ty2>)
+        pair(
+            pair<_Other1, _Other2> &&_Other) noexcept(is_nothrow_constructible_v<_Ty1, _Other1> &&
+                                                     is_nothrow_constructible_v<_Ty2, _Other2>)
+            : first(std::forward<_Other1>(_Other.first)), second(std::forward<_Other2>(_Other.second))
+        {
+        }
+
+        /* Defined in <tuple> */
+        template <class... _Args1, class... _Args2>
+        constexpr pair(
+            piecewise_construct_t,
+            tuple<_Args1...> _First_args,
+            tuple<_Args2...> _Second_args);
+
+        template <class _Tuple1, class _Tuple2, size_t... _Indices1, size_t... _Indices2>
+        constexpr pair(
+            _Tuple1 &_First_args,
+            _Tuple2 &_Second_args,
+            index_sequence<_Indices1...>,
+            index_sequence<_Indices2...>);
+
+        constexpr pair &
+        operator=(
+            const pair &_Other) noexcept(is_nothrow_copy_assignable_v<_Ty1> && is_nothrow_copy_assignable_v<_Ty2>)
+            requires(is_copy_assignable_v<_Ty1> && is_copy_assignable_v<_Ty2>)
+        {
+            first = _Other.first;
+            second = _Other.second;
+            return *this;
+        }
+
+        constexpr pair &
+        operator=(
+            pair &&_Other) noexcept(is_nothrow_move_assignable_v<_Ty1> && is_nothrow_move_assignable_v<_Ty2>)
+            requires(is_move_assignable_v<_Ty1> && is_move_assignable_v<_Ty2>)
+        {
+            first = std::forward<_Ty1>(_Other.first);
+            second = std::forward<_Ty2>(_Other.second);
+            return *this;
+        }
+
+        template <class _Other1, class _Other2>
+            requires(is_assignable_v<_Ty1 &, const _Other1 &> && is_assignable_v<_Ty2 &, const _Other2 &>)
+        constexpr pair &
+        operator=(
+            const pair<_Other1, _Other2> &_Other)
+        {
+            first = _Other.first;
+            second = _Other.second;
+            return *this;
+        }
+
+        template <class _Other1, class _Other2>
+            requires(is_assignable_v<_Ty1 &, _Other1> && is_assignable_v<_Ty2 &, _Other2>)
+        constexpr pair &
+        operator=(
+            pair<_Other1, _Other2> &&_Other)
+        {
+            first = std::forward<_Other1>(_Other.first);
+            second = std::forward<_Other2>(_Other.second);
+            return *this;
+        }
+
+        constexpr void
+        swap(
+            pair &_Other) noexcept(is_nothrow_swappable_v<_Ty1> && is_nothrow_swappable_v<_Ty2>)
+        {
+            using std::swap;
+            swap(first, _Other.first);
+            swap(second, _Other.second);
+        }
+    };
+
+    template <class _Ty1, class _Ty2>
+    pair(_Ty1, _Ty2) -> pair<_Ty1, _Ty2>;
+
+    template <class _Ty1, class _Ty2, class _Other1, class _Other2>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const pair<_Ty1, _Ty2> &_Left,
+        const pair<_Other1, _Other2> &_Right)
+    {
+        return _Left.first == _Right.first && _Left.second == _Right.second;
+    }
+
+    template <class _Ty1, class _Ty2, class _Other1, class _Other2>
+    _RTCPP_NODISCARD constexpr common_comparison_category_t<_Rt_synth_three_way_result<_Ty1, _Other1>,
+                                                            _Rt_synth_three_way_result<_Ty2, _Other2>>
+    operator<=>(
+        const pair<_Ty1, _Ty2> &_Left,
+        const pair<_Other1, _Other2> &_Right)
+    {
+        if (auto _Result = _Rt_synth_three_way(_Left.first, _Right.first); _Result != 0)
+            return _Result;
+        return _Rt_synth_three_way(_Left.second, _Right.second);
+    }
+
+    template <class _Ty1, class _Ty2>
+        requires(is_swappable_v<_Ty1> && is_swappable_v<_Ty2>)
+    constexpr void
+    swap(
+        pair<_Ty1, _Ty2> &_Left,
+        pair<_Ty1, _Ty2> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty1, class _Ty2>
+    _RTCPP_NODISCARD constexpr pair<unwrap_ref_decay_t<_Ty1>, unwrap_ref_decay_t<_Ty2>>
+    make_pair(
+        _Ty1 &&_First,
+        _Ty2 &&_Second)
+    {
+        return pair<unwrap_ref_decay_t<_Ty1>, unwrap_ref_decay_t<_Ty2>>(std::forward<_Ty1>(_First), std::forward<_Ty2>(_Second));
+    }
+
+    template <class _Ty1, class _Ty2>
+    struct tuple_size<pair<_Ty1, _Ty2>> : integral_constant<size_t, 2> {};
+
+    template <size_t _Index, class _Ty1, class _Ty2>
+    struct tuple_element<_Index, pair<_Ty1, _Ty2>>
+    {
+        static_assert(_Index < 2, "pair has two elements");
+        using type = conditional_t<_Index == 0, _Ty1, _Ty2>;
+    };
+
+    template <size_t _Index, class _Ty1, class _Ty2>
+    _RTCPP_NODISCARD constexpr tuple_element_t<_Index, pair<_Ty1, _Ty2>> &
+    get(
+        pair<_Ty1, _Ty2> &_Pair) noexcept
+    {
+        if constexpr (_Index == 0)
+            return _Pair.first;
+        else
+            return _Pair.second;
+    }
+
+    template <size_t _Index, class _Ty1, class _Ty2>
+    _RTCPP_NODISCARD constexpr const tuple_element_t<_Index, pair<_Ty1, _Ty2>> &
+    get(
+        const pair<_Ty1, _Ty2> &_Pair) noexcept
+    {
+        if constexpr (_Index == 0)
+            return _Pair.first;
+        else
+            return _Pair.second;
+    }
+
+    template <size_t _Index, class _Ty1, class _Ty2>
+    _RTCPP_NODISCARD constexpr tuple_element_t<_Index, pair<_Ty1, _Ty2>> &&
+    get(
+        pair<_Ty1, _Ty2> &&_Pair) noexcept
+    {
+        if constexpr (_Index == 0)
+            return std::forward<_Ty1>(_Pair.first);
+        else
+            return std::forward<_Ty2>(_Pair.second);
+    }
+
+    template <size_t _Index, class _Ty1, class _Ty2>
+    _RTCPP_NODISCARD constexpr const tuple_element_t<_Index, pair<_Ty1, _Ty2>> &&
+    get(
+        const pair<_Ty1, _Ty2> &&_Pair) noexcept
+    {
+        if constexpr (_Index == 0)
+            return std::forward<const _Ty1>(_Pair.first);
+        else
+            return std::forward<const _Ty2>(_Pair.second);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr _Ty &
+    get(
+        pair<_Ty, _Other> &_Pair) noexcept
+    {
+        return _Pair.first;
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr const _Ty &
+    get(
+        const pair<_Ty, _Other> &_Pair) noexcept
+    {
+        return _Pair.first;
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr _Ty &&
+    get(
+        pair<_Ty, _Other> &&_Pair) noexcept
+    {
+        return std::forward<_Ty>(_Pair.first);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr const _Ty &&
+    get(
+        const pair<_Ty, _Other> &&_Pair) noexcept
+    {
+        return std::forward<const _Ty>(_Pair.first);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr _Ty &
+    get(
+        pair<_Other, _Ty> &_Pair) noexcept
+    {
+        return _Pair.second;
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr const _Ty &
+    get(
+        const pair<_Other, _Ty> &_Pair) noexcept
+    {
+        return _Pair.second;
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr _Ty &&
+    get(
+        pair<_Other, _Ty> &&_Pair) noexcept
+    {
+        return std::forward<_Ty>(_Pair.second);
+    }
+
+    template <class _Ty, class _Other>
+        requires(!is_same_v<_Ty, _Other>)
+    _RTCPP_NODISCARD constexpr const _Ty &&
+    get(
+        const pair<_Other, _Ty> &&_Pair) noexcept
+    {
+        return std::forward<const _Ty>(_Pair.second);
+    }
+}

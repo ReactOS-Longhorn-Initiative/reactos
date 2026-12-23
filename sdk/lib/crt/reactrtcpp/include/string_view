@@ -1,0 +1,539 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <string_view>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/char_traits.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/throw.h>
+#include <compare>
+#include <iosfwd>
+#include <iterator>
+
+namespace std
+{
+    template <class _Elem, class _Traits = char_traits<_Elem>>
+    class basic_string_view
+    {
+    public:
+        static_assert(is_same_v<_Elem, typename _Traits::char_type>, "the traits must describe the same character type");
+
+        using traits_type = _Traits;
+        using value_type = _Elem;
+        using pointer = _Elem *;
+        using const_pointer = const _Elem *;
+        using reference = _Elem &;
+        using const_reference = const _Elem &;
+        using const_iterator = const _Elem *;
+        using iterator = const_iterator;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+        using reverse_iterator = const_reverse_iterator;
+        using size_type = size_t;
+        using difference_type = ptrdiff_t;
+
+        static constexpr size_type npos = static_cast<size_type>(-1);
+
+        constexpr basic_string_view() noexcept : _Data(nullptr), _Size(0)
+        {
+        }
+
+        constexpr basic_string_view(const basic_string_view &) noexcept = default;
+        constexpr basic_string_view &operator=(const basic_string_view &) noexcept = default;
+
+        constexpr basic_string_view(
+            const _Elem *_Text) : _Data(_Text), _Size(_Traits::length(_Text))
+        {
+        }
+
+        constexpr basic_string_view(
+            const _Elem *_Text,
+            size_type _Count) : _Data(_Text), _Size(_Count)
+        {
+        }
+
+        template <contiguous_iterator _Iter, sized_sentinel_for<_Iter> _Sent>
+            requires same_as<iter_value_t<_Iter>, _Elem> && (!convertible_to<_Sent, size_type>)
+        constexpr basic_string_view(
+            _Iter _First,
+            _Sent _Last) : _Data(std::to_address(_First)), _Size(static_cast<size_type>(_Last - _First))
+        {
+        }
+
+        basic_string_view(nullptr_t) = delete;
+
+        _RTCPP_NODISCARD constexpr const_iterator begin() const noexcept { return _Data; }
+        _RTCPP_NODISCARD constexpr const_iterator end() const noexcept { return _Data + _Size; }
+        _RTCPP_NODISCARD constexpr const_iterator cbegin() const noexcept { return _Data; }
+        _RTCPP_NODISCARD constexpr const_iterator cend() const noexcept { return _Data + _Size; }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crend() const noexcept { return rend(); }
+
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return _Size; }
+        _RTCPP_NODISCARD constexpr size_type length() const noexcept { return _Size; }
+
+        _RTCPP_NODISCARD constexpr size_type
+        max_size() const noexcept
+        {
+            return (npos - sizeof(size_type) - sizeof(void *)) / sizeof(_Elem) / 4;
+        }
+
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return _Size == 0; }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        operator[](
+            size_type _Index) const noexcept
+        {
+            _RTCPP_ASSERT(_Index < _Size, "string_view index out of range");
+            return _Data[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        at(
+            size_type _Index) const
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("string_view::at");
+            return _Data[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference front() const noexcept { return _Data[0]; }
+        _RTCPP_NODISCARD constexpr const_reference back() const noexcept { return _Data[_Size - 1]; }
+        _RTCPP_NODISCARD constexpr const_pointer data() const noexcept { return _Data; }
+
+        constexpr void
+        remove_prefix(
+            size_type _Count) noexcept
+        {
+            _Data += _Count;
+            _Size -= _Count;
+        }
+
+        constexpr void
+        remove_suffix(
+            size_type _Count) noexcept
+        {
+            _Size -= _Count;
+        }
+
+        constexpr void
+        swap(
+            basic_string_view &_Other) noexcept
+        {
+            const basic_string_view _Temp = *this;
+            *this = _Other;
+            _Other = _Temp;
+        }
+
+        constexpr size_type
+        copy(
+            _Elem *_Dest,
+            size_type _Count,
+            size_type _Pos = 0) const
+        {
+            const size_type _Length = _Clamp_length(_Pos, _Count, "string_view::copy");
+            _Traits::copy(_Dest, _Data + _Pos, _Length);
+            return _Length;
+        }
+
+        _RTCPP_NODISCARD constexpr basic_string_view
+        substr(
+            size_type _Pos = 0,
+            size_type _Count = npos) const
+        {
+            const size_type _Length = _Clamp_length(_Pos, _Count, "string_view::substr");
+            return basic_string_view(_Data + _Pos, _Length);
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            basic_string_view _Other) const noexcept
+        {
+            return _Rt_text_compare<_Traits>(_Data, _Size, _Other._Data, _Other._Size);
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            basic_string_view _Other) const
+        {
+            return substr(_Pos, _Count).compare(_Other);
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            basic_string_view _Other,
+            size_type _Other_pos,
+            size_type _Other_count) const
+        {
+            return substr(_Pos, _Count).compare(_Other.substr(_Other_pos, _Other_count));
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            const _Elem *_Text) const
+        {
+            return compare(basic_string_view(_Text));
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text) const
+        {
+            return substr(_Pos, _Count).compare(basic_string_view(_Text));
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text,
+            size_type _Text_count) const
+        {
+            return substr(_Pos, _Count).compare(basic_string_view(_Text, _Text_count));
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        starts_with(
+            basic_string_view _Prefix) const noexcept
+        {
+            return _Size >= _Prefix._Size && _Traits::compare(_Data, _Prefix._Data, _Prefix._Size) == 0;
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        starts_with(
+            _Elem _Char) const noexcept
+        {
+            return !empty() && _Traits::eq(front(), _Char);
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        starts_with(
+            const _Elem *_Text) const
+        {
+            return starts_with(basic_string_view(_Text));
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        ends_with(
+            basic_string_view _Suffix) const noexcept
+        {
+            return _Size >= _Suffix._Size && _Traits::compare(_Data + (_Size - _Suffix._Size), _Suffix._Data, _Suffix._Size) == 0;
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        ends_with(
+            _Elem _Char) const noexcept
+        {
+            return !empty() && _Traits::eq(back(), _Char);
+        }
+
+        _RTCPP_NODISCARD constexpr bool
+        ends_with(
+            const _Elem *_Text) const
+        {
+            return ends_with(basic_string_view(_Text));
+        }
+
+        _RTCPP_NODISCARD constexpr bool contains(basic_string_view _Text) const noexcept { return find(_Text) != npos; }
+        _RTCPP_NODISCARD constexpr bool contains(_Elem _Char) const noexcept { return find(_Char) != npos; }
+        _RTCPP_NODISCARD constexpr bool contains(const _Elem *_Text) const { return find(_Text) != npos; }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find(
+            basic_string_view _Text,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find<_Traits>(_Data, _Size, _Text._Data, _Text._Size, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find(
+            _Elem _Char,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find<_Traits>(_Data, _Size, &_Char, 1, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find(
+            const _Elem *_Text,
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Rt_text_find<_Traits>(_Data, _Size, _Text, _Count, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find(
+            const _Elem *_Text,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find<_Traits>(_Data, _Size, _Text, _Traits::length(_Text), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        rfind(
+            basic_string_view _Text,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_rfind<_Traits>(_Data, _Size, _Text._Data, _Text._Size, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        rfind(
+            _Elem _Char,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_rfind<_Traits>(_Data, _Size, &_Char, 1, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        rfind(
+            const _Elem *_Text,
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Rt_text_rfind<_Traits>(_Data, _Size, _Text, _Count, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        rfind(
+            const _Elem *_Text,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_rfind<_Traits>(_Data, _Size, _Text, _Traits::length(_Text), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_of(
+            basic_string_view _Set,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, _Set._Data, _Set._Size, _Pos, true);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_of(
+            _Elem _Char,
+            size_type _Pos = 0) const noexcept
+        {
+            return find(_Char, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_of(
+            const _Elem *_Set,
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, _Set, _Count, _Pos, true);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_of(
+            const _Elem *_Set,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, _Set, _Traits::length(_Set), _Pos, true);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_of(
+            basic_string_view _Set,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, _Set._Data, _Set._Size, _Pos, true);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_of(
+            _Elem _Char,
+            size_type _Pos = npos) const noexcept
+        {
+            return rfind(_Char, _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_of(
+            const _Elem *_Set,
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, _Set, _Count, _Pos, true);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_of(
+            const _Elem *_Set,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, _Set, _Traits::length(_Set), _Pos, true);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_not_of(
+            basic_string_view _Set,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, _Set._Data, _Set._Size, _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_not_of(
+            _Elem _Char,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, &_Char, 1, _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_not_of(
+            const _Elem *_Set,
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, _Set, _Count, _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_not_of(
+            const _Elem *_Set,
+            size_type _Pos = 0) const noexcept
+        {
+            return _Rt_text_find_first_of<_Traits>(_Data, _Size, _Set, _Traits::length(_Set), _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_not_of(
+            basic_string_view _Set,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, _Set._Data, _Set._Size, _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_not_of(
+            _Elem _Char,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, &_Char, 1, _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_not_of(
+            const _Elem *_Set,
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, _Set, _Count, _Pos, false);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_not_of(
+            const _Elem *_Set,
+            size_type _Pos = npos) const noexcept
+        {
+            return _Rt_text_find_last_of<_Traits>(_Data, _Size, _Set, _Traits::length(_Set), _Pos, false);
+        }
+
+    private:
+        constexpr size_type
+        _Clamp_length(
+            size_type _Pos,
+            size_type _Count,
+            const char *_Where) const
+        {
+            if (_Pos > _Size)
+                _Rt_throw_out_of_range(_Where);
+            return _Count < _Size - _Pos ? _Count : _Size - _Pos;
+        }
+
+        const _Elem *_Data;
+        size_type _Size;
+    };
+
+    template <contiguous_iterator _Iter, sized_sentinel_for<_Iter> _Sent>
+    basic_string_view(_Iter, _Sent) -> basic_string_view<iter_value_t<_Iter>>;
+
+    /* Comparisons; the type_identity_t parameter lets either side convert to a view */
+    template <class _Elem, class _Traits>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        basic_string_view<_Elem, _Traits> _Left,
+        type_identity_t<basic_string_view<_Elem, _Traits>> _Right) noexcept
+    {
+        return _Left.size() == _Right.size() && _Left.compare(_Right) == 0;
+    }
+
+    template <class _Elem, class _Traits>
+    _RTCPP_NODISCARD constexpr _Rt_traits_comparison_category<_Traits>
+    operator<=>(
+        basic_string_view<_Elem, _Traits> _Left,
+        type_identity_t<basic_string_view<_Elem, _Traits>> _Right) noexcept
+    {
+        return static_cast<_Rt_traits_comparison_category<_Traits>>(_Left.compare(_Right) <=> 0);
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &operator<<(basic_ostream<_Elem, _Traits> &_Stream, basic_string_view<_Elem, _Traits> _View);
+
+    using string_view = basic_string_view<char>;
+    using u8string_view = basic_string_view<char8_t>;
+    using u16string_view = basic_string_view<char16_t>;
+    using u32string_view = basic_string_view<char32_t>;
+    using wstring_view = basic_string_view<wchar_t>;
+
+    namespace ranges
+    {
+        template <class _Elem, class _Traits>
+        inline constexpr bool enable_view<basic_string_view<_Elem, _Traits>> = true;
+
+        template <class _Elem, class _Traits>
+        inline constexpr bool enable_borrowed_range<basic_string_view<_Elem, _Traits>> = true;
+    }
+
+    /* Hashes depend only on the characters, so a string and its view hash the same */
+    template <class _Elem>
+    struct _Rt_text_hash
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            basic_string_view<_Elem> _View) const noexcept
+        {
+            return _Rt_hash_bytes(_View.data(), _View.size() * sizeof(_Elem));
+        }
+    };
+
+    template <> struct hash<string_view> : _Rt_text_hash<char> {};
+    template <> struct hash<u8string_view> : _Rt_text_hash<char8_t> {};
+    template <> struct hash<u16string_view> : _Rt_text_hash<char16_t> {};
+    template <> struct hash<u32string_view> : _Rt_text_hash<char32_t> {};
+    template <> struct hash<wstring_view> : _Rt_text_hash<wchar_t> {};
+
+    inline namespace literals
+    {
+        inline namespace string_view_literals
+        {
+#pragma warning(push)
+#pragma warning(disable : 4455)
+            _RTCPP_NODISCARD constexpr string_view operator""sv(const char *_Text, size_t _Count) noexcept { return string_view(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr u8string_view operator""sv(const char8_t *_Text, size_t _Count) noexcept { return u8string_view(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr u16string_view operator""sv(const char16_t *_Text, size_t _Count) noexcept { return u16string_view(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr u32string_view operator""sv(const char32_t *_Text, size_t _Count) noexcept { return u32string_view(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr wstring_view operator""sv(const wchar_t *_Text, size_t _Count) noexcept { return wstring_view(_Text, _Count); }
+#pragma warning(pop)
+        }
+    }
+}

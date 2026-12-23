@@ -1,0 +1,56 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cstdlib>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <stdlib.h>
+#include <rtcpp/integer_abs.h>
+
+namespace std
+{
+    using ::size_t;
+    using ::div_t;
+    using ::ldiv_t;
+    using ::lldiv_t;
+    using ::abort;
+    using ::atexit;
+    using ::exit;
+    using ::_Exit;
+    using ::getenv;
+    using ::system;
+    using ::malloc;
+    using ::calloc;
+    using ::realloc;
+    using ::free;
+    using ::atof;
+    using ::atoi;
+    using ::atol;
+    using ::atoll;
+    using ::strtol;
+    using ::strtoll;
+    using ::strtoul;
+    using ::strtoull;
+    using ::strtof;
+    using ::strtod;
+    using ::strtold;
+    using ::mblen;
+    using ::mbtowc;
+    using ::wctomb;
+    using ::mbstowcs;
+    using ::wcstombs;
+    using ::bsearch;
+    using ::qsort;
+    using ::abs;
+    using ::labs;
+    using ::llabs;
+    using ::div;
+    using ::ldiv;
+    using ::lldiv;
+    using ::rand;
+    using ::srand;
+}

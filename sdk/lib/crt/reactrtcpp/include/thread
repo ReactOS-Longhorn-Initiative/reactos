@@ -1,0 +1,349 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <thread>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/sync.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/errc.h>
+#include <compare>
+#include <chrono>
+#include <exception>
+#include <functional>
+#include <iosfwd>
+#include <memory>
+#include <stop_token>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    /* Thread start: src/thread.cpp calls _Run(this) on the new thread, then the exit callbacks */
+    struct _Rt_thread_launch
+    {
+        void (*_Run)(_Rt_thread_launch *) noexcept;
+    };
+
+    /* Starts the thread or throws system_error; on success the thread owns _Launch */
+    void _Rt_thread_start(_Rt_thread_launch *_Launch, void **_Handle, unsigned int *_Id);
+    /* Returns 0 or an errc value */
+    int _Rt_thread_join(void *_Handle) noexcept;
+    void _Rt_thread_detach(void *_Handle) noexcept;
+    unsigned int _Rt_thread_hardware_concurrency() noexcept;
+    void _Rt_thread_yield() noexcept;
+    void _Rt_thread_sleep_ms(unsigned long _Milliseconds) noexcept;
+
+    /* Owns the decayed callable and arguments until the new thread consumes them */
+    template <class _Tuple>
+    struct _Rt_thread_package : _Rt_thread_launch
+    {
+        template <class... _Values>
+        explicit _Rt_thread_package(
+            _Values &&..._Arguments) : _Rt_thread_launch{&_Rt_thread_package::_Invoke}, _Stored(std::forward<_Values>(_Arguments)...)
+        {
+        }
+
+        /* noexcept, so an exception leaving the thread function terminates */
+        static void
+        _Invoke(
+            _Rt_thread_launch *_Launch) noexcept
+        {
+            unique_ptr<_Rt_thread_package> _Owned(static_cast<_Rt_thread_package *>(_Launch));
+
+            std::apply([](auto &&..._Values) { std::invoke(static_cast<decltype(_Values) &&>(_Values)...); }, std::move(_Owned->_Stored));
+        }
+
+        _Tuple _Stored;
+    };
+
+    class thread
+    {
+    public:
+        class id
+        {
+        public:
+            id() noexcept = default;
+
+            _RTCPP_NODISCARD friend bool
+            operator==(
+                id _Left,
+                id _Right) noexcept
+            {
+                return _Left._Value == _Right._Value;
+            }
+
+            _RTCPP_NODISCARD friend strong_ordering
+            operator<=>(
+                id _Left,
+                id _Right) noexcept
+            {
+                return _Left._Value <=> _Right._Value;
+            }
+
+            template <class _Elem, class _Traits>
+            friend basic_ostream<_Elem, _Traits> &
+            operator<<(
+                basic_ostream<_Elem, _Traits> &_Stream,
+                id _Thread)
+            {
+                return _Stream << _Thread._Value;
+            }
+
+            _RTCPP_NODISCARD unsigned int _Rt_value() const noexcept { return _Value; }
+
+            explicit id(
+                unsigned int _Raw) noexcept : _Value(_Raw)
+            {
+            }
+
+        private:
+            unsigned int _Value = 0;
+        };
+
+        using native_handle_type = void *;
+
+        thread() noexcept = default;
+
+        template <class _Callable, class... _Args>
+            requires(!is_same_v<remove_cvref_t<_Callable>, thread>)
+        explicit thread(
+            _Callable &&_Fn,
+            _Args &&..._Arguments)
+        {
+            using _Package = _Rt_thread_package<tuple<decay_t<_Callable>, decay_t<_Args>...>>;
+            static_assert(is_invocable_v<decay_t<_Callable>, decay_t<_Args>...>, "thread function cannot be called with these arguments");
+
+            unique_ptr<_Package> _Launch(new _Package(std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...));
+            _Rt_thread_start(_Launch.get(), &_Handle, &_Id);
+            (void)_Launch.release();
+        }
+
+        ~thread()
+        {
+            if (joinable())
+                std::terminate();
+        }
+
+        thread(const thread &) = delete;
+        thread &operator=(const thread &) = delete;
+
+        thread(
+            thread &&_Other) noexcept : _Handle(std::exchange(_Other._Handle, nullptr)), _Id(std::exchange(_Other._Id, 0))
+        {
+        }
+
+        thread &
+        operator=(
+            thread &&_Other) noexcept
+        {
+            if (joinable())
+                std::terminate();
+            _Handle = std::exchange(_Other._Handle, nullptr);
+            _Id = std::exchange(_Other._Id, 0);
+            return *this;
+        }
+
+        void
+        swap(
+            thread &_Other) noexcept
+        {
+            std::swap(_Handle, _Other._Handle);
+            std::swap(_Id, _Other._Id);
+        }
+
+        _RTCPP_NODISCARD bool joinable() const noexcept { return _Id != 0; }
+        _RTCPP_NODISCARD id get_id() const noexcept { return id(_Id); }
+        _RTCPP_NODISCARD native_handle_type native_handle() { return _Handle; }
+
+        void
+        join()
+        {
+            if (!joinable())
+                _Rt_throw_system_error(static_cast<int>(errc::invalid_argument), "thread::join on a thread that is not joinable");
+            if (_Id == _Rt_current_thread_id())
+                _Rt_throw_system_error(static_cast<int>(errc::resource_deadlock_would_occur), "thread::join on the calling thread");
+
+            const int _Error = _Rt_thread_join(_Handle);
+            if (_Error != 0)
+                _Rt_throw_system_error(_Error, "thread::join");
+            _Handle = nullptr;
+            _Id = 0;
+        }
+
+        void
+        detach()
+        {
+            if (!joinable())
+                _Rt_throw_system_error(static_cast<int>(errc::invalid_argument), "thread::detach on a thread that is not joinable");
+            _Rt_thread_detach(_Handle);
+            _Handle = nullptr;
+            _Id = 0;
+        }
+
+        _RTCPP_NODISCARD static unsigned int hardware_concurrency() noexcept { return _Rt_thread_hardware_concurrency(); }
+
+    private:
+        void *_Handle = nullptr;
+        unsigned int _Id = 0;
+    };
+
+    inline void
+    swap(
+        thread &_Left,
+        thread &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+
+    template <>
+    struct hash<thread::id>
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            thread::id _Thread) const noexcept
+        {
+            return _Rt_hash_representation(_Thread._Rt_value());
+        }
+    };
+
+    namespace this_thread
+    {
+        _RTCPP_NODISCARD inline thread::id
+        get_id() noexcept
+        {
+            return thread::id(static_cast<unsigned int>(_Rt_current_thread_id()));
+        }
+
+        inline void
+        yield() noexcept
+        {
+            _Rt_thread_yield();
+        }
+
+        /* Sleep rounds up and loops, so it never returns early */
+        template <class _Clock, class _Duration>
+        void
+        sleep_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            for (;;)
+            {
+                const auto _Now = _Clock::now();
+                if (_Now >= _Deadline)
+                    return;
+                _Rt_thread_sleep_ms(_Rt_wait_milliseconds(_Deadline - _Now));
+            }
+        }
+
+        template <class _Rep, class _Period>
+        void
+        sleep_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            if (_Rel <= _Rel.zero())
+                return;
+            sleep_until(_Rt_steady_deadline(_Rel));
+        }
+    }
+
+    /* jthread: a thread that asks to stop and joins when destroyed */
+    class jthread
+    {
+    public:
+        using id = thread::id;
+        using native_handle_type = thread::native_handle_type;
+
+        jthread() noexcept : _Source(nostopstate)
+        {
+        }
+
+        template <class _Callable, class... _Args>
+            requires(!is_same_v<remove_cvref_t<_Callable>, jthread>)
+        explicit jthread(
+            _Callable &&_Fn,
+            _Args &&..._Arguments)
+        {
+            if constexpr (is_invocable_v<decay_t<_Callable>, stop_token, decay_t<_Args>...>)
+                _Worker = thread(std::forward<_Callable>(_Fn), _Source.get_token(), std::forward<_Args>(_Arguments)...);
+            else
+                _Worker = thread(std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...);
+        }
+
+        ~jthread()
+        {
+            _Stop_and_join();
+        }
+
+        jthread(const jthread &) = delete;
+        jthread &operator=(const jthread &) = delete;
+
+        jthread(
+            jthread &&_Other) noexcept : _Source(std::move(_Other._Source)), _Worker(std::move(_Other._Worker))
+        {
+            _Other._Source = stop_source(nostopstate);
+        }
+
+        jthread &
+        operator=(
+            jthread &&_Other) noexcept
+        {
+            if (this != __builtin_addressof(_Other))
+            {
+                _Stop_and_join();
+                _Source = std::move(_Other._Source);
+                _Worker = std::move(_Other._Worker);
+                _Other._Source = stop_source(nostopstate);
+            }
+            return *this;
+        }
+
+        void
+        swap(
+            jthread &_Other) noexcept
+        {
+            _Source.swap(_Other._Source);
+            _Worker.swap(_Other._Worker);
+        }
+
+        _RTCPP_NODISCARD bool joinable() const noexcept { return _Worker.joinable(); }
+        void join() { _Worker.join(); }
+        void detach() { _Worker.detach(); }
+        _RTCPP_NODISCARD id get_id() const noexcept { return _Worker.get_id(); }
+        _RTCPP_NODISCARD native_handle_type native_handle() { return _Worker.native_handle(); }
+
+        _RTCPP_NODISCARD stop_source get_stop_source() noexcept { return _Source; }
+        _RTCPP_NODISCARD stop_token get_stop_token() const noexcept { return _Source.get_token(); }
+        bool request_stop() noexcept { return _Source.request_stop(); }
+
+        friend void
+        swap(
+            jthread &_Left,
+            jthread &_Right) noexcept
+        {
+            _Left.swap(_Right);
+        }
+
+        _RTCPP_NODISCARD static unsigned int hardware_concurrency() noexcept { return thread::hardware_concurrency(); }
+
+    private:
+        void
+        _Stop_and_join() noexcept
+        {
+            if (_Worker.joinable())
+            {
+                _Source.request_stop();
+                _Worker.join();
+            }
+        }
+
+        stop_source _Source;
+        thread _Worker;
+    };
+}

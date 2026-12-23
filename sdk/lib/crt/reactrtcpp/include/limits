@@ -1,0 +1,242 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <limits>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <cfloat>
+#include <climits>
+
+namespace std
+{
+    enum float_round_style
+    {
+        round_indeterminate = -1,
+        round_toward_zero = 0,
+        round_to_nearest = 1,
+        round_toward_infinity = 2,
+        round_toward_neg_infinity = 3
+    };
+
+    enum float_denorm_style
+    {
+        denorm_indeterminate = -1,
+        denorm_absent = 0,
+        denorm_present = 1
+    };
+
+    struct _Rt_limits_base
+    {
+        static constexpr bool is_specialized = false;
+        static constexpr int digits = 0;
+        static constexpr int digits10 = 0;
+        static constexpr int max_digits10 = 0;
+        static constexpr bool is_signed = false;
+        static constexpr bool is_integer = false;
+        static constexpr bool is_exact = false;
+        static constexpr int radix = 0;
+        static constexpr int min_exponent = 0;
+        static constexpr int min_exponent10 = 0;
+        static constexpr int max_exponent = 0;
+        static constexpr int max_exponent10 = 0;
+        static constexpr bool has_infinity = false;
+        static constexpr bool has_quiet_NaN = false;
+        static constexpr bool has_signaling_NaN = false;
+        static constexpr float_denorm_style has_denorm = denorm_absent;
+        static constexpr bool has_denorm_loss = false;
+        static constexpr bool is_iec559 = false;
+        static constexpr bool is_bounded = false;
+        static constexpr bool is_modulo = false;
+        static constexpr bool traps = false;
+        static constexpr bool tinyness_before = false;
+        static constexpr float_round_style round_style = round_toward_zero;
+    };
+
+    template <class _Ty>
+    class numeric_limits : public _Rt_limits_base
+    {
+    public:
+        static constexpr _Ty min() noexcept { return _Ty(); }
+        static constexpr _Ty max() noexcept { return _Ty(); }
+        static constexpr _Ty lowest() noexcept { return _Ty(); }
+        static constexpr _Ty epsilon() noexcept { return _Ty(); }
+        static constexpr _Ty round_error() noexcept { return _Ty(); }
+        static constexpr _Ty infinity() noexcept { return _Ty(); }
+        static constexpr _Ty quiet_NaN() noexcept { return _Ty(); }
+        static constexpr _Ty signaling_NaN() noexcept { return _Ty(); }
+        static constexpr _Ty denorm_min() noexcept { return _Ty(); }
+    };
+
+    template <class _Ty> class numeric_limits<const _Ty> : public numeric_limits<_Ty> {};
+    template <class _Ty> class numeric_limits<volatile _Ty> : public numeric_limits<_Ty> {};
+    template <class _Ty> class numeric_limits<const volatile _Ty> : public numeric_limits<_Ty> {};
+
+    /* Integers, from their width and signedness */
+    template <class _Ty>
+    class _Rt_integer_limits : public _Rt_limits_base
+    {
+        static constexpr bool _Signed = static_cast<_Ty>(-1) < static_cast<_Ty>(0);
+        static constexpr int _Bits = static_cast<int>(sizeof(_Ty) * CHAR_BIT);
+
+    public:
+        static constexpr bool is_specialized = true;
+        static constexpr bool is_signed = _Signed;
+        static constexpr bool is_integer = true;
+        static constexpr bool is_exact = true;
+        static constexpr bool is_bounded = true;
+        static constexpr bool is_modulo = !_Signed;
+        static constexpr int radix = 2;
+        static constexpr int digits = _Bits - (_Signed ? 1 : 0);
+        /* floor(digits * log10(2)), with log10(2) as 643/2136 */
+        static constexpr int digits10 = digits * 643 / 2136;
+        static constexpr bool traps = true;
+
+        static constexpr _Ty
+        min() noexcept
+        {
+            return _Signed ? static_cast<_Ty>(static_cast<_Ty>(1) << (_Bits - 1)) : static_cast<_Ty>(0);
+        }
+
+        static constexpr _Ty
+        max() noexcept
+        {
+            return _Signed ? static_cast<_Ty>(~min()) : static_cast<_Ty>(~static_cast<_Ty>(0));
+        }
+
+        static constexpr _Ty lowest() noexcept { return min(); }
+        static constexpr _Ty epsilon() noexcept { return 0; }
+        static constexpr _Ty round_error() noexcept { return 0; }
+        static constexpr _Ty infinity() noexcept { return 0; }
+        static constexpr _Ty quiet_NaN() noexcept { return 0; }
+        static constexpr _Ty signaling_NaN() noexcept { return 0; }
+        static constexpr _Ty denorm_min() noexcept { return 0; }
+    };
+
+    template <> class numeric_limits<char> : public _Rt_integer_limits<char> {};
+    template <> class numeric_limits<signed char> : public _Rt_integer_limits<signed char> {};
+    template <> class numeric_limits<unsigned char> : public _Rt_integer_limits<unsigned char> {};
+    template <> class numeric_limits<wchar_t> : public _Rt_integer_limits<wchar_t> {};
+    template <> class numeric_limits<char8_t> : public _Rt_integer_limits<char8_t> {};
+    template <> class numeric_limits<char16_t> : public _Rt_integer_limits<char16_t> {};
+    template <> class numeric_limits<char32_t> : public _Rt_integer_limits<char32_t> {};
+    template <> class numeric_limits<short> : public _Rt_integer_limits<short> {};
+    template <> class numeric_limits<unsigned short> : public _Rt_integer_limits<unsigned short> {};
+    template <> class numeric_limits<int> : public _Rt_integer_limits<int> {};
+    template <> class numeric_limits<unsigned int> : public _Rt_integer_limits<unsigned int> {};
+    template <> class numeric_limits<long> : public _Rt_integer_limits<long> {};
+    template <> class numeric_limits<unsigned long> : public _Rt_integer_limits<unsigned long> {};
+    template <> class numeric_limits<long long> : public _Rt_integer_limits<long long> {};
+    template <> class numeric_limits<unsigned long long> : public _Rt_integer_limits<unsigned long long> {};
+
+    template <>
+    class numeric_limits<bool> : public _Rt_limits_base
+    {
+    public:
+        static constexpr bool is_specialized = true;
+        static constexpr bool is_integer = true;
+        static constexpr bool is_exact = true;
+        static constexpr bool is_bounded = true;
+        static constexpr int radix = 2;
+        static constexpr int digits = 1;
+
+        static constexpr bool min() noexcept { return false; }
+        static constexpr bool max() noexcept { return true; }
+        static constexpr bool lowest() noexcept { return false; }
+        static constexpr bool epsilon() noexcept { return false; }
+        static constexpr bool round_error() noexcept { return false; }
+        static constexpr bool infinity() noexcept { return false; }
+        static constexpr bool quiet_NaN() noexcept { return false; }
+        static constexpr bool signaling_NaN() noexcept { return false; }
+        static constexpr bool denorm_min() noexcept { return false; }
+    };
+
+    class _Rt_floating_limits : public _Rt_limits_base
+    {
+    public:
+        static constexpr bool is_specialized = true;
+        static constexpr bool is_signed = true;
+        static constexpr int radix = FLT_RADIX;
+        static constexpr bool has_infinity = true;
+        static constexpr bool has_quiet_NaN = true;
+        static constexpr bool has_signaling_NaN = true;
+        static constexpr float_denorm_style has_denorm = denorm_present;
+        static constexpr bool is_iec559 = true;
+        static constexpr bool is_bounded = true;
+        static constexpr float_round_style round_style = round_to_nearest;
+    };
+
+    template <>
+    class numeric_limits<float> : public _Rt_floating_limits
+    {
+    public:
+        static constexpr int digits = FLT_MANT_DIG;
+        static constexpr int digits10 = FLT_DIG;
+        static constexpr int max_digits10 = 9;
+        static constexpr int min_exponent = FLT_MIN_EXP;
+        static constexpr int min_exponent10 = FLT_MIN_10_EXP;
+        static constexpr int max_exponent = FLT_MAX_EXP;
+        static constexpr int max_exponent10 = FLT_MAX_10_EXP;
+
+        static constexpr float min() noexcept { return FLT_MIN; }
+        static constexpr float max() noexcept { return FLT_MAX; }
+        static constexpr float lowest() noexcept { return -FLT_MAX; }
+        static constexpr float epsilon() noexcept { return FLT_EPSILON; }
+        static constexpr float round_error() noexcept { return 0.5F; }
+        static constexpr float infinity() noexcept { return __builtin_bit_cast(float, 0x7F800000U); }
+        static constexpr float quiet_NaN() noexcept { return __builtin_bit_cast(float, 0x7FC00000U); }
+        static constexpr float signaling_NaN() noexcept { return __builtin_bit_cast(float, 0x7F800001U); }
+        static constexpr float denorm_min() noexcept { return __builtin_bit_cast(float, 0x00000001U); }
+    };
+
+    template <>
+    class numeric_limits<double> : public _Rt_floating_limits
+    {
+    public:
+        static constexpr int digits = DBL_MANT_DIG;
+        static constexpr int digits10 = DBL_DIG;
+        static constexpr int max_digits10 = 17;
+        static constexpr int min_exponent = DBL_MIN_EXP;
+        static constexpr int min_exponent10 = DBL_MIN_10_EXP;
+        static constexpr int max_exponent = DBL_MAX_EXP;
+        static constexpr int max_exponent10 = DBL_MAX_10_EXP;
+
+        static constexpr double min() noexcept { return DBL_MIN; }
+        static constexpr double max() noexcept { return DBL_MAX; }
+        static constexpr double lowest() noexcept { return -DBL_MAX; }
+        static constexpr double epsilon() noexcept { return DBL_EPSILON; }
+        static constexpr double round_error() noexcept { return 0.5; }
+        static constexpr double infinity() noexcept { return __builtin_bit_cast(double, 0x7FF0000000000000ULL); }
+        static constexpr double quiet_NaN() noexcept { return __builtin_bit_cast(double, 0x7FF8000000000000ULL); }
+        static constexpr double signaling_NaN() noexcept { return __builtin_bit_cast(double, 0x7FF0000000000001ULL); }
+        static constexpr double denorm_min() noexcept { return __builtin_bit_cast(double, 0x0000000000000001ULL); }
+    };
+
+    /* long double is a double on this target */
+    template <>
+    class numeric_limits<long double> : public _Rt_floating_limits
+    {
+    public:
+        static constexpr int digits = DBL_MANT_DIG;
+        static constexpr int digits10 = DBL_DIG;
+        static constexpr int max_digits10 = 17;
+        static constexpr int min_exponent = DBL_MIN_EXP;
+        static constexpr int min_exponent10 = DBL_MIN_10_EXP;
+        static constexpr int max_exponent = DBL_MAX_EXP;
+        static constexpr int max_exponent10 = DBL_MAX_10_EXP;
+
+        static constexpr long double min() noexcept { return DBL_MIN; }
+        static constexpr long double max() noexcept { return DBL_MAX; }
+        static constexpr long double lowest() noexcept { return -DBL_MAX; }
+        static constexpr long double epsilon() noexcept { return DBL_EPSILON; }
+        static constexpr long double round_error() noexcept { return 0.5L; }
+        static constexpr long double infinity() noexcept { return numeric_limits<double>::infinity(); }
+        static constexpr long double quiet_NaN() noexcept { return numeric_limits<double>::quiet_NaN(); }
+        static constexpr long double signaling_NaN() noexcept { return numeric_limits<double>::signaling_NaN(); }
+        static constexpr long double denorm_min() noexcept { return numeric_limits<double>::denorm_min(); }
+    };
+}

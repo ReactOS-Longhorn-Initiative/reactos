@@ -1,0 +1,373 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <locale>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/locale_core.h>
+#include <rtcpp/locale_money.h>
+#include <rtcpp/locale_num.h>
+#include <rtcpp/locale_time.h>
+#include <rtcpp/throw.h>
+#include <ios>
+#include <iterator>
+#include <memory>
+#include <streambuf>
+#include <string>
+
+namespace std
+{
+    /* Deprecated in C++17, still part of C++20 */
+    template <class _Codecvt, class _Elem = wchar_t, class _Walloc = allocator<_Elem>, class _Balloc = allocator<char>>
+    class wstring_convert
+    {
+    public:
+        using byte_string = basic_string<char, char_traits<char>, _Balloc>;
+        using wide_string = basic_string<_Elem, char_traits<_Elem>, _Walloc>;
+        using state_type = typename _Codecvt::state_type;
+        using int_type = typename wide_string::traits_type::int_type;
+
+        wstring_convert() : wstring_convert(new _Codecvt)
+        {
+        }
+
+        explicit wstring_convert(
+            _Codecvt *_Convert) : _Cvt(_Convert), _Init_state(), _State(), _Count(0), _Have_byte_err(false), _Have_wide_err(false)
+        {
+        }
+
+        wstring_convert(
+            _Codecvt *_Convert,
+            state_type _Start) : _Cvt(_Convert), _Init_state(_Start), _State(_Start), _Count(0), _Have_byte_err(false), _Have_wide_err(false)
+        {
+        }
+
+        explicit wstring_convert(
+            const byte_string &_Byte_error,
+            const wide_string &_Wide_error = wide_string())
+            : _Cvt(new _Codecvt), _Init_state(), _State(), _Count(0), _Byte_err(_Byte_error), _Wide_err(_Wide_error),
+              _Have_byte_err(true), _Have_wide_err(true)
+        {
+        }
+
+        ~wstring_convert()
+        {
+            delete _Cvt;
+        }
+
+        wstring_convert(const wstring_convert &) = delete;
+        wstring_convert &operator=(const wstring_convert &) = delete;
+
+        wide_string
+        from_bytes(
+            char _Byte)
+        {
+            return from_bytes(&_Byte, &_Byte + 1);
+        }
+
+        wide_string
+        from_bytes(
+            const char *_Text)
+        {
+            return from_bytes(_Text, _Text + char_traits<char>::length(_Text));
+        }
+
+        wide_string
+        from_bytes(
+            const byte_string &_Text)
+        {
+            return from_bytes(_Text.data(), _Text.data() + _Text.size());
+        }
+
+        wide_string
+        from_bytes(
+            const char *_First,
+            const char *_Last)
+        {
+            wide_string _Result;
+            const char *const _Start = _First;
+
+            _State = _Init_state;
+            while (_First != _Last)
+            {
+                _Elem _Buffer[64];
+                _Elem *_Out = _Buffer;
+                const char *_Next = _First;
+                const codecvt_base::result _Status = _Cvt->in(_State, _First, _Last, _Next, _Buffer, _Buffer + 64, _Out);
+
+                if (_Status == codecvt_base::noconv)
+                {
+                    for (; _First != _Last; ++_First)
+                        _Result.push_back(static_cast<_Elem>(static_cast<unsigned char>(*_First)));
+                    break;
+                }
+
+                _Result.append(_Buffer, static_cast<size_t>(_Out - _Buffer));
+                const bool _Progress = _Next != _First || _Out != _Buffer;
+                _First = _Next;
+                if (_Status == codecvt_base::error || (_Status == codecvt_base::partial && !_Progress))
+                {
+                    _Count = static_cast<size_t>(_First - _Start);
+                    if (_Have_wide_err)
+                        return _Wide_err;
+                    _Rt_throw_range_error("wstring_convert::from_bytes");
+                }
+            }
+
+            _Count = static_cast<size_t>(_First - _Start);
+            return _Result;
+        }
+
+        byte_string
+        to_bytes(
+            _Elem _Char)
+        {
+            return to_bytes(&_Char, &_Char + 1);
+        }
+
+        byte_string
+        to_bytes(
+            const _Elem *_Text)
+        {
+            return to_bytes(_Text, _Text + char_traits<_Elem>::length(_Text));
+        }
+
+        byte_string
+        to_bytes(
+            const wide_string &_Text)
+        {
+            return to_bytes(_Text.data(), _Text.data() + _Text.size());
+        }
+
+        byte_string
+        to_bytes(
+            const _Elem *_First,
+            const _Elem *_Last)
+        {
+            byte_string _Result;
+            const _Elem *const _Start = _First;
+
+            _State = _Init_state;
+            while (_First != _Last)
+            {
+                char _Buffer[128];
+                char *_Out = _Buffer;
+                const _Elem *_Next = _First;
+                const codecvt_base::result _Status = _Cvt->out(_State, _First, _Last, _Next, _Buffer, _Buffer + 128, _Out);
+
+                if (_Status == codecvt_base::noconv)
+                {
+                    for (; _First != _Last; ++_First)
+                        _Result.push_back(static_cast<char>(*_First));
+                    break;
+                }
+
+                _Result.append(_Buffer, static_cast<size_t>(_Out - _Buffer));
+                const bool _Progress = _Next != _First || _Out != _Buffer;
+                _First = _Next;
+                if (_Status == codecvt_base::error || (_Status == codecvt_base::partial && !_Progress))
+                {
+                    _Count = static_cast<size_t>(_First - _Start);
+                    if (_Have_byte_err)
+                        return _Byte_err;
+                    _Rt_throw_range_error("wstring_convert::to_bytes");
+                }
+            }
+
+            /* Return to the initial shift state */
+            char _Tail[16];
+            char *_Tail_end = _Tail;
+            if (_Cvt->unshift(_State, _Tail, _Tail + 16, _Tail_end) == codecvt_base::ok)
+                _Result.append(_Tail, static_cast<size_t>(_Tail_end - _Tail));
+
+            _Count = static_cast<size_t>(_First - _Start);
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD size_t converted() const noexcept { return _Count; }
+        _RTCPP_NODISCARD state_type state() const { return _State; }
+
+    private:
+        _Codecvt *_Cvt;
+        state_type _Init_state;
+        state_type _State;
+        size_t _Count;
+        byte_string _Byte_err;
+        wide_string _Wide_err;
+        bool _Have_byte_err;
+        bool _Have_wide_err;
+    };
+
+    /* Deprecated in C++17, still part of C++20: a wide stream buffer over a byte one */
+    template <class _Codecvt, class _Elem = wchar_t, class _Traits = char_traits<_Elem>>
+    class wbuffer_convert : public basic_streambuf<_Elem, _Traits>
+    {
+    public:
+        using state_type = typename _Codecvt::state_type;
+        using int_type = typename _Traits::int_type;
+
+        wbuffer_convert() : wbuffer_convert(nullptr)
+        {
+        }
+
+        explicit wbuffer_convert(
+            streambuf *_Bytes,
+            _Codecvt *_Convert = new _Codecvt,
+            state_type _Start = state_type()) : _Byte_buf(_Bytes), _Cvt(_Convert), _State(_Start), _Ext_count(0)
+        {
+            this->setp(_Put_area, _Put_area + _Area_size);
+        }
+
+        ~wbuffer_convert() override
+        {
+            _Rt_flush();
+            delete _Cvt;
+        }
+
+        wbuffer_convert(const wbuffer_convert &) = delete;
+        wbuffer_convert &operator=(const wbuffer_convert &) = delete;
+
+        _RTCPP_NODISCARD streambuf *rdbuf() const { return _Byte_buf; }
+
+        streambuf *
+        rdbuf(
+            streambuf *_Bytes)
+        {
+            streambuf *const _Old = _Byte_buf;
+            _Byte_buf = _Bytes;
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD state_type state() const { return _State; }
+
+    protected:
+        int_type
+        overflow(
+            int_type _Char = _Traits::eof()) override
+        {
+            if (!_Rt_flush())
+                return _Traits::eof();
+            if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                return _Traits::not_eof(_Char);
+            *this->pptr() = _Traits::to_char_type(_Char);
+            this->pbump(1);
+            return _Char;
+        }
+
+        int
+        sync() override
+        {
+            if (!_Rt_flush())
+                return -1;
+            return _Byte_buf && _Byte_buf->pubsync() == -1 ? -1 : 0;
+        }
+
+        int_type
+        underflow() override
+        {
+            if (this->gptr() < this->egptr())
+                return _Traits::to_int_type(*this->gptr());
+            if (!_Byte_buf)
+                return _Traits::eof();
+
+            for (;;)
+            {
+                /* Top up the external bytes, then convert as much as fits */
+                if (_Ext_count < sizeof(_Ext_area))
+                {
+                    const streamsize _Read = _Byte_buf->sgetn(_Ext_area + _Ext_count, static_cast<streamsize>(sizeof(_Ext_area) - _Ext_count));
+                    if (_Read <= 0 && _Ext_count == 0)
+                        return _Traits::eof();
+                    _Ext_count += static_cast<size_t>(_Read > 0 ? _Read : 0);
+                }
+
+                const char *_Next = _Ext_area;
+                _Elem *_Out = _Get_area;
+                const codecvt_base::result _Status = _Cvt->in(_State, _Ext_area, _Ext_area + _Ext_count, _Next, _Get_area, _Get_area + _Area_size, _Out);
+
+                if (_Status == codecvt_base::noconv)
+                {
+                    for (size_t _Index = 0; _Index < _Ext_count; ++_Index)
+                        _Get_area[_Index] = static_cast<_Elem>(static_cast<unsigned char>(_Ext_area[_Index]));
+                    _Out = _Get_area + _Ext_count;
+                    _Next = _Ext_area + _Ext_count;
+                }
+                if (_Status == codecvt_base::error)
+                    return _Traits::eof();
+
+                const size_t _Used = static_cast<size_t>(_Next - _Ext_area);
+                ::memmove(_Ext_area, _Next, _Ext_count - _Used);
+                _Ext_count -= _Used;
+
+                if (_Out != _Get_area)
+                {
+                    this->setg(_Get_area, _Get_area, _Out);
+                    return _Traits::to_int_type(*this->gptr());
+                }
+                if (traits_type_bytes::eq_int_type(_Byte_buf->sgetc(), traits_type_bytes::eof()))
+                    return _Traits::eof();
+            }
+        }
+
+    private:
+        using traits_type_bytes = char_traits<char>;
+        static constexpr size_t _Area_size = 64;
+
+        bool
+        _Rt_flush()
+        {
+            if (!this->pbase() || this->pptr() == this->pbase())
+                return true;
+            if (!_Byte_buf)
+                return false;
+
+            const _Elem *_First = this->pbase();
+            const _Elem *const _Last = this->pptr();
+            while (_First != _Last)
+            {
+                char _Bytes[256];
+                char *_Out = _Bytes;
+                const _Elem *_Next = _First;
+                const codecvt_base::result _Status = _Cvt->out(_State, _First, _Last, _Next, _Bytes, _Bytes + sizeof(_Bytes), _Out);
+
+                if (_Status == codecvt_base::noconv)
+                {
+                    for (; _First != _Last; ++_First)
+                    {
+                        if (traits_type_bytes::eq_int_type(_Byte_buf->sputc(static_cast<char>(*_First)), traits_type_bytes::eof()))
+                            return false;
+                    }
+                    break;
+                }
+                if (_Status == codecvt_base::error)
+                    return false;
+
+                const streamsize _Count = static_cast<streamsize>(_Out - _Bytes);
+                if (_Byte_buf->sputn(_Bytes, _Count) != _Count)
+                    return false;
+                if (_Next == _First && _Out == _Bytes)
+                    break;
+                _First = _Next;
+            }
+
+            const ptrdiff_t _Left = _Last - _First;
+            for (ptrdiff_t _Index = 0; _Index < _Left; ++_Index)
+                _Put_area[_Index] = _First[_Index];
+            this->setp(_Put_area, _Put_area + _Area_size);
+            this->pbump(static_cast<int>(_Left));
+            return true;
+        }
+
+        streambuf *_Byte_buf;
+        _Codecvt *_Cvt;
+        state_type _State;
+        _Elem _Put_area[_Area_size];
+        _Elem _Get_area[_Area_size];
+        char _Ext_area[256];
+        size_t _Ext_count;
+    };
+}

@@ -1,0 +1,46 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <source_location>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <cstdint>
+
+namespace std
+{
+    struct source_location
+    {
+        _RTCPP_NODISCARD static consteval source_location
+        current(
+            uint_least32_t _Line = __builtin_LINE(),
+            uint_least32_t _Column = __builtin_COLUMN(),
+            const char *_File = __builtin_FILE(),
+            const char *_Function = __builtin_FUNCTION()) noexcept
+        {
+            source_location _Result;
+
+            _Result._Line_value = _Line;
+            _Result._Column_value = _Column;
+            _Result._File_value = _File;
+            _Result._Function_value = _Function;
+            return _Result;
+        }
+
+        constexpr source_location() noexcept = default;
+
+        constexpr uint_least32_t line() const noexcept { return _Line_value; }
+        constexpr uint_least32_t column() const noexcept { return _Column_value; }
+        constexpr const char *file_name() const noexcept { return _File_value; }
+        constexpr const char *function_name() const noexcept { return _Function_value; }
+
+    private:
+        uint_least32_t _Line_value = 0;
+        uint_least32_t _Column_value = 0;
+        const char *_File_value = "";
+        const char *_Function_value = "";
+    };
+}

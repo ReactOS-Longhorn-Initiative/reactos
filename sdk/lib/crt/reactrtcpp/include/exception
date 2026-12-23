@@ -1,0 +1,218 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <exception>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+
+/*
+ * exception lives in the global namespace with the members msvcrt exports, which is also the
+ * class the compiler's EH tables and cpprt were built against.
+ */
+extern "C++"
+{
+    class exception
+    {
+    public:
+        exception() noexcept;
+        exception(const char *const &_Message) noexcept;
+        exception(const char *const &_Message, int _NoCopy) noexcept;
+        exception(const exception &_Other) noexcept;
+        exception &operator=(const exception &_Other) noexcept;
+        virtual ~exception() noexcept;
+
+        virtual const char *what() const noexcept;
+
+    private:
+        const char *_Name;
+        int _Do_free;
+    };
+
+    class bad_exception : public exception
+    {
+    public:
+        bad_exception() noexcept : exception("bad exception", 1)
+        {
+        }
+    };
+
+    typedef void (__cdecl *terminate_handler)();
+
+    terminate_handler __cdecl set_terminate(terminate_handler _Handler) noexcept;
+    _RTCPP_NORETURN void __cdecl terminate() noexcept;
+    extern "C" bool __cdecl __uncaught_exception();
+}
+
+namespace std
+{
+    using ::exception;
+    using ::bad_exception;
+    using ::terminate_handler;
+    using ::set_terminate;
+    using ::terminate;
+
+    terminate_handler get_terminate() noexcept;
+
+    /* The runtime only tracks whether one is in flight, so the count is 0 or 1 */
+    inline int
+    uncaught_exceptions() noexcept
+    {
+        return ::__uncaught_exception() ? 1 : 0;
+    }
+
+    /* exception_ptr holds a copy of a thrown object made with the type's own copy constructor */
+    class exception_ptr
+    {
+    public:
+        exception_ptr() noexcept : _Data(nullptr)
+        {
+        }
+
+        exception_ptr(nullptr_t) noexcept : _Data(nullptr)
+        {
+        }
+
+        exception_ptr(const exception_ptr &_Other) noexcept;
+        exception_ptr &operator=(const exception_ptr &_Other) noexcept;
+
+        exception_ptr(exception_ptr &&_Other) noexcept : _Data(_Other._Data)
+        {
+            _Other._Data = nullptr;
+        }
+
+        exception_ptr &
+        operator=(
+            exception_ptr &&_Other) noexcept
+        {
+            exception_ptr(static_cast<exception_ptr &&>(_Other))._Swap(*this);
+            return *this;
+        }
+
+        ~exception_ptr();
+
+        explicit operator bool() const noexcept
+        {
+            return _Data != nullptr;
+        }
+
+        friend bool
+        operator==(
+            const exception_ptr &_Left,
+            const exception_ptr &_Right) noexcept
+        {
+            return _Left._Data == _Right._Data;
+        }
+
+        void
+        _Swap(
+            exception_ptr &_Other) noexcept
+        {
+            void *_Temp = _Data;
+            _Data = _Other._Data;
+            _Other._Data = _Temp;
+        }
+
+        void *_Data;
+    };
+
+    exception_ptr current_exception() noexcept;
+    _RTCPP_NORETURN void rethrow_exception(exception_ptr _Pointer);
+
+    template <class _Ex>
+    exception_ptr
+    make_exception_ptr(
+        _Ex _Value) noexcept
+    {
+#if _RTCPP_EXCEPTIONS
+        try
+        {
+            throw _Value;
+        }
+        catch (...)
+        {
+            return current_exception();
+        }
+#else
+        (void)_Value;
+        return exception_ptr();
+#endif
+    }
+
+    class nested_exception
+    {
+    public:
+        nested_exception() noexcept : _Nested(current_exception())
+        {
+        }
+
+        nested_exception(const nested_exception &) noexcept = default;
+        nested_exception &operator=(const nested_exception &) noexcept = default;
+        virtual ~nested_exception() = default;
+
+        _RTCPP_NORETURN void
+        rethrow_nested() const
+        {
+            if (!_Nested)
+                terminate();
+            rethrow_exception(_Nested);
+        }
+
+        exception_ptr
+        nested_ptr() const noexcept
+        {
+            return _Nested;
+        }
+
+    private:
+        exception_ptr _Nested;
+    };
+
+    template <class _Ty>
+    struct _Rt_with_nested : _Ty, nested_exception
+    {
+        explicit _Rt_with_nested(
+            _Ty &&_Value) : _Ty(static_cast<_Ty &&>(_Value))
+        {
+        }
+    };
+
+    template <class _Ty>
+    _RTCPP_NORETURN void
+    throw_with_nested(
+        _Ty &&_Value)
+    {
+        using _Bare = decay_t<_Ty>;
+
+#if _RTCPP_EXCEPTIONS
+        if constexpr (is_class_v<_Bare> && !is_final_v<_Bare> && !is_base_of_v<nested_exception, _Bare>)
+            throw _Rt_with_nested<_Bare>(static_cast<_Ty &&>(_Value));
+        else
+            throw static_cast<_Ty &&>(_Value);
+#else
+        (void)_Value;
+        terminate();
+#endif
+    }
+
+    template <class _Ex>
+    void
+    rethrow_if_nested(
+        const _Ex &_Value)
+    {
+#if _RTCPP_RTTI
+        if constexpr (is_polymorphic_v<_Ex> &&
+                      (!is_base_of_v<nested_exception, _Ex> || is_convertible_v<_Ex *, nested_exception *>))
+        {
+            if (auto _Nested = dynamic_cast<const nested_exception *>(&_Value))
+                _Nested->rethrow_nested();
+        }
+#else
+        (void)_Value;
+#endif
+    }
+}

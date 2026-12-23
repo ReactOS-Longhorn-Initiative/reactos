@@ -1,0 +1,925 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <deque>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/uninitialized.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+
+namespace std
+{
+    /* Elements per block: about 512 bytes, at least 16 elements */
+    template <class _Ty>
+    inline constexpr size_t _Rt_deque_block = sizeof(_Ty) < 32 ? 512 / sizeof(_Ty) : 16;
+
+    /*
+     * Iterators point at a slot of the block map, not at the deque, so a swapped deque's iterators keep
+     * referring to the same elements.
+     */
+    template <class _Ty, class _Value>
+    class _Rt_deque_iterator
+    {
+        static constexpr ptrdiff_t _Block = static_cast<ptrdiff_t>(_Rt_deque_block<_Value>);
+
+    public:
+        using iterator_category = random_access_iterator_tag;
+        using value_type = _Value;
+        using difference_type = ptrdiff_t;
+        using pointer = _Ty *;
+        using reference = _Ty &;
+
+        _Rt_deque_iterator() noexcept = default;
+
+        _Rt_deque_iterator(
+            _Value *const *_Slot_arg,
+            ptrdiff_t _Offset_arg) noexcept : _Slot(_Slot_arg), _Offset(_Offset_arg)
+        {
+        }
+
+        template <class _Other>
+            requires(!is_same_v<_Other, _Ty> && is_convertible_v<_Other *, _Ty *>)
+        _Rt_deque_iterator(
+            const _Rt_deque_iterator<_Other, _Value> &_Source) noexcept : _Slot(_Source._Slot), _Offset(_Source._Offset)
+        {
+        }
+
+        _RTCPP_NODISCARD reference operator*() const noexcept { return (*_Slot)[_Offset]; }
+        _RTCPP_NODISCARD pointer operator->() const noexcept { return (*_Slot) + _Offset; }
+
+        _RTCPP_NODISCARD reference
+        operator[](
+            difference_type _Index) const noexcept
+        {
+            return *(*this + _Index);
+        }
+
+        _Rt_deque_iterator &
+        operator++() noexcept
+        {
+            if (++_Offset == _Block)
+            {
+                ++_Slot;
+                _Offset = 0;
+            }
+            return *this;
+        }
+
+        _Rt_deque_iterator operator++(int) noexcept { _Rt_deque_iterator _Old = *this; ++*this; return _Old; }
+
+        _Rt_deque_iterator &
+        operator--() noexcept
+        {
+            if (_Offset-- == 0)
+            {
+                --_Slot;
+                _Offset = _Block - 1;
+            }
+            return *this;
+        }
+
+        _Rt_deque_iterator operator--(int) noexcept { _Rt_deque_iterator _Old = *this; --*this; return _Old; }
+
+        _Rt_deque_iterator &
+        operator+=(
+            difference_type _Count) noexcept
+        {
+            const difference_type _Position = _Offset + _Count;
+            difference_type _Blocks = _Position / _Block;
+            difference_type _Remainder = _Position % _Block;
+
+            if (_Remainder < 0)
+            {
+                _Remainder += _Block;
+                --_Blocks;
+            }
+            _Slot += _Blocks;
+            _Offset = _Remainder;
+            return *this;
+        }
+
+        _Rt_deque_iterator &operator-=(difference_type _Count) noexcept { return *this += -_Count; }
+
+        _RTCPP_NODISCARD _Rt_deque_iterator
+        operator+(
+            difference_type _Count) const noexcept
+        {
+            _Rt_deque_iterator _Result = *this;
+            return _Result += _Count;
+        }
+
+        _RTCPP_NODISCARD friend _Rt_deque_iterator
+        operator+(
+            difference_type _Count,
+            const _Rt_deque_iterator &_Where) noexcept
+        {
+            return _Where + _Count;
+        }
+
+        _RTCPP_NODISCARD _Rt_deque_iterator
+        operator-(
+            difference_type _Count) const noexcept
+        {
+            _Rt_deque_iterator _Result = *this;
+            return _Result -= _Count;
+        }
+
+        template <class _Other>
+        _RTCPP_NODISCARD difference_type
+        operator-(
+            const _Rt_deque_iterator<_Other, _Value> &_Right) const noexcept
+        {
+            return (_Slot - _Right._Slot) * _Block + _Offset - _Right._Offset;
+        }
+
+        template <class _Other>
+        _RTCPP_NODISCARD bool
+        operator==(
+            const _Rt_deque_iterator<_Other, _Value> &_Right) const noexcept
+        {
+            return _Slot == _Right._Slot && _Offset == _Right._Offset;
+        }
+
+        template <class _Other>
+        _RTCPP_NODISCARD strong_ordering
+        operator<=>(
+            const _Rt_deque_iterator<_Other, _Value> &_Right) const noexcept
+        {
+            if (auto _Order = _Slot <=> _Right._Slot; _Order != 0)
+                return _Order;
+            return _Offset <=> _Right._Offset;
+        }
+
+        _Value *const *_Slot = nullptr;
+        ptrdiff_t _Offset = 0;
+    };
+
+    template <class _Ty, class _Alloc = allocator<_Ty>>
+    class deque
+    {
+        using _Alloc_traits = allocator_traits<_Alloc>;
+        using _Map_alloc = _Rt_rebind_alloc_t<_Alloc, _Ty *>;
+        using _Map_traits = allocator_traits<_Map_alloc>;
+
+        static constexpr size_t _Block = _Rt_deque_block<_Ty>;
+
+    public:
+        static_assert(is_same_v<_Ty, typename _Alloc_traits::value_type>, "the allocator must allocate the element type");
+
+        using value_type = _Ty;
+        using allocator_type = _Alloc;
+        using pointer = typename _Alloc_traits::pointer;
+        using const_pointer = typename _Alloc_traits::const_pointer;
+        using reference = value_type &;
+        using const_reference = const value_type &;
+        using size_type = typename _Alloc_traits::size_type;
+        using difference_type = typename _Alloc_traits::difference_type;
+        using iterator = _Rt_deque_iterator<_Ty, _Ty>;
+        using const_iterator = _Rt_deque_iterator<const _Ty, _Ty>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+        deque() : deque(_Alloc()) {}
+        explicit deque(const _Alloc &_Allocator) : _Allocator_value(_Allocator) {}
+
+        explicit deque(
+            size_type _Count,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Guarded([&] { resize(_Count); });
+        }
+
+        deque(
+            size_type _Count,
+            const _Ty &_Value,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Guarded([&] { resize(_Count, _Value); });
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        deque(
+            _Iter _Source_first,
+            _Iter _Source_last,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Guarded([&] {
+                for (; _Source_first != _Source_last; ++_Source_first)
+                    emplace_back(*_Source_first);
+            });
+        }
+
+        deque(
+            const deque &_Other) : _Allocator_value(_Alloc_traits::select_on_container_copy_construction(_Other._Allocator_value))
+        {
+            _Guarded([&] { _Append_copy(_Other); });
+        }
+
+        deque(
+            deque &&_Other) noexcept : _Allocator_value(std::move(_Other._Allocator_value))
+        {
+            _Steal(_Other);
+        }
+
+        deque(
+            const deque &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Allocator_value(_Allocator)
+        {
+            _Guarded([&] { _Append_copy(_Other); });
+        }
+
+        deque(
+            deque &&_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Allocator_value(_Allocator)
+        {
+            if (_Equal_allocator(_Other))
+            {
+                _Steal(_Other);
+            }
+            else
+            {
+                _Guarded([&] {
+                    for (auto &_Value : _Other)
+                        emplace_back(std::move(_Value));
+                });
+            }
+        }
+
+        deque(
+            initializer_list<_Ty> _List,
+            const _Alloc &_Allocator = _Alloc()) : deque(_List.begin(), _List.end(), _Allocator)
+        {
+        }
+
+        ~deque()
+        {
+            _Free_all();
+        }
+
+        deque &
+        operator=(
+            const deque &_Other)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_copy_assignment::value)
+            {
+                if (!_Equal_allocator(_Other))
+                    _Free_all();
+                _Allocator_value = _Other._Allocator_value;
+            }
+            assign(_Other.begin(), _Other.end());
+            return *this;
+        }
+
+        deque &
+        operator=(
+            deque &&_Other) noexcept(_Alloc_traits::is_always_equal::value)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_move_assignment::value)
+            {
+                _Free_all();
+                _Allocator_value = std::move(_Other._Allocator_value);
+                _Steal(_Other);
+            }
+            else if (_Equal_allocator(_Other))
+            {
+                _Free_all();
+                _Steal(_Other);
+            }
+            else
+            {
+                assign(std::make_move_iterator(_Other.begin()), std::make_move_iterator(_Other.end()));
+            }
+            return *this;
+        }
+
+        deque &
+        operator=(
+            initializer_list<_Ty> _List)
+        {
+            assign(_List.begin(), _List.end());
+            return *this;
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        void
+        assign(
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            iterator _Write = begin();
+            for (; _Write != end() && _Source_first != _Source_last; ++_Write, (void)++_Source_first)
+                *_Write = *_Source_first;
+            if (_Write != end())
+                erase(_Write, end());
+            else
+            {
+                for (; _Source_first != _Source_last; ++_Source_first)
+                    emplace_back(*_Source_first);
+            }
+        }
+
+        void
+        assign(
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            const _Ty _Copy(_Value);
+            size_type _Index = 0;
+
+            for (; _Index < _Count && _Index < _Size; ++_Index)
+                (*this)[_Index] = _Copy;
+            if (_Count < _Size)
+                erase(begin() + static_cast<difference_type>(_Count), end());
+            else
+                resize(_Count, _Copy);
+        }
+
+        void assign(initializer_list<_Ty> _List) { assign(_List.begin(), _List.end()); }
+
+        _RTCPP_NODISCARD allocator_type get_allocator() const noexcept { return _Allocator_value; }
+
+        /* Iterators */
+
+        _RTCPP_NODISCARD iterator begin() noexcept { return _At(0); }
+        _RTCPP_NODISCARD const_iterator begin() const noexcept { return _At(0); }
+        _RTCPP_NODISCARD iterator end() noexcept { return _At(_Size); }
+        _RTCPP_NODISCARD const_iterator end() const noexcept { return _At(_Size); }
+        _RTCPP_NODISCARD reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
+        _RTCPP_NODISCARD const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD const_iterator cend() const noexcept { return end(); }
+        _RTCPP_NODISCARD const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD const_reverse_iterator crend() const noexcept { return rend(); }
+
+        /* Capacity */
+
+        _RTCPP_NODISCARD bool empty() const noexcept { return _Size == 0; }
+        _RTCPP_NODISCARD size_type size() const noexcept { return _Size; }
+
+        _RTCPP_NODISCARD size_type
+        max_size() const noexcept
+        {
+            const size_type _Alloc_max = _Alloc_traits::max_size(_Allocator_value);
+            const size_type _Diff_max = static_cast<size_type>(numeric_limits<difference_type>::max());
+            return _Alloc_max < _Diff_max ? _Alloc_max : _Diff_max;
+        }
+
+        void
+        resize(
+            size_type _Count)
+        {
+            while (_Size > _Count)
+                pop_back();
+            while (_Size < _Count)
+                emplace_back();
+        }
+
+        void
+        resize(
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            while (_Size > _Count)
+                pop_back();
+            while (_Size < _Count)
+                emplace_back(_Value);
+        }
+
+        /* Frees the blocks no element uses and trims the map to the blocks in use */
+        void
+        shrink_to_fit()
+        {
+            if (_Size == 0)
+            {
+                _Free_all();
+                return;
+            }
+            _Recenter(_Used_blocks(), true);
+        }
+
+        /* Element access */
+
+        _RTCPP_NODISCARD reference operator[](size_type _Index) noexcept { return *_Element(_Index); }
+        _RTCPP_NODISCARD const_reference operator[](size_type _Index) const noexcept { return *_Element(_Index); }
+
+        _RTCPP_NODISCARD reference
+        at(
+            size_type _Index)
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("deque::at");
+            return *_Element(_Index);
+        }
+
+        _RTCPP_NODISCARD const_reference
+        at(
+            size_type _Index) const
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("deque::at");
+            return *_Element(_Index);
+        }
+
+        _RTCPP_NODISCARD reference front() noexcept { return *_Element(0); }
+        _RTCPP_NODISCARD const_reference front() const noexcept { return *_Element(0); }
+        _RTCPP_NODISCARD reference back() noexcept { return *_Element(_Size - 1); }
+        _RTCPP_NODISCARD const_reference back() const noexcept { return *_Element(_Size - 1); }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        reference
+        emplace_front(
+            _Args &&..._Arguments)
+        {
+            if (_Offset == 0)
+                _Make_room_front();
+
+            _Ty *_Slot = _Slot_for(_Offset - 1);
+            _Alloc_traits::construct(_Allocator_value, _Slot, std::forward<_Args>(_Arguments)...);
+            --_Offset;
+            ++_Size;
+            return *_Slot;
+        }
+
+        template <class... _Args>
+        reference
+        emplace_back(
+            _Args &&..._Arguments)
+        {
+            if ((_Offset + _Size) / _Block >= _Map_size)
+                _Make_room_back();
+
+            _Ty *_Slot = _Slot_for(_Offset + _Size);
+            _Alloc_traits::construct(_Allocator_value, _Slot, std::forward<_Args>(_Arguments)...);
+            ++_Size;
+            return *_Slot;
+        }
+
+        void push_front(const _Ty &_Value) { emplace_front(_Value); }
+        void push_front(_Ty &&_Value) { emplace_front(std::move(_Value)); }
+        void push_back(const _Ty &_Value) { emplace_back(_Value); }
+        void push_back(_Ty &&_Value) { emplace_back(std::move(_Value)); }
+
+        void
+        pop_front() noexcept
+        {
+            _Alloc_traits::destroy(_Allocator_value, _Element(0));
+            ++_Offset;
+            --_Size;
+            if (_Size == 0)
+                _Offset = _Map_size * _Block / 2;
+        }
+
+        void
+        pop_back() noexcept
+        {
+            _Alloc_traits::destroy(_Allocator_value, _Element(_Size - 1));
+            --_Size;
+            if (_Size == 0)
+                _Offset = _Map_size * _Block / 2;
+        }
+
+        template <class... _Args>
+        iterator
+        emplace(
+            const_iterator _Where,
+            _Args &&..._Arguments)
+        {
+            const size_type _Index = static_cast<size_type>(_Where - cbegin());
+
+            if (_Index == 0)
+            {
+                emplace_front(std::forward<_Args>(_Arguments)...);
+            }
+            else if (_Index == _Size)
+            {
+                emplace_back(std::forward<_Args>(_Arguments)...);
+            }
+            else
+            {
+                _Ty _Value(std::forward<_Args>(_Arguments)...);
+                _Insert_n(_Index, 1, [&_Value](size_type) -> _Ty && { return std::move(_Value); });
+            }
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        iterator insert(const_iterator _Where, const _Ty &_Value) { return emplace(_Where, _Value); }
+        iterator insert(const_iterator _Where, _Ty &&_Value) { return emplace(_Where, std::move(_Value)); }
+
+        iterator
+        insert(
+            const_iterator _Where,
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            const size_type _Index = static_cast<size_type>(_Where - cbegin());
+            const _Ty _Copy(_Value);
+
+            _Insert_n(_Index, _Count, [&_Copy](size_type) -> const _Ty & { return _Copy; });
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        iterator
+        insert(
+            const_iterator _Where,
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            const size_type _Index = static_cast<size_type>(_Where - cbegin());
+            deque _Items(_Source_first, _Source_last, _Allocator_value);
+
+            _Insert_n(_Index, _Items._Size, [&_Items](size_type _Item) -> _Ty && { return std::move(_Items[_Item]); });
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        iterator
+        insert(
+            const_iterator _Where,
+            initializer_list<_Ty> _List)
+        {
+            return insert(_Where, _List.begin(), _List.end());
+        }
+
+        iterator erase(const_iterator _Where) { return erase(_Where, _Where + 1); }
+
+        /* Moves whichever side is shorter over the erased range, then pops from that end */
+        iterator
+        erase(
+            const_iterator _Range_first,
+            const_iterator _Range_last)
+        {
+            const size_type _Index = static_cast<size_type>(_Range_first - cbegin());
+            const size_type _Count = static_cast<size_type>(_Range_last - _Range_first);
+
+            if (_Count == 0)
+                return begin() + static_cast<difference_type>(_Index);
+
+            if (_Index < _Size - _Index - _Count)
+            {
+                for (size_type _Move = _Index; _Move > 0; --_Move)
+                    (*this)[_Move - 1 + _Count] = std::move((*this)[_Move - 1]);
+                for (size_type _Pop = 0; _Pop < _Count; ++_Pop)
+                    pop_front();
+            }
+            else
+            {
+                for (size_type _Move = _Index + _Count; _Move < _Size; ++_Move)
+                    (*this)[_Move - _Count] = std::move((*this)[_Move]);
+                for (size_type _Pop = 0; _Pop < _Count; ++_Pop)
+                    pop_back();
+            }
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        void
+        swap(
+            deque &_Other) noexcept(_Alloc_traits::is_always_equal::value)
+        {
+            _Rt_propagate_on_swap(_Allocator_value, _Other._Allocator_value);
+            std::swap(_Map, _Other._Map);
+            std::swap(_Map_size, _Other._Map_size);
+            std::swap(_Offset, _Other._Offset);
+            std::swap(_Size, _Other._Size);
+        }
+
+        void
+        clear() noexcept
+        {
+            while (_Size)
+                pop_back();
+        }
+
+    private:
+        _RTCPP_NODISCARD bool
+        _Equal_allocator(
+            const deque &_Other) const noexcept
+        {
+            if constexpr (_Alloc_traits::is_always_equal::value)
+                return true;
+            else
+                return _Allocator_value == _Other._Allocator_value;
+        }
+
+        /* Runs a constructor body and frees everything if it throws */
+        template <class _Body>
+        void
+        _Guarded(
+            _Body &&_Run)
+        {
+            _RTCPP_TRY
+            {
+                _Run();
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Free_all();
+                _RTCPP_RETHROW;
+            }
+        }
+
+        void
+        _Steal(
+            deque &_Other) noexcept
+        {
+            _Map = std::exchange(_Other._Map, nullptr);
+            _Map_size = std::exchange(_Other._Map_size, 0);
+            _Offset = std::exchange(_Other._Offset, 0);
+            _Size = std::exchange(_Other._Size, 0);
+        }
+
+        void
+        _Append_copy(
+            const deque &_Other)
+        {
+            for (const auto &_Value : _Other)
+                emplace_back(_Value);
+        }
+
+        _RTCPP_NODISCARD _Ty *
+        _Element(
+            size_type _Index) const noexcept
+        {
+            const size_type _Position = _Offset + _Index;
+            return _Map[_Position / _Block] + _Position % _Block;
+        }
+
+        _RTCPP_NODISCARD iterator
+        _At(
+            size_type _Index) const noexcept
+        {
+            const size_type _Position = _Offset + _Index;
+            return iterator(_Map + _Position / _Block, static_cast<ptrdiff_t>(_Position % _Block));
+        }
+
+        /* The slot for a logical position, allocating its block on first use */
+        _Ty *
+        _Slot_for(
+            size_type _Position)
+        {
+            _Ty *&_Block_pointer = _Map[_Position / _Block];
+
+            if (!_Block_pointer)
+                _Block_pointer = std::to_address(_Alloc_traits::allocate(_Allocator_value, _Block));
+            return _Block_pointer + _Position % _Block;
+        }
+
+        _RTCPP_NODISCARD size_type
+        _Used_blocks() const noexcept
+        {
+            if (_Size == 0)
+                return 0;
+            return (_Offset + _Size - 1) / _Block - _Offset / _Block + 1;
+        }
+
+        /*
+         * Puts the used blocks in the middle of a map with room for at least _Needed blocks plus slack on
+         * both sides. Spare blocks are freed when _Trim is set, otherwise kept at the edges for reuse.
+         */
+        void
+        _Recenter(
+            size_type _Needed,
+            bool _Trim)
+        {
+            const size_type _Used = _Used_blocks();
+            const size_type _First_used = _Size ? _Offset / _Block : 0;
+            size_type _New_size = _Trim ? _Used : _Needed * 2 + 2;
+
+            if (!_Trim && _New_size < _Map_size)
+                _New_size = _Map_size;
+
+            _Map_alloc _Map_allocator(_Allocator_value);
+            _Ty **_New_map = std::to_address(_Map_traits::allocate(_Map_allocator, _New_size));
+            for (size_type _Index = 0; _Index < _New_size; ++_Index)
+                _New_map[_Index] = nullptr;
+
+            const size_type _Start = _Trim ? 0 : (_New_size - _Used) / 2;
+            for (size_type _Index = 0; _Index < _Used; ++_Index)
+                _New_map[_Start + _Index] = std::exchange(_Map[_First_used + _Index], nullptr);
+
+            /* Blocks that held no elements are freed, so nothing leaks */
+            for (size_type _Index = 0; _Index < _Map_size; ++_Index)
+            {
+                if (_Map[_Index])
+                    _Alloc_traits::deallocate(_Allocator_value, pointer_traits<pointer>::pointer_to(*_Map[_Index]), _Block);
+            }
+            if (_Map)
+                _Map_traits::deallocate(_Map_allocator, pointer_traits<typename _Map_traits::pointer>::pointer_to(*_Map), _Map_size);
+
+            _Offset = _Start * _Block + (_Size ? _Offset % _Block : _Block / 2);
+            _Map = _New_map;
+            _Map_size = _New_size;
+        }
+
+        void
+        _Make_room_front()
+        {
+            if (!_Map)
+            {
+                _Recenter(4, false);
+                return;
+            }
+            _Recenter(_Used_blocks() + 1, false);
+            if (_Offset == 0)
+                _Recenter(_Map_size, false);
+        }
+
+        void
+        _Make_room_back()
+        {
+            if (!_Map)
+            {
+                _Recenter(4, false);
+                return;
+            }
+            _Recenter(_Used_blocks() + 1, false);
+            if ((_Offset + _Size) / _Block >= _Map_size)
+                _Recenter(_Map_size, false);
+        }
+
+        /*
+         * Inserts _Count values at _Index, taking value j from _Value_at(j). Grows at whichever end is
+         * nearer; each old element is moved once to where it ends up.
+         */
+        template <class _Get>
+        void
+        _Insert_n(
+            size_type _Index,
+            size_type _Count,
+            _Get _Value_at)
+        {
+            if (_Count == 0)
+                return;
+
+            if (_Index < _Size - _Index)
+            {
+                if (_Count <= _Index)
+                {
+                    /* The old element headed for the front is always at _Count - 1 after the previous prepends */
+                    for (size_type _Add = 0; _Add < _Count; ++_Add)
+                        emplace_front(std::move((*this)[_Count - 1]));
+                    for (size_type _Move = _Count; _Move < _Index; ++_Move)
+                        (*this)[_Move] = std::move((*this)[_Move + _Count]);
+                    for (size_type _Item = 0; _Item < _Count; ++_Item)
+                        (*this)[_Index + _Item] = _Value_at(_Item);
+                }
+                else
+                {
+                    for (size_type _Item = _Count - _Index; _Item > 0; --_Item)
+                        emplace_front(_Value_at(_Item - 1));
+                    for (size_type _Add = 0; _Add < _Index; ++_Add)
+                        emplace_front(std::move((*this)[_Count - 1]));
+                    for (size_type _Item = 0; _Item < _Index; ++_Item)
+                        (*this)[_Count + _Item] = _Value_at(_Count - _Index + _Item);
+                }
+            }
+            else
+            {
+                const size_type _Old_size = _Size;
+                const size_type _Tail = _Old_size - _Index;
+
+                if (_Count <= _Tail)
+                {
+                    for (size_type _Add = 0; _Add < _Count; ++_Add)
+                        emplace_back(std::move((*this)[_Old_size - _Count + _Add]));
+                    for (size_type _Move = _Old_size - _Count; _Move > _Index; --_Move)
+                        (*this)[_Move - 1 + _Count] = std::move((*this)[_Move - 1]);
+                    for (size_type _Item = 0; _Item < _Count; ++_Item)
+                        (*this)[_Index + _Item] = _Value_at(_Item);
+                }
+                else
+                {
+                    for (size_type _Item = _Tail; _Item < _Count; ++_Item)
+                        emplace_back(_Value_at(_Item));
+                    for (size_type _Add = 0; _Add < _Tail; ++_Add)
+                        emplace_back(std::move((*this)[_Index + _Add]));
+                    for (size_type _Item = 0; _Item < _Tail; ++_Item)
+                        (*this)[_Index + _Item] = _Value_at(_Item);
+                }
+            }
+        }
+
+        void
+        _Free_all() noexcept
+        {
+            clear();
+            if (_Map)
+            {
+                for (size_type _Index = 0; _Index < _Map_size; ++_Index)
+                {
+                    if (_Map[_Index])
+                        _Alloc_traits::deallocate(_Allocator_value, pointer_traits<pointer>::pointer_to(*_Map[_Index]), _Block);
+                }
+                _Map_alloc _Map_allocator(_Allocator_value);
+                _Map_traits::deallocate(_Map_allocator, pointer_traits<typename _Map_traits::pointer>::pointer_to(*_Map), _Map_size);
+            }
+            _Map = nullptr;
+            _Map_size = 0;
+            _Offset = 0;
+        }
+
+        _RTCPP_NO_UNIQUE_ADDRESS _Alloc _Allocator_value;
+        _Ty **_Map = nullptr;
+        size_type _Map_size = 0;
+        size_type _Offset = 0;
+        size_type _Size = 0;
+    };
+
+    template <class _Iter, class _Alloc = allocator<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter>
+    deque(_Iter, _Iter, _Alloc = _Alloc()) -> deque<typename iterator_traits<_Iter>::value_type, _Alloc>;
+
+    template <class _Ty, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const deque<_Ty, _Alloc> &_Left,
+        const deque<_Ty, _Alloc> &_Right)
+    {
+        if (_Left.size() != _Right.size())
+            return false;
+        for (typename deque<_Ty, _Alloc>::size_type _Index = 0; _Index < _Left.size(); ++_Index)
+        {
+            if (!(_Left[_Index] == _Right[_Index]))
+                return false;
+        }
+        return true;
+    }
+
+    template <class _Ty, class _Alloc>
+    _RTCPP_NODISCARD _Rt_synth_three_way_result<_Ty>
+    operator<=>(
+        const deque<_Ty, _Alloc> &_Left,
+        const deque<_Ty, _Alloc> &_Right)
+    {
+        const auto _Common = _Left.size() < _Right.size() ? _Left.size() : _Right.size();
+
+        for (typename deque<_Ty, _Alloc>::size_type _Index = 0; _Index < _Common; ++_Index)
+        {
+            if (auto _Order = _Rt_synth_three_way(_Left[_Index], _Right[_Index]); _Order != 0)
+                return _Order;
+        }
+        return _Left.size() <=> _Right.size();
+    }
+
+    template <class _Ty, class _Alloc>
+    void
+    swap(
+        deque<_Ty, _Alloc> &_Left,
+        deque<_Ty, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Alloc, class _Predicate>
+    typename deque<_Ty, _Alloc>::size_type
+    erase_if(
+        deque<_Ty, _Alloc> &_Values,
+        _Predicate _Remove)
+    {
+        auto _Write = _Values.begin();
+        for (auto _Read = _Values.begin(); _Read != _Values.end(); ++_Read)
+        {
+            if (!_Remove(*_Read))
+            {
+                if (_Write != _Read)
+                    *_Write = std::move(*_Read);
+                ++_Write;
+            }
+        }
+        const auto _Removed = static_cast<typename deque<_Ty, _Alloc>::size_type>(_Values.end() - _Write);
+        _Values.erase(_Write, _Values.end());
+        return _Removed;
+    }
+
+    template <class _Ty, class _Alloc, class _Other>
+    typename deque<_Ty, _Alloc>::size_type
+    erase(
+        deque<_Ty, _Alloc> &_Values,
+        const _Other &_Value)
+    {
+        return std::erase_if(_Values, [&_Value](const _Ty &_Element) { return _Element == _Value; });
+    }
+}

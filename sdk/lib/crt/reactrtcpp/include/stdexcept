@@ -1,0 +1,79 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <stdexcept>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <exception>
+#include <string>
+
+/* The message is kept by ::exception, whose msvcrt constructor and copy constructor duplicate it */
+namespace std
+{
+    class logic_error : public exception
+    {
+    public:
+        explicit logic_error(const string &_Message) : exception(_Message.c_str()) {}
+        explicit logic_error(const char *_Message) : exception(_Message) {}
+    };
+
+    class domain_error : public logic_error
+    {
+    public:
+        explicit domain_error(const string &_Message) : logic_error(_Message) {}
+        explicit domain_error(const char *_Message) : logic_error(_Message) {}
+    };
+
+    class invalid_argument : public logic_error
+    {
+    public:
+        explicit invalid_argument(const string &_Message) : logic_error(_Message) {}
+        explicit invalid_argument(const char *_Message) : logic_error(_Message) {}
+    };
+
+    class length_error : public logic_error
+    {
+    public:
+        explicit length_error(const string &_Message) : logic_error(_Message) {}
+        explicit length_error(const char *_Message) : logic_error(_Message) {}
+    };
+
+    class out_of_range : public logic_error
+    {
+    public:
+        explicit out_of_range(const string &_Message) : logic_error(_Message) {}
+        explicit out_of_range(const char *_Message) : logic_error(_Message) {}
+    };
+
+    class runtime_error : public exception
+    {
+    public:
+        explicit runtime_error(const string &_Message) : exception(_Message.c_str()) {}
+        explicit runtime_error(const char *_Message) : exception(_Message) {}
+    };
+
+    class range_error : public runtime_error
+    {
+    public:
+        explicit range_error(const string &_Message) : runtime_error(_Message) {}
+        explicit range_error(const char *_Message) : runtime_error(_Message) {}
+    };
+
+    class overflow_error : public runtime_error
+    {
+    public:
+        explicit overflow_error(const string &_Message) : runtime_error(_Message) {}
+        explicit overflow_error(const char *_Message) : runtime_error(_Message) {}
+    };
+
+    class underflow_error : public runtime_error
+    {
+    public:
+        explicit underflow_error(const string &_Message) : runtime_error(_Message) {}
+        explicit underflow_error(const char *_Message) : runtime_error(_Message) {}
+    };
+}

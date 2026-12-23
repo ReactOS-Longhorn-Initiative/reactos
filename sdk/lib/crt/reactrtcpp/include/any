@@ -1,0 +1,303 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <any>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/erased.h>
+#include <rtcpp/throw.h>
+#include <initializer_list>
+#include <new>
+#include <type_traits>
+#include <typeinfo>
+#include <utility>
+
+namespace std
+{
+    class bad_any_cast : public bad_cast
+    {
+    public:
+        bad_any_cast() noexcept : bad_cast("bad any cast")
+        {
+        }
+    };
+
+    using _Rt_any_storage = _Rt_erased_storage<sizeof(void *) * 3>;
+    using _Rt_any_ops = _Rt_erased_ops<_Rt_any_storage>;
+
+    template <class _Ty>
+    inline constexpr bool _Rt_any_in_place_type = false;
+    template <class _Ty>
+    inline constexpr bool _Rt_any_in_place_type<in_place_type_t<_Ty>> = true;
+
+    class any
+    {
+        _Rt_any_storage _Storage;
+        const _Rt_any_ops *_Ops;
+
+        template <class _Value, class... _Args>
+        _Value &
+        _Rt_create(
+            _Args &&..._Arguments)
+        {
+            _Value &_Result = _Rt_erased_handler<_Value, _Rt_any_storage>::_Create(_Storage, std::forward<_Args>(_Arguments)...);
+
+            _Ops = &_Rt_erased_ops_for<_Value, _Rt_any_storage>;
+            return _Result;
+        }
+
+    public:
+        constexpr any() noexcept : _Storage{}, _Ops(nullptr)
+        {
+        }
+
+        any(
+            const any &_Other) : _Storage{}, _Ops(nullptr)
+        {
+            if (_Other._Ops != nullptr)
+            {
+                _Other._Ops->_Copy(_Storage, _Other._Storage);
+                _Ops = _Other._Ops;
+            }
+        }
+
+        any(
+            any &&_Other) noexcept : _Storage{}, _Ops(nullptr)
+        {
+            if (_Other._Ops != nullptr)
+            {
+                _Other._Ops->_Move(_Storage, _Other._Storage);
+                _Ops = _Other._Ops;
+                _Other._Ops = nullptr;
+            }
+        }
+
+        template <class _Ty, class _Value = decay_t<_Ty>>
+            requires(!is_same_v<_Value, any> && !_Rt_any_in_place_type<_Value> && is_copy_constructible_v<_Value>)
+        any(
+            _Ty &&_Source) : _Storage{}, _Ops(nullptr)
+        {
+            _Rt_create<_Value>(std::forward<_Ty>(_Source));
+        }
+
+        template <class _Ty, class... _Args, class _Value = decay_t<_Ty>>
+            requires(is_copy_constructible_v<_Value> && is_constructible_v<_Value, _Args...>)
+        explicit any(
+            in_place_type_t<_Ty>,
+            _Args &&..._Arguments) : _Storage{}, _Ops(nullptr)
+        {
+            _Rt_create<_Value>(std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class _Ty, class _Elem, class... _Args, class _Value = decay_t<_Ty>>
+            requires(is_copy_constructible_v<_Value> && is_constructible_v<_Value, initializer_list<_Elem> &, _Args...>)
+        explicit any(
+            in_place_type_t<_Ty>,
+            initializer_list<_Elem> _List,
+            _Args &&..._Arguments) : _Storage{}, _Ops(nullptr)
+        {
+            _Rt_create<_Value>(_List, std::forward<_Args>(_Arguments)...);
+        }
+
+        ~any()
+        {
+            reset();
+        }
+
+        any &
+        operator=(
+            const any &_Other)
+        {
+            any(_Other).swap(*this);
+            return *this;
+        }
+
+        any &
+        operator=(
+            any &&_Other) noexcept
+        {
+            any(std::move(_Other)).swap(*this);
+            return *this;
+        }
+
+        template <class _Ty, class _Value = decay_t<_Ty>>
+            requires(!is_same_v<_Value, any> && is_copy_constructible_v<_Value>)
+        any &
+        operator=(
+            _Ty &&_Source)
+        {
+            any(std::forward<_Ty>(_Source)).swap(*this);
+            return *this;
+        }
+
+        template <class _Ty, class... _Args, class _Value = decay_t<_Ty>>
+            requires(is_copy_constructible_v<_Value> && is_constructible_v<_Value, _Args...>)
+        _Value &
+        emplace(
+            _Args &&..._Arguments)
+        {
+            reset();
+            return _Rt_create<_Value>(std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class _Ty, class _Elem, class... _Args, class _Value = decay_t<_Ty>>
+            requires(is_copy_constructible_v<_Value> && is_constructible_v<_Value, initializer_list<_Elem> &, _Args...>)
+        _Value &
+        emplace(
+            initializer_list<_Elem> _List,
+            _Args &&..._Arguments)
+        {
+            reset();
+            return _Rt_create<_Value>(_List, std::forward<_Args>(_Arguments)...);
+        }
+
+        void
+        reset() noexcept
+        {
+            if (_Ops != nullptr)
+            {
+                _Ops->_Destroy(_Storage);
+                _Ops = nullptr;
+            }
+        }
+
+        void
+        swap(
+            any &_Other) noexcept
+        {
+            if (this == &_Other)
+                return;
+
+            _Rt_any_storage _Temp{};
+            const _Rt_any_ops *_Temp_ops = _Other._Ops;
+
+            if (_Temp_ops != nullptr)
+                _Temp_ops->_Move(_Temp, _Other._Storage);
+            _Other._Ops = _Ops;
+            if (_Ops != nullptr)
+                _Ops->_Move(_Other._Storage, _Storage);
+            _Ops = _Temp_ops;
+            if (_Temp_ops != nullptr)
+                _Temp_ops->_Move(_Storage, _Temp);
+        }
+
+        _RTCPP_NODISCARD bool
+        has_value() const noexcept
+        {
+            return _Ops != nullptr;
+        }
+
+#if _RTCPP_RTTI
+        _RTCPP_NODISCARD const type_info &
+        type() const noexcept
+        {
+            return _Ops != nullptr ? _Ops->_Type() : typeid(void);
+        }
+#endif
+
+        template <class _Ty>
+        _RTCPP_NODISCARD _Ty *
+        _Rt_cast() const noexcept
+        {
+            return _Rt_erased_target<_Ty>(_Ops, _Storage);
+        }
+    };
+
+    inline void
+    swap(
+        any &_Left,
+        any &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD const _Ty *
+    any_cast(
+        const any *_Operand) noexcept
+    {
+        static_assert(!is_void_v<_Ty>, "any_cast cannot produce void");
+
+        if (_Operand == nullptr)
+            return nullptr;
+        return _Operand->_Rt_cast<remove_cv_t<_Ty>>();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty *
+    any_cast(
+        any *_Operand) noexcept
+    {
+        static_assert(!is_void_v<_Ty>, "any_cast cannot produce void");
+
+        if (_Operand == nullptr)
+            return nullptr;
+        return _Operand->_Rt_cast<remove_cv_t<_Ty>>();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    any_cast(
+        const any &_Operand)
+    {
+        using _Bare = remove_cvref_t<_Ty>;
+        static_assert(is_constructible_v<_Ty, const _Bare &>, "any_cast<T>(const any&) needs T constructible from const U&");
+
+        const _Bare *_Value = any_cast<_Bare>(&_Operand);
+
+        if (_Value == nullptr)
+            _Rt_throw_bad_any_cast();
+        return static_cast<_Ty>(*_Value);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    any_cast(
+        any &_Operand)
+    {
+        using _Bare = remove_cvref_t<_Ty>;
+        static_assert(is_constructible_v<_Ty, _Bare &>, "any_cast<T>(any&) needs T constructible from U&");
+
+        _Bare *_Value = any_cast<_Bare>(&_Operand);
+
+        if (_Value == nullptr)
+            _Rt_throw_bad_any_cast();
+        return static_cast<_Ty>(*_Value);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    any_cast(
+        any &&_Operand)
+    {
+        using _Bare = remove_cvref_t<_Ty>;
+        static_assert(is_constructible_v<_Ty, _Bare>, "any_cast<T>(any&&) needs T constructible from U");
+
+        _Bare *_Value = any_cast<_Bare>(&_Operand);
+
+        if (_Value == nullptr)
+            _Rt_throw_bad_any_cast();
+        return static_cast<_Ty>(std::move(*_Value));
+    }
+
+    template <class _Ty, class... _Args>
+    _RTCPP_NODISCARD any
+    make_any(
+        _Args &&..._Arguments)
+    {
+        return any(in_place_type<_Ty>, std::forward<_Args>(_Arguments)...);
+    }
+
+    template <class _Ty, class _Elem, class... _Args>
+    _RTCPP_NODISCARD any
+    make_any(
+        initializer_list<_Elem> _List,
+        _Args &&..._Arguments)
+    {
+        return any(in_place_type<_Ty>, _List, std::forward<_Args>(_Arguments)...);
+    }
+}

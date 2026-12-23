@@ -1,0 +1,1675 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <string>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/char_traits.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/wrap_iterator.h>
+#include <compare>
+#include <initializer_list>
+#include <iosfwd>
+#include <iterator>
+#include <string_view>
+
+namespace std
+{
+    template <class _Elem, class _Traits = char_traits<_Elem>, class _Alloc = allocator<_Elem>>
+    class basic_string;
+
+    /* T converts to a string_view but is not a plain character pointer */
+    template <class _Ty, class _Elem, class _Traits>
+    concept _Rt_string_view_like = is_convertible_v<const _Ty &, basic_string_view<_Elem, _Traits>> &&
+                                   !is_convertible_v<const _Ty &, const _Elem *>;
+
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_string
+    {
+        using _Alloc_traits = allocator_traits<_Alloc>;
+        using _View = basic_string_view<_Elem, _Traits>;
+
+    public:
+        static_assert(is_same_v<_Elem, typename _Traits::char_type>, "the traits must describe the same character type");
+        static_assert(is_same_v<_Elem, typename _Alloc_traits::value_type>, "the allocator must allocate the character type");
+        static_assert(is_trivial_v<_Elem> && is_standard_layout_v<_Elem> && !is_array_v<_Elem>, "strings hold trivial characters");
+
+        using traits_type = _Traits;
+        using value_type = _Elem;
+        using allocator_type = _Alloc;
+        using size_type = typename _Alloc_traits::size_type;
+        using difference_type = typename _Alloc_traits::difference_type;
+        using reference = value_type &;
+        using const_reference = const value_type &;
+        using pointer = typename _Alloc_traits::pointer;
+        using const_pointer = typename _Alloc_traits::const_pointer;
+        using iterator = _Rt_wrap_iterator<_Elem, basic_string>;
+        using const_iterator = _Rt_wrap_iterator<const _Elem, basic_string>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+        static constexpr size_type npos = static_cast<size_type>(-1);
+
+        /* Construction */
+
+        constexpr basic_string() noexcept(noexcept(_Alloc())) : basic_string(_Alloc())
+        {
+        }
+
+        constexpr explicit basic_string(
+            const _Alloc &_Allocator) noexcept : _Allocator_value(_Allocator)
+        {
+            _Init_small();
+        }
+
+        constexpr basic_string(
+            const basic_string &_Other)
+            : _Allocator_value(_Alloc_traits::select_on_container_copy_construction(_Other._Allocator_value))
+        {
+            _Init_from(_Other._Data(), _Other._Size);
+        }
+
+        constexpr basic_string(
+            basic_string &&_Other) noexcept : _Allocator_value(static_cast<_Alloc &&>(_Other._Allocator_value))
+        {
+            _Take_storage(_Other);
+        }
+
+        constexpr basic_string(
+            const basic_string &_Other,
+            size_type _Pos,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Init_from(_Other._Data() + _Other._Check_pos(_Pos, "basic_string"), _Other._Size - _Pos);
+        }
+
+        constexpr basic_string(
+            const basic_string &_Other,
+            size_type _Pos,
+            size_type _Count,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Other._Check_pos(_Pos, "basic_string");
+            _Init_from(_Other._Data() + _Pos, _Other._Clamp(_Pos, _Count));
+        }
+
+        constexpr basic_string(
+            const _Elem *_Text,
+            size_type _Count,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Init_from(_Text, _Count);
+        }
+
+        constexpr basic_string(
+            const _Elem *_Text,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Init_from(_Text, _Traits::length(_Text));
+        }
+
+        basic_string(nullptr_t) = delete;
+
+        constexpr basic_string(
+            size_type _Count,
+            _Elem _Char,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Init_small();
+            _Replace_fill(0, 0, _Count, _Char);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr basic_string(
+            _Iter _First,
+            _Iter _Last,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Init_small();
+            _Append_range(_First, _Last);
+        }
+
+        constexpr basic_string(
+            initializer_list<_Elem> _List,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Init_from(_List.begin(), _List.size());
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr explicit basic_string(
+            const _Ty &_Source,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            const _View _Text = _Source;
+            _Init_from(_Text.data(), _Text.size());
+        }
+
+        template <class _Ty>
+            requires is_convertible_v<const _Ty &, basic_string_view<_Elem, _Traits>>
+        constexpr basic_string(
+            const _Ty &_Source,
+            size_type _Pos,
+            size_type _Count,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            const _View _Text = _View(_Source).substr(_Pos, _Count);
+            _Init_from(_Text.data(), _Text.size());
+        }
+
+        constexpr basic_string(
+            const basic_string &_Other,
+            const _Alloc &_Allocator) : _Allocator_value(_Allocator)
+        {
+            _Init_from(_Other._Data(), _Other._Size);
+        }
+
+        constexpr basic_string(
+            basic_string &&_Other,
+            const _Alloc &_Allocator) : _Allocator_value(_Allocator)
+        {
+            if constexpr (_Alloc_traits::is_always_equal::value)
+            {
+                _Take_storage(_Other);
+            }
+            else
+            {
+                if (_Allocator_value == _Other._Allocator_value)
+                    _Take_storage(_Other);
+                else
+                    _Init_from(_Other._Data(), _Other._Size);
+            }
+        }
+
+        constexpr ~basic_string()
+        {
+            _Free_storage();
+        }
+
+        /* Assignment */
+
+        constexpr basic_string &
+        operator=(
+            const basic_string &_Other)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_copy_assignment::value)
+            {
+                if (_Allocator_value != _Other._Allocator_value)
+                {
+                    _Free_storage();
+                    _Init_small();
+                }
+                _Allocator_value = _Other._Allocator_value;
+            }
+            return assign(_Other._Data(), _Other._Size);
+        }
+
+        constexpr basic_string &
+        operator=(
+            basic_string &&_Other) noexcept(_Alloc_traits::propagate_on_container_move_assignment::value ||
+                                            _Alloc_traits::is_always_equal::value)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_move_assignment::value || _Alloc_traits::is_always_equal::value)
+            {
+                _Free_storage();
+                _Rt_propagate_on_move(_Allocator_value, _Other._Allocator_value);
+                _Take_storage(_Other);
+            }
+            else
+            {
+                if (_Allocator_value == _Other._Allocator_value)
+                {
+                    _Free_storage();
+                    _Take_storage(_Other);
+                }
+                else
+                {
+                    assign(_Other._Data(), _Other._Size);
+                }
+            }
+            return *this;
+        }
+
+        constexpr basic_string &operator=(const _Elem *_Text) { return assign(_Text); }
+
+        constexpr basic_string &
+        operator=(
+            _Elem _Char)
+        {
+            return assign(1, _Char);
+        }
+
+        constexpr basic_string &operator=(initializer_list<_Elem> _List) { return assign(_List.begin(), _List.size()); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        operator=(
+            const _Ty &_Source)
+        {
+            const _View _Text = _Source;
+            return assign(_Text.data(), _Text.size());
+        }
+
+        basic_string &operator=(nullptr_t) = delete;
+
+        constexpr basic_string &
+        assign(
+            const basic_string &_Other)
+        {
+            return *this = _Other;
+        }
+
+        constexpr basic_string &
+        assign(
+            basic_string &&_Other) noexcept(noexcept(*this = static_cast<basic_string &&>(_Other)))
+        {
+            return *this = static_cast<basic_string &&>(_Other);
+        }
+
+        constexpr basic_string &
+        assign(
+            const basic_string &_Other,
+            size_type _Pos,
+            size_type _Count = npos)
+        {
+            _Other._Check_pos(_Pos, "basic_string::assign");
+            return assign(_Other._Data() + _Pos, _Other._Clamp(_Pos, _Count));
+        }
+
+        constexpr basic_string &
+        assign(
+            const _Elem *_Text,
+            size_type _Count)
+        {
+            return _Replace_impl(0, _Size, _Text, _Count);
+        }
+
+        constexpr basic_string &
+        assign(
+            const _Elem *_Text)
+        {
+            return assign(_Text, _Traits::length(_Text));
+        }
+
+        constexpr basic_string &
+        assign(
+            size_type _Count,
+            _Elem _Char)
+        {
+            return _Replace_fill(0, _Size, _Count, _Char);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr basic_string &
+        assign(
+            _Iter _First,
+            _Iter _Last)
+        {
+            return replace(begin(), end(), _First, _Last);
+        }
+
+        constexpr basic_string &
+        assign(
+            initializer_list<_Elem> _List)
+        {
+            return assign(_List.begin(), _List.size());
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        assign(
+            const _Ty &_Source)
+        {
+            const _View _Text = _Source;
+            return assign(_Text.data(), _Text.size());
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        assign(
+            const _Ty &_Source,
+            size_type _Pos,
+            size_type _Count = npos)
+        {
+            const _View _Text = _View(_Source).substr(_Pos, _Count);
+            return assign(_Text.data(), _Text.size());
+        }
+
+        _RTCPP_NODISCARD constexpr allocator_type get_allocator() const noexcept { return _Allocator_value; }
+
+        /* Element access */
+
+        _RTCPP_NODISCARD constexpr reference
+        at(
+            size_type _Index)
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("basic_string::at");
+            return _Data()[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        at(
+            size_type _Index) const
+        {
+            if (_Index >= _Size)
+                _Rt_throw_out_of_range("basic_string::at");
+            return _Data()[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            size_type _Index) noexcept
+        {
+            _RTCPP_ASSERT(_Index <= _Size, "string index out of range");
+            return _Data()[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        operator[](
+            size_type _Index) const noexcept
+        {
+            _RTCPP_ASSERT(_Index <= _Size, "string index out of range");
+            return _Data()[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference front() noexcept { return _Data()[0]; }
+        _RTCPP_NODISCARD constexpr const_reference front() const noexcept { return _Data()[0]; }
+        _RTCPP_NODISCARD constexpr reference back() noexcept { return _Data()[_Size - 1]; }
+        _RTCPP_NODISCARD constexpr const_reference back() const noexcept { return _Data()[_Size - 1]; }
+        _RTCPP_NODISCARD constexpr const _Elem *data() const noexcept { return _Data(); }
+        _RTCPP_NODISCARD constexpr _Elem *data() noexcept { return _Data(); }
+        _RTCPP_NODISCARD constexpr const _Elem *c_str() const noexcept { return _Data(); }
+
+        constexpr operator basic_string_view<_Elem, _Traits>() const noexcept { return _View(_Data(), _Size); }
+
+        /* Iterators */
+
+        _RTCPP_NODISCARD constexpr iterator begin() noexcept { return iterator(_Data()); }
+        _RTCPP_NODISCARD constexpr const_iterator begin() const noexcept { return const_iterator(_Data()); }
+        _RTCPP_NODISCARD constexpr const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD constexpr iterator end() noexcept { return iterator(_Data() + _Size); }
+        _RTCPP_NODISCARD constexpr const_iterator end() const noexcept { return const_iterator(_Data() + _Size); }
+        _RTCPP_NODISCARD constexpr const_iterator cend() const noexcept { return end(); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crend() const noexcept { return rend(); }
+
+        /* Capacity */
+
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return _Size == 0; }
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return _Size; }
+        _RTCPP_NODISCARD constexpr size_type length() const noexcept { return _Size; }
+
+        _RTCPP_NODISCARD constexpr size_type
+        max_size() const noexcept
+        {
+            const size_type _Alloc_max = _Alloc_traits::max_size(_Allocator_value);
+            const size_type _Diff_max = static_cast<size_type>(numeric_limits<difference_type>::max());
+            return (_Alloc_max < _Diff_max ? _Alloc_max : _Diff_max) - 1;
+        }
+
+        _RTCPP_NODISCARD constexpr size_type capacity() const noexcept { return _Capacity; }
+
+        constexpr void
+        reserve(
+            size_type _Requested)
+        {
+            if (_Requested > _Capacity)
+                _Reallocate(_Requested);
+        }
+
+        constexpr void
+        shrink_to_fit()
+        {
+            if (_Is_small() || _Capacity == _Size)
+                return;
+
+            if (_Size <= _Small_capacity && !is_constant_evaluated())
+            {
+                _Elem *_Heap = _Store._Pointer;
+                const size_type _Old_capacity = _Capacity;
+
+                _Traits::copy(_Store._Buffer, _Heap, _Size + 1);
+                _Capacity = _Small_capacity;
+                _Deallocate(_Heap, _Old_capacity);
+            }
+            else
+            {
+                _Reallocate(_Size);
+            }
+        }
+
+        /* Operations */
+
+        constexpr void
+        clear() noexcept
+        {
+            _Set_size(0);
+        }
+
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            size_type _Count,
+            _Elem _Char)
+        {
+            _Check_pos(_Pos, "basic_string::insert");
+            return _Replace_fill(_Pos, 0, _Count, _Char);
+        }
+
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            const _Elem *_Text)
+        {
+            return insert(_Pos, _Text, _Traits::length(_Text));
+        }
+
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            const _Elem *_Text,
+            size_type _Count)
+        {
+            _Check_pos(_Pos, "basic_string::insert");
+            return _Replace_impl(_Pos, 0, _Text, _Count);
+        }
+
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            const basic_string &_Other)
+        {
+            return insert(_Pos, _Other._Data(), _Other._Size);
+        }
+
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            const basic_string &_Other,
+            size_type _Other_pos,
+            size_type _Count = npos)
+        {
+            _Other._Check_pos(_Other_pos, "basic_string::insert");
+            return insert(_Pos, _Other._Data() + _Other_pos, _Other._Clamp(_Other_pos, _Count));
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            const _Ty &_Source)
+        {
+            const _View _Text = _Source;
+            return insert(_Pos, _Text.data(), _Text.size());
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        insert(
+            size_type _Pos,
+            const _Ty &_Source,
+            size_type _Source_pos,
+            size_type _Count = npos)
+        {
+            const _View _Text = _View(_Source).substr(_Source_pos, _Count);
+            return insert(_Pos, _Text.data(), _Text.size());
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            _Elem _Char)
+        {
+            const size_type _Pos = static_cast<size_type>(_Where - begin());
+            _Replace_fill(_Pos, 0, 1, _Char);
+            return begin() + _Pos;
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            size_type _Count,
+            _Elem _Char)
+        {
+            const size_type _Pos = static_cast<size_type>(_Where - begin());
+            _Replace_fill(_Pos, 0, _Count, _Char);
+            return begin() + _Pos;
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            _Iter _First,
+            _Iter _Last)
+        {
+            const size_type _Pos = static_cast<size_type>(_Where - begin());
+            replace(_Where, _Where, _First, _Last);
+            return begin() + _Pos;
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            initializer_list<_Elem> _List)
+        {
+            const size_type _Pos = static_cast<size_type>(_Where - begin());
+            _Replace_impl(_Pos, 0, _List.begin(), _List.size());
+            return begin() + _Pos;
+        }
+
+        constexpr basic_string &
+        erase(
+            size_type _Pos = 0,
+            size_type _Count = npos)
+        {
+            _Check_pos(_Pos, "basic_string::erase");
+            return _Replace_impl(_Pos, _Clamp(_Pos, _Count), nullptr, 0);
+        }
+
+        constexpr iterator
+        erase(
+            const_iterator _Where)
+        {
+            const size_type _Pos = static_cast<size_type>(_Where - begin());
+            _Replace_impl(_Pos, 1, nullptr, 0);
+            return begin() + _Pos;
+        }
+
+        constexpr iterator
+        erase(
+            const_iterator _First,
+            const_iterator _Last)
+        {
+            const size_type _Pos = static_cast<size_type>(_First - begin());
+            _Replace_impl(_Pos, static_cast<size_type>(_Last - _First), nullptr, 0);
+            return begin() + _Pos;
+        }
+
+        constexpr void
+        push_back(
+            _Elem _Char)
+        {
+            if (_Size == _Capacity)
+                _Reallocate(_Grown_capacity(_Size + 1));
+            _Data()[_Size] = _Char;
+            _Set_size(_Size + 1);
+        }
+
+        constexpr void
+        pop_back() noexcept
+        {
+            _Set_size(_Size - 1);
+        }
+
+        constexpr basic_string &append(const basic_string &_Other) { return append(_Other._Data(), _Other._Size); }
+
+        constexpr basic_string &
+        append(
+            const basic_string &_Other,
+            size_type _Pos,
+            size_type _Count = npos)
+        {
+            _Other._Check_pos(_Pos, "basic_string::append");
+            return append(_Other._Data() + _Pos, _Other._Clamp(_Pos, _Count));
+        }
+
+        constexpr basic_string &
+        append(
+            const _Elem *_Text,
+            size_type _Count)
+        {
+            return _Replace_impl(_Size, 0, _Text, _Count);
+        }
+
+        constexpr basic_string &append(const _Elem *_Text) { return append(_Text, _Traits::length(_Text)); }
+
+        constexpr basic_string &
+        append(
+            size_type _Count,
+            _Elem _Char)
+        {
+            return _Replace_fill(_Size, 0, _Count, _Char);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr basic_string &
+        append(
+            _Iter _First,
+            _Iter _Last)
+        {
+            return replace(end(), end(), _First, _Last);
+        }
+
+        constexpr basic_string &append(initializer_list<_Elem> _List) { return append(_List.begin(), _List.size()); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        append(
+            const _Ty &_Source)
+        {
+            const _View _Text = _Source;
+            return append(_Text.data(), _Text.size());
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        append(
+            const _Ty &_Source,
+            size_type _Pos,
+            size_type _Count = npos)
+        {
+            const _View _Text = _View(_Source).substr(_Pos, _Count);
+            return append(_Text.data(), _Text.size());
+        }
+
+        constexpr basic_string &operator+=(const basic_string &_Other) { return append(_Other); }
+        constexpr basic_string &operator+=(_Elem _Char) { push_back(_Char); return *this; }
+        constexpr basic_string &operator+=(const _Elem *_Text) { return append(_Text); }
+        constexpr basic_string &operator+=(initializer_list<_Elem> _List) { return append(_List); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        operator+=(
+            const _Ty &_Source)
+        {
+            return append(_Source);
+        }
+
+        _RTCPP_NODISCARD constexpr int compare(const basic_string &_Other) const noexcept { return _View(*this).compare(_View(_Other)); }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const basic_string &_Other) const
+        {
+            return _View(*this).compare(_Pos, _Count, _View(_Other));
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const basic_string &_Other,
+            size_type _Other_pos,
+            size_type _Other_count = npos) const
+        {
+            return _View(*this).compare(_Pos, _Count, _View(_Other), _Other_pos, _Other_count);
+        }
+
+        _RTCPP_NODISCARD constexpr int compare(const _Elem *_Text) const { return _View(*this).compare(_Text); }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text) const
+        {
+            return _View(*this).compare(_Pos, _Count, _Text);
+        }
+
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text,
+            size_type _Text_count) const
+        {
+            return _View(*this).compare(_Pos, _Count, _Text, _Text_count);
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            const _Ty &_Source) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).compare(_View(_Source));
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const _Ty &_Source) const
+        {
+            return _View(*this).compare(_Pos, _Count, _View(_Source));
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr int
+        compare(
+            size_type _Pos,
+            size_type _Count,
+            const _Ty &_Source,
+            size_type _Source_pos,
+            size_type _Source_count = npos) const
+        {
+            return _View(*this).compare(_Pos, _Count, _View(_Source), _Source_pos, _Source_count);
+        }
+
+        _RTCPP_NODISCARD constexpr bool starts_with(_View _Prefix) const noexcept { return _View(*this).starts_with(_Prefix); }
+        _RTCPP_NODISCARD constexpr bool starts_with(_Elem _Char) const noexcept { return _View(*this).starts_with(_Char); }
+        _RTCPP_NODISCARD constexpr bool starts_with(const _Elem *_Text) const { return _View(*this).starts_with(_Text); }
+        _RTCPP_NODISCARD constexpr bool ends_with(_View _Suffix) const noexcept { return _View(*this).ends_with(_Suffix); }
+        _RTCPP_NODISCARD constexpr bool ends_with(_Elem _Char) const noexcept { return _View(*this).ends_with(_Char); }
+        _RTCPP_NODISCARD constexpr bool ends_with(const _Elem *_Text) const { return _View(*this).ends_with(_Text); }
+        _RTCPP_NODISCARD constexpr bool contains(_View _Text) const noexcept { return _View(*this).contains(_Text); }
+        _RTCPP_NODISCARD constexpr bool contains(_Elem _Char) const noexcept { return _View(*this).contains(_Char); }
+        _RTCPP_NODISCARD constexpr bool contains(const _Elem *_Text) const { return _View(*this).contains(_Text); }
+
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            const basic_string &_Other)
+        {
+            return replace(_Pos, _Count, _Other._Data(), _Other._Size);
+        }
+
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            const basic_string &_Other,
+            size_type _Other_pos,
+            size_type _Other_count = npos)
+        {
+            _Other._Check_pos(_Other_pos, "basic_string::replace");
+            return replace(_Pos, _Count, _Other._Data() + _Other_pos, _Other._Clamp(_Other_pos, _Other_count));
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            const _Ty &_Source)
+        {
+            const _View _Text = _Source;
+            return replace(_Pos, _Count, _Text.data(), _Text.size());
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            const _Ty &_Source,
+            size_type _Source_pos,
+            size_type _Source_count = npos)
+        {
+            const _View _Text = _View(_Source).substr(_Source_pos, _Source_count);
+            return replace(_Pos, _Count, _Text.data(), _Text.size());
+        }
+
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text,
+            size_type _Text_count)
+        {
+            _Check_pos(_Pos, "basic_string::replace");
+            return _Replace_impl(_Pos, _Clamp(_Pos, _Count), _Text, _Text_count);
+        }
+
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text)
+        {
+            return replace(_Pos, _Count, _Text, _Traits::length(_Text));
+        }
+
+        constexpr basic_string &
+        replace(
+            size_type _Pos,
+            size_type _Count,
+            size_type _Fill_count,
+            _Elem _Char)
+        {
+            _Check_pos(_Pos, "basic_string::replace");
+            return _Replace_fill(_Pos, _Clamp(_Pos, _Count), _Fill_count, _Char);
+        }
+
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            const basic_string &_Other)
+        {
+            return _Replace_impl(_Offset(_First), static_cast<size_type>(_Last - _First), _Other._Data(), _Other._Size);
+        }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            const _Ty &_Source)
+        {
+            const _View _Text = _Source;
+            return _Replace_impl(_Offset(_First), static_cast<size_type>(_Last - _First), _Text.data(), _Text.size());
+        }
+
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            const _Elem *_Text,
+            size_type _Count)
+        {
+            return _Replace_impl(_Offset(_First), static_cast<size_type>(_Last - _First), _Text, _Count);
+        }
+
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            const _Elem *_Text)
+        {
+            return replace(_First, _Last, _Text, _Traits::length(_Text));
+        }
+
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            size_type _Count,
+            _Elem _Char)
+        {
+            return _Replace_fill(_Offset(_First), static_cast<size_type>(_Last - _First), _Count, _Char);
+        }
+
+        /* An iterator range may point into this string, so it is gathered into a temporary first */
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            const basic_string _Gathered(_Source_first, _Source_last, _Allocator_value);
+            return _Replace_impl(_Offset(_First), static_cast<size_type>(_Last - _First), _Gathered._Data(), _Gathered._Size);
+        }
+
+        constexpr basic_string &
+        replace(
+            const_iterator _First,
+            const_iterator _Last,
+            initializer_list<_Elem> _List)
+        {
+            return _Replace_impl(_Offset(_First), static_cast<size_type>(_Last - _First), _List.begin(), _List.size());
+        }
+
+        _RTCPP_NODISCARD constexpr basic_string
+        substr(
+            size_type _Pos = 0,
+            size_type _Count = npos) const
+        {
+            return basic_string(*this, _Pos, _Count);
+        }
+
+        constexpr size_type
+        copy(
+            _Elem *_Dest,
+            size_type _Count,
+            size_type _Pos = 0) const
+        {
+            return _View(*this).copy(_Dest, _Count, _Pos);
+        }
+
+        constexpr void
+        resize(
+            size_type _Count,
+            _Elem _Char)
+        {
+            if (_Count <= _Size)
+                _Set_size(_Count);
+            else
+                append(_Count - _Size, _Char);
+        }
+
+        constexpr void
+        resize(
+            size_type _Count)
+        {
+            resize(_Count, _Elem());
+        }
+
+        /* C++23, but harmless to offer: lets the caller write directly into the buffer */
+        template <class _Operation>
+        constexpr void
+        resize_and_overwrite(
+            size_type _Count,
+            _Operation _Write)
+        {
+            reserve(_Count);
+            if (_Count > _Size)
+                _Traits::assign(_Data() + _Size, _Count - _Size, _Elem());
+            const auto _Kept = static_cast<size_type>(static_cast<_Operation &&>(_Write)(_Data(), _Count));
+            _Set_size(_Kept);
+        }
+
+        constexpr void
+        swap(
+            basic_string &_Other) noexcept(_Alloc_traits::propagate_on_container_swap::value ||
+                                          _Alloc_traits::is_always_equal::value)
+        {
+            if (this == std::addressof(_Other))
+                return;
+
+            /* Each _Take_storage leaves its source empty and small, ready to receive the next one */
+            _Rt_propagate_on_swap(_Allocator_value, _Other._Allocator_value);
+            basic_string _Temp(_Allocator_value);
+            _Temp._Take_storage(*this);
+            _Take_storage(_Other);
+            _Other._Take_storage(_Temp);
+        }
+
+        /* Search */
+
+        _RTCPP_NODISCARD constexpr size_type find(const basic_string &_Text, size_type _Pos = 0) const noexcept { return _View(*this).find(_View(_Text), _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find(const _Elem *_Text, size_type _Pos, size_type _Count) const noexcept { return _View(*this).find(_Text, _Pos, _Count); }
+        _RTCPP_NODISCARD constexpr size_type find(const _Elem *_Text, size_type _Pos = 0) const noexcept { return _View(*this).find(_Text, _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find(_Elem _Char, size_type _Pos = 0) const noexcept { return _View(*this).find(_Char, _Pos); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr size_type
+        find(
+            const _Ty &_Text,
+            size_type _Pos = 0) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).find(_View(_Text), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type rfind(const basic_string &_Text, size_type _Pos = npos) const noexcept { return _View(*this).rfind(_View(_Text), _Pos); }
+        _RTCPP_NODISCARD constexpr size_type rfind(const _Elem *_Text, size_type _Pos, size_type _Count) const noexcept { return _View(*this).rfind(_Text, _Pos, _Count); }
+        _RTCPP_NODISCARD constexpr size_type rfind(const _Elem *_Text, size_type _Pos = npos) const noexcept { return _View(*this).rfind(_Text, _Pos); }
+        _RTCPP_NODISCARD constexpr size_type rfind(_Elem _Char, size_type _Pos = npos) const noexcept { return _View(*this).rfind(_Char, _Pos); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr size_type
+        rfind(
+            const _Ty &_Text,
+            size_type _Pos = npos) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).rfind(_View(_Text), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type find_first_of(const basic_string &_Set, size_type _Pos = 0) const noexcept { return _View(*this).find_first_of(_View(_Set), _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_first_of(const _Elem *_Set, size_type _Pos, size_type _Count) const noexcept { return _View(*this).find_first_of(_Set, _Pos, _Count); }
+        _RTCPP_NODISCARD constexpr size_type find_first_of(const _Elem *_Set, size_type _Pos = 0) const noexcept { return _View(*this).find_first_of(_Set, _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_first_of(_Elem _Char, size_type _Pos = 0) const noexcept { return _View(*this).find_first_of(_Char, _Pos); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_of(
+            const _Ty &_Set,
+            size_type _Pos = 0) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).find_first_of(_View(_Set), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type find_last_of(const basic_string &_Set, size_type _Pos = npos) const noexcept { return _View(*this).find_last_of(_View(_Set), _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_last_of(const _Elem *_Set, size_type _Pos, size_type _Count) const noexcept { return _View(*this).find_last_of(_Set, _Pos, _Count); }
+        _RTCPP_NODISCARD constexpr size_type find_last_of(const _Elem *_Set, size_type _Pos = npos) const noexcept { return _View(*this).find_last_of(_Set, _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_last_of(_Elem _Char, size_type _Pos = npos) const noexcept { return _View(*this).find_last_of(_Char, _Pos); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_of(
+            const _Ty &_Set,
+            size_type _Pos = npos) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).find_last_of(_View(_Set), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type find_first_not_of(const basic_string &_Set, size_type _Pos = 0) const noexcept { return _View(*this).find_first_not_of(_View(_Set), _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_first_not_of(const _Elem *_Set, size_type _Pos, size_type _Count) const noexcept { return _View(*this).find_first_not_of(_Set, _Pos, _Count); }
+        _RTCPP_NODISCARD constexpr size_type find_first_not_of(const _Elem *_Set, size_type _Pos = 0) const noexcept { return _View(*this).find_first_not_of(_Set, _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_first_not_of(_Elem _Char, size_type _Pos = 0) const noexcept { return _View(*this).find_first_not_of(_Char, _Pos); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr size_type
+        find_first_not_of(
+            const _Ty &_Set,
+            size_type _Pos = 0) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).find_first_not_of(_View(_Set), _Pos);
+        }
+
+        _RTCPP_NODISCARD constexpr size_type find_last_not_of(const basic_string &_Set, size_type _Pos = npos) const noexcept { return _View(*this).find_last_not_of(_View(_Set), _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_last_not_of(const _Elem *_Set, size_type _Pos, size_type _Count) const noexcept { return _View(*this).find_last_not_of(_Set, _Pos, _Count); }
+        _RTCPP_NODISCARD constexpr size_type find_last_not_of(const _Elem *_Set, size_type _Pos = npos) const noexcept { return _View(*this).find_last_not_of(_Set, _Pos); }
+        _RTCPP_NODISCARD constexpr size_type find_last_not_of(_Elem _Char, size_type _Pos = npos) const noexcept { return _View(*this).find_last_not_of(_Char, _Pos); }
+
+        template <class _Ty>
+            requires _Rt_string_view_like<_Ty, _Elem, _Traits>
+        _RTCPP_NODISCARD constexpr size_type
+        find_last_not_of(
+            const _Ty &_Set,
+            size_type _Pos = npos) const noexcept(is_nothrow_convertible_v<const _Ty &, _View>)
+        {
+            return _View(*this).find_last_not_of(_View(_Set), _Pos);
+        }
+
+    private:
+        /* Short strings live in the object itself: 15 chars, 7 wchar_t */
+        static constexpr size_type _Small_capacity = (16 / sizeof(_Elem) > 1 ? 16 / sizeof(_Elem) : 2) - 1;
+
+        /* The active member changes by assignment, which constant evaluation permits for trivial members */
+        union _Storage
+        {
+            _Elem _Buffer[_Small_capacity + 1];
+            _Elem *_Pointer;
+        };
+
+        _RTCPP_NODISCARD constexpr bool _Is_small() const noexcept { return _Capacity == _Small_capacity; }
+
+        _RTCPP_NODISCARD constexpr _Elem *_Data() noexcept { return _Is_small() ? _Store._Buffer : _Store._Pointer; }
+        _RTCPP_NODISCARD constexpr const _Elem *_Data() const noexcept { return _Is_small() ? _Store._Buffer : _Store._Pointer; }
+
+        constexpr void
+        _Set_size(
+            size_type _New_size) noexcept
+        {
+            _Size = _New_size;
+            _Data()[_New_size] = _Elem();
+        }
+
+        constexpr void
+        _Init_small() noexcept
+        {
+            _Capacity = _Small_capacity;
+            _Store._Buffer[0] = _Elem();
+            _Size = 0;
+        }
+
+        _RTCPP_NODISCARD constexpr _Elem *
+        _Allocate(
+            size_type _Count)
+        {
+            return std::to_address(_Alloc_traits::allocate(_Allocator_value, _Count));
+        }
+
+        constexpr void
+        _Deallocate(
+            _Elem *_Block,
+            size_type _Capacity_value) noexcept
+        {
+            _Alloc_traits::deallocate(_Allocator_value, pointer_traits<pointer>::pointer_to(*_Block), _Capacity_value + 1);
+        }
+
+        constexpr void
+        _Free_storage() noexcept
+        {
+            if (!_Is_small())
+                _Deallocate(_Store._Pointer, _Capacity);
+            _Capacity = _Small_capacity;
+        }
+
+        /* Strings built during constant evaluation always use the heap, so the union never needs switching back */
+        constexpr void
+        _Init_from(
+            const _Elem *_Text,
+            size_type _Count)
+        {
+            if (_Count > max_size())
+                _Rt_throw_length_error("basic_string too long");
+
+            if (_Count <= _Small_capacity && !is_constant_evaluated())
+            {
+                _Capacity = _Small_capacity;
+                _Traits::copy(_Store._Buffer, _Text, _Count);
+            }
+            else
+            {
+                const size_type _New_capacity = _Count > _Small_capacity ? _Count : _Small_capacity + 1;
+                _Elem *_Block = _Allocate(_New_capacity + 1);
+                _Traits::copy(_Block, _Text, _Count);
+                _Store._Pointer = _Block;
+                _Capacity = _New_capacity;
+            }
+            _Set_size(_Count);
+        }
+
+        constexpr void
+        _Take_storage(
+            basic_string &_Other) noexcept
+        {
+            if (_Other._Is_small())
+            {
+                _Capacity = _Small_capacity;
+                _Traits::copy(_Store._Buffer, _Other._Store._Buffer, _Other._Size + 1);
+                _Size = _Other._Size;
+            }
+            else
+            {
+                _Store._Pointer = _Other._Store._Pointer;
+                _Capacity = _Other._Capacity;
+                _Size = _Other._Size;
+            }
+            _Other._Init_small();
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        _Grown_capacity(
+            size_type _Required) const
+        {
+            if (_Required > max_size())
+                _Rt_throw_length_error("basic_string too long");
+
+            const size_type _Doubled = _Capacity > max_size() / 2 ? max_size() : _Capacity * 2;
+            size_type _Result = _Doubled > _Required ? _Doubled : _Required;
+            return _Result > _Small_capacity ? _Result : _Small_capacity + 1;
+        }
+
+        constexpr void
+        _Reallocate(
+            size_type _New_capacity)
+        {
+            if (_New_capacity > max_size())
+                _Rt_throw_length_error("basic_string too long");
+            if (_New_capacity <= _Small_capacity)
+                _New_capacity = _Small_capacity + 1;
+
+            _Elem *_Block = _Allocate(_New_capacity + 1);
+            _Traits::copy(_Block, _Data(), _Size + 1);
+            _Free_storage();
+            _Store._Pointer = _Block;
+            _Capacity = _New_capacity;
+        }
+
+        constexpr size_type
+        _Check_pos(
+            size_type _Pos,
+            const char *_Where) const
+        {
+            if (_Pos > _Size)
+                _Rt_throw_out_of_range(_Where);
+            return _Pos;
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        _Clamp(
+            size_type _Pos,
+            size_type _Count) const noexcept
+        {
+            return _Count < _Size - _Pos ? _Count : _Size - _Pos;
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        _Offset(
+            const_iterator _Where) const noexcept
+        {
+            return static_cast<size_type>(_Where._Ptr - _Data());
+        }
+
+        /* Pointer comparisons across objects are only meaningful at run time */
+        _RTCPP_NODISCARD constexpr bool
+        _Aliases(
+            const _Elem *_Text) const noexcept
+        {
+            if (is_constant_evaluated())
+            {
+                for (const _Elem *_Scan = _Data(); _Scan != _Data() + _Size + 1; ++_Scan)
+                {
+                    if (_Scan == _Text)
+                        return true;
+                }
+                return false;
+            }
+            const auto _Address = reinterpret_cast<uintptr_t>(_Text);
+            return _Address >= reinterpret_cast<uintptr_t>(_Data()) && _Address <= reinterpret_cast<uintptr_t>(_Data() + _Size);
+        }
+
+        /* Every edit funnels here: replace _Count chars at _Pos with _Text_count chars from _Text */
+        constexpr basic_string &
+        _Replace_impl(
+            size_type _Pos,
+            size_type _Count,
+            const _Elem *_Text,
+            size_type _Text_count)
+        {
+            if (_Size - _Count > max_size() - _Text_count)
+                _Rt_throw_length_error("basic_string too long");
+
+            const size_type _New_size = _Size - _Count + _Text_count;
+
+            if (_Text_count && _Aliases(_Text))
+            {
+                const basic_string _Copy(_Text, _Text_count, _Allocator_value);
+                return _Replace_impl(_Pos, _Count, _Copy._Data(), _Copy._Size);
+            }
+
+            if (_New_size <= _Capacity)
+            {
+                _Elem *_Base = _Data();
+                _Traits::move(_Base + _Pos + _Text_count, _Base + _Pos + _Count, _Size - _Pos - _Count);
+                _Traits::copy(_Base + _Pos, _Text, _Text_count);
+                _Set_size(_New_size);
+                return *this;
+            }
+
+            const size_type _New_capacity = _Grown_capacity(_New_size);
+            _Elem *_Block = _Allocate(_New_capacity + 1);
+            const _Elem *_Old = _Data();
+
+            _Traits::copy(_Block, _Old, _Pos);
+            _Traits::copy(_Block + _Pos, _Text, _Text_count);
+            _Traits::copy(_Block + _Pos + _Text_count, _Old + _Pos + _Count, _Size - _Pos - _Count);
+            _Free_storage();
+            _Store._Pointer = _Block;
+            _Capacity = _New_capacity;
+            _Set_size(_New_size);
+            return *this;
+        }
+
+        constexpr basic_string &
+        _Replace_fill(
+            size_type _Pos,
+            size_type _Count,
+            size_type _Fill_count,
+            _Elem _Char)
+        {
+            if (_Size - _Count > max_size() - _Fill_count)
+                _Rt_throw_length_error("basic_string too long");
+
+            const size_type _New_size = _Size - _Count + _Fill_count;
+
+            if (_New_size > _Capacity)
+                _Reallocate(_Grown_capacity(_New_size));
+
+            _Elem *_Base = _Data();
+            _Traits::move(_Base + _Pos + _Fill_count, _Base + _Pos + _Count, _Size - _Pos - _Count);
+            _Traits::assign(_Base + _Pos, _Fill_count, _Char);
+            _Set_size(_New_size);
+            return *this;
+        }
+
+        template <class _Iter>
+        constexpr void
+        _Append_range(
+            _Iter _First,
+            _Iter _Last)
+        {
+            if constexpr (_Rt_is_forward_iterator<_Iter>)
+            {
+                const auto _Count = static_cast<size_type>(std::distance(_First, _Last));
+                reserve(_Size + _Count);
+                for (; _First != _Last; ++_First)
+                    push_back(static_cast<_Elem>(*_First));
+            }
+            else
+            {
+                for (; _First != _Last; ++_First)
+                    push_back(static_cast<_Elem>(*_First));
+            }
+        }
+
+        _Storage _Store;
+        size_type _Size = 0;
+        size_type _Capacity = _Small_capacity;
+        _RTCPP_NO_UNIQUE_ADDRESS _Alloc _Allocator_value;
+    };
+
+    /* Deduction guides */
+
+    template <class _Iter, class _Alloc = allocator<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter>
+    basic_string(_Iter, _Iter, _Alloc = _Alloc())
+        -> basic_string<typename iterator_traits<_Iter>::value_type, char_traits<typename iterator_traits<_Iter>::value_type>, _Alloc>;
+
+    template <class _Elem, class _Traits, class _Alloc = allocator<_Elem>>
+    explicit basic_string(basic_string_view<_Elem, _Traits>, const _Alloc & = _Alloc()) -> basic_string<_Elem, _Traits, _Alloc>;
+
+    template <class _Elem, class _Traits, class _Alloc = allocator<_Elem>>
+    basic_string(basic_string_view<_Elem, _Traits>, typename allocator_traits<_Alloc>::size_type,
+                 typename allocator_traits<_Alloc>::size_type, const _Alloc & = _Alloc()) -> basic_string<_Elem, _Traits, _Alloc>;
+
+    /* Concatenation */
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    _Rt_concatenate(
+        const _Alloc &_Allocator,
+        const _Elem *_Left,
+        size_t _Left_count,
+        const _Elem *_Right,
+        size_t _Right_count)
+    {
+        basic_string<_Elem, _Traits, _Alloc> _Result(_Allocator);
+        _Result.reserve(_Left_count + _Right_count);
+        _Result.append(_Left, _Left_count);
+        _Result.append(_Right, _Right_count);
+        return _Result;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        const basic_string<_Elem, _Traits, _Alloc> &_Right)
+    {
+        return _Rt_concatenate<_Elem, _Traits>(allocator_traits<_Alloc>::select_on_container_copy_construction(_Left.get_allocator()),
+                                               _Left.data(), _Left.size(), _Right.data(), _Right.size());
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        const _Elem *_Right)
+    {
+        return _Rt_concatenate<_Elem, _Traits>(allocator_traits<_Alloc>::select_on_container_copy_construction(_Left.get_allocator()),
+                                               _Left.data(), _Left.size(), _Right, _Traits::length(_Right));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        _Elem _Right)
+    {
+        return _Rt_concatenate<_Elem, _Traits>(allocator_traits<_Alloc>::select_on_container_copy_construction(_Left.get_allocator()),
+                                               _Left.data(), _Left.size(), &_Right, 1);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        const _Elem *_Left,
+        const basic_string<_Elem, _Traits, _Alloc> &_Right)
+    {
+        return _Rt_concatenate<_Elem, _Traits>(allocator_traits<_Alloc>::select_on_container_copy_construction(_Right.get_allocator()),
+                                               _Left, _Traits::length(_Left), _Right.data(), _Right.size());
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        _Elem _Left,
+        const basic_string<_Elem, _Traits, _Alloc> &_Right)
+    {
+        return _Rt_concatenate<_Elem, _Traits>(allocator_traits<_Alloc>::select_on_container_copy_construction(_Right.get_allocator()),
+                                               &_Left, 1, _Right.data(), _Right.size());
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        basic_string<_Elem, _Traits, _Alloc> &&_Left,
+        const basic_string<_Elem, _Traits, _Alloc> &_Right)
+    {
+        return std::move(_Left.append(_Right));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        basic_string<_Elem, _Traits, _Alloc> &&_Right)
+    {
+        return std::move(_Right.insert(0, _Left));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        basic_string<_Elem, _Traits, _Alloc> &&_Left,
+        basic_string<_Elem, _Traits, _Alloc> &&_Right)
+    {
+        if (_Left.size() + _Right.size() > _Left.capacity() && _Left.size() + _Right.size() <= _Right.capacity())
+            return std::move(_Right.insert(0, _Left));
+        return std::move(_Left.append(_Right));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        basic_string<_Elem, _Traits, _Alloc> &&_Left,
+        const _Elem *_Right)
+    {
+        return std::move(_Left.append(_Right));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        basic_string<_Elem, _Traits, _Alloc> &&_Left,
+        _Elem _Right)
+    {
+        _Left.push_back(_Right);
+        return std::move(_Left);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        const _Elem *_Left,
+        basic_string<_Elem, _Traits, _Alloc> &&_Right)
+    {
+        return std::move(_Right.insert(0, _Left));
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr basic_string<_Elem, _Traits, _Alloc>
+    operator+(
+        _Elem _Left,
+        basic_string<_Elem, _Traits, _Alloc> &&_Right)
+    {
+        _Right.insert(_Right.begin(), _Left);
+        return std::move(_Right);
+    }
+
+    /* Comparisons */
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        const basic_string<_Elem, _Traits, _Alloc> &_Right) noexcept
+    {
+        return _Left.size() == _Right.size() && _Left.compare(_Right) == 0;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        const _Elem *_Right)
+    {
+        return _Left.compare(_Right) == 0;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr _Rt_traits_comparison_category<_Traits>
+    operator<=>(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        const basic_string<_Elem, _Traits, _Alloc> &_Right) noexcept
+    {
+        return static_cast<_Rt_traits_comparison_category<_Traits>>(_Left.compare(_Right) <=> 0);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    _RTCPP_NODISCARD constexpr _Rt_traits_comparison_category<_Traits>
+    operator<=>(
+        const basic_string<_Elem, _Traits, _Alloc> &_Left,
+        const _Elem *_Right)
+    {
+        return static_cast<_Rt_traits_comparison_category<_Traits>>(_Left.compare(_Right) <=> 0);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    constexpr void
+    swap(
+        basic_string<_Elem, _Traits, _Alloc> &_Left,
+        basic_string<_Elem, _Traits, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc, class _Predicate>
+    constexpr typename basic_string<_Elem, _Traits, _Alloc>::size_type
+    erase_if(
+        basic_string<_Elem, _Traits, _Alloc> &_Text,
+        _Predicate _Remove)
+    {
+        auto _Write = _Text.begin();
+        for (auto _Read = _Text.begin(); _Read != _Text.end(); ++_Read)
+        {
+            if (!_Remove(*_Read))
+                *_Write++ = *_Read;
+        }
+        const auto _Removed = static_cast<typename basic_string<_Elem, _Traits, _Alloc>::size_type>(_Text.end() - _Write);
+        _Text.erase(_Write, _Text.end());
+        return _Removed;
+    }
+
+    template <class _Elem, class _Traits, class _Alloc, class _Ty>
+    constexpr typename basic_string<_Elem, _Traits, _Alloc>::size_type
+    erase(
+        basic_string<_Elem, _Traits, _Alloc> &_Text,
+        const _Ty &_Value)
+    {
+        return std::erase_if(_Text, [&_Value](const _Elem &_Char) { return _Char == _Value; });
+    }
+
+    /* Stream I/O, defined with the streams */
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_ostream<_Elem, _Traits> &operator<<(basic_ostream<_Elem, _Traits> &_Stream, const basic_string<_Elem, _Traits, _Alloc> &_Text);
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &operator>>(basic_istream<_Elem, _Traits> &_Stream, basic_string<_Elem, _Traits, _Alloc> &_Text);
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &getline(basic_istream<_Elem, _Traits> &_Stream, basic_string<_Elem, _Traits, _Alloc> &_Text, _Elem _Delimiter);
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &getline(basic_istream<_Elem, _Traits> &&_Stream, basic_string<_Elem, _Traits, _Alloc> &_Text, _Elem _Delimiter);
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &getline(basic_istream<_Elem, _Traits> &_Stream, basic_string<_Elem, _Traits, _Alloc> &_Text);
+
+    template <class _Elem, class _Traits, class _Alloc>
+    basic_istream<_Elem, _Traits> &getline(basic_istream<_Elem, _Traits> &&_Stream, basic_string<_Elem, _Traits, _Alloc> &_Text);
+
+    using string = basic_string<char>;
+    using u8string = basic_string<char8_t>;
+    using u16string = basic_string<char16_t>;
+    using u32string = basic_string<char32_t>;
+    using wstring = basic_string<wchar_t>;
+
+    /* Numeric conversions, in src/string.cpp */
+    int stoi(const string &_Text, size_t *_Index = nullptr, int _Base = 10);
+    long stol(const string &_Text, size_t *_Index = nullptr, int _Base = 10);
+    unsigned long stoul(const string &_Text, size_t *_Index = nullptr, int _Base = 10);
+    long long stoll(const string &_Text, size_t *_Index = nullptr, int _Base = 10);
+    unsigned long long stoull(const string &_Text, size_t *_Index = nullptr, int _Base = 10);
+    float stof(const string &_Text, size_t *_Index = nullptr);
+    double stod(const string &_Text, size_t *_Index = nullptr);
+    long double stold(const string &_Text, size_t *_Index = nullptr);
+
+    int stoi(const wstring &_Text, size_t *_Index = nullptr, int _Base = 10);
+    long stol(const wstring &_Text, size_t *_Index = nullptr, int _Base = 10);
+    unsigned long stoul(const wstring &_Text, size_t *_Index = nullptr, int _Base = 10);
+    long long stoll(const wstring &_Text, size_t *_Index = nullptr, int _Base = 10);
+    unsigned long long stoull(const wstring &_Text, size_t *_Index = nullptr, int _Base = 10);
+    float stof(const wstring &_Text, size_t *_Index = nullptr);
+    double stod(const wstring &_Text, size_t *_Index = nullptr);
+    long double stold(const wstring &_Text, size_t *_Index = nullptr);
+
+    string to_string(int _Value);
+    string to_string(unsigned int _Value);
+    string to_string(long _Value);
+    string to_string(unsigned long _Value);
+    string to_string(long long _Value);
+    string to_string(unsigned long long _Value);
+    string to_string(float _Value);
+    string to_string(double _Value);
+    string to_string(long double _Value);
+
+    wstring to_wstring(int _Value);
+    wstring to_wstring(unsigned int _Value);
+    wstring to_wstring(long _Value);
+    wstring to_wstring(unsigned long _Value);
+    wstring to_wstring(long long _Value);
+    wstring to_wstring(unsigned long long _Value);
+    wstring to_wstring(float _Value);
+    wstring to_wstring(double _Value);
+    wstring to_wstring(long double _Value);
+
+    /* Same hash as the matching string_view */
+    template <class _Alloc>
+    struct hash<basic_string<char, char_traits<char>, _Alloc>> : _Rt_text_hash<char> {};
+    template <class _Alloc>
+    struct hash<basic_string<char8_t, char_traits<char8_t>, _Alloc>> : _Rt_text_hash<char8_t> {};
+    template <class _Alloc>
+    struct hash<basic_string<char16_t, char_traits<char16_t>, _Alloc>> : _Rt_text_hash<char16_t> {};
+    template <class _Alloc>
+    struct hash<basic_string<char32_t, char_traits<char32_t>, _Alloc>> : _Rt_text_hash<char32_t> {};
+    template <class _Alloc>
+    struct hash<basic_string<wchar_t, char_traits<wchar_t>, _Alloc>> : _Rt_text_hash<wchar_t> {};
+
+    inline namespace literals
+    {
+        inline namespace string_literals
+        {
+#pragma warning(push)
+#pragma warning(disable : 4455)
+            _RTCPP_NODISCARD constexpr string operator""s(const char *_Text, size_t _Count) { return string(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr u8string operator""s(const char8_t *_Text, size_t _Count) { return u8string(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr u16string operator""s(const char16_t *_Text, size_t _Count) { return u16string(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr u32string operator""s(const char32_t *_Text, size_t _Count) { return u32string(_Text, _Count); }
+            _RTCPP_NODISCARD constexpr wstring operator""s(const wchar_t *_Text, size_t _Count) { return wstring(_Text, _Count); }
+#pragma warning(pop)
+        }
+    }
+}

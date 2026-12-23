@@ -1,0 +1,716 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <mutex>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/sync.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/errc.h>
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <system_error>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+namespace std
+{
+    /* mutex is one slim lock; all bits zero is unlocked, so it needs no dynamic initialization */
+    class mutex
+    {
+    public:
+        using native_handle_type = void *;
+
+        constexpr mutex() noexcept = default;
+        ~mutex() = default;
+        mutex(const mutex &) = delete;
+        mutex &operator=(const mutex &) = delete;
+
+        void lock() { _Rt_srw_lock(&_Lock); }
+        _RTCPP_NODISCARD bool try_lock() noexcept { return _Rt_srw_try_lock(&_Lock); }
+        void unlock() noexcept { _Rt_srw_unlock(&_Lock); }
+        _RTCPP_NODISCARD native_handle_type native_handle() noexcept { return &_Lock; }
+
+        _Rt_srw_storage *_Rt_lock() noexcept { return &_Lock; }
+
+    private:
+        _Rt_srw_storage _Lock;
+    };
+
+    /* A slim lock plus the owning thread and a depth count */
+    class recursive_mutex
+    {
+    public:
+        using native_handle_type = void *;
+
+        constexpr recursive_mutex() noexcept = default;
+        ~recursive_mutex() = default;
+        recursive_mutex(const recursive_mutex &) = delete;
+        recursive_mutex &operator=(const recursive_mutex &) = delete;
+
+        void
+        lock()
+        {
+            const unsigned long _Self = _Rt_current_thread_id();
+
+            if (_Owner.load(memory_order::relaxed) == _Self)
+            {
+                _Depth++;
+                return;
+            }
+            _Rt_srw_lock(&_Lock);
+            _Owner.store(_Self, memory_order::relaxed);
+            _Depth = 1;
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock() noexcept
+        {
+            const unsigned long _Self = _Rt_current_thread_id();
+
+            if (_Owner.load(memory_order::relaxed) == _Self)
+            {
+                _Depth++;
+                return true;
+            }
+            if (!_Rt_srw_try_lock(&_Lock))
+                return false;
+            _Owner.store(_Self, memory_order::relaxed);
+            _Depth = 1;
+            return true;
+        }
+
+        void
+        unlock() noexcept
+        {
+            if (--_Depth == 0)
+            {
+                _Owner.store(0, memory_order::relaxed);
+                _Rt_srw_unlock(&_Lock);
+            }
+        }
+
+        _RTCPP_NODISCARD native_handle_type native_handle() noexcept { return &_Lock; }
+
+    private:
+        _Rt_srw_storage _Lock;
+        atomic<unsigned long> _Owner;
+        unsigned long _Depth = 0;
+    };
+
+    /* The timed mutexes keep their state under a slim lock and sleep on a condition variable */
+    class timed_mutex
+    {
+    public:
+        constexpr timed_mutex() noexcept = default;
+        ~timed_mutex() = default;
+        timed_mutex(const timed_mutex &) = delete;
+        timed_mutex &operator=(const timed_mutex &) = delete;
+
+        void
+        lock()
+        {
+            _Rt_srw_lock(&_Guard);
+            while (_Locked)
+                (void)_Rt_cv_wait(&_Released, &_Guard, _Rt_infinite_wait, false);
+            _Locked = true;
+            _Rt_srw_unlock(&_Guard);
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock() noexcept
+        {
+            bool _Taken;
+
+            _Rt_srw_lock(&_Guard);
+            _Taken = !_Locked;
+            _Locked = true;
+            _Rt_srw_unlock(&_Guard);
+            return _Taken;
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_lock_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return try_lock_until(_Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_lock_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            bool _Taken;
+
+            _Rt_srw_lock(&_Guard);
+            _Taken = _Rt_cv_wait_until(&_Released, &_Guard, _Deadline, [this] { return !_Locked; });
+            if (_Taken)
+                _Locked = true;
+            _Rt_srw_unlock(&_Guard);
+            return _Taken;
+        }
+
+        void
+        unlock() noexcept
+        {
+            _Rt_srw_lock(&_Guard);
+            _Locked = false;
+            _Rt_srw_unlock(&_Guard);
+            _Rt_cv_notify_one(&_Released);
+        }
+
+    private:
+        _Rt_srw_storage _Guard;
+        _Rt_cv_storage _Released;
+        bool _Locked = false;
+    };
+
+    class recursive_timed_mutex
+    {
+    public:
+        constexpr recursive_timed_mutex() noexcept = default;
+        ~recursive_timed_mutex() = default;
+        recursive_timed_mutex(const recursive_timed_mutex &) = delete;
+        recursive_timed_mutex &operator=(const recursive_timed_mutex &) = delete;
+
+        void
+        lock()
+        {
+            const unsigned long _Self = _Rt_current_thread_id();
+
+            _Rt_srw_lock(&_Guard);
+            if (_Depth != 0 && _Owner == _Self)
+            {
+                _Depth++;
+            }
+            else
+            {
+                while (_Depth != 0)
+                    (void)_Rt_cv_wait(&_Released, &_Guard, _Rt_infinite_wait, false);
+                _Owner = _Self;
+                _Depth = 1;
+            }
+            _Rt_srw_unlock(&_Guard);
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock() noexcept
+        {
+            return try_lock_until((chrono::steady_clock::time_point::min)());
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_lock_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return try_lock_until(_Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_lock_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            const unsigned long _Self = _Rt_current_thread_id();
+            bool _Taken = true;
+
+            _Rt_srw_lock(&_Guard);
+            if (_Depth != 0 && _Owner == _Self)
+            {
+                _Depth++;
+            }
+            else
+            {
+                _Taken = _Rt_cv_wait_until(&_Released, &_Guard, _Deadline, [this] { return _Depth == 0; });
+                if (_Taken)
+                {
+                    _Owner = _Self;
+                    _Depth = 1;
+                }
+            }
+            _Rt_srw_unlock(&_Guard);
+            return _Taken;
+        }
+
+        void
+        unlock() noexcept
+        {
+            bool _Free;
+
+            _Rt_srw_lock(&_Guard);
+            _Free = --_Depth == 0;
+            _Rt_srw_unlock(&_Guard);
+            if (_Free)
+                _Rt_cv_notify_one(&_Released);
+        }
+
+    private:
+        _Rt_srw_storage _Guard;
+        _Rt_cv_storage _Released;
+        unsigned long _Owner = 0;
+        unsigned long _Depth = 0;
+    };
+
+    /* Lock tags */
+
+    struct defer_lock_t
+    {
+        explicit defer_lock_t() = default;
+    };
+
+    struct try_to_lock_t
+    {
+        explicit try_to_lock_t() = default;
+    };
+
+    struct adopt_lock_t
+    {
+        explicit adopt_lock_t() = default;
+    };
+
+    inline constexpr defer_lock_t defer_lock{};
+    inline constexpr try_to_lock_t try_to_lock{};
+    inline constexpr adopt_lock_t adopt_lock{};
+
+    template <class _Mutex>
+    class lock_guard
+    {
+    public:
+        using mutex_type = _Mutex;
+
+        explicit lock_guard(
+            _Mutex &_Target) : _Held(_Target)
+        {
+            _Held.lock();
+        }
+
+        lock_guard(
+            _Mutex &_Target,
+            adopt_lock_t) noexcept : _Held(_Target)
+        {
+        }
+
+        ~lock_guard()
+        {
+            _Held.unlock();
+        }
+
+        lock_guard(const lock_guard &) = delete;
+        lock_guard &operator=(const lock_guard &) = delete;
+
+    private:
+        _Mutex &_Held;
+    };
+
+    template <class _Mutex>
+    class unique_lock
+    {
+    public:
+        using mutex_type = _Mutex;
+
+        unique_lock() noexcept = default;
+
+        explicit unique_lock(
+            _Mutex &_Target) : _Held(__builtin_addressof(_Target))
+        {
+            _Held->lock();
+            _Owns = true;
+        }
+
+        unique_lock(
+            _Mutex &_Target,
+            defer_lock_t) noexcept : _Held(__builtin_addressof(_Target))
+        {
+        }
+
+        unique_lock(
+            _Mutex &_Target,
+            try_to_lock_t) : _Held(__builtin_addressof(_Target)), _Owns(_Target.try_lock())
+        {
+        }
+
+        unique_lock(
+            _Mutex &_Target,
+            adopt_lock_t) noexcept : _Held(__builtin_addressof(_Target)), _Owns(true)
+        {
+        }
+
+        template <class _Clock, class _Duration>
+        unique_lock(
+            _Mutex &_Target,
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+            : _Held(__builtin_addressof(_Target)), _Owns(_Target.try_lock_until(_Deadline))
+        {
+        }
+
+        template <class _Rep, class _Period>
+        unique_lock(
+            _Mutex &_Target,
+            const chrono::duration<_Rep, _Period> &_Rel) : _Held(__builtin_addressof(_Target)), _Owns(_Target.try_lock_for(_Rel))
+        {
+        }
+
+        ~unique_lock()
+        {
+            if (_Owns)
+                _Held->unlock();
+        }
+
+        unique_lock(const unique_lock &) = delete;
+        unique_lock &operator=(const unique_lock &) = delete;
+
+        unique_lock(
+            unique_lock &&_Other) noexcept : _Held(_Other._Held), _Owns(_Other._Owns)
+        {
+            _Other._Held = nullptr;
+            _Other._Owns = false;
+        }
+
+        unique_lock &
+        operator=(
+            unique_lock &&_Other)
+        {
+            if (_Owns)
+                _Held->unlock();
+            _Held = _Other._Held;
+            _Owns = _Other._Owns;
+            _Other._Held = nullptr;
+            _Other._Owns = false;
+            return *this;
+        }
+
+        void
+        lock()
+        {
+            _Check();
+            _Held->lock();
+            _Owns = true;
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock()
+        {
+            _Check();
+            _Owns = _Held->try_lock();
+            return _Owns;
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_lock_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            _Check();
+            _Owns = _Held->try_lock_for(_Rel);
+            return _Owns;
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_lock_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            _Check();
+            _Owns = _Held->try_lock_until(_Deadline);
+            return _Owns;
+        }
+
+        void
+        unlock()
+        {
+            if (!_Owns)
+                _Rt_throw_system_error(static_cast<int>(errc::operation_not_permitted), "unique_lock::unlock");
+            _Held->unlock();
+            _Owns = false;
+        }
+
+        void
+        swap(
+            unique_lock &_Other) noexcept
+        {
+            std::swap(_Held, _Other._Held);
+            std::swap(_Owns, _Other._Owns);
+        }
+
+        _Mutex *
+        release() noexcept
+        {
+            _Mutex *_Result = _Held;
+
+            _Held = nullptr;
+            _Owns = false;
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD bool owns_lock() const noexcept { return _Owns; }
+        explicit operator bool() const noexcept { return _Owns; }
+        _RTCPP_NODISCARD _Mutex *mutex() const noexcept { return _Held; }
+
+    private:
+        void
+        _Check() const
+        {
+            if (!_Held)
+                _Rt_throw_system_error(static_cast<int>(errc::operation_not_permitted), "unique_lock has no mutex");
+            if (_Owns)
+                _Rt_throw_system_error(static_cast<int>(errc::resource_deadlock_would_occur), "unique_lock already owns its mutex");
+        }
+
+        _Mutex *_Held = nullptr;
+        bool _Owns = false;
+    };
+
+    template <class _Mutex>
+    void
+    swap(
+        unique_lock<_Mutex> &_Left,
+        unique_lock<_Mutex> &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+
+    /* Type erased view of one lockable, so lock() and try_lock() can walk a mixed pack by index */
+    struct _Rt_lockable_view
+    {
+        void *_Object;
+        void (*_Lock)(void *);
+        bool (*_Try_lock)(void *);
+        void (*_Unlock)(void *);
+    };
+
+    template <class _Lockable>
+    _Rt_lockable_view
+    _Rt_make_lockable_view(
+        _Lockable &_Target) noexcept
+    {
+        return _Rt_lockable_view{__builtin_addressof(_Target),
+                                 [](void *_Object) { static_cast<_Lockable *>(_Object)->lock(); },
+                                 [](void *_Object) -> bool { return static_cast<bool>(static_cast<_Lockable *>(_Object)->try_lock()); },
+                                 [](void *_Object) { static_cast<_Lockable *>(_Object)->unlock(); }};
+    }
+
+    /* Releases _Count locks of _Views starting at _First (wrapping) unless dismissed */
+    struct _Rt_lock_rollback
+    {
+        _Rt_lockable_view *_Views;
+        size_t _Total;
+        size_t _First;
+        size_t _Count;
+
+        ~_Rt_lock_rollback()
+        {
+            for (size_t _Index = 0; _Index < _Count; _Index++)
+                _Views[(_First + _Index) % _Total]._Unlock(_Views[(_First + _Index) % _Total]._Object);
+        }
+    };
+
+    /* Tries every lock in order; returns the index that failed or -1 */
+    inline int
+    _Rt_try_lock_views(
+        _Rt_lockable_view *_Views,
+        size_t _Total)
+    {
+        _Rt_lock_rollback _Rollback{_Views, _Total, 0, 0};
+
+        for (size_t _Index = 0; _Index < _Total; _Index++)
+        {
+            if (!_Views[_Index]._Try_lock(_Views[_Index]._Object))
+                return static_cast<int>(_Index);
+            _Rollback._Count++;
+        }
+        _Rollback._Count = 0;
+        return -1;
+    }
+
+    /* Blocks on one lock and only tries the rest, starting over from whichever was busy */
+    inline void
+    _Rt_lock_views(
+        _Rt_lockable_view *_Views,
+        size_t _Total)
+    {
+        size_t _First = 0;
+
+        for (;;)
+        {
+            _Rt_lock_rollback _Rollback{_Views, _Total, _First, 0};
+            size_t _Busy = _Total;
+
+            _Views[_First]._Lock(_Views[_First]._Object);
+            _Rollback._Count = 1;
+            for (size_t _Step = 1; _Step < _Total; _Step++)
+            {
+                const size_t _Index = (_First + _Step) % _Total;
+                if (!_Views[_Index]._Try_lock(_Views[_Index]._Object))
+                {
+                    _Busy = _Index;
+                    break;
+                }
+                _Rollback._Count++;
+            }
+
+            if (_Busy == _Total)
+            {
+                _Rollback._Count = 0;
+                return;
+            }
+            _First = _Busy;
+        }
+    }
+
+    template <class _Lockable1, class _Lockable2, class... _Rest>
+    _RTCPP_NODISCARD int
+    try_lock(
+        _Lockable1 &_First,
+        _Lockable2 &_Second,
+        _Rest &..._Others)
+    {
+        _Rt_lockable_view _Views[] = {_Rt_make_lockable_view(_First), _Rt_make_lockable_view(_Second), _Rt_make_lockable_view(_Others)...};
+
+        return _Rt_try_lock_views(_Views, 2 + sizeof...(_Rest));
+    }
+
+    template <class _Lockable1, class _Lockable2, class... _Rest>
+    void
+    lock(
+        _Lockable1 &_First,
+        _Lockable2 &_Second,
+        _Rest &..._Others)
+    {
+        _Rt_lockable_view _Views[] = {_Rt_make_lockable_view(_First), _Rt_make_lockable_view(_Second), _Rt_make_lockable_view(_Others)...};
+
+        _Rt_lock_views(_Views, 2 + sizeof...(_Rest));
+    }
+
+    template <class... _Mutexes>
+    class scoped_lock
+    {
+    public:
+        explicit scoped_lock(
+            _Mutexes &..._Targets) : _Held(_Targets...)
+        {
+            std::lock(_Targets...);
+        }
+
+        explicit scoped_lock(
+            adopt_lock_t,
+            _Mutexes &..._Targets) noexcept : _Held(_Targets...)
+        {
+        }
+
+        ~scoped_lock()
+        {
+            std::apply([](auto &..._Targets) { (_Targets.unlock(), ...); }, _Held);
+        }
+
+        scoped_lock(const scoped_lock &) = delete;
+        scoped_lock &operator=(const scoped_lock &) = delete;
+
+    private:
+        tuple<_Mutexes &...> _Held;
+    };
+
+    template <>
+    class scoped_lock<>
+    {
+    public:
+        explicit scoped_lock() = default;
+
+        explicit scoped_lock(
+            adopt_lock_t) noexcept
+        {
+        }
+
+        scoped_lock(const scoped_lock &) = delete;
+        scoped_lock &operator=(const scoped_lock &) = delete;
+    };
+
+    template <class _Mutex>
+    class scoped_lock<_Mutex>
+    {
+    public:
+        using mutex_type = _Mutex;
+
+        explicit scoped_lock(
+            _Mutex &_Target) : _Held(_Target)
+        {
+            _Held.lock();
+        }
+
+        explicit scoped_lock(
+            adopt_lock_t,
+            _Mutex &_Target) noexcept : _Held(_Target)
+        {
+        }
+
+        ~scoped_lock()
+        {
+            _Held.unlock();
+        }
+
+        scoped_lock(const scoped_lock &) = delete;
+        scoped_lock &operator=(const scoped_lock &) = delete;
+
+    private:
+        _Mutex &_Held;
+    };
+
+    /* call_once: 0 idle, 1 running, 2 done. A call that throws puts the flag back to idle */
+    struct once_flag
+    {
+        constexpr once_flag() noexcept = default;
+        once_flag(const once_flag &) = delete;
+        once_flag &operator=(const once_flag &) = delete;
+
+        atomic<long> _State;
+    };
+
+    struct _Rt_once_guard
+    {
+        once_flag *_Flag;
+        long _Final;
+
+        ~_Rt_once_guard()
+        {
+            _Flag->_State.store(_Final);
+            _Flag->_State.notify_all();
+        }
+    };
+
+    template <class _Callable, class... _Args>
+    void
+    call_once(
+        once_flag &_Flag,
+        _Callable &&_Fn,
+        _Args &&..._Arguments)
+    {
+        if (_Flag._State.load(memory_order::acquire) == 2)
+            return;
+
+        for (;;)
+        {
+            long _Seen = 0;
+
+            if (_Flag._State.compare_exchange_strong(_Seen, 1))
+            {
+                _Rt_once_guard _Guard{&_Flag, 0};
+
+                std::invoke(std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...);
+                _Guard._Final = 2;
+                return;
+            }
+
+            if (_Seen == 2)
+                return;
+            _Flag._State.wait(1);
+        }
+    }
+}
