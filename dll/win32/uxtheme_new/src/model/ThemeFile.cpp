@@ -79,6 +79,33 @@ const CThemeProperty* CThemeClass::FindProperty(int lSymbolVal) const
     return NULL;
 }
 
+const CThemeState*
+CThemeClass::FindState(
+    _In_ int iStateId) const
+{
+    for (int i = 0; i < states.GetCount(); i++)
+    {
+        if (states[i].iStateId == iStateId)
+            return &states[i];
+    }
+    return NULL;
+}
+
+CThemeState*
+CThemeClass::EnsureState(
+    _In_ int iStateId)
+{
+    CThemeState* p = const_cast<CThemeState*>(FindState(iStateId));
+
+    if (p)
+        return p;
+
+    p = states.Add();
+    if (p)
+        p->iStateId = iStateId;
+    return p;
+}
+
 int CThemeFile::FindCmapIndex(const WCHAR* pszName) const
 {
     for (int i = 0; i < classNames.GetCount(); i++)
@@ -109,6 +136,33 @@ int CThemeFile::FindClass(const WCHAR* pszName) const
     return -1;
 }
 
+int
+CThemeFile::FindAppClass(
+    _In_ const WCHAR* pszApp,
+    _In_ const WCHAR* pszClass) const
+{
+    for (int i = 0; i < classes.GetCount(); i++)
+    {
+        const CThemeClass& cls = classes[i];
+
+        if (!cls.strApp.IsEmpty() && cls.strApp.EqualsI(pszApp) && cls.strClass.EqualsI(pszClass))
+            return i;
+    }
+    return -1;
+}
+
+int
+CThemeFile::FindPlainClass(
+    _In_ const WCHAR* pszClass) const
+{
+    for (int i = 0; i < classes.GetCount(); i++)
+    {
+        if (classes[i].strApp.IsEmpty() && classes[i].strClass.EqualsI(pszClass))
+            return i;
+    }
+    return -1;
+}
+
 int CThemeFile::EnsureClass(const WCHAR* pszFullName)
 {
     for (int i = 0; i < classes.GetCount(); i++)
@@ -124,6 +178,7 @@ int CThemeFile::EnsureClass(const WCHAR* pszFullName)
     return classes.GetCount() - 1;
 }
 
+/* Part and state, the part, the class's state, the class, then the base class chain */
 const CThemeProperty* CThemeFile::ResolveProperty(int iClass, int iPartId, int iStateId,
                                                   int lSymbolVal) const
 {
@@ -152,11 +207,27 @@ const CThemeProperty* CThemeFile::ResolveProperty(int iClass, int iPartId, int i
                 return pProp;
         }
 
+        if (iStateId > 0)
+        {
+            const CThemeState* pClassState = cls.FindState(iStateId);
+            if (pClassState)
+            {
+                const CThemeProperty* pProp = pClassState->FindProperty(lSymbolVal);
+                if (pProp)
+                    return pProp;
+            }
+        }
+
         const CThemeProperty* pProp = cls.FindProperty(lSymbolVal);
         if (pProp)
             return pProp;
 
-        iClass = cls.iBaseClass;
+        if (cls.iBaseClass >= 0)
+            iClass = cls.iBaseClass;
+        else if (iClass != iGlobalsClass)
+            iClass = iGlobalsClass;
+        else
+            break;
     }
 
     return NULL;

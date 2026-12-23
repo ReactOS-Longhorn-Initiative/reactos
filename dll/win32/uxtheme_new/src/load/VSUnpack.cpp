@@ -12,6 +12,7 @@ static const WCHAR c_szCMAP[]  = L"CMAP";
 static const WCHAR c_szVMAP[]  = L"VMAP";
 static const WCHAR c_szBCMAP[] = L"BCMAP";
 static const WCHAR c_szRMAP[]  = L"RMAP";
+static const WCHAR c_szAMAP[]  = L"AMAP";
 
 static const WCHAR c_szDocumentationElement[] = L"documentation";
 static const WCHAR c_szGlobalsElement[]       = L"globals";
@@ -19,6 +20,52 @@ static const WCHAR c_szSysmetsElement[]       = L"SysMetrics";
 
 static HRESULT ReadVSVariant(const BYTE* pb, int cb, int* pcbPos,
                              CStringW* pName, CStringW* pSize, CStringW* pColor);
+
+/* The DPI plateau properties, which the loader leaves out */
+static const int c_lFirstPlateauProp = 5128;
+static const int c_lLastPlateauProp = 5142;
+
+int
+UxImageFileSymbol(
+    _In_ int iSlot)
+{
+    return iSlot < 5 ? TMT_IMAGEFILE1 + iSlot : TMT_IMAGEFILE6 + iSlot - 5;
+}
+
+int
+UxMinDpiSymbol(
+    _In_ int iSlot)
+{
+    return iSlot < 5 ? TMT_MINDPI1 + iSlot : TMT_MINDPI6 + iSlot - 5;
+}
+
+int
+UxComposedImageSymbol(
+    _In_ int iSlot)
+{
+    return iSlot < 5 ? TMT_COMPOSEDIMAGEFILE1 + iSlot : TMT_COMPOSEDIMAGEFILE6 + iSlot - 5;
+}
+
+/* The scaling step a display DPI falls on */
+static
+int
+GetDpiPlateau(
+    _In_ int nDpi)
+{
+    if (nDpi >= 1 && nDpi < 120)
+        return 96;
+    if (nDpi < 144)
+        return 120;
+    if (nDpi < 192)
+        return 144;
+    if (nDpi < 240)
+        return 192;
+    if (nDpi < 288)
+        return 240;
+    if (nDpi < 384)
+        return 288;
+    return 384;
+}
 
 int GetScreenDpi(void)
 {
@@ -34,8 +81,11 @@ int GetScreenDpi(void)
     return nDpi ? nDpi : 96;
 }
 
-CVSUnpack::CVSUnpack()
-    : m_iCurClass(-1), m_iCurPart(0), m_iCurState(0), m_pStyle(NULL)
+CVSUnpack::CVSUnpack(
+    _In_ int dpi)
+    : m_dpi(dpi), m_iCurClass(-1), m_iCurPart(0), m_iCurState(0), m_pStyle(NULL),
+      m_iGlobalsClass(-1), m_iSysMetricsClass(-1),
+      m_fGlobalsAdded(false), m_fSysMetricsAdded(false)
 {
     m_ctx.pStyle = NULL;
     m_ctx.pMui = NULL;
@@ -48,10 +98,11 @@ CVSUnpack::~CVSUnpack()
 
 void CVSUnpack::_ClearDpiRecords()
 {
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < UX_IMAGE_SLOTS; i++)
     {
         m_rgImageDpiRec[i] = NULL;
         m_rgImageRec[i] = NULL;
+        m_rgComposedRec[i] = NULL;
     }
 }
 
@@ -96,7 +147,6 @@ HRESULT CVSUnpack::Initialize(const CPeModule* pStyle, const CPeModule* pMui)
         psz = (const WCHAR*)((const BYTE*)psz + cbStride);
     }
 
-    UXTRACE(("uxtheme_new: CMAP has %d classes\n", m_rgClassNames.GetCount()));
     return S_OK;
 }
 
@@ -185,93 +235,221 @@ HRESULT CVSUnpack::_FixSymbolAndAddVSDataRecord(IParserCallBack* pfnCB,
     return _AddVSDataRecord(pfnCB, pFixed);
 }
 
-bool CVSUnpack::_DelayRecord(const VSRECORD* pRec)
+int
+CVSUnpack::_SlotOf(
+    _In_ int lSymbolVal,
+    _In_ int (*pfnSymbol)(int))
 {
-    int sym = pRec->lSymbolVal;
+    for (int i = 0; i < UX_IMAGE_SLOTS; i++)
+    {
+        if (pfnSymbol(i) == lSymbolVal)
+            return i;
+    }
+    return -1;
+}
 
-    if (sym >= TMT_MINDPI1 && sym <= TMT_MINDPI5)
-        return true;
-
-    if ((unsigned int)(sym - TMT_IMAGEFILE1) <= 4)
-        return true;
-
-    return false;
+/* Numbered images and their DPIs wait for the end of the section, which picks among them */
+bool
+CVSUnpack::_DelayRecord(
+    _In_ const VSRECORD* pRec)
+{
+    return _SlotOf(pRec->lSymbolVal, UxMinDpiSymbol) >= 0 ||
+           _SlotOf(pRec->lSymbolVal, UxImageFileSymbol) >= 0 ||
+           _SlotOf(pRec->lSymbolVal, UxComposedImageSymbol) >= 0;
 }
 
 HRESULT CVSUnpack::_SaveRecord(const VSRECORD* pRec)
 {
-    int sym = pRec->lSymbolVal;
+    int iSlot;
 
-    if (sym >= TMT_MINDPI1 && sym <= TMT_MINDPI5)
-        m_rgImageDpiRec[sym - TMT_MINDPI1] = pRec;
-    else if ((unsigned int)(sym - TMT_IMAGEFILE1) <= 4)
-        m_rgImageRec[sym - TMT_IMAGEFILE1] = pRec;
+    iSlot = _SlotOf(pRec->lSymbolVal, UxMinDpiSymbol);
+    if (iSlot >= 0)
+    {
+        m_rgImageDpiRec[iSlot] = pRec;
+        return S_OK;
+    }
+
+    iSlot = _SlotOf(pRec->lSymbolVal, UxImageFileSymbol);
+    if (iSlot >= 0)
+    {
+        m_rgImageRec[iSlot] = pRec;
+        return S_OK;
+    }
+
+    iSlot = _SlotOf(pRec->lSymbolVal, UxComposedImageSymbol);
+    if (iSlot >= 0)
+        m_rgComposedRec[iSlot] = pRec;
 
     return S_OK;
 }
 
+/*
+ * For the screen's DPI, 96 and the screen's plateau, the slot with the highest MINDPI not above
+ * it is kept. Slots without a MINDPI are always kept. Kept records are renumbered from slot 1.
+ */
 HRESULT CVSUnpack::_FlushDelayedRecords(IParserCallBack* pfnCB)
 {
-    int rgDpi[5];
-    int lClosestDpiIdx = -1;
-    int lDist = 0x7FFFFFFF;
-    int nScreenDpi = GetScreenDpi();
+    enum { SlotDropped = 0, SlotPicked = 1, SlotNoDpi = 2 };
+    int rgDpi[UX_IMAGE_SLOTS];
+    BYTE rgKeep[UX_IMAGE_SLOTS];
+    int rgTarget[3];
+    bool fAnyDpi = false;
     HRESULT hr = S_OK;
+    int iNext;
     int i;
-    int lSymbolVal;
+    int t;
 
-    for (i = 0; i < 5 && SUCCEEDED(hr); i++)
+    for (i = 0; i < UX_IMAGE_SLOTS; i++)
     {
-        int cbData = 4;
+        rgDpi[i] = -1;
+        rgKeep[i] = SlotDropped;
+    }
+
+    for (i = 0; i < UX_IMAGE_SLOTS; i++)
+    {
+        int nDpi = 0;
+        int cbData = sizeof(nDpi);
 
         if (!m_rgImageDpiRec[i])
         {
-            rgDpi[i] = 0;
+            rgKeep[i] = SlotNoDpi;
             continue;
         }
 
-        hr = LoadVSRecordData(&m_ctx, m_rgImageDpiRec[i], &rgDpi[i], &cbData);
-        if (SUCCEEDED(hr))
+        if (m_rgImageDpiRec[i]->cbData > (int)sizeof(nDpi) ||
+            FAILED(LoadVSRecordData(&m_ctx, m_rgImageDpiRec[i], &nDpi, &cbData)))
         {
-            int d = rgDpi[i] - nScreenDpi;
-            if (d < 0)
-                d = -d;
-            if (d <= lDist)
+            break;
+        }
+
+        rgDpi[i] = nDpi;
+        fAnyDpi = true;
+    }
+
+    if (fAnyDpi)
+    {
+        rgTarget[0] = m_dpi;
+        rgTarget[1] = 96;
+        rgTarget[2] = GetDpiPlateau(rgTarget[0]);
+
+        for (t = 0; t < (int)ARRAYSIZE(rgTarget); t++)
+        {
+            int iBest = -1;
+            int nBestGap = 0x7FFFFFFF;
+
+            for (i = 0; i < UX_IMAGE_SLOTS; i++)
             {
-                lClosestDpiIdx = i;
-                lDist = d;
+                int nGap;
+
+                if (rgDpi[i] == -1)
+                    continue;
+
+                nGap = rgTarget[t] - rgDpi[i];
+                if (nGap >= 0 && nGap < nBestGap)
+                {
+                    iBest = i;
+                    nBestGap = nGap;
+                    if (!nGap)
+                        break;
+                }
             }
-        }
-        else
-        {
-            rgDpi[i] = 0;
-            hr = S_OK;
+
+            if (iBest >= 0)
+                rgKeep[iBest] = SlotPicked;
         }
     }
 
-    lSymbolVal = TMT_MINDPI1;
-    for (i = 0; i < 5 && SUCCEEDED(hr); i++)
+    iNext = 0;
+    for (i = 0; i < UX_IMAGE_SLOTS && SUCCEEDED(hr); i++)
     {
-        if (!m_rgImageDpiRec[i])
-            continue;
-        if (i != lClosestDpiIdx && rgDpi[i] != 96)
-            continue;
-
-        hr = _FixSymbolAndAddVSDataRecord(pfnCB, m_rgImageDpiRec[i], lSymbolVal++);
+        if (rgKeep[i] == SlotPicked)
+            hr = _FixSymbolAndAddVSDataRecord(pfnCB, m_rgImageDpiRec[i], UxMinDpiSymbol(iNext++));
     }
 
-    lSymbolVal = TMT_IMAGEFILE1;
-    for (i = 0; i < 5 && SUCCEEDED(hr); i++)
+    iNext = 0;
+    for (i = 0; i < UX_IMAGE_SLOTS && SUCCEEDED(hr); i++)
     {
-        if (!m_rgImageRec[i])
-            continue;
-        if (i != lClosestDpiIdx && rgDpi[i] != 96 && rgDpi[i] != 0)
-            continue;
+        if (m_rgImageRec[i] && rgKeep[i] != SlotDropped)
+            hr = _FixSymbolAndAddVSDataRecord(pfnCB, m_rgImageRec[i], UxImageFileSymbol(iNext++));
+    }
 
-        hr = _FixSymbolAndAddVSDataRecord(pfnCB, m_rgImageRec[i], lSymbolVal++);
+    iNext = 0;
+    for (i = 0; i < UX_IMAGE_SLOTS && SUCCEEDED(hr); i++)
+    {
+        if (m_rgComposedRec[i] && rgKeep[i] != SlotDropped)
+            hr = _FixSymbolAndAddVSDataRecord(pfnCB, m_rgComposedRec[i], UxComposedImageSymbol(iNext++));
     }
 
     _ClearDpiRecords();
+
+    return hr;
+}
+
+/* Classes before [globals] and SysMetrics are seen get those two placed first */
+HRESULT
+CVSUnpack::_BeginClassSection(
+    _In_ IParserCallBack* pfnCB,
+    _In_ int iClass)
+{
+    HRESULT hr;
+
+    if (iClass == m_iGlobalsClass)
+    {
+        m_fGlobalsAdded = true;
+    }
+    else if (iClass == m_iSysMetricsClass)
+    {
+        m_fSysMetricsAdded = true;
+    }
+    else
+    {
+        if (!m_fGlobalsAdded)
+        {
+            hr = pfnCB->AddClass(c_szGlobalsElement);
+            if (FAILED(hr))
+                return hr;
+            m_fGlobalsAdded = true;
+        }
+
+        if (!m_fSysMetricsAdded)
+        {
+            hr = pfnCB->AddClass(c_szSysmetsElement);
+            if (FAILED(hr))
+                return hr;
+            m_fSysMetricsAdded = true;
+        }
+    }
+
+    return pfnCB->AddClass(m_rgClassNames[iClass].Get());
+}
+
+/* Storyboards and timing functions; each record carries its own class, part and state */
+HRESULT
+CVSUnpack::LoadAnimationDataMap(
+    _In_ IParserCallBack* pfnCB)
+{
+    const void* pv;
+    int cb;
+    int cbPos = 0;
+    const VSRECORD* pRec;
+    HRESULT hr;
+
+    hr = _AcquireMap(c_szAMAP, &pv, &cb);
+    if (FAILED(hr))
+        return hr;
+
+    for (pRec = (const VSRECORD*)pv;
+         pRec && SUCCEEDED(hr);
+         pRec = GetNextVSRecord(pRec, cb, &cbPos))
+    {
+        if (pRec->iClass < 0 || pRec->iClass >= m_rgClassNames.GetCount())
+            return E_ABORT;
+
+        m_iCurClass = pRec->iClass;
+        m_iCurPart = pRec->iPart;
+        m_iCurState = pRec->iState;
+        hr = _AddVSDataRecord(pfnCB, pRec);
+    }
 
     return hr;
 }
@@ -456,6 +634,11 @@ HRESULT CVSUnpack::LoadClassDataMap(const WCHAR* pszColor, const WCHAR* pszSize,
     if (FAILED(hr))
         return hr;
 
+    m_iGlobalsClass = _FindClass(c_szGlobalsElement);
+    m_iSysMetricsClass = _FindClass(c_szSysmetsElement);
+    m_fGlobalsAdded = false;
+    m_fSysMetricsAdded = false;
+
     {
         int iClass = -1;
         int iPart = 0;
@@ -484,6 +667,13 @@ HRESULT CVSUnpack::LoadClassDataMap(const WCHAR* pszColor, const WCHAR* pszSize,
                     break;
                 }
 
+                if (fNewClass)
+                {
+                    hr = _BeginClassSection(pfnCB, pRec->iClass);
+                    if (FAILED(hr))
+                        break;
+                }
+
                 iPart = pRec->iPart;
                 iState = pRec->iState;
                 iClass = pRec->iClass;
@@ -495,7 +685,7 @@ HRESULT CVSUnpack::LoadClassDataMap(const WCHAR* pszColor, const WCHAR* pszSize,
 
             if (_DelayRecord(pRec))
                 hr = _SaveRecord(pRec);
-            else
+            else if (pRec->lSymbolVal < c_lFirstPlateauProp || pRec->lSymbolVal > c_lLastPlateauProp)
                 hr = _AddVSDataRecord(pfnCB, pRec);
 
             pRec = GetNextVSRecord(pRec, cbClassData, &cbPos);
