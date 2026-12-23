@@ -1,6 +1,7 @@
 
 list(APPEND SOURCE
     CloseThemeData.c
+    DialogTexture.c
     DrawThemeParentBackground.c
     GetThemeParseErrorInfo.c
     SetWindowTheme.c
