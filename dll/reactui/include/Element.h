@@ -50,7 +50,7 @@ struct UpdateCache
     {                                                                                        \
         static PropertyInfoData Name##data = {};                                             \
         static DEFINE_PROP_TYPE(ValueKind);                                                  \
-        static PropertyInfo propInfo = {(const wchar_t*)L#Name, Flags, Flags2, &type, NULL,  \
+        static PropertyInfo propInfo = {_CRT_WIDE(#Name), Flags, Flags2, &type, NULL,        \
                                         DefaultValue, &Name##data};                          \
         return &propInfo;                                                                    \
     }
