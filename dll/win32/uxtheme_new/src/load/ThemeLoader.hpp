@@ -18,8 +18,12 @@ public:
     CThemeLoader();
     ~CThemeLoader();
 
-    static HRESULT LoadTheme(const WCHAR* pszPath, const WCHAR* pszColor,
-                             const WCHAR* pszSize, CThemeFile** ppFile);
+    static HRESULT LoadTheme(
+        _In_ PCWSTR pszPath,
+        _In_opt_ PCWSTR pszColor,
+        _In_opt_ PCWSTR pszSize,
+        _Outptr_ CThemeFile** ppFile,
+        _In_ UINT dpi = 0);
 
     virtual HRESULT AddData(int iClass, int iPart, int iState,
                             int lSymbolVal, int lType, UINT uResID,
@@ -27,6 +31,8 @@ public:
     virtual HRESULT AddBaseClass(int idClass, int idBaseClass);
     virtual HRESULT AddVariant(const WCHAR* pszName, const WCHAR* pszSize,
                                const WCHAR* pszColor);
+    virtual HRESULT AddClass(
+        _In_ const WCHAR* pszClass);
 
 private:
     CThemeLoader(const CThemeLoader&);

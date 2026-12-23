@@ -8,6 +8,8 @@
 #include "ThemeLoader.hpp"
 #include "../model/Tmt.hpp"
 
+static const WCHAR c_szGlobalsClass[] = L"globals";
+
 HRESULT DeriveMuiPath(const WCHAR* pszStylePath, WCHAR* pszOut, int cchOut)
 {
     WCHAR szDir[MAX_PATH];
@@ -98,9 +100,16 @@ HRESULT CThemeLoader::AddData(int iClass, int iPart, int iState,
 
         CThemeClass& cls = m_pFile->classes[iCls];
 
-        if (iPart == 0)
+        if (iPart == 0 && iState == 0)
         {
             pProp = cls.properties.Add();
+        }
+        else if (iPart == 0)
+        {
+            CThemeState* pState = cls.EnsureState(iState);
+            if (!pState)
+                return E_OUTOFMEMORY;
+            pProp = pState->properties.Add();
         }
         else
         {
@@ -196,30 +205,33 @@ HRESULT CThemeLoader::AddVariant(const WCHAR* pszName, const WCHAR* pszSize,
     return S_OK;
 }
 
-HRESULT CThemeLoader::AddBaseClass(int idClass, int idBaseClass)
+HRESULT
+CThemeLoader::AddClass(
+    _In_ const WCHAR* pszClass)
 {
-    const int iCmapOffset = 4;
-    int iCls;
-    int iBase;
-
     if (!m_pFile)
         return E_UNEXPECTED;
 
-    if (idBaseClass < 0)
+    return m_pFile->EnsureClass(pszClass) < 0 ? E_OUTOFMEMORY : S_OK;
+}
+
+/* BCMAP entries are indexes into the classes in the order they were loaded */
+HRESULT
+CThemeLoader::AddBaseClass(
+    _In_ int idClass,
+    _In_ int idBaseClass)
+{
+    if (!m_pFile)
+        return E_UNEXPECTED;
+
+    if (idClass < 0 || idClass >= m_pFile->classes.GetCount())
         return S_OK;
 
-    if (idClass + iCmapOffset >= m_pFile->classNames.GetCount() ||
-        idBaseClass + iCmapOffset >= m_pFile->classNames.GetCount())
-    {
+    /* Out of range falls back to [globals] like no base at all */
+    if (idBaseClass < 0 || idBaseClass >= m_pFile->classes.GetCount() || idBaseClass == idClass)
         return S_OK;
-    }
 
-    iCls = m_pFile->FindClass(m_pFile->classNames[idClass + iCmapOffset].Get());
-    iBase = m_pFile->FindClass(m_pFile->classNames[idBaseClass + iCmapOffset].Get());
-
-    if (iCls >= 0 && iBase >= 0 && iCls != iBase)
-        m_pFile->classes[iCls].iBaseClass = iBase;
-
+    m_pFile->classes[idClass].iBaseClass = idBaseClass;
     return S_OK;
 }
 
@@ -227,7 +239,7 @@ HRESULT CThemeLoader::Load(const WCHAR* pszPath, const WCHAR* pszColor,
                            const WCHAR* pszSize)
 {
     WCHAR szMui[MAX_PATH];
-    CVSUnpack unpack;
+    CVSUnpack unpack(m_pFile->dpi);
     HRESULT hr;
     int i;
 
@@ -283,6 +295,13 @@ HRESULT CThemeLoader::Load(const WCHAR* pszPath, const WCHAR* pszColor,
     if (FAILED(hr))
         return hr;
 
+    m_pFile->iGlobalsClass = m_pFile->FindPlainClass(c_szGlobalsClass);
+
+    /* Styles from before Windows 8 have no animation map */
+    hr = unpack.LoadAnimationDataMap(this);
+    if (FAILED(hr))
+        UXTRACE(("uxtheme_new: AMAP absent or unreadable (hr=%08lx)\n", (unsigned long)hr));
+
     UXTRACE(("uxtheme_new: loaded '%ls' variant '%ls' (%ls/%ls): "
              "%d cmap names, %d classes with data\n",
              pszPath, m_pFile->strVariantName.Get(),
@@ -292,8 +311,13 @@ HRESULT CThemeLoader::Load(const WCHAR* pszPath, const WCHAR* pszColor,
     return S_OK;
 }
 
-HRESULT CThemeLoader::LoadTheme(const WCHAR* pszPath, const WCHAR* pszColor,
-                                const WCHAR* pszSize, CThemeFile** ppFile)
+HRESULT
+CThemeLoader::LoadTheme(
+    _In_ PCWSTR pszPath,
+    _In_opt_ PCWSTR pszColor,
+    _In_opt_ PCWSTR pszSize,
+    _Outptr_ CThemeFile** ppFile,
+    _In_ UINT dpi)
 {
     CThemeLoader loader;
     CThemeFile* pFile;
@@ -304,11 +328,12 @@ HRESULT CThemeLoader::LoadTheme(const WCHAR* pszPath, const WCHAR* pszColor,
 
     *ppFile = NULL;
 
-    pFile = (CThemeFile*)ThemeHeapAlloc(0, sizeof(CThemeFile));
+    pFile = (CThemeFile*)ThemeHeapAlloc(0, sizeof(*pFile));
     if (!pFile)
         return E_OUTOFMEMORY;
 
     UX_NEW(pFile) CThemeFile();
+    pFile->dpi = dpi ? (int)dpi : GetScreenDpi();
 
     loader.m_pFile = pFile;
     hr = loader.Load(pszPath, pszColor, pszSize);

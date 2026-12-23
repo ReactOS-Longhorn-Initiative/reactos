@@ -19,6 +19,12 @@
 #ifndef TMT_HCCOLOR
 #define TMT_HCCOLOR             241
 #endif
+#ifndef TMT_BITMAPIMAGETYPE
+#define TMT_BITMAPIMAGETYPE     242
+#endif
+#ifndef TMT_COMPOSEDIMAGETYPE
+#define TMT_COMPOSEDIMAGETYPE   243
+#endif
 
 #ifndef TMT_IMAGEFILE6
 #define TMT_IMAGEFILE6          3009
