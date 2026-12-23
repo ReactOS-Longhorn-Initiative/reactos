@@ -6,6 +6,7 @@
  */
 
 #include "precomp.h"
+#include <algorithm>
 #include <new>
 
 #define TOUCHTOOLTIP_CLASS_NAME L"Touch Tooltip Window"
@@ -273,8 +274,8 @@ TouchTooltipFindPosition(
     UINT Index;
 
     InflateRect(&Bounds, -TOUCHTOOLTIP_EDGE_MARGIN, -TOUCHTOOLTIP_EDGE_MARGIN);
-    SetRect(&Box, 0, 0, min(Size->cx, TouchTooltipWidth(&Bounds)),
-            min(Size->cy, TouchTooltipHeight(&Bounds)));
+    SetRect(&Box, 0, 0, std::min<LONG>(Size->cx, TouchTooltipWidth(&Bounds)),
+            std::min<LONG>(Size->cy, TouchTooltipHeight(&Bounds)));
 
     if (TouchTooltipFitsOnSide(Target, &Box, Preferred, &Bounds))
         return TouchTooltipPlaceOnSide(Target, &Box, Preferred, &Bounds);
@@ -1417,14 +1418,14 @@ TouchTooltip::MeasureText(
     {
         SetRect(&Part, 0, 0, MaxWidth, 0);
         DrawTextW(Dc, Break + 1, -1, &Part, Format);
-        Extent.cx = max(Extent.cx, TouchTooltipWidth(&Part));
+        Extent.cx = std::max<LONG>(Extent.cx, TouchTooltipWidth(&Part));
         Extent.cy += TouchTooltipHeight(&Part);
     }
 
     if (m_MaxLines && GetTextMetricsW(Dc, &Metrics))
-        Extent.cy = min(Extent.cy, (LONG)(m_MaxLines * Metrics.tmHeight));
+        Extent.cy = std::min<LONG>(Extent.cy, (LONG)(m_MaxLines * Metrics.tmHeight));
 
-    Extent.cx = min(Extent.cx, (LONG)MaxWidth);
+    Extent.cx = std::min<LONG>(Extent.cx, (LONG)MaxWidth);
     return Extent;
 }
 
@@ -1448,7 +1449,7 @@ TouchTooltip::GetDesiredSize()
         return Size;
 
     InflateRect(&Bounds, -TOUCHTOOLTIP_EDGE_MARGIN, -TOUCHTOOLTIP_EDGE_MARGIN);
-    MaxWidth = min(m_MaxWidth, TouchTooltipWidth(&Bounds));
+    MaxWidth = std::min<int>(m_MaxWidth, TouchTooltipWidth(&Bounds));
     MaxHeight = TouchTooltipHeight(&Bounds);
 
     Font = GetCurrentFont();
@@ -1460,12 +1461,12 @@ TouchTooltip::GetDesiredSize()
         return Size;
 
     OldFont = (HFONT)SelectObject(Dc, Font);
-    Text = MeasureText(Dc, max(MaxWidth - 2 * Border - Padding.left - Padding.right, 1));
+    Text = MeasureText(Dc, std::max<LONG>(MaxWidth - 2 * Border - Padding.left - Padding.right, 1));
     SelectObject(Dc, OldFont);
     ReleaseDC(m_Window, Dc);
 
-    Size.cx = min(Text.cx + 2 * Border + Padding.left + Padding.right, (LONG)MaxWidth);
-    Size.cy = min(Text.cy + 2 * Border + Padding.top + Padding.bottom, (LONG)MaxHeight);
+    Size.cx = std::min<LONG>(Text.cx + 2 * Border + Padding.left + Padding.right, (LONG)MaxWidth);
+    Size.cy = std::min<LONG>(Text.cy + 2 * Border + Padding.top + Padding.bottom, (LONG)MaxHeight);
     return Size;
 }
 
@@ -1534,7 +1535,7 @@ TouchTooltip::Paint(
         DrawTextW(Dc, Text, Length, &Head, Format | DT_CALCRECT);
         Head.left = Area.left;
         Head.right = Area.right;
-        Head.bottom = min(Head.bottom, Area.bottom);
+        Head.bottom = std::min<LONG>(Head.bottom, Area.bottom);
         DrawTextW(Dc, Text, Length, &Head, Format);
 
         Area.top = Head.bottom;
