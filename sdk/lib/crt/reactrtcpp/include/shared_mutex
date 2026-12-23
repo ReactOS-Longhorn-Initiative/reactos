@@ -1,0 +1,337 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <shared_mutex>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/sync.h>
+#include <mutex>
+
+namespace std
+{
+    class shared_mutex
+    {
+    public:
+        using native_handle_type = void *;
+
+        constexpr shared_mutex() noexcept = default;
+        ~shared_mutex() = default;
+        shared_mutex(const shared_mutex &) = delete;
+        shared_mutex &operator=(const shared_mutex &) = delete;
+
+        void lock() { _Rt_srw_lock(&_Lock); }
+        _RTCPP_NODISCARD bool try_lock() noexcept { return _Rt_srw_try_lock(&_Lock); }
+        void unlock() noexcept { _Rt_srw_unlock(&_Lock); }
+
+        void lock_shared() { _Rt_srw_lock_shared(&_Lock); }
+        _RTCPP_NODISCARD bool try_lock_shared() noexcept { return _Rt_srw_try_lock_shared(&_Lock); }
+        void unlock_shared() noexcept { _Rt_srw_unlock_shared(&_Lock); }
+
+        _RTCPP_NODISCARD native_handle_type native_handle() noexcept { return &_Lock; }
+
+    private:
+        _Rt_srw_storage _Lock;
+    };
+
+    /*
+     * State under a slim lock: a writer flag and a reader count. A waiting writer stops new readers,
+     * so a steady stream of readers cannot starve it.
+     */
+    class shared_timed_mutex
+    {
+    public:
+        constexpr shared_timed_mutex() noexcept = default;
+        ~shared_timed_mutex() = default;
+        shared_timed_mutex(const shared_timed_mutex &) = delete;
+        shared_timed_mutex &operator=(const shared_timed_mutex &) = delete;
+
+        void
+        lock()
+        {
+            (void)try_lock_until((chrono::steady_clock::time_point::max)());
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock() noexcept
+        {
+            bool _Taken;
+
+            _Rt_srw_lock(&_Guard);
+            _Taken = !_Writer && _Readers == 0;
+            if (_Taken)
+                _Writer = true;
+            _Rt_srw_unlock(&_Guard);
+            return _Taken;
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_lock_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return try_lock_until(_Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_lock_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            bool _Taken;
+
+            _Rt_srw_lock(&_Guard);
+            _Writers_waiting++;
+            _Taken = _Rt_cv_wait_until(&_Changed, &_Guard, _Deadline, [this] { return !_Writer && _Readers == 0; });
+            _Writers_waiting--;
+            if (_Taken)
+                _Writer = true;
+            _Rt_srw_unlock(&_Guard);
+
+            /* A writer that gave up may have been holding readers back */
+            if (!_Taken)
+                _Rt_cv_notify_all(&_Changed);
+            return _Taken;
+        }
+
+        void
+        unlock() noexcept
+        {
+            _Rt_srw_lock(&_Guard);
+            _Writer = false;
+            _Rt_srw_unlock(&_Guard);
+            _Rt_cv_notify_all(&_Changed);
+        }
+
+        void
+        lock_shared()
+        {
+            (void)try_lock_shared_until((chrono::steady_clock::time_point::max)());
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock_shared() noexcept
+        {
+            bool _Taken;
+
+            _Rt_srw_lock(&_Guard);
+            _Taken = !_Writer && _Writers_waiting == 0;
+            if (_Taken)
+                _Readers++;
+            _Rt_srw_unlock(&_Guard);
+            return _Taken;
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_lock_shared_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            return try_lock_shared_until(_Rt_steady_deadline(_Rel));
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_lock_shared_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            bool _Taken;
+
+            _Rt_srw_lock(&_Guard);
+            _Taken = _Rt_cv_wait_until(&_Changed, &_Guard, _Deadline, [this] { return !_Writer && _Writers_waiting == 0; });
+            if (_Taken)
+                _Readers++;
+            _Rt_srw_unlock(&_Guard);
+            return _Taken;
+        }
+
+        void
+        unlock_shared() noexcept
+        {
+            bool _Last;
+
+            _Rt_srw_lock(&_Guard);
+            _Last = --_Readers == 0;
+            _Rt_srw_unlock(&_Guard);
+            if (_Last)
+                _Rt_cv_notify_all(&_Changed);
+        }
+
+    private:
+        _Rt_srw_storage _Guard;
+        _Rt_cv_storage _Changed;
+        unsigned long _Readers = 0;
+        unsigned long _Writers_waiting = 0;
+        bool _Writer = false;
+    };
+
+    template <class _Mutex>
+    class shared_lock
+    {
+    public:
+        using mutex_type = _Mutex;
+
+        shared_lock() noexcept = default;
+
+        explicit shared_lock(
+            _Mutex &_Target) : _Held(__builtin_addressof(_Target))
+        {
+            _Held->lock_shared();
+            _Owns = true;
+        }
+
+        shared_lock(
+            _Mutex &_Target,
+            defer_lock_t) noexcept : _Held(__builtin_addressof(_Target))
+        {
+        }
+
+        shared_lock(
+            _Mutex &_Target,
+            try_to_lock_t) : _Held(__builtin_addressof(_Target)), _Owns(_Target.try_lock_shared())
+        {
+        }
+
+        shared_lock(
+            _Mutex &_Target,
+            adopt_lock_t) noexcept : _Held(__builtin_addressof(_Target)), _Owns(true)
+        {
+        }
+
+        template <class _Clock, class _Duration>
+        shared_lock(
+            _Mutex &_Target,
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+            : _Held(__builtin_addressof(_Target)), _Owns(_Target.try_lock_shared_until(_Deadline))
+        {
+        }
+
+        template <class _Rep, class _Period>
+        shared_lock(
+            _Mutex &_Target,
+            const chrono::duration<_Rep, _Period> &_Rel) : _Held(__builtin_addressof(_Target)), _Owns(_Target.try_lock_shared_for(_Rel))
+        {
+        }
+
+        ~shared_lock()
+        {
+            if (_Owns)
+                _Held->unlock_shared();
+        }
+
+        shared_lock(const shared_lock &) = delete;
+        shared_lock &operator=(const shared_lock &) = delete;
+
+        shared_lock(
+            shared_lock &&_Other) noexcept : _Held(_Other._Held), _Owns(_Other._Owns)
+        {
+            _Other._Held = nullptr;
+            _Other._Owns = false;
+        }
+
+        shared_lock &
+        operator=(
+            shared_lock &&_Other) noexcept
+        {
+            if (_Owns)
+                _Held->unlock_shared();
+            _Held = _Other._Held;
+            _Owns = _Other._Owns;
+            _Other._Held = nullptr;
+            _Other._Owns = false;
+            return *this;
+        }
+
+        void
+        lock()
+        {
+            _Check();
+            _Held->lock_shared();
+            _Owns = true;
+        }
+
+        _RTCPP_NODISCARD bool
+        try_lock()
+        {
+            _Check();
+            _Owns = _Held->try_lock_shared();
+            return _Owns;
+        }
+
+        template <class _Rep, class _Period>
+        _RTCPP_NODISCARD bool
+        try_lock_for(
+            const chrono::duration<_Rep, _Period> &_Rel)
+        {
+            _Check();
+            _Owns = _Held->try_lock_shared_for(_Rel);
+            return _Owns;
+        }
+
+        template <class _Clock, class _Duration>
+        _RTCPP_NODISCARD bool
+        try_lock_until(
+            const chrono::time_point<_Clock, _Duration> &_Deadline)
+        {
+            _Check();
+            _Owns = _Held->try_lock_shared_until(_Deadline);
+            return _Owns;
+        }
+
+        void
+        unlock()
+        {
+            if (!_Owns)
+                _Rt_throw_system_error(static_cast<int>(errc::operation_not_permitted), "shared_lock::unlock");
+            _Held->unlock_shared();
+            _Owns = false;
+        }
+
+        void
+        swap(
+            shared_lock &_Other) noexcept
+        {
+            std::swap(_Held, _Other._Held);
+            std::swap(_Owns, _Other._Owns);
+        }
+
+        _Mutex *
+        release() noexcept
+        {
+            _Mutex *_Result = _Held;
+
+            _Held = nullptr;
+            _Owns = false;
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD bool owns_lock() const noexcept { return _Owns; }
+        explicit operator bool() const noexcept { return _Owns; }
+        _RTCPP_NODISCARD _Mutex *mutex() const noexcept { return _Held; }
+
+    private:
+        void
+        _Check() const
+        {
+            if (!_Held)
+                _Rt_throw_system_error(static_cast<int>(errc::operation_not_permitted), "shared_lock has no mutex");
+            if (_Owns)
+                _Rt_throw_system_error(static_cast<int>(errc::resource_deadlock_would_occur), "shared_lock already owns its mutex");
+        }
+
+        _Mutex *_Held = nullptr;
+        bool _Owns = false;
+    };
+
+    template <class _Mutex>
+    void
+    swap(
+        shared_lock<_Mutex> &_Left,
+        shared_lock<_Mutex> &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+}

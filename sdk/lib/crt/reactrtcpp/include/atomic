@@ -1,0 +1,2399 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <atomic>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <intrin.h>
+
+#if !defined(_M_IX86) && !defined(_M_X64)
+#error <atomic> supports x86 and x64 only
+#endif
+
+#define ATOMIC_BOOL_LOCK_FREE 2
+#define ATOMIC_CHAR_LOCK_FREE 2
+#define ATOMIC_CHAR8_T_LOCK_FREE 2
+#define ATOMIC_CHAR16_T_LOCK_FREE 2
+#define ATOMIC_CHAR32_T_LOCK_FREE 2
+#define ATOMIC_WCHAR_T_LOCK_FREE 2
+#define ATOMIC_SHORT_LOCK_FREE 2
+#define ATOMIC_INT_LOCK_FREE 2
+#define ATOMIC_LONG_LOCK_FREE 2
+#define ATOMIC_LLONG_LOCK_FREE 2
+#define ATOMIC_POINTER_LOCK_FREE 2
+#define ATOMIC_FLAG_INIT {}
+#define ATOMIC_VAR_INIT(_Value) {_Value}
+
+namespace std
+{
+    enum class memory_order : int
+    {
+        relaxed,
+        consume,
+        acquire,
+        release,
+        acq_rel,
+        seq_cst
+    };
+
+    inline constexpr memory_order memory_order_relaxed = memory_order::relaxed;
+    inline constexpr memory_order memory_order_consume = memory_order::consume;
+    inline constexpr memory_order memory_order_acquire = memory_order::acquire;
+    inline constexpr memory_order memory_order_release = memory_order::release;
+    inline constexpr memory_order memory_order_acq_rel = memory_order::acq_rel;
+    inline constexpr memory_order memory_order_seq_cst = memory_order::seq_cst;
+
+    template <class _Ty>
+    _Ty
+    kill_dependency(
+        _Ty _Value) noexcept
+    {
+        return _Value;
+    }
+
+    /* x86 and x64 only reorder a store with a later load, so only seq_cst needs a real fence */
+    inline void
+    atomic_thread_fence(
+        memory_order _Order) noexcept
+    {
+        if (_Order == memory_order::relaxed)
+            return;
+
+        _ReadWriteBarrier();
+        if (_Order == memory_order::seq_cst)
+        {
+#ifdef _M_X64
+            __faststorefence();
+#else
+            volatile long _Guard = 0;
+            (void)_InterlockedExchange(&_Guard, 0);
+#endif
+        }
+        _ReadWriteBarrier();
+    }
+
+    inline void
+    atomic_signal_fence(
+        memory_order _Order) noexcept
+    {
+        if (_Order != memory_order::relaxed)
+            _ReadWriteBarrier();
+    }
+
+    /* Compiled parts, in src/atomic.cpp */
+    void _Rt_atomic_lock(const volatile void *_Address) noexcept;
+    void _Rt_atomic_unlock(const volatile void *_Address) noexcept;
+    bool _Rt_atomic_has_cmpxchg16b() noexcept;
+    /* Blocks while the _Size bytes at _Address equal *_Compare; false on timeout, may wake spuriously */
+    bool _Rt_atomic_wait(const volatile void *_Address, const void *_Compare, size_t _Size, unsigned long _Milliseconds) noexcept;
+    void _Rt_atomic_notify_one(const volatile void *_Address, size_t _Size) noexcept;
+    void _Rt_atomic_notify_all(const volatile void *_Address, size_t _Size) noexcept;
+
+    /* 0: lock based, 1: one interlocked integer, 2: cmpxchg16b when the CPU has it */
+    template <class _Ty>
+    inline constexpr int _Rt_atomic_kind = (sizeof(_Ty) == 1 || sizeof(_Ty) == 2 || sizeof(_Ty) == 4 || sizeof(_Ty) == 8) ? 1
+#ifdef _M_X64
+                                           : sizeof(_Ty) == 16 ? 2
+#endif
+                                                               : 0;
+
+    template <class _Ty>
+    inline constexpr size_t _Rt_atomic_alignment = (_Rt_atomic_kind<_Ty> != 0 && alignof(_Ty) < sizeof(_Ty)) ? sizeof(_Ty) : alignof(_Ty);
+
+    template <class _Ty>
+    inline constexpr bool _Rt_atomic_has_padding = !has_unique_object_representations_v<_Ty> && !is_floating_point_v<_Ty>;
+
+    template <class _Ty>
+    _RTCPP_ALWAYS_INLINE void
+    _Rt_clear_padding(
+        _Ty &_Value) noexcept
+    {
+        if constexpr (_Rt_atomic_has_padding<_Ty>)
+            __builtin_zero_non_value_bits(__builtin_addressof(_Value));
+        else
+            (void)_Value;
+    }
+
+    template <class _Ty>
+    _RTCPP_ALWAYS_INLINE bool
+    _Rt_same_bytes(
+        const _Ty &_Left,
+        const _Ty &_Right) noexcept
+    {
+        return ::memcmp(__builtin_addressof(_Left), __builtin_addressof(_Right), sizeof(_Ty)) == 0;
+    }
+
+    /* Value representations compare equal, ignoring padding */
+    template <class _Ty>
+    _RTCPP_ALWAYS_INLINE bool
+    _Rt_same_value(
+        _Ty _Left,
+        _Ty _Right) noexcept
+    {
+        _Rt_clear_padding(_Left);
+        _Rt_clear_padding(_Right);
+        return _Rt_same_bytes(_Left, _Right);
+    }
+
+    template <class _To, class _From>
+    _RTCPP_ALWAYS_INLINE _To
+    _Rt_bit_cast(
+        const _From &_Value) noexcept
+    {
+        return __builtin_bit_cast(_To, _Value);
+    }
+
+    template <size_t _Size> struct _Rt_atomic_int_of;
+    template <> struct _Rt_atomic_int_of<1> { using type = char; };
+    template <> struct _Rt_atomic_int_of<2> { using type = short; };
+    template <> struct _Rt_atomic_int_of<4> { using type = long; };
+    template <> struct _Rt_atomic_int_of<8> { using type = long long; };
+
+    /* Interlocked intrinsics picked by operand size */
+
+    _RTCPP_ALWAYS_INLINE char
+    _Rt_interlocked_exchange(
+        volatile char *_Ptr,
+        char _Value) noexcept
+    {
+        return _InterlockedExchange8(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE short
+    _Rt_interlocked_exchange(
+        volatile short *_Ptr,
+        short _Value) noexcept
+    {
+        return _InterlockedExchange16(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long
+    _Rt_interlocked_exchange(
+        volatile long *_Ptr,
+        long _Value) noexcept
+    {
+        return _InterlockedExchange(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE char
+    _Rt_interlocked_cas(
+        volatile char *_Ptr,
+        char _Desired,
+        char _Comparand) noexcept
+    {
+        return _InterlockedCompareExchange8(_Ptr, _Desired, _Comparand);
+    }
+
+    _RTCPP_ALWAYS_INLINE short
+    _Rt_interlocked_cas(
+        volatile short *_Ptr,
+        short _Desired,
+        short _Comparand) noexcept
+    {
+        return _InterlockedCompareExchange16(_Ptr, _Desired, _Comparand);
+    }
+
+    _RTCPP_ALWAYS_INLINE long
+    _Rt_interlocked_cas(
+        volatile long *_Ptr,
+        long _Desired,
+        long _Comparand) noexcept
+    {
+        return _InterlockedCompareExchange(_Ptr, _Desired, _Comparand);
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_cas(
+        volatile long long *_Ptr,
+        long long _Desired,
+        long long _Comparand) noexcept
+    {
+        return _InterlockedCompareExchange64(_Ptr, _Desired, _Comparand);
+    }
+
+    _RTCPP_ALWAYS_INLINE char
+    _Rt_interlocked_add(
+        volatile char *_Ptr,
+        char _Value) noexcept
+    {
+        return _InterlockedExchangeAdd8(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE short
+    _Rt_interlocked_add(
+        volatile short *_Ptr,
+        short _Value) noexcept
+    {
+        return _InterlockedExchangeAdd16(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long
+    _Rt_interlocked_add(
+        volatile long *_Ptr,
+        long _Value) noexcept
+    {
+        return _InterlockedExchangeAdd(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE char
+    _Rt_interlocked_and(
+        volatile char *_Ptr,
+        char _Value) noexcept
+    {
+        return _InterlockedAnd8(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE short
+    _Rt_interlocked_and(
+        volatile short *_Ptr,
+        short _Value) noexcept
+    {
+        return _InterlockedAnd16(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long
+    _Rt_interlocked_and(
+        volatile long *_Ptr,
+        long _Value) noexcept
+    {
+        return _InterlockedAnd(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE char
+    _Rt_interlocked_or(
+        volatile char *_Ptr,
+        char _Value) noexcept
+    {
+        return _InterlockedOr8(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE short
+    _Rt_interlocked_or(
+        volatile short *_Ptr,
+        short _Value) noexcept
+    {
+        return _InterlockedOr16(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long
+    _Rt_interlocked_or(
+        volatile long *_Ptr,
+        long _Value) noexcept
+    {
+        return _InterlockedOr(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE char
+    _Rt_interlocked_xor(
+        volatile char *_Ptr,
+        char _Value) noexcept
+    {
+        return _InterlockedXor8(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE short
+    _Rt_interlocked_xor(
+        volatile short *_Ptr,
+        short _Value) noexcept
+    {
+        return _InterlockedXor16(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long
+    _Rt_interlocked_xor(
+        volatile long *_Ptr,
+        long _Value) noexcept
+    {
+        return _InterlockedXor(_Ptr, _Value);
+    }
+
+#ifdef _M_X64
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_exchange(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _InterlockedExchange64(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_add(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _InterlockedExchangeAdd64(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_and(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _InterlockedAnd64(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_or(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _InterlockedOr64(_Ptr, _Value);
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_xor(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _InterlockedXor64(_Ptr, _Value);
+    }
+
+#else
+    /* x86 has only cmpxchg8b for 64 bit values */
+    template <class _Op>
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_update64(
+        volatile long long *_Ptr,
+        _Op _Update) noexcept
+    {
+        long long _Seen = _InterlockedCompareExchange64(_Ptr, 0, 0);
+
+        for (;;)
+        {
+            const long long _Prior = _InterlockedCompareExchange64(_Ptr, _Update(_Seen), _Seen);
+            if (_Prior == _Seen)
+                return _Prior;
+            _Seen = _Prior;
+        }
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_exchange(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _Rt_interlocked_update64(_Ptr, [_Value](long long) { return _Value; });
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_add(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _Rt_interlocked_update64(_Ptr, [_Value](long long _Old) {
+            return static_cast<long long>(static_cast<unsigned long long>(_Old) + static_cast<unsigned long long>(_Value));
+        });
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_and(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _Rt_interlocked_update64(_Ptr, [_Value](long long _Old) { return _Old & _Value; });
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_or(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _Rt_interlocked_update64(_Ptr, [_Value](long long _Old) { return _Old | _Value; });
+    }
+
+    _RTCPP_ALWAYS_INLINE long long
+    _Rt_interlocked_xor(
+        volatile long long *_Ptr,
+        long long _Value) noexcept
+    {
+        return _Rt_interlocked_update64(_Ptr, [_Value](long long _Old) { return _Old ^ _Value; });
+    }
+#endif
+
+    /*
+     * Core operations on an object the caller treats as atomic. Every store clears padding first, so
+     * compare_exchange can compare whole representations; atomic_ref targets may still hold stray padding,
+     * which the exchange loop tolerates.
+     */
+    template <class _Ty>
+    struct _Rt_atomic_ops
+    {
+        static constexpr int _Kind = _Rt_atomic_kind<_Ty>;
+
+        _RTCPP_NODISCARD static _Ty
+        _Load(
+            const _Ty *_Ptr) noexcept
+        {
+            if constexpr (_Kind == 1)
+            {
+                using _Int = typename _Rt_atomic_int_of<sizeof(_Ty)>::type;
+                _Int _Raw;
+
+#ifdef _M_IX86
+                if constexpr (sizeof(_Ty) == 8)
+                    _Raw = _InterlockedCompareExchange64(reinterpret_cast<volatile long long *>(const_cast<_Ty *>(_Ptr)), 0, 0);
+                else
+#endif
+                    _Raw = *reinterpret_cast<const volatile _Int *>(_Ptr);
+                _ReadWriteBarrier();
+                return _Rt_bit_cast<_Ty>(_Raw);
+            }
+#ifdef _M_X64
+            else if constexpr (_Kind == 2)
+            {
+                if (_Rt_atomic_has_cmpxchg16b())
+                {
+                    alignas(16) long long _Seen[2] = {0, 0};
+
+                    (void)_InterlockedCompareExchange128(reinterpret_cast<volatile long long *>(const_cast<_Ty *>(_Ptr)), 0, 0, _Seen);
+                    return _Rt_bit_cast<_Ty>(_Seen);
+                }
+                return _Load_locked(_Ptr);
+            }
+#endif
+            else
+            {
+                return _Load_locked(_Ptr);
+            }
+        }
+
+        static void
+        _Store(
+            _Ty *_Ptr,
+            _Ty _Value,
+            memory_order _Order) noexcept
+        {
+            _Rt_clear_padding(_Value);
+            if constexpr (_Kind == 1)
+            {
+                using _Int = typename _Rt_atomic_int_of<sizeof(_Ty)>::type;
+
+#ifdef _M_IX86
+                if constexpr (sizeof(_Ty) == 8)
+                {
+                    (void)_Rt_interlocked_exchange(reinterpret_cast<volatile _Int *>(_Ptr), _Rt_bit_cast<_Int>(_Value));
+                    return;
+                }
+#endif
+                if (_Order == memory_order::seq_cst)
+                {
+                    (void)_Rt_interlocked_exchange(reinterpret_cast<volatile _Int *>(_Ptr), _Rt_bit_cast<_Int>(_Value));
+                }
+                else
+                {
+                    _ReadWriteBarrier();
+                    *reinterpret_cast<volatile _Int *>(_Ptr) = _Rt_bit_cast<_Int>(_Value);
+                }
+            }
+            else
+            {
+                (void)_Order;
+                (void)_Exchange(_Ptr, _Value);
+            }
+        }
+
+        _RTCPP_NODISCARD static _Ty
+        _Exchange(
+            _Ty *_Ptr,
+            _Ty _Value) noexcept
+        {
+            _Rt_clear_padding(_Value);
+            if constexpr (_Kind == 1)
+            {
+                using _Int = typename _Rt_atomic_int_of<sizeof(_Ty)>::type;
+                return _Rt_bit_cast<_Ty>(_Rt_interlocked_exchange(reinterpret_cast<volatile _Int *>(_Ptr), _Rt_bit_cast<_Int>(_Value)));
+            }
+#ifdef _M_X64
+            else if constexpr (_Kind == 2)
+            {
+                if (_Rt_atomic_has_cmpxchg16b())
+                {
+                    alignas(16) long long _Seen[2] = {0, 0};
+                    alignas(16) long long _New[2];
+
+                    ::memcpy(_New, __builtin_addressof(_Value), 16);
+                    while (!_InterlockedCompareExchange128(reinterpret_cast<volatile long long *>(_Ptr), _New[1], _New[0], _Seen))
+                    {
+                    }
+                    return _Rt_bit_cast<_Ty>(_Seen);
+                }
+                return _Exchange_locked(_Ptr, _Value);
+            }
+#endif
+            else
+            {
+                return _Exchange_locked(_Ptr, _Value);
+            }
+        }
+
+        /* Strong compare and exchange of value representations */
+        static bool
+        _Compare_exchange(
+            _Ty *_Ptr,
+            _Ty &_Expected,
+            _Ty _Desired) noexcept
+        {
+            _Ty _Want = _Expected;
+
+            _Rt_clear_padding(_Desired);
+            _Rt_clear_padding(_Want);
+            if constexpr (_Kind == 1)
+            {
+                using _Int = typename _Rt_atomic_int_of<sizeof(_Ty)>::type;
+                _Int _Comparand = _Rt_bit_cast<_Int>(_Want);
+                const _Int _New = _Rt_bit_cast<_Int>(_Desired);
+
+                for (;;)
+                {
+                    const _Int _Prior = _Rt_interlocked_cas(reinterpret_cast<volatile _Int *>(_Ptr), _New, _Comparand);
+                    if (_Prior == _Comparand)
+                        return true;
+
+                    /* Equal values that differ only in padding still count as a match */
+                    if constexpr (_Rt_atomic_has_padding<_Ty>)
+                    {
+                        if (_Rt_same_value(_Rt_bit_cast<_Ty>(_Prior), _Want))
+                        {
+                            _Comparand = _Prior;
+                            continue;
+                        }
+                    }
+                    _Expected = _Rt_bit_cast<_Ty>(_Prior);
+                    return false;
+                }
+            }
+#ifdef _M_X64
+            else if constexpr (_Kind == 2)
+            {
+                if (_Rt_atomic_has_cmpxchg16b())
+                {
+                    alignas(16) long long _Comparand[2];
+                    alignas(16) long long _New[2];
+
+                    ::memcpy(_Comparand, __builtin_addressof(_Want), 16);
+                    ::memcpy(_New, __builtin_addressof(_Desired), 16);
+                    for (;;)
+                    {
+                        if (_InterlockedCompareExchange128(reinterpret_cast<volatile long long *>(_Ptr), _New[1], _New[0], _Comparand))
+                            return true;
+
+                        const _Ty _Prior = _Rt_bit_cast<_Ty>(_Comparand);
+                        if constexpr (_Rt_atomic_has_padding<_Ty>)
+                        {
+                            if (_Rt_same_value(_Prior, _Want))
+                                continue;
+                        }
+                        _Expected = _Prior;
+                        return false;
+                    }
+                }
+                return _Compare_exchange_locked(_Ptr, _Expected, _Want, _Desired);
+            }
+#endif
+            else
+            {
+                return _Compare_exchange_locked(_Ptr, _Expected, _Want, _Desired);
+            }
+        }
+
+        /* Applies _Update until the exchange succeeds; returns the prior value */
+        template <class _Op>
+        static _Ty
+        _Update(
+            _Ty *_Ptr,
+            _Op _Next) noexcept
+        {
+            _Ty _Old = _Load(_Ptr);
+
+            while (!_Compare_exchange(_Ptr, _Old, _Next(_Old)))
+            {
+            }
+            return _Old;
+        }
+
+        static void
+        _Wait(
+            const _Ty *_Ptr,
+            _Ty _Old) noexcept
+        {
+            for (;;)
+            {
+                const _Ty _Now = _Load(_Ptr);
+                if (!_Rt_same_value(_Now, _Old))
+                    return;
+
+                /* Block on the exact bytes seen, so stray padding cannot make this spin */
+                (void)_Rt_atomic_wait(_Ptr, __builtin_addressof(_Now), sizeof(_Ty), 0xFFFFFFFFUL);
+            }
+        }
+
+        static _Ty
+        _Load_locked(
+            const _Ty *_Ptr) noexcept
+        {
+            _Ty _Result;
+
+            _Rt_atomic_lock(_Ptr);
+            ::memcpy(__builtin_addressof(_Result), _Ptr, sizeof(_Ty));
+            _Rt_atomic_unlock(_Ptr);
+            return _Result;
+        }
+
+        static _Ty
+        _Exchange_locked(
+            _Ty *_Ptr,
+            const _Ty &_Value) noexcept
+        {
+            _Ty _Result;
+
+            _Rt_atomic_lock(_Ptr);
+            ::memcpy(__builtin_addressof(_Result), _Ptr, sizeof(_Ty));
+            ::memcpy(_Ptr, __builtin_addressof(_Value), sizeof(_Ty));
+            _Rt_atomic_unlock(_Ptr);
+            return _Result;
+        }
+
+        static bool
+        _Compare_exchange_locked(
+            _Ty *_Ptr,
+            _Ty &_Expected,
+            const _Ty &_Want,
+            const _Ty &_Desired) noexcept
+        {
+            _Ty _Current;
+            bool _Match;
+
+            _Rt_atomic_lock(_Ptr);
+            ::memcpy(__builtin_addressof(_Current), _Ptr, sizeof(_Ty));
+            _Match = _Rt_same_value(_Current, _Want);
+            if (_Match)
+                ::memcpy(_Ptr, __builtin_addressof(_Desired), sizeof(_Ty));
+            _Rt_atomic_unlock(_Ptr);
+
+            if (!_Match)
+                _Expected = _Current;
+            return _Match;
+        }
+    };
+
+    template <class _Ty>
+    _RTCPP_NODISCARD inline bool
+    _Rt_atomic_is_lock_free() noexcept
+    {
+        if constexpr (_Rt_atomic_kind<_Ty> == 1)
+            return true;
+        else if constexpr (_Rt_atomic_kind<_Ty> == 2)
+            return _Rt_atomic_has_cmpxchg16b();
+        else
+            return false;
+    }
+
+    _RTCPP_NODISCARD constexpr memory_order
+    _Rt_failure_order(
+        memory_order _Order) noexcept
+    {
+        if (_Order == memory_order::acq_rel)
+            return memory_order::acquire;
+        if (_Order == memory_order::release)
+            return memory_order::relaxed;
+        return _Order;
+    }
+
+    /* Integer arithmetic wraps in the unsigned type of the same size */
+    template <class _Ty>
+    _RTCPP_ALWAYS_INLINE _Ty
+    _Rt_atomic_fetch_integral(
+        _Ty *_Ptr,
+        _Ty _Value,
+        int _Operation) noexcept
+    {
+        using _Int = typename _Rt_atomic_int_of<sizeof(_Ty)>::type;
+        volatile _Int *_Target = reinterpret_cast<volatile _Int *>(_Ptr);
+        const _Int _Operand = static_cast<_Int>(_Value);
+
+        switch (_Operation)
+        {
+        case 0:
+            return static_cast<_Ty>(_Rt_interlocked_add(_Target, _Operand));
+        case 1:
+            return static_cast<_Ty>(_Rt_interlocked_add(_Target, static_cast<_Int>(0 - static_cast<make_unsigned_t<_Int>>(_Operand))));
+        case 2:
+            return static_cast<_Ty>(_Rt_interlocked_and(_Target, _Operand));
+        case 3:
+            return static_cast<_Ty>(_Rt_interlocked_or(_Target, _Operand));
+        default:
+            return static_cast<_Ty>(_Rt_interlocked_xor(_Target, _Operand));
+        }
+    }
+
+    /* Object pointer arithmetic scaled by the pointee size */
+    template <class _Ty>
+    _RTCPP_ALWAYS_INLINE _Ty
+    _Rt_atomic_advance(
+        _Ty *_Ptr,
+        ptrdiff_t _Count) noexcept
+    {
+        using _Int = typename _Rt_atomic_int_of<sizeof(_Ty)>::type;
+        using _Pointee = remove_pointer_t<_Ty>;
+        static_assert(is_object_v<_Pointee>, "atomic pointer arithmetic needs an object type");
+
+        const _Int _Bytes = static_cast<_Int>(static_cast<uintptr_t>(_Count) * sizeof(_Pointee));
+        return reinterpret_cast<_Ty>(_Rt_interlocked_add(reinterpret_cast<volatile _Int *>(_Ptr), _Bytes));
+    }
+
+    /* Members of atomic<T>, which owns the value */
+    template <class _Ty>
+    class _Rt_atomic_members
+    {
+    public:
+        using value_type = _Ty;
+
+        static constexpr bool is_always_lock_free = _Rt_atomic_kind<_Ty> == 1;
+
+        constexpr _Rt_atomic_members() noexcept(is_nothrow_default_constructible_v<_Ty>) : _Value()
+        {
+        }
+
+        constexpr _Rt_atomic_members(
+            _Ty _Initial) noexcept : _Value(_Initial)
+        {
+            if (!is_constant_evaluated())
+                _Rt_clear_padding(_Value);
+        }
+
+        _Rt_atomic_members(const _Rt_atomic_members &) = delete;
+        _Rt_atomic_members &operator=(const _Rt_atomic_members &) = delete;
+
+        _RTCPP_NODISCARD bool is_lock_free() const noexcept { return _Rt_atomic_is_lock_free<_Ty>(); }
+        _RTCPP_NODISCARD bool is_lock_free() const volatile noexcept { return _Rt_atomic_is_lock_free<_Ty>(); }
+
+        void
+        store(
+            _Ty _Value,
+            memory_order _Order = memory_order::seq_cst) noexcept
+        {
+            _Rt_atomic_ops<_Ty>::_Store(_Address(), _Value, _Order);
+        }
+
+        void
+        store(
+            _Ty _Value,
+            memory_order _Order = memory_order::seq_cst) volatile noexcept
+        {
+            _Rt_atomic_ops<_Ty>::_Store(_Address(), _Value, _Order);
+        }
+
+        _RTCPP_NODISCARD _Ty
+        load(
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Load(_Address());
+        }
+
+        _RTCPP_NODISCARD _Ty
+        load(
+            memory_order _Order = memory_order::seq_cst) const volatile noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Load(_Address());
+        }
+
+        operator _Ty() const noexcept { return load(); }
+        operator _Ty() const volatile noexcept { return load(); }
+
+        _Ty
+        exchange(
+            _Ty _Value,
+            memory_order _Order = memory_order::seq_cst) noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Exchange(_Address(), _Value);
+        }
+
+        _Ty
+        exchange(
+            _Ty _Value,
+            memory_order _Order = memory_order::seq_cst) volatile noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Exchange(_Address(), _Value);
+        }
+
+        bool
+        compare_exchange_weak(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Success,
+            memory_order _Failure) noexcept
+        {
+            (void)_Success;
+            (void)_Failure;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_weak(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Success,
+            memory_order _Failure) volatile noexcept
+        {
+            (void)_Success;
+            (void)_Failure;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_weak(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Order = memory_order::seq_cst) noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_weak(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Order = memory_order::seq_cst) volatile noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_strong(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Success,
+            memory_order _Failure) noexcept
+        {
+            (void)_Success;
+            (void)_Failure;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_strong(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Success,
+            memory_order _Failure) volatile noexcept
+        {
+            (void)_Success;
+            (void)_Failure;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_strong(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Order = memory_order::seq_cst) noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_strong(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Order = memory_order::seq_cst) volatile noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        void
+        wait(
+            _Ty _Old,
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            _Rt_atomic_ops<_Ty>::_Wait(_Address(), _Old);
+        }
+
+        void
+        wait(
+            _Ty _Old,
+            memory_order _Order = memory_order::seq_cst) const volatile noexcept
+        {
+            (void)_Order;
+            _Rt_atomic_ops<_Ty>::_Wait(_Address(), _Old);
+        }
+
+        void notify_one() noexcept { _Rt_atomic_notify_one(_Address(), sizeof(_Ty)); }
+        void notify_one() volatile noexcept { _Rt_atomic_notify_one(_Address(), sizeof(_Ty)); }
+        void notify_all() noexcept { _Rt_atomic_notify_all(_Address(), sizeof(_Ty)); }
+        void notify_all() volatile noexcept { _Rt_atomic_notify_all(_Address(), sizeof(_Ty)); }
+
+    protected:
+        _RTCPP_NODISCARD _Ty *_Address() const noexcept { return const_cast<_Ty *>(__builtin_addressof(_Value)); }
+        _RTCPP_NODISCARD _Ty *_Address() const volatile noexcept { return const_cast<_Ty *>(__builtin_addressof(_Value)); }
+
+        alignas(_Rt_atomic_alignment<_Ty>) _Ty _Value;
+    };
+
+    template <class _Ty>
+    class _Rt_atomic_integral_members : public _Rt_atomic_members<_Ty>
+    {
+    public:
+        using _Rt_atomic_members<_Ty>::_Rt_atomic_members;
+        using difference_type = _Ty;
+
+        _Ty
+        fetch_add(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 0);
+        }
+
+        _Ty
+        fetch_add(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 0);
+        }
+
+        _Ty
+        fetch_sub(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 1);
+        }
+
+        _Ty
+        fetch_sub(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 1);
+        }
+
+        _Ty
+        fetch_and(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 2);
+        }
+
+        _Ty
+        fetch_and(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 2);
+        }
+
+        _Ty
+        fetch_or(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 3);
+        }
+
+        _Ty
+        fetch_or(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 3);
+        }
+
+        _Ty
+        fetch_xor(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 4);
+        }
+
+        _Ty
+        fetch_xor(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 4);
+        }
+
+        _Ty operator++(int) noexcept { return this->fetch_add(1); }
+        _Ty operator++(int) volatile noexcept { return this->fetch_add(1); }
+        _Ty operator--(int) noexcept { return this->fetch_sub(1); }
+        _Ty operator--(int) volatile noexcept { return this->fetch_sub(1); }
+        _Ty operator++() noexcept { return static_cast<_Ty>(this->fetch_add(1) + _Ty(1)); }
+        _Ty operator++() volatile noexcept { return static_cast<_Ty>(this->fetch_add(1) + _Ty(1)); }
+        _Ty operator--() noexcept { return static_cast<_Ty>(this->fetch_sub(1) - _Ty(1)); }
+        _Ty operator--() volatile noexcept { return static_cast<_Ty>(this->fetch_sub(1) - _Ty(1)); }
+        _Ty
+        operator+=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_add(_Value) + _Value);
+        }
+
+        _Ty
+        operator+=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_add(_Value) + _Value);
+        }
+
+        _Ty
+        operator-=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_sub(_Value) - _Value);
+        }
+
+        _Ty
+        operator-=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_sub(_Value) - _Value);
+        }
+
+        _Ty
+        operator&=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_and(_Value) & _Value);
+        }
+
+        _Ty
+        operator&=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_and(_Value) & _Value);
+        }
+
+        _Ty
+        operator|=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_or(_Value) | _Value);
+        }
+
+        _Ty
+        operator|=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_or(_Value) | _Value);
+        }
+
+        _Ty
+        operator^=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_xor(_Value) ^ _Value);
+        }
+
+        _Ty
+        operator^=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_xor(_Value) ^ _Value);
+        }
+    };
+
+    template <class _Ty>
+    class _Rt_atomic_floating_members : public _Rt_atomic_members<_Ty>
+    {
+    public:
+        using _Rt_atomic_members<_Ty>::_Rt_atomic_members;
+        using difference_type = _Ty;
+
+        _Ty
+        fetch_add(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_ops<_Ty>::_Update(this->_Address(), [_Value](_Ty _Old) { return static_cast<_Ty>(_Old + _Value); });
+        }
+
+        _Ty
+        fetch_add(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_ops<_Ty>::_Update(this->_Address(), [_Value](_Ty _Old) { return static_cast<_Ty>(_Old + _Value); });
+        }
+
+        _Ty
+        fetch_sub(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_ops<_Ty>::_Update(this->_Address(), [_Value](_Ty _Old) { return static_cast<_Ty>(_Old - _Value); });
+        }
+
+        _Ty
+        fetch_sub(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_ops<_Ty>::_Update(this->_Address(), [_Value](_Ty _Old) { return static_cast<_Ty>(_Old - _Value); });
+        }
+
+        _Ty
+        operator+=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_add(_Value) + _Value);
+        }
+
+        _Ty
+        operator+=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_add(_Value) + _Value);
+        }
+
+        _Ty
+        operator-=(
+            _Ty _Value) noexcept
+        {
+            return static_cast<_Ty>(this->fetch_sub(_Value) - _Value);
+        }
+
+        _Ty
+        operator-=(
+            _Ty _Value) volatile noexcept
+        {
+            return static_cast<_Ty>(this->fetch_sub(_Value) - _Value);
+        }
+    };
+
+    template <class _Ty>
+    class _Rt_atomic_pointer_members : public _Rt_atomic_members<_Ty>
+    {
+    public:
+        using _Rt_atomic_members<_Ty>::_Rt_atomic_members;
+        using difference_type = ptrdiff_t;
+
+        _Ty
+        fetch_add(
+            ptrdiff_t _Count,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_advance(this->_Address(), _Count);
+        }
+
+        _Ty
+        fetch_add(
+            ptrdiff_t _Count,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_advance(this->_Address(), _Count);
+        }
+
+        _Ty
+        fetch_sub(
+            ptrdiff_t _Count,
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _Rt_atomic_advance(this->_Address(), 0 - _Count);
+        }
+
+        _Ty
+        fetch_sub(
+            ptrdiff_t _Count,
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _Rt_atomic_advance(this->_Address(), 0 - _Count);
+        }
+
+        _Ty operator++(int) noexcept { return this->fetch_add(1); }
+        _Ty operator++(int) volatile noexcept { return this->fetch_add(1); }
+        _Ty operator--(int) noexcept { return this->fetch_sub(1); }
+        _Ty operator--(int) volatile noexcept { return this->fetch_sub(1); }
+        _Ty operator++() noexcept { return this->fetch_add(1) + 1; }
+        _Ty operator++() volatile noexcept { return this->fetch_add(1) + 1; }
+        _Ty operator--() noexcept { return this->fetch_sub(1) - 1; }
+        _Ty operator--() volatile noexcept { return this->fetch_sub(1) - 1; }
+        _Ty
+        operator+=(
+            ptrdiff_t _Count) noexcept
+        {
+            return this->fetch_add(_Count) + _Count;
+        }
+
+        _Ty
+        operator+=(
+            ptrdiff_t _Count) volatile noexcept
+        {
+            return this->fetch_add(_Count) + _Count;
+        }
+
+        _Ty
+        operator-=(
+            ptrdiff_t _Count) noexcept
+        {
+            return this->fetch_sub(_Count) - _Count;
+        }
+
+        _Ty
+        operator-=(
+            ptrdiff_t _Count) volatile noexcept
+        {
+            return this->fetch_sub(_Count) - _Count;
+        }
+    };
+
+    /* Members of atomic_ref<T>, which points at an object it does not own; every operation is const */
+    template <class _Ty>
+    class _Rt_atomic_ref_members
+    {
+    public:
+        using value_type = _Ty;
+
+        static constexpr bool is_always_lock_free = _Rt_atomic_kind<_Ty> == 1;
+        static constexpr size_t required_alignment = _Rt_atomic_alignment<_Ty>;
+
+        explicit _Rt_atomic_ref_members(
+            _Ty &_Object) noexcept : _Pointer(__builtin_addressof(_Object))
+        {
+            _RTCPP_ASSERT(reinterpret_cast<uintptr_t>(_Pointer) % required_alignment == 0, "atomic_ref target is misaligned");
+        }
+
+        _Rt_atomic_ref_members(const _Rt_atomic_ref_members &) noexcept = default;
+        _Rt_atomic_ref_members &operator=(const _Rt_atomic_ref_members &) = delete;
+
+        _RTCPP_NODISCARD bool is_lock_free() const noexcept { return _Rt_atomic_is_lock_free<_Ty>(); }
+
+        void
+        store(
+            _Ty _Value,
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            _Rt_atomic_ops<_Ty>::_Store(_Address(), _Value, _Order);
+        }
+
+        _RTCPP_NODISCARD _Ty
+        load(
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Load(_Address());
+        }
+
+        operator _Ty() const noexcept { return load(); }
+
+        _Ty
+        exchange(
+            _Ty _Value,
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Exchange(_Address(), _Value);
+        }
+
+        bool
+        compare_exchange_weak(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Success,
+            memory_order _Failure) const noexcept
+        {
+            (void)_Success;
+            (void)_Failure;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_weak(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_strong(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Success,
+            memory_order _Failure) const noexcept
+        {
+            (void)_Success;
+            (void)_Failure;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        bool
+        compare_exchange_strong(
+            _Ty &_Expected,
+            _Ty _Desired,
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            return _Rt_atomic_ops<_Ty>::_Compare_exchange(_Address(), _Expected, _Desired);
+        }
+
+        void
+        wait(
+            _Ty _Old,
+            memory_order _Order = memory_order::seq_cst) const noexcept
+        {
+            (void)_Order;
+            _Rt_atomic_ops<_Ty>::_Wait(_Address(), _Old);
+        }
+
+        void notify_one() const noexcept { _Rt_atomic_notify_one(_Address(), sizeof(_Ty)); }
+        void notify_all() const noexcept { _Rt_atomic_notify_all(_Address(), sizeof(_Ty)); }
+
+    protected:
+        _RTCPP_NODISCARD _Ty *_Address() const noexcept { return _Pointer; }
+
+        _Ty *_Pointer;
+    };
+
+    template <class _Ty>
+    class _Rt_atomic_ref_integral_members : public _Rt_atomic_ref_members<_Ty>
+    {
+    public:
+        using _Rt_atomic_ref_members<_Ty>::_Rt_atomic_ref_members;
+        using difference_type = _Ty;
+
+        _Ty
+        fetch_add(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 0);
+        }
+
+        _Ty
+        fetch_sub(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 1);
+        }
+
+        _Ty
+        fetch_and(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 2);
+        }
+
+        _Ty
+        fetch_or(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 3);
+        }
+
+        _Ty
+        fetch_xor(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_fetch_integral(this->_Address(), _Value, 4);
+        }
+
+        _Ty operator++(int) const noexcept { return this->fetch_add(1); }
+        _Ty operator--(int) const noexcept { return this->fetch_sub(1); }
+        _Ty operator++() const noexcept { return static_cast<_Ty>(this->fetch_add(1) + _Ty(1)); }
+        _Ty operator--() const noexcept { return static_cast<_Ty>(this->fetch_sub(1) - _Ty(1)); }
+        _Ty
+        operator+=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_add(_Value) + _Value);
+        }
+
+        _Ty
+        operator-=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_sub(_Value) - _Value);
+        }
+
+        _Ty
+        operator&=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_and(_Value) & _Value);
+        }
+
+        _Ty
+        operator|=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_or(_Value) | _Value);
+        }
+
+        _Ty
+        operator^=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_xor(_Value) ^ _Value);
+        }
+    };
+
+    template <class _Ty>
+    class _Rt_atomic_ref_floating_members : public _Rt_atomic_ref_members<_Ty>
+    {
+    public:
+        using _Rt_atomic_ref_members<_Ty>::_Rt_atomic_ref_members;
+        using difference_type = _Ty;
+
+        _Ty
+        fetch_add(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_ops<_Ty>::_Update(this->_Address(), [_Value](_Ty _Old) { return static_cast<_Ty>(_Old + _Value); });
+        }
+
+        _Ty
+        fetch_sub(
+            _Ty _Value,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_ops<_Ty>::_Update(this->_Address(), [_Value](_Ty _Old) { return static_cast<_Ty>(_Old - _Value); });
+        }
+
+        _Ty
+        operator+=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_add(_Value) + _Value);
+        }
+
+        _Ty
+        operator-=(
+            _Ty _Value) const noexcept
+        {
+            return static_cast<_Ty>(this->fetch_sub(_Value) - _Value);
+        }
+    };
+
+    template <class _Ty>
+    class _Rt_atomic_ref_pointer_members : public _Rt_atomic_ref_members<_Ty>
+    {
+    public:
+        using _Rt_atomic_ref_members<_Ty>::_Rt_atomic_ref_members;
+        using difference_type = ptrdiff_t;
+
+        _Ty
+        fetch_add(
+            ptrdiff_t _Count,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_advance(this->_Address(), _Count);
+        }
+
+        _Ty
+        fetch_sub(
+            ptrdiff_t _Count,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_advance(this->_Address(), 0 - _Count);
+        }
+
+        _Ty operator++(int) const noexcept { return this->fetch_add(1); }
+        _Ty operator--(int) const noexcept { return this->fetch_sub(1); }
+        _Ty operator++() const noexcept { return this->fetch_add(1) + 1; }
+        _Ty operator--() const noexcept { return this->fetch_sub(1) - 1; }
+        _Ty
+        operator+=(
+            ptrdiff_t _Count) const noexcept
+        {
+            return this->fetch_add(_Count) + _Count;
+        }
+
+        _Ty
+        operator-=(
+            ptrdiff_t _Count) const noexcept
+        {
+            return this->fetch_sub(_Count) - _Count;
+        }
+    };
+
+    template <class _Ty>
+    inline constexpr bool _Rt_atomic_is_integral = is_integral_v<_Ty> && !is_same_v<remove_cv_t<_Ty>, bool>;
+
+    template <class _Ty>
+    inline constexpr bool _Rt_atomic_is_object_pointer = is_pointer_v<_Ty> && is_object_v<remove_pointer_t<_Ty>>;
+
+    template <class _Ty>
+    using _Rt_atomic_base_for = conditional_t<_Rt_atomic_is_integral<_Ty>, _Rt_atomic_integral_members<_Ty>,
+                                              conditional_t<is_floating_point_v<_Ty>, _Rt_atomic_floating_members<_Ty>,
+                                                            conditional_t<_Rt_atomic_is_object_pointer<_Ty>, _Rt_atomic_pointer_members<_Ty>,
+                                                                          _Rt_atomic_members<_Ty>>>>;
+
+    template <class _Ty>
+    using _Rt_atomic_ref_base_for = conditional_t<_Rt_atomic_is_integral<_Ty>, _Rt_atomic_ref_integral_members<_Ty>,
+                                                  conditional_t<is_floating_point_v<_Ty>, _Rt_atomic_ref_floating_members<_Ty>,
+                                                                conditional_t<_Rt_atomic_is_object_pointer<_Ty>, _Rt_atomic_ref_pointer_members<_Ty>,
+                                                                              _Rt_atomic_ref_members<_Ty>>>>;
+
+    template <class _Ty>
+    struct atomic : _Rt_atomic_base_for<_Ty>
+    {
+        static_assert(is_trivially_copyable_v<_Ty> && is_copy_constructible_v<_Ty> && is_move_constructible_v<_Ty> &&
+                          is_copy_assignable_v<_Ty> && is_move_assignable_v<_Ty>,
+                      "atomic<T> needs a trivially copyable T");
+        static_assert(!is_const_v<_Ty> && !is_volatile_v<_Ty>, "atomic<T> needs an unqualified T");
+
+        using _Base = _Rt_atomic_base_for<_Ty>;
+
+        constexpr atomic() noexcept(is_nothrow_default_constructible_v<_Ty>) : _Base()
+        {
+        }
+
+        constexpr atomic(
+            _Ty _Initial) noexcept : _Base(_Initial)
+        {
+        }
+
+        atomic(const atomic &) = delete;
+        atomic &operator=(const atomic &) = delete;
+        atomic &operator=(const atomic &) volatile = delete;
+
+        _Ty
+        operator=(
+            _Ty _Value) noexcept
+        {
+            this->store(_Value);
+            return _Value;
+        }
+
+        _Ty
+        operator=(
+            _Ty _Value) volatile noexcept
+        {
+            this->store(_Value);
+            return _Value;
+        }
+    };
+
+    template <class _Ty>
+    struct atomic_ref : _Rt_atomic_ref_base_for<_Ty>
+    {
+        static_assert(is_trivially_copyable_v<_Ty>, "atomic_ref<T> needs a trivially copyable T");
+
+        using _Base = _Rt_atomic_ref_base_for<_Ty>;
+
+        explicit atomic_ref(
+            _Ty &_Object) noexcept : _Base(_Object)
+        {
+        }
+
+        atomic_ref(const atomic_ref &) noexcept = default;
+        atomic_ref &operator=(const atomic_ref &) = delete;
+
+        _Ty
+        operator=(
+            _Ty _Value) const noexcept
+        {
+            this->store(_Value);
+            return _Value;
+        }
+    };
+
+    /* atomic_flag */
+
+    struct atomic_flag
+    {
+        constexpr atomic_flag() noexcept = default;
+        atomic_flag(const atomic_flag &) = delete;
+        atomic_flag &operator=(const atomic_flag &) = delete;
+        atomic_flag &operator=(const atomic_flag &) volatile = delete;
+
+        _RTCPP_NODISCARD bool
+        test(
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            return _Rt_atomic_ops<char>::_Load(&_Value) != 0;
+        }
+
+        _RTCPP_NODISCARD bool
+        test(
+            memory_order = memory_order::seq_cst) const volatile noexcept
+        {
+            return _Rt_atomic_ops<char>::_Load(const_cast<const char *>(&_Value)) != 0;
+        }
+
+        bool
+        test_and_set(
+            memory_order = memory_order::seq_cst) noexcept
+        {
+            return _InterlockedExchange8(&_Value, 1) != 0;
+        }
+
+        bool
+        test_and_set(
+            memory_order = memory_order::seq_cst) volatile noexcept
+        {
+            return _InterlockedExchange8(const_cast<char *>(&_Value), 1) != 0;
+        }
+
+        void
+        clear(
+            memory_order _Order = memory_order::seq_cst) noexcept
+        {
+            _Rt_atomic_ops<char>::_Store(&_Value, 0, _Order);
+        }
+
+        void
+        clear(
+            memory_order _Order = memory_order::seq_cst) volatile noexcept
+        {
+            _Rt_atomic_ops<char>::_Store(const_cast<char *>(&_Value), 0, _Order);
+        }
+
+        void
+        wait(
+            bool _Old,
+            memory_order = memory_order::seq_cst) const noexcept
+        {
+            _Rt_atomic_ops<char>::_Wait(&_Value, static_cast<char>(_Old));
+        }
+
+        void
+        wait(
+            bool _Old,
+            memory_order = memory_order::seq_cst) const volatile noexcept
+        {
+            _Rt_atomic_ops<char>::_Wait(const_cast<const char *>(&_Value), static_cast<char>(_Old));
+        }
+
+        void notify_one() noexcept { _Rt_atomic_notify_one(&_Value, 1); }
+        void notify_one() volatile noexcept { _Rt_atomic_notify_one(&_Value, 1); }
+        void notify_all() noexcept { _Rt_atomic_notify_all(&_Value, 1); }
+        void notify_all() volatile noexcept { _Rt_atomic_notify_all(&_Value, 1); }
+
+        char _Value = 0;
+    };
+
+    /* Type aliases */
+
+    using atomic_bool = atomic<bool>;
+    using atomic_char = atomic<char>;
+    using atomic_schar = atomic<signed char>;
+    using atomic_uchar = atomic<unsigned char>;
+    using atomic_short = atomic<short>;
+    using atomic_ushort = atomic<unsigned short>;
+    using atomic_int = atomic<int>;
+    using atomic_uint = atomic<unsigned int>;
+    using atomic_long = atomic<long>;
+    using atomic_ulong = atomic<unsigned long>;
+    using atomic_llong = atomic<long long>;
+    using atomic_ullong = atomic<unsigned long long>;
+    using atomic_char8_t = atomic<char8_t>;
+    using atomic_char16_t = atomic<char16_t>;
+    using atomic_char32_t = atomic<char32_t>;
+    using atomic_wchar_t = atomic<wchar_t>;
+
+    using atomic_int8_t = atomic<int8_t>;
+    using atomic_uint8_t = atomic<uint8_t>;
+    using atomic_int16_t = atomic<int16_t>;
+    using atomic_uint16_t = atomic<uint16_t>;
+    using atomic_int32_t = atomic<int32_t>;
+    using atomic_uint32_t = atomic<uint32_t>;
+    using atomic_int64_t = atomic<int64_t>;
+    using atomic_uint64_t = atomic<uint64_t>;
+
+    using atomic_int_least8_t = atomic<int_least8_t>;
+    using atomic_uint_least8_t = atomic<uint_least8_t>;
+    using atomic_int_least16_t = atomic<int_least16_t>;
+    using atomic_uint_least16_t = atomic<uint_least16_t>;
+    using atomic_int_least32_t = atomic<int_least32_t>;
+    using atomic_uint_least32_t = atomic<uint_least32_t>;
+    using atomic_int_least64_t = atomic<int_least64_t>;
+    using atomic_uint_least64_t = atomic<uint_least64_t>;
+
+    using atomic_int_fast8_t = atomic<int_fast8_t>;
+    using atomic_uint_fast8_t = atomic<uint_fast8_t>;
+    using atomic_int_fast16_t = atomic<int_fast16_t>;
+    using atomic_uint_fast16_t = atomic<uint_fast16_t>;
+    using atomic_int_fast32_t = atomic<int_fast32_t>;
+    using atomic_uint_fast32_t = atomic<uint_fast32_t>;
+    using atomic_int_fast64_t = atomic<int_fast64_t>;
+    using atomic_uint_fast64_t = atomic<uint_fast64_t>;
+
+    using atomic_intptr_t = atomic<intptr_t>;
+    using atomic_uintptr_t = atomic<uintptr_t>;
+    using atomic_size_t = atomic<size_t>;
+    using atomic_ptrdiff_t = atomic<ptrdiff_t>;
+    using atomic_intmax_t = atomic<intmax_t>;
+    using atomic_uintmax_t = atomic<uintmax_t>;
+
+    /* 32 bits is the size WaitOnAddress handles best */
+    using atomic_signed_lock_free = atomic<long>;
+    using atomic_unsigned_lock_free = atomic<unsigned long>;
+
+    /* Free functions */
+
+    template <class _Ty>
+    _RTCPP_NODISCARD bool
+    atomic_is_lock_free(
+        const volatile atomic<_Ty> *_Object) noexcept
+    {
+        return _Object->is_lock_free();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD bool
+    atomic_is_lock_free(
+        const atomic<_Ty> *_Object) noexcept
+    {
+        return _Object->is_lock_free();
+    }
+
+    template <class _Ty>
+    void
+    atomic_init(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        _Object->store(_Value, memory_order::relaxed);
+    }
+
+    template <class _Ty>
+    void
+    atomic_init(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        _Object->store(_Value, memory_order::relaxed);
+    }
+
+    template <class _Ty>
+    void
+    atomic_store(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        _Object->store(_Value);
+    }
+
+    template <class _Ty>
+    void
+    atomic_store(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        _Object->store(_Value);
+    }
+
+    template <class _Ty>
+    void
+    atomic_store_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        _Object->store(_Value, _Order);
+    }
+
+    template <class _Ty>
+    void
+    atomic_store_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        _Object->store(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    atomic_load(
+        const volatile atomic<_Ty> *_Object) noexcept
+    {
+        return _Object->load();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    atomic_load(
+        const atomic<_Ty> *_Object) noexcept
+    {
+        return _Object->load();
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    atomic_load_explicit(
+        const volatile atomic<_Ty> *_Object,
+        memory_order _Order) noexcept
+    {
+        return _Object->load(_Order);
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD _Ty
+    atomic_load_explicit(
+        const atomic<_Ty> *_Object,
+        memory_order _Order) noexcept
+    {
+        return _Object->load(_Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_exchange(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->exchange(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_exchange(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->exchange(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_exchange_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->exchange(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_exchange_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->exchange(_Value, _Order);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_weak(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired) noexcept
+    {
+        return _Object->compare_exchange_weak(*_Expected, _Desired);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_weak(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired) noexcept
+    {
+        return _Object->compare_exchange_weak(*_Expected, _Desired);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_strong(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired) noexcept
+    {
+        return _Object->compare_exchange_strong(*_Expected, _Desired);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_strong(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired) noexcept
+    {
+        return _Object->compare_exchange_strong(*_Expected, _Desired);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_weak_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired,
+        memory_order _Success,
+        memory_order _Failure) noexcept
+    {
+        return _Object->compare_exchange_weak(*_Expected, _Desired, _Success, _Failure);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_weak_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired,
+        memory_order _Success,
+        memory_order _Failure) noexcept
+    {
+        return _Object->compare_exchange_weak(*_Expected, _Desired, _Success, _Failure);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_strong_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired,
+        memory_order _Success,
+        memory_order _Failure) noexcept
+    {
+        return _Object->compare_exchange_strong(*_Expected, _Desired, _Success, _Failure);
+    }
+
+    template <class _Ty>
+    bool
+    atomic_compare_exchange_strong_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type *_Expected,
+        typename atomic<_Ty>::value_type _Desired,
+        memory_order _Success,
+        memory_order _Failure) noexcept
+    {
+        return _Object->compare_exchange_strong(*_Expected, _Desired, _Success, _Failure);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_add(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value) noexcept
+    {
+        return _Object->fetch_add(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_add(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value) noexcept
+    {
+        return _Object->fetch_add(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_add_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_add(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_add_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_add(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_sub(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value) noexcept
+    {
+        return _Object->fetch_sub(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_sub(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value) noexcept
+    {
+        return _Object->fetch_sub(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_sub_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_sub(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_sub_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::difference_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_sub(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_and(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->fetch_and(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_and(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->fetch_and(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_and_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_and(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_and_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_and(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_or(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->fetch_or(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_or(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->fetch_or(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_or_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_or(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_or_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_or(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_xor(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->fetch_xor(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_xor(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value) noexcept
+    {
+        return _Object->fetch_xor(_Value);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_xor_explicit(
+        volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_xor(_Value, _Order);
+    }
+
+    template <class _Ty>
+    _Ty
+    atomic_fetch_xor_explicit(
+        atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Value,
+        memory_order _Order) noexcept
+    {
+        return _Object->fetch_xor(_Value, _Order);
+    }
+
+    template <class _Ty>
+    void
+    atomic_wait(
+        const volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Old) noexcept
+    {
+        _Object->wait(_Old);
+    }
+
+    template <class _Ty>
+    void
+    atomic_wait(
+        const atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Old) noexcept
+    {
+        _Object->wait(_Old);
+    }
+
+    template <class _Ty>
+    void
+    atomic_wait_explicit(
+        const volatile atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Old,
+        memory_order _Order) noexcept
+    {
+        _Object->wait(_Old, _Order);
+    }
+
+    template <class _Ty>
+    void
+    atomic_wait_explicit(
+        const atomic<_Ty> *_Object,
+        typename atomic<_Ty>::value_type _Old,
+        memory_order _Order) noexcept
+    {
+        _Object->wait(_Old, _Order);
+    }
+
+    template <class _Ty>
+    void
+    atomic_notify_one(
+        volatile atomic<_Ty> *_Object) noexcept
+    {
+        _Object->notify_one();
+    }
+
+    template <class _Ty>
+    void
+    atomic_notify_one(
+        atomic<_Ty> *_Object) noexcept
+    {
+        _Object->notify_one();
+    }
+
+    template <class _Ty>
+    void
+    atomic_notify_all(
+        volatile atomic<_Ty> *_Object) noexcept
+    {
+        _Object->notify_all();
+    }
+
+    template <class _Ty>
+    void
+    atomic_notify_all(
+        atomic<_Ty> *_Object) noexcept
+    {
+        _Object->notify_all();
+    }
+
+    _RTCPP_NODISCARD inline bool
+    atomic_flag_test(
+        const volatile atomic_flag *_Flag) noexcept
+    {
+        return _Flag->test();
+    }
+
+    _RTCPP_NODISCARD inline bool
+    atomic_flag_test(
+        const atomic_flag *_Flag) noexcept
+    {
+        return _Flag->test();
+    }
+
+    _RTCPP_NODISCARD inline bool
+    atomic_flag_test_explicit(
+        const volatile atomic_flag *_Flag,
+        memory_order _Order) noexcept
+    {
+        return _Flag->test(_Order);
+    }
+
+    _RTCPP_NODISCARD inline bool
+    atomic_flag_test_explicit(
+        const atomic_flag *_Flag,
+        memory_order _Order) noexcept
+    {
+        return _Flag->test(_Order);
+    }
+
+    inline bool
+    atomic_flag_test_and_set(
+        volatile atomic_flag *_Flag) noexcept
+    {
+        return _Flag->test_and_set();
+    }
+
+    inline bool
+    atomic_flag_test_and_set(
+        atomic_flag *_Flag) noexcept
+    {
+        return _Flag->test_and_set();
+    }
+
+    inline bool
+    atomic_flag_test_and_set_explicit(
+        volatile atomic_flag *_Flag,
+        memory_order _Order) noexcept
+    {
+        return _Flag->test_and_set(_Order);
+    }
+
+    inline bool
+    atomic_flag_test_and_set_explicit(
+        atomic_flag *_Flag,
+        memory_order _Order) noexcept
+    {
+        return _Flag->test_and_set(_Order);
+    }
+
+    inline void
+    atomic_flag_clear(
+        volatile atomic_flag *_Flag) noexcept
+    {
+        _Flag->clear();
+    }
+
+    inline void
+    atomic_flag_clear(
+        atomic_flag *_Flag) noexcept
+    {
+        _Flag->clear();
+    }
+
+    inline void
+    atomic_flag_clear_explicit(
+        volatile atomic_flag *_Flag,
+        memory_order _Order) noexcept
+    {
+        _Flag->clear(_Order);
+    }
+
+    inline void
+    atomic_flag_clear_explicit(
+        atomic_flag *_Flag,
+        memory_order _Order) noexcept
+    {
+        _Flag->clear(_Order);
+    }
+
+    inline void
+    atomic_flag_wait(
+        const volatile atomic_flag *_Flag,
+        bool _Old) noexcept
+    {
+        _Flag->wait(_Old);
+    }
+
+    inline void
+    atomic_flag_wait(
+        const atomic_flag *_Flag,
+        bool _Old) noexcept
+    {
+        _Flag->wait(_Old);
+    }
+
+    inline void
+    atomic_flag_wait_explicit(
+        const volatile atomic_flag *_Flag,
+        bool _Old,
+        memory_order _Order) noexcept
+    {
+        _Flag->wait(_Old, _Order);
+    }
+
+    inline void
+    atomic_flag_wait_explicit(
+        const atomic_flag *_Flag,
+        bool _Old,
+        memory_order _Order) noexcept
+    {
+        _Flag->wait(_Old, _Order);
+    }
+
+    inline void
+    atomic_flag_notify_one(
+        volatile atomic_flag *_Flag) noexcept
+    {
+        _Flag->notify_one();
+    }
+
+    inline void
+    atomic_flag_notify_one(
+        atomic_flag *_Flag) noexcept
+    {
+        _Flag->notify_one();
+    }
+
+    inline void
+    atomic_flag_notify_all(
+        volatile atomic_flag *_Flag) noexcept
+    {
+        _Flag->notify_all();
+    }
+
+    inline void
+    atomic_flag_notify_all(
+        atomic_flag *_Flag) noexcept
+    {
+        _Flag->notify_all();
+    }
+}
+
+/* atomic<shared_ptr<T>> and atomic<weak_ptr<T>> */
+#include <memory>
+#include <rtcpp/atomic_shared_ptr.h>

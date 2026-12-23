@@ -1,0 +1,379 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <system_error>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/errc.h>
+#include <rtcpp/hash.h>
+#include <compare>
+#include <iosfwd>
+#include <stdexcept>
+#include <string>
+
+namespace std
+{
+    class error_code;
+    class error_condition;
+
+    template <class _Ty> struct is_error_code_enum : false_type {};
+    template <class _Ty> inline constexpr bool is_error_code_enum_v = is_error_code_enum<_Ty>::value;
+
+    template <class _Ty> struct is_error_condition_enum : false_type {};
+    template <> struct is_error_condition_enum<errc> : true_type {};
+    template <class _Ty> inline constexpr bool is_error_condition_enum_v = is_error_condition_enum<_Ty>::value;
+
+    /*
+     * Categories compare by identity. The standard ones carry a fixed identity, so codes from them still
+     * compare equal when two modules each link their own copy of the library.
+     */
+    class error_category
+    {
+    public:
+        constexpr error_category() noexcept : _Identity(0)
+        {
+        }
+
+        error_category(const error_category &) = delete;
+        error_category &operator=(const error_category &) = delete;
+        virtual ~error_category() = default;
+
+        _RTCPP_NODISCARD virtual const char *name() const noexcept = 0;
+        _RTCPP_NODISCARD virtual error_condition default_error_condition(int _Value) const noexcept;
+        _RTCPP_NODISCARD virtual bool equivalent(int _Code, const error_condition &_Condition) const noexcept;
+        _RTCPP_NODISCARD virtual bool equivalent(const error_code &_Code, int _Condition) const noexcept;
+        _RTCPP_NODISCARD virtual string message(int _Value) const = 0;
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            const error_category &_Other) const noexcept
+        {
+            return _Rt_identity() == _Other._Rt_identity();
+        }
+
+        _RTCPP_NODISCARD strong_ordering
+        operator<=>(
+            const error_category &_Other) const noexcept
+        {
+            return _Rt_identity() <=> _Other._Rt_identity();
+        }
+
+        _RTCPP_NODISCARD unsigned long long
+        _Rt_identity() const noexcept
+        {
+            return _Identity ? _Identity : reinterpret_cast<unsigned long long>(this);
+        }
+
+    protected:
+        explicit constexpr error_category(
+            unsigned long long _Fixed_identity) noexcept : _Identity(_Fixed_identity)
+        {
+        }
+
+    private:
+        unsigned long long _Identity;
+    };
+
+    _RTCPP_NODISCARD const error_category &generic_category() noexcept;
+    _RTCPP_NODISCARD const error_category &system_category() noexcept;
+
+    class error_code
+    {
+    public:
+        error_code() noexcept : _Value(0), _Category(&system_category())
+        {
+        }
+
+        error_code(
+            int _Code,
+            const error_category &_Cat) noexcept : _Value(_Code), _Category(&_Cat)
+        {
+        }
+
+        template <class _Enum>
+            requires is_error_code_enum_v<_Enum>
+        error_code(
+            _Enum _Code) noexcept
+        {
+            *this = make_error_code(_Code);
+        }
+
+        void
+        assign(
+            int _Code,
+            const error_category &_Cat) noexcept
+        {
+            _Value = _Code;
+            _Category = &_Cat;
+        }
+
+        template <class _Enum>
+            requires is_error_code_enum_v<_Enum>
+        error_code &
+        operator=(
+            _Enum _Code) noexcept
+        {
+            *this = make_error_code(_Code);
+            return *this;
+        }
+
+        void
+        clear() noexcept
+        {
+            _Value = 0;
+            _Category = &system_category();
+        }
+
+        _RTCPP_NODISCARD int value() const noexcept { return _Value; }
+        _RTCPP_NODISCARD const error_category &category() const noexcept { return *_Category; }
+        _RTCPP_NODISCARD error_condition default_error_condition() const noexcept;
+        _RTCPP_NODISCARD string message() const { return _Category->message(_Value); }
+        explicit operator bool() const noexcept { return _Value != 0; }
+
+    private:
+        int _Value;
+        const error_category *_Category;
+    };
+
+    class error_condition
+    {
+    public:
+        error_condition() noexcept : _Value(0), _Category(&generic_category())
+        {
+        }
+
+        error_condition(
+            int _Code,
+            const error_category &_Cat) noexcept : _Value(_Code), _Category(&_Cat)
+        {
+        }
+
+        template <class _Enum>
+            requires is_error_condition_enum_v<_Enum>
+        error_condition(
+            _Enum _Code) noexcept
+        {
+            *this = make_error_condition(_Code);
+        }
+
+        void
+        assign(
+            int _Code,
+            const error_category &_Cat) noexcept
+        {
+            _Value = _Code;
+            _Category = &_Cat;
+        }
+
+        template <class _Enum>
+            requires is_error_condition_enum_v<_Enum>
+        error_condition &
+        operator=(
+            _Enum _Code) noexcept
+        {
+            *this = make_error_condition(_Code);
+            return *this;
+        }
+
+        void
+        clear() noexcept
+        {
+            _Value = 0;
+            _Category = &generic_category();
+        }
+
+        _RTCPP_NODISCARD int value() const noexcept { return _Value; }
+        _RTCPP_NODISCARD const error_category &category() const noexcept { return *_Category; }
+        _RTCPP_NODISCARD string message() const { return _Category->message(_Value); }
+        explicit operator bool() const noexcept { return _Value != 0; }
+
+    private:
+        int _Value;
+        const error_category *_Category;
+    };
+
+    _RTCPP_NODISCARD inline error_code
+    make_error_code(
+        errc _Code) noexcept
+    {
+        return error_code(static_cast<int>(_Code), generic_category());
+    }
+
+    _RTCPP_NODISCARD inline error_condition
+    make_error_condition(
+        errc _Code) noexcept
+    {
+        return error_condition(static_cast<int>(_Code), generic_category());
+    }
+
+    inline error_condition
+    error_code::default_error_condition() const noexcept
+    {
+        return _Category->default_error_condition(_Value);
+    }
+
+    inline error_condition
+    error_category::default_error_condition(
+        int _Value) const noexcept
+    {
+        return error_condition(_Value, *this);
+    }
+
+    inline bool
+    error_category::equivalent(
+        int _Code,
+        const error_condition &_Condition) const noexcept
+    {
+        return default_error_condition(_Code).category() == _Condition.category() &&
+               default_error_condition(_Code).value() == _Condition.value();
+    }
+
+    inline bool
+    error_category::equivalent(
+        const error_code &_Code,
+        int _Condition) const noexcept
+    {
+        return *this == _Code.category() && _Code.value() == _Condition;
+    }
+
+    _RTCPP_NODISCARD inline bool
+    operator==(
+        const error_code &_Left,
+        const error_code &_Right) noexcept
+    {
+        return _Left.category() == _Right.category() && _Left.value() == _Right.value();
+    }
+
+    _RTCPP_NODISCARD inline bool
+    operator==(
+        const error_code &_Left,
+        const error_condition &_Right) noexcept
+    {
+        return _Left.category().equivalent(_Left.value(), _Right) || _Right.category().equivalent(_Left, _Right.value());
+    }
+
+    _RTCPP_NODISCARD inline bool
+    operator==(
+        const error_condition &_Left,
+        const error_condition &_Right) noexcept
+    {
+        return _Left.category() == _Right.category() && _Left.value() == _Right.value();
+    }
+
+    _RTCPP_NODISCARD inline strong_ordering
+    operator<=>(
+        const error_code &_Left,
+        const error_code &_Right) noexcept
+    {
+        if (auto _Order = _Left.category() <=> _Right.category(); _Order != 0)
+            return _Order;
+        return _Left.value() <=> _Right.value();
+    }
+
+    _RTCPP_NODISCARD inline strong_ordering
+    operator<=>(
+        const error_condition &_Left,
+        const error_condition &_Right) noexcept
+    {
+        if (auto _Order = _Left.category() <=> _Right.category(); _Order != 0)
+            return _Order;
+        return _Left.value() <=> _Right.value();
+    }
+
+    template <class _Elem, class _Traits>
+    basic_ostream<_Elem, _Traits> &
+    operator<<(
+        basic_ostream<_Elem, _Traits> &_Stream,
+        const error_code &_Code)
+    {
+        return _Stream << _Code.category().name() << ':' << _Code.value();
+    }
+
+    template <>
+    struct hash<error_code>
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            const error_code &_Code) const noexcept
+        {
+            return _Rt_hash_representation(_Code.category()._Rt_identity() ^ static_cast<unsigned long long>(_Code.value()));
+        }
+    };
+
+    template <>
+    struct hash<error_condition>
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            const error_condition &_Condition) const noexcept
+        {
+            return _Rt_hash_representation(_Condition.category()._Rt_identity() ^ static_cast<unsigned long long>(_Condition.value()));
+        }
+    };
+
+    class system_error : public runtime_error
+    {
+    public:
+        system_error(
+            error_code _Code,
+            const string &_Message) : runtime_error(_Rt_compose(_Code, _Message.c_str())), _Code_value(_Code)
+        {
+        }
+
+        system_error(
+            error_code _Code,
+            const char *_Message) : runtime_error(_Rt_compose(_Code, _Message)), _Code_value(_Code)
+        {
+        }
+
+        system_error(
+            error_code _Code) : runtime_error(_Rt_compose(_Code, nullptr)), _Code_value(_Code)
+        {
+        }
+
+        system_error(
+            int _Value,
+            const error_category &_Cat,
+            const string &_Message) : system_error(error_code(_Value, _Cat), _Message)
+        {
+        }
+
+        system_error(
+            int _Value,
+            const error_category &_Cat,
+            const char *_Message) : system_error(error_code(_Value, _Cat), _Message)
+        {
+        }
+
+        system_error(
+            int _Value,
+            const error_category &_Cat) : system_error(error_code(_Value, _Cat))
+        {
+        }
+
+        _RTCPP_NODISCARD const error_code &code() const noexcept { return _Code_value; }
+
+    private:
+        static string
+        _Rt_compose(
+            const error_code &_Code,
+            const char *_Message)
+        {
+            string _Text;
+
+            if (_Message && *_Message)
+            {
+                _Text = _Message;
+                _Text += ": ";
+            }
+            _Text += _Code.message();
+            return _Text;
+        }
+
+        error_code _Code_value;
+    };
+}

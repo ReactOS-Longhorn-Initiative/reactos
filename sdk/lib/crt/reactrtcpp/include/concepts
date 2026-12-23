@@ -1,0 +1,208 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <concepts>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <type_traits>
+#include <compare>
+#include <new>
+
+namespace std
+{
+    template <class _Ty1, class _Ty2>
+    concept _Rt_same_impl = is_same_v<_Ty1, _Ty2>;
+
+    template <class _Ty1, class _Ty2>
+    concept same_as = _Rt_same_impl<_Ty1, _Ty2> && _Rt_same_impl<_Ty2, _Ty1>;
+
+    template <class _Derived, class _Base>
+    concept derived_from = is_base_of_v<_Base, _Derived> && is_convertible_v<const volatile _Derived *, const volatile _Base *>;
+
+    template <class _From, class _To>
+    concept convertible_to = is_convertible_v<_From, _To> && requires { static_cast<_To>(declval<_From>()); };
+
+    template <class _Ty1, class _Ty2>
+    concept common_reference_with =
+        same_as<common_reference_t<_Ty1, _Ty2>, common_reference_t<_Ty2, _Ty1>> &&
+        convertible_to<_Ty1, common_reference_t<_Ty1, _Ty2>> && convertible_to<_Ty2, common_reference_t<_Ty1, _Ty2>>;
+
+    template <class _Ty1, class _Ty2>
+    concept common_with =
+        same_as<common_type_t<_Ty1, _Ty2>, common_type_t<_Ty2, _Ty1>> &&
+        requires {
+            static_cast<common_type_t<_Ty1, _Ty2>>(declval<_Ty1>());
+            static_cast<common_type_t<_Ty1, _Ty2>>(declval<_Ty2>());
+        } &&
+        common_reference_with<add_lvalue_reference_t<const _Ty1>, add_lvalue_reference_t<const _Ty2>> &&
+        common_reference_with<add_lvalue_reference_t<common_type_t<_Ty1, _Ty2>>,
+                              common_reference_t<add_lvalue_reference_t<const _Ty1>, add_lvalue_reference_t<const _Ty2>>>;
+
+    template <class _Ty>
+    concept integral = is_integral_v<_Ty>;
+
+    template <class _Ty>
+    concept signed_integral = integral<_Ty> && is_signed_v<_Ty>;
+
+    template <class _Ty>
+    concept unsigned_integral = integral<_Ty> && !signed_integral<_Ty>;
+
+    template <class _Ty>
+    concept floating_point = is_floating_point_v<_Ty>;
+
+    template <class _Left, class _Right>
+    concept assignable_from =
+        is_lvalue_reference_v<_Left> &&
+        common_reference_with<const remove_reference_t<_Left> &, const remove_reference_t<_Right> &> &&
+        requires(_Left _Target, _Right &&_Source) {
+            { _Target = static_cast<_Right &&>(_Source) } -> same_as<_Left>;
+        };
+
+    template <class _Ty>
+    concept destructible = is_nothrow_destructible_v<_Ty>;
+
+    template <class _Ty, class... _Args>
+    concept constructible_from = destructible<_Ty> && is_constructible_v<_Ty, _Args...>;
+
+    template <class _Ty>
+    concept default_initializable = constructible_from<_Ty> && requires {
+        _Ty{};
+        ::new (static_cast<void *>(nullptr)) _Ty;
+    };
+
+    template <class _Ty>
+    concept move_constructible = constructible_from<_Ty, _Ty> && convertible_to<_Ty, _Ty>;
+
+    template <class _Ty>
+    concept copy_constructible =
+        move_constructible<_Ty> && constructible_from<_Ty, _Ty &> && convertible_to<_Ty &, _Ty> &&
+        constructible_from<_Ty, const _Ty &> && convertible_to<const _Ty &, _Ty> && constructible_from<_Ty, const _Ty> &&
+        convertible_to<const _Ty, _Ty>;
+
+    /* ranges::swap */
+    namespace ranges
+    {
+        namespace _Rt_swap_cpo
+        {
+            template <class _Ty>
+            void swap(_Ty &, _Ty &) = delete;
+
+            template <class _Ty1, class _Ty2>
+            concept _Adl_swappable =
+                (is_class_v<remove_cvref_t<_Ty1>> || is_enum_v<remove_cvref_t<_Ty1>> || is_class_v<remove_cvref_t<_Ty2>> ||
+                 is_enum_v<remove_cvref_t<_Ty2>>) &&
+                requires(_Ty1 &&_Left, _Ty2 &&_Right) { swap(static_cast<_Ty1 &&>(_Left), static_cast<_Ty2 &&>(_Right)); };
+
+            template <class _Ty>
+            concept _Exchangeable = move_constructible<_Ty> && assignable_from<_Ty &, _Ty>;
+
+            struct _Fn
+            {
+                template <class _Ty1, class _Ty2>
+                    requires _Adl_swappable<_Ty1, _Ty2>
+                constexpr void
+                operator()(
+                    _Ty1 &&_Left,
+                    _Ty2 &&_Right) const noexcept(noexcept(swap(static_cast<_Ty1 &&>(_Left), static_cast<_Ty2 &&>(_Right))))
+                {
+                    swap(static_cast<_Ty1 &&>(_Left), static_cast<_Ty2 &&>(_Right));
+                }
+
+                template <class _Ty1, class _Ty2, size_t _Size>
+                    requires(!_Adl_swappable<_Ty1 (&)[_Size], _Ty2 (&)[_Size]> &&
+                             requires(_Ty1 &_First, _Ty2 &_Second) { _Fn{}(_First, _Second); })
+                constexpr void
+                operator()(
+                    _Ty1 (&_Left)[_Size],
+                    _Ty2 (&_Right)[_Size]) const noexcept(noexcept(_Fn{}(*_Left, *_Right)))
+                {
+                    for (size_t _Index = 0; _Index < _Size; ++_Index)
+                        (*this)(_Left[_Index], _Right[_Index]);
+                }
+
+                template <class _Ty>
+                    requires(!_Adl_swappable<_Ty &, _Ty &> && _Exchangeable<_Ty>)
+                constexpr void
+                operator()(
+                    _Ty &_Left,
+                    _Ty &_Right) const noexcept(is_nothrow_move_constructible_v<_Ty> && is_nothrow_move_assignable_v<_Ty>)
+                {
+                    _Ty _Temp(static_cast<_Ty &&>(_Left));
+                    _Left = static_cast<_Ty &&>(_Right);
+                    _Right = static_cast<_Ty &&>(_Temp);
+                }
+            };
+        }
+
+        inline namespace _Rt_cpo
+        {
+            inline constexpr _Rt_swap_cpo::_Fn swap;
+        }
+    }
+
+    template <class _Ty>
+    concept swappable = requires(_Ty &_Left, _Ty &_Right) { ranges::swap(_Left, _Right); };
+
+    template <class _Ty1, class _Ty2>
+    concept swappable_with = common_reference_with<_Ty1, _Ty2> && requires(_Ty1 &&_Left, _Ty2 &&_Right) {
+        ranges::swap(static_cast<_Ty1 &&>(_Left), static_cast<_Ty1 &&>(_Left));
+        ranges::swap(static_cast<_Ty2 &&>(_Right), static_cast<_Ty2 &&>(_Right));
+        ranges::swap(static_cast<_Ty1 &&>(_Left), static_cast<_Ty2 &&>(_Right));
+        ranges::swap(static_cast<_Ty2 &&>(_Right), static_cast<_Ty1 &&>(_Left));
+    };
+
+    template <class _Ty>
+    concept equality_comparable = _Rt_weakly_equality_comparable_with<_Ty, _Ty>;
+
+    template <class _Ty1, class _Ty2>
+    concept equality_comparable_with =
+        equality_comparable<_Ty1> && equality_comparable<_Ty2> &&
+        common_reference_with<const remove_reference_t<_Ty1> &, const remove_reference_t<_Ty2> &> &&
+        equality_comparable<common_reference_t<const remove_reference_t<_Ty1> &, const remove_reference_t<_Ty2> &>> &&
+        _Rt_weakly_equality_comparable_with<_Ty1, _Ty2>;
+
+    template <class _Ty>
+    concept totally_ordered = equality_comparable<_Ty> && _Rt_partially_ordered_with<_Ty, _Ty>;
+
+    template <class _Ty1, class _Ty2>
+    concept totally_ordered_with =
+        totally_ordered<_Ty1> && totally_ordered<_Ty2> && equality_comparable_with<_Ty1, _Ty2> &&
+        totally_ordered<common_reference_t<const remove_reference_t<_Ty1> &, const remove_reference_t<_Ty2> &>> &&
+        _Rt_partially_ordered_with<_Ty1, _Ty2>;
+
+    template <class _Ty>
+    concept movable = is_object_v<_Ty> && move_constructible<_Ty> && assignable_from<_Ty &, _Ty> && swappable<_Ty>;
+
+    template <class _Ty>
+    concept copyable = copy_constructible<_Ty> && movable<_Ty> && assignable_from<_Ty &, _Ty &> &&
+                       assignable_from<_Ty &, const _Ty &> && assignable_from<_Ty &, const _Ty>;
+
+    template <class _Ty>
+    concept semiregular = copyable<_Ty> && default_initializable<_Ty>;
+
+    template <class _Ty>
+    concept regular = semiregular<_Ty> && equality_comparable<_Ty>;
+
+    template <class _Callable, class... _Args>
+    concept invocable = is_invocable_v<_Callable, _Args...>;
+
+    template <class _Callable, class... _Args>
+    concept regular_invocable = invocable<_Callable, _Args...>;
+
+    template <class _Callable, class... _Args>
+    concept predicate = regular_invocable<_Callable, _Args...> && _Rt_boolean_testable<invoke_result_t<_Callable, _Args...>>;
+
+    template <class _Callable, class _Ty1, class _Ty2>
+    concept relation = predicate<_Callable, _Ty1, _Ty1> && predicate<_Callable, _Ty2, _Ty2> &&
+                       predicate<_Callable, _Ty1, _Ty2> && predicate<_Callable, _Ty2, _Ty1>;
+
+    template <class _Callable, class _Ty1, class _Ty2>
+    concept equivalence_relation = relation<_Callable, _Ty1, _Ty2>;
+
+    template <class _Callable, class _Ty1, class _Ty2>
+    concept strict_weak_order = relation<_Callable, _Ty1, _Ty2>;
+}

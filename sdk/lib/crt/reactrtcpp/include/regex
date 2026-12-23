@@ -1,0 +1,1637 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <regex>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/locale_core.h>
+#include <rtcpp/regex_engine.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <memory>
+#include <memory_resource>
+#include <ostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace std
+{
+    /* Character class names a pattern can use, with the extra bit regex needs for \w */
+    struct _Rt_regex_class_name
+    {
+        const char *_Name;
+        unsigned int _Mask;
+    };
+
+    inline constexpr unsigned int _Rt_regex_underscore = 0x10000;
+
+    inline constexpr _Rt_regex_class_name _Rt_regex_class_names[] = {
+        { "alnum", ctype_base::alnum },
+        { "alpha", ctype_base::alpha },
+        { "blank", ctype_base::blank },
+        { "cntrl", ctype_base::cntrl },
+        { "d", ctype_base::digit },
+        { "digit", ctype_base::digit },
+        { "graph", ctype_base::graph },
+        { "lower", ctype_base::lower },
+        { "print", ctype_base::print },
+        { "punct", ctype_base::punct },
+        { "s", ctype_base::space },
+        { "space", ctype_base::space },
+        { "upper", ctype_base::upper },
+        { "w", ctype_base::alnum | _Rt_regex_underscore },
+        { "xdigit", ctype_base::xdigit },
+    };
+
+    struct _Rt_regex_collate_name
+    {
+        const char *_Name;
+        unsigned char _Code;
+    };
+
+    /* POSIX names of the portable character set; single letters and digits name themselves */
+    inline constexpr _Rt_regex_collate_name _Rt_regex_collate_names[] = {
+        { "NUL", 0 }, { "SOH", 1 }, { "STX", 2 }, { "ETX", 3 }, { "EOT", 4 }, { "ENQ", 5 }, { "ACK", 6 },
+        { "alert", 7 }, { "backspace", 8 }, { "tab", 9 }, { "newline", 10 }, { "vertical-tab", 11 },
+        { "form-feed", 12 }, { "carriage-return", 13 }, { "SO", 14 }, { "SI", 15 }, { "DLE", 16 },
+        { "DC1", 17 }, { "DC2", 18 }, { "DC3", 19 }, { "DC4", 20 }, { "NAK", 21 }, { "SYN", 22 },
+        { "ETB", 23 }, { "CAN", 24 }, { "EM", 25 }, { "SUB", 26 }, { "ESC", 27 }, { "IS4", 28 },
+        { "IS3", 29 }, { "IS2", 30 }, { "IS1", 31 }, { "space", 32 }, { "exclamation-mark", 33 },
+        { "quotation-mark", 34 }, { "number-sign", 35 }, { "dollar-sign", 36 }, { "percent-sign", 37 },
+        { "ampersand", 38 }, { "apostrophe", 39 }, { "left-parenthesis", 40 }, { "right-parenthesis", 41 },
+        { "asterisk", 42 }, { "plus-sign", 43 }, { "comma", 44 }, { "hyphen", 45 }, { "hyphen-minus", 45 },
+        { "period", 46 }, { "full-stop", 46 }, { "slash", 47 }, { "solidus", 47 }, { "zero", 48 },
+        { "one", 49 }, { "two", 50 }, { "three", 51 }, { "four", 52 }, { "five", 53 }, { "six", 54 },
+        { "seven", 55 }, { "eight", 56 }, { "nine", 57 }, { "colon", 58 }, { "semicolon", 59 },
+        { "less-than-sign", 60 }, { "equals-sign", 61 }, { "greater-than-sign", 62 }, { "question-mark", 63 },
+        { "commercial-at", 64 }, { "left-square-bracket", 91 }, { "backslash", 92 }, { "reverse-solidus", 92 },
+        { "right-square-bracket", 93 }, { "circumflex", 94 }, { "circumflex-accent", 94 }, { "underscore", 95 },
+        { "low-line", 95 }, { "grave-accent", 96 }, { "left-brace", 123 }, { "left-curly-bracket", 123 },
+        { "vertical-line", 124 }, { "right-brace", 125 }, { "right-curly-bracket", 125 }, { "tilde", 126 },
+        { "DEL", 127 },
+    };
+
+    template <class _Elem>
+    class regex_traits
+    {
+    public:
+        using char_type = _Elem;
+        using string_type = basic_string<_Elem>;
+        using locale_type = locale;
+        using char_class_type = unsigned int;
+
+        regex_traits() : _Loc()
+        {
+            _Rt_cache();
+        }
+
+        _RTCPP_NODISCARD static size_t
+        length(
+            const char_type *_Text)
+        {
+            return char_traits<_Elem>::length(_Text);
+        }
+
+        _RTCPP_NODISCARD char_type
+        translate(
+            char_type _Char) const
+        {
+            return _Char;
+        }
+
+        _RTCPP_NODISCARD char_type
+        translate_nocase(
+            char_type _Char) const
+        {
+            return _Ctype->tolower(_Char);
+        }
+
+        template <class _FwdIt>
+        _RTCPP_NODISCARD string_type
+        transform(
+            _FwdIt _First,
+            _FwdIt _Last) const
+        {
+            const string_type _Text(_First, _Last);
+            return _Collate->transform(_Text.data(), _Text.data() + _Text.size());
+        }
+
+        /* Approximate: folds case before the collation key, which is as close as the facets get to primary keys */
+        template <class _FwdIt>
+        _RTCPP_NODISCARD string_type
+        transform_primary(
+            _FwdIt _First,
+            _FwdIt _Last) const
+        {
+            string_type _Text(_First, _Last);
+
+            _Ctype->tolower(_Text.data(), _Text.data() + _Text.size());
+            return _Collate->transform(_Text.data(), _Text.data() + _Text.size());
+        }
+
+        template <class _FwdIt>
+        _RTCPP_NODISCARD string_type
+        lookup_collatename(
+            _FwdIt _First,
+            _FwdIt _Last) const
+        {
+            const string_type _Name(_First, _Last);
+
+            if (_Name.size() == 1)
+                return _Name;
+
+            char _Narrow[32];
+            if (!_Rt_narrow_name(_Name, _Narrow, false))
+                return string_type();
+
+            for (const _Rt_regex_collate_name &_Entry : _Rt_regex_collate_names)
+            {
+                if (::strcmp(_Entry._Name, _Narrow) == 0)
+                    return string_type(1, _Ctype->widen(static_cast<char>(_Entry._Code)));
+            }
+            return string_type();
+        }
+
+        template <class _FwdIt>
+        _RTCPP_NODISCARD char_class_type
+        lookup_classname(
+            _FwdIt _First,
+            _FwdIt _Last,
+            bool _Icase = false) const
+        {
+            const string_type _Name(_First, _Last);
+            char _Narrow[32];
+
+            if (!_Rt_narrow_name(_Name, _Narrow, true))
+                return 0;
+
+            for (const _Rt_regex_class_name &_Entry : _Rt_regex_class_names)
+            {
+                if (::strcmp(_Entry._Name, _Narrow) == 0)
+                {
+                    if (_Icase && (_Entry._Mask == ctype_base::lower || _Entry._Mask == ctype_base::upper))
+                        return ctype_base::lower | ctype_base::upper;
+                    return _Entry._Mask;
+                }
+            }
+            return 0;
+        }
+
+        _RTCPP_NODISCARD bool
+        isctype(
+            char_type _Char,
+            char_class_type _Class) const
+        {
+            const ctype_base::mask _Mask = static_cast<ctype_base::mask>(_Class & 0xFFFF);
+
+            if (_Mask && _Ctype->is(_Mask, _Char))
+                return true;
+            return (_Class & _Rt_regex_underscore) && _Char == _Ctype->widen('_');
+        }
+
+        _RTCPP_NODISCARD int
+        value(
+            char_type _Char,
+            int _Radix) const
+        {
+            const char _Narrow = _Ctype->narrow(_Char, 0);
+            int _Digit;
+
+            if (_Narrow >= '0' && _Narrow <= '9')
+                _Digit = _Narrow - '0';
+            else if (_Narrow >= 'a' && _Narrow <= 'f')
+                _Digit = _Narrow - 'a' + 10;
+            else if (_Narrow >= 'A' && _Narrow <= 'F')
+                _Digit = _Narrow - 'A' + 10;
+            else
+                return -1;
+            return _Digit < _Radix ? _Digit : -1;
+        }
+
+        locale_type
+        imbue(
+            locale_type _New)
+        {
+            locale_type _Old = _Loc;
+
+            _Loc = _New;
+            _Rt_cache();
+            return _Old;
+        }
+
+        _RTCPP_NODISCARD locale_type getloc() const { return _Loc; }
+
+    private:
+        void
+        _Rt_cache()
+        {
+            _Ctype = &use_facet<ctype<_Elem>>(_Loc);
+            _Collate = &use_facet<collate<_Elem>>(_Loc);
+        }
+
+        /* Narrows a name for table lookup; class names fold to lower case */
+        bool
+        _Rt_narrow_name(
+            const string_type &_Name,
+            char (&_Out)[32],
+            bool _Fold) const
+        {
+            if (_Name.empty() || _Name.size() >= sizeof(_Out))
+                return false;
+
+            for (size_t _Index = 0; _Index < _Name.size(); ++_Index)
+            {
+                char _Char = _Ctype->narrow(_Name[_Index], 0);
+                if (_Char == 0)
+                    return false;
+                if (_Fold && _Char >= 'A' && _Char <= 'Z')
+                    _Char = static_cast<char>(_Char - 'A' + 'a');
+                _Out[_Index] = _Char;
+            }
+            _Out[_Name.size()] = 0;
+            return true;
+        }
+
+        locale _Loc;
+        const ctype<_Elem> *_Ctype;
+        const collate<_Elem> *_Collate;
+    };
+
+    template <class _Elem, class _Traits = regex_traits<_Elem>>
+    class basic_regex
+    {
+    public:
+        using value_type = _Elem;
+        using traits_type = _Traits;
+        using string_type = typename _Traits::string_type;
+        using flag_type = regex_constants::syntax_option_type;
+        using locale_type = typename _Traits::locale_type;
+
+        static constexpr flag_type icase = regex_constants::icase;
+        static constexpr flag_type nosubs = regex_constants::nosubs;
+        static constexpr flag_type optimize = regex_constants::optimize;
+        static constexpr flag_type collate = regex_constants::collate;
+        static constexpr flag_type ECMAScript = regex_constants::ECMAScript;
+        static constexpr flag_type basic = regex_constants::basic;
+        static constexpr flag_type extended = regex_constants::extended;
+        static constexpr flag_type awk = regex_constants::awk;
+        static constexpr flag_type grep = regex_constants::grep;
+        static constexpr flag_type egrep = regex_constants::egrep;
+        static constexpr flag_type multiline = regex_constants::multiline;
+
+        basic_regex() : _Flags(regex_constants::ECMAScript)
+        {
+        }
+
+        explicit basic_regex(
+            const _Elem *_Pattern,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            assign(_Pattern, _New_flags);
+        }
+
+        basic_regex(
+            const _Elem *_Pattern,
+            size_t _Count,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            assign(_Pattern, _Count, _New_flags);
+        }
+
+        basic_regex(const basic_regex &) = default;
+
+        basic_regex(
+            basic_regex &&_Other) noexcept : _Prog(std::move(_Other._Prog)), _Flags(_Other._Flags), _Tr(_Other._Tr)
+        {
+        }
+
+        template <class _ST, class _SA>
+        explicit basic_regex(
+            const basic_string<_Elem, _ST, _SA> &_Pattern,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            assign(_Pattern, _New_flags);
+        }
+
+        template <class _FwdIt>
+        basic_regex(
+            _FwdIt _First,
+            _FwdIt _Last,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            assign(_First, _Last, _New_flags);
+        }
+
+        basic_regex(
+            initializer_list<_Elem> _List,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            assign(_List.begin(), _List.end(), _New_flags);
+        }
+
+        ~basic_regex() = default;
+
+        basic_regex &operator=(const basic_regex &) = default;
+
+        basic_regex &
+        operator=(
+            basic_regex &&_Other) noexcept
+        {
+            return assign(std::move(_Other));
+        }
+
+        basic_regex &
+        operator=(
+            const _Elem *_Pattern)
+        {
+            return assign(_Pattern);
+        }
+
+        basic_regex &
+        operator=(
+            initializer_list<_Elem> _List)
+        {
+            return assign(_List);
+        }
+
+        template <class _ST, class _SA>
+        basic_regex &
+        operator=(
+            const basic_string<_Elem, _ST, _SA> &_Pattern)
+        {
+            return assign(_Pattern);
+        }
+
+        basic_regex &
+        assign(
+            const basic_regex &_Other)
+        {
+            return *this = _Other;
+        }
+
+        basic_regex &
+        assign(
+            basic_regex &&_Other) noexcept
+        {
+            if (this != &_Other)
+            {
+                _Prog = std::move(_Other._Prog);
+                _Flags = _Other._Flags;
+                _Tr = _Other._Tr;
+            }
+            return *this;
+        }
+
+        basic_regex &
+        assign(
+            const _Elem *_Pattern,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            return assign(_Pattern, _Traits::length(_Pattern), _New_flags);
+        }
+
+        basic_regex &
+        assign(
+            const _Elem *_Pattern,
+            size_t _Count,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            _Prog = _Rt_rx_compile(_Pattern, _Pattern + _Count, _Tr, _New_flags);
+            _Flags = _New_flags;
+            return *this;
+        }
+
+        template <class _ST, class _SA>
+        basic_regex &
+        assign(
+            const basic_string<_Elem, _ST, _SA> &_Pattern,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            return assign(_Pattern.data(), _Pattern.size(), _New_flags);
+        }
+
+        template <class _InIt>
+        basic_regex &
+        assign(
+            _InIt _First,
+            _InIt _Last,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            const string_type _Pattern(_First, _Last);
+            return assign(_Pattern.data(), _Pattern.size(), _New_flags);
+        }
+
+        basic_regex &
+        assign(
+            initializer_list<_Elem> _List,
+            flag_type _New_flags = regex_constants::ECMAScript)
+        {
+            return assign(_List.begin(), static_cast<size_t>(_List.size()), _New_flags);
+        }
+
+        _RTCPP_NODISCARD unsigned int mark_count() const { return _Prog ? _Prog->_Marks : 0; }
+        _RTCPP_NODISCARD flag_type flags() const { return _Flags; }
+
+        /* A new locale invalidates the compiled pattern, as the standard requires */
+        locale_type
+        imbue(
+            locale_type _Loc)
+        {
+            _Prog.reset();
+            return _Tr.imbue(_Loc);
+        }
+
+        _RTCPP_NODISCARD locale_type getloc() const { return _Tr.getloc(); }
+
+        void
+        swap(
+            basic_regex &_Other)
+        {
+            std::swap(_Prog, _Other._Prog);
+            std::swap(_Flags, _Other._Flags);
+            std::swap(_Tr, _Other._Tr);
+        }
+
+        _RTCPP_NODISCARD const _Rt_rx_program<_Elem, _Traits> *_Rt_program() const noexcept { return _Prog.get(); }
+        _RTCPP_NODISCARD const _Traits &_Rt_traits() const noexcept { return _Tr; }
+
+    private:
+        shared_ptr<const _Rt_rx_program<_Elem, _Traits>> _Prog;
+        flag_type _Flags = regex_constants::ECMAScript;
+        _Traits _Tr;
+    };
+
+    template <class _FwdIt>
+    basic_regex(_FwdIt, _FwdIt, regex_constants::syntax_option_type = regex_constants::ECMAScript)
+        -> basic_regex<typename iterator_traits<_FwdIt>::value_type>;
+
+    template <class _Elem, class _Traits>
+    void
+    swap(
+        basic_regex<_Elem, _Traits> &_Left,
+        basic_regex<_Elem, _Traits> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    using regex = basic_regex<char>;
+    using wregex = basic_regex<wchar_t>;
+
+    template <class _BidIt>
+    class sub_match : public pair<_BidIt, _BidIt>
+    {
+    public:
+        using value_type = typename iterator_traits<_BidIt>::value_type;
+        using difference_type = typename iterator_traits<_BidIt>::difference_type;
+        using iterator = _BidIt;
+        using string_type = basic_string<value_type>;
+
+        bool matched;
+
+        constexpr sub_match() : pair<_BidIt, _BidIt>(), matched(false)
+        {
+        }
+
+        _RTCPP_NODISCARD difference_type length() const { return matched ? std::distance(this->first, this->second) : difference_type(0); }
+        operator string_type() const { return str(); }
+        _RTCPP_NODISCARD string_type str() const { return matched ? string_type(this->first, this->second) : string_type(); }
+
+        _RTCPP_NODISCARD int
+        compare(
+            const sub_match &_Other) const
+        {
+            return str().compare(_Other.str());
+        }
+
+        _RTCPP_NODISCARD int
+        compare(
+            const string_type &_Other) const
+        {
+            return str().compare(_Other);
+        }
+
+        _RTCPP_NODISCARD int
+        compare(
+            const value_type *_Other) const
+        {
+            return str().compare(_Other);
+        }
+    };
+
+    using csub_match = sub_match<const char *>;
+    using wcsub_match = sub_match<const wchar_t *>;
+    using ssub_match = sub_match<string::const_iterator>;
+    using wssub_match = sub_match<wstring::const_iterator>;
+
+    template <class _BidIt>
+    using _Rt_sub_match_category = _Rt_traits_comparison_category<char_traits<typename iterator_traits<_BidIt>::value_type>>;
+
+    template <class _BidIt>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const sub_match<_BidIt> &_Left,
+        const sub_match<_BidIt> &_Right)
+    {
+        return _Left.compare(_Right) == 0;
+    }
+
+    template <class _BidIt>
+    _RTCPP_NODISCARD _Rt_sub_match_category<_BidIt>
+    operator<=>(
+        const sub_match<_BidIt> &_Left,
+        const sub_match<_BidIt> &_Right)
+    {
+        return static_cast<_Rt_sub_match_category<_BidIt>>(_Left.compare(_Right) <=> 0);
+    }
+
+    template <class _BidIt, class _ST, class _SA>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const sub_match<_BidIt> &_Left,
+        const basic_string<typename iterator_traits<_BidIt>::value_type, _ST, _SA> &_Right)
+    {
+        return _Left.compare(typename sub_match<_BidIt>::string_type(_Right.data(), _Right.size())) == 0;
+    }
+
+    template <class _BidIt, class _ST, class _SA>
+    _RTCPP_NODISCARD _Rt_sub_match_category<_BidIt>
+    operator<=>(
+        const sub_match<_BidIt> &_Left,
+        const basic_string<typename iterator_traits<_BidIt>::value_type, _ST, _SA> &_Right)
+    {
+        return static_cast<_Rt_sub_match_category<_BidIt>>(
+            _Left.compare(typename sub_match<_BidIt>::string_type(_Right.data(), _Right.size())) <=> 0);
+    }
+
+    template <class _BidIt>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const sub_match<_BidIt> &_Left,
+        const typename iterator_traits<_BidIt>::value_type *_Right)
+    {
+        return _Left.compare(_Right) == 0;
+    }
+
+    template <class _BidIt>
+    _RTCPP_NODISCARD _Rt_sub_match_category<_BidIt>
+    operator<=>(
+        const sub_match<_BidIt> &_Left,
+        const typename iterator_traits<_BidIt>::value_type *_Right)
+    {
+        return static_cast<_Rt_sub_match_category<_BidIt>>(_Left.compare(_Right) <=> 0);
+    }
+
+    template <class _BidIt>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const sub_match<_BidIt> &_Left,
+        const typename iterator_traits<_BidIt>::value_type &_Right)
+    {
+        return _Left.compare(typename sub_match<_BidIt>::string_type(1, _Right)) == 0;
+    }
+
+    template <class _BidIt>
+    _RTCPP_NODISCARD _Rt_sub_match_category<_BidIt>
+    operator<=>(
+        const sub_match<_BidIt> &_Left,
+        const typename iterator_traits<_BidIt>::value_type &_Right)
+    {
+        return static_cast<_Rt_sub_match_category<_BidIt>>(_Left.compare(typename sub_match<_BidIt>::string_type(1, _Right)) <=> 0);
+    }
+
+    template <class _Elem, class _ST, class _BidIt>
+    basic_ostream<_Elem, _ST> &
+    operator<<(
+        basic_ostream<_Elem, _ST> &_Stream,
+        const sub_match<_BidIt> &_Match)
+    {
+        return _Stream << _Match.str();
+    }
+
+    template <class _BidIt, class _Alloc = allocator<sub_match<_BidIt>>>
+    class match_results
+    {
+        using _Storage = vector<sub_match<_BidIt>, _Alloc>;
+
+    public:
+        using value_type = sub_match<_BidIt>;
+        using const_reference = const value_type &;
+        using reference = value_type &;
+        using const_iterator = typename _Storage::const_iterator;
+        using iterator = const_iterator;
+        using difference_type = typename iterator_traits<_BidIt>::difference_type;
+        using size_type = typename allocator_traits<_Alloc>::size_type;
+        using allocator_type = _Alloc;
+        using char_type = typename iterator_traits<_BidIt>::value_type;
+        using string_type = basic_string<char_type>;
+
+        match_results() : match_results(_Alloc())
+        {
+        }
+
+        explicit match_results(
+            const _Alloc &_Allocator) : _Subs(_Allocator)
+        {
+        }
+
+        match_results(const match_results &) = default;
+        match_results(match_results &&) noexcept = default;
+        match_results &operator=(const match_results &) = default;
+        match_results &operator=(match_results &&) = default;
+        ~match_results() = default;
+
+        _RTCPP_NODISCARD bool ready() const { return _Ready; }
+        _RTCPP_NODISCARD size_type size() const { return _Subs.size(); }
+        _RTCPP_NODISCARD size_type max_size() const { return _Subs.max_size(); }
+        _RTCPP_NODISCARD bool empty() const { return _Subs.empty(); }
+
+        _RTCPP_NODISCARD difference_type
+        length(
+            size_type _Index = 0) const
+        {
+            return (*this)[_Index].length();
+        }
+
+        _RTCPP_NODISCARD difference_type
+        position(
+            size_type _Index = 0) const
+        {
+            return std::distance(_Base, (*this)[_Index].first);
+        }
+
+        _RTCPP_NODISCARD string_type
+        str(
+            size_type _Index = 0) const
+        {
+            return (*this)[_Index].str();
+        }
+
+        _RTCPP_NODISCARD const_reference
+        operator[](
+            size_type _Index) const
+        {
+            return _Index < _Subs.size() ? _Subs[_Index] : _Unmatched;
+        }
+
+        _RTCPP_NODISCARD const_reference prefix() const { return _Prefix; }
+        _RTCPP_NODISCARD const_reference suffix() const { return _Suffix; }
+        _RTCPP_NODISCARD const_iterator begin() const { return _Subs.begin(); }
+        _RTCPP_NODISCARD const_iterator end() const { return _Subs.end(); }
+        _RTCPP_NODISCARD const_iterator cbegin() const { return _Subs.begin(); }
+        _RTCPP_NODISCARD const_iterator cend() const { return _Subs.end(); }
+
+        template <class _OutIt>
+        _OutIt
+        format(
+            _OutIt _Out,
+            const char_type *_Fmt_first,
+            const char_type *_Fmt_last,
+            regex_constants::match_flag_type _Flags = regex_constants::format_default) const
+        {
+            if (_Flags & regex_constants::format_sed)
+                return _Rt_format_sed(_Out, _Fmt_first, _Fmt_last);
+            return _Rt_format_ecma(_Out, _Fmt_first, _Fmt_last);
+        }
+
+        template <class _OutIt, class _ST, class _SA>
+        _OutIt
+        format(
+            _OutIt _Out,
+            const basic_string<char_type, _ST, _SA> &_Fmt,
+            regex_constants::match_flag_type _Flags = regex_constants::format_default) const
+        {
+            return format(_Out, _Fmt.data(), _Fmt.data() + _Fmt.size(), _Flags);
+        }
+
+        template <class _ST, class _SA>
+        _RTCPP_NODISCARD basic_string<char_type, _ST, _SA>
+        format(
+            const basic_string<char_type, _ST, _SA> &_Fmt,
+            regex_constants::match_flag_type _Flags = regex_constants::format_default) const
+        {
+            basic_string<char_type, _ST, _SA> _Result;
+            format(back_inserter(_Result), _Fmt, _Flags);
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD string_type
+        format(
+            const char_type *_Fmt,
+            regex_constants::match_flag_type _Flags = regex_constants::format_default) const
+        {
+            string_type _Result;
+            format(back_inserter(_Result), _Fmt, _Fmt + char_traits<char_type>::length(_Fmt), _Flags);
+            return _Result;
+        }
+
+        _RTCPP_NODISCARD allocator_type get_allocator() const { return _Subs.get_allocator(); }
+
+        void
+        swap(
+            match_results &_Other)
+        {
+            _Subs.swap(_Other._Subs);
+            std::swap(_Prefix, _Other._Prefix);
+            std::swap(_Suffix, _Other._Suffix);
+            std::swap(_Unmatched, _Other._Unmatched);
+            std::swap(_Base, _Other._Base);
+            std::swap(_Ready, _Other._Ready);
+        }
+
+        /* Library internals used by the algorithms and iterators */
+        template <class _Caps>
+        void
+        _Rt_set(
+            const _Caps &_Found,
+            size_t _Count,
+            _BidIt _First,
+            _BidIt _Last)
+        {
+            _Subs.resize(_Count);
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                value_type &_Sub = _Subs[_Index];
+                if (_Found[_Index * 2]._Set && _Found[_Index * 2 + 1]._Set)
+                {
+                    _Sub.first = _Found[_Index * 2]._Pos;
+                    _Sub.second = _Found[_Index * 2 + 1]._Pos;
+                    _Sub.matched = true;
+                }
+                else
+                {
+                    _Sub.first = _Last;
+                    _Sub.second = _Last;
+                    _Sub.matched = false;
+                }
+            }
+
+            _Prefix.first = _First;
+            _Prefix.second = _Subs[0].first;
+            _Prefix.matched = _Prefix.first != _Prefix.second;
+            _Suffix.first = _Subs[0].second;
+            _Suffix.second = _Last;
+            _Suffix.matched = _Suffix.first != _Suffix.second;
+            _Unmatched.first = _Last;
+            _Unmatched.second = _Last;
+            _Unmatched.matched = false;
+            _Base = _First;
+            _Ready = true;
+        }
+
+        void
+        _Rt_set_failed(
+            _BidIt _Last)
+        {
+            _Subs.clear();
+            _Prefix = value_type();
+            _Suffix = value_type();
+            _Unmatched = value_type();
+            _Unmatched.first = _Last;
+            _Unmatched.second = _Last;
+            _Ready = true;
+        }
+
+        /* regex_iterator reports prefixes from the previous match and positions from the sequence start */
+        void
+        _Rt_rebase(
+            _BidIt _Prefix_first,
+            _BidIt _Sequence_first)
+        {
+            _Prefix.first = _Prefix_first;
+            _Prefix.matched = _Prefix.first != _Prefix.second;
+            _Base = _Sequence_first;
+        }
+
+    private:
+        template <class _OutIt>
+        static _OutIt
+        _Rt_copy_sub(
+            _OutIt _Out,
+            const value_type &_Sub)
+        {
+            if (_Sub.matched)
+            {
+                for (_BidIt _Scan = _Sub.first; _Scan != _Sub.second; ++_Scan)
+                {
+                    *_Out = *_Scan;
+                    ++_Out;
+                }
+            }
+            return _Out;
+        }
+
+        static int
+        _Rt_digit(
+            char_type _Char) noexcept
+        {
+            const unsigned long _Code = _Rt_rx_code(_Char);
+            return _Code >= '0' && _Code <= '9' ? static_cast<int>(_Code - '0') : -1;
+        }
+
+        /* $$ $& $` $' $n $nn */
+        template <class _OutIt>
+        _OutIt
+        _Rt_format_ecma(
+            _OutIt _Out,
+            const char_type *_Fmt,
+            const char_type *_Fmt_last) const
+        {
+            for (; _Fmt != _Fmt_last; ++_Fmt)
+            {
+                if (*_Fmt != static_cast<char_type>('$') || _Fmt + 1 == _Fmt_last)
+                {
+                    *_Out = *_Fmt;
+                    ++_Out;
+                    continue;
+                }
+
+                const char_type _Next = _Fmt[1];
+                const int _Digit = _Rt_digit(_Next);
+                if (_Next == static_cast<char_type>('$'))
+                {
+                    *_Out = _Next;
+                    ++_Out;
+                    ++_Fmt;
+                }
+                else if (_Next == static_cast<char_type>('&'))
+                {
+                    _Out = _Rt_copy_sub(_Out, (*this)[0]);
+                    ++_Fmt;
+                }
+                else if (_Next == static_cast<char_type>('`'))
+                {
+                    _Out = _Rt_copy_sub(_Out, _Prefix);
+                    ++_Fmt;
+                }
+                else if (_Next == static_cast<char_type>('\''))
+                {
+                    _Out = _Rt_copy_sub(_Out, _Suffix);
+                    ++_Fmt;
+                }
+                else if (_Digit >= 0)
+                {
+                    size_t _Index = static_cast<size_t>(_Digit);
+                    ++_Fmt;
+                    if (_Fmt + 1 != _Fmt_last && _Rt_digit(_Fmt[1]) >= 0)
+                    {
+                        const size_t _Two = _Index * 10 + static_cast<size_t>(_Rt_digit(_Fmt[1]));
+                        if (_Two < size())
+                        {
+                            _Index = _Two;
+                            ++_Fmt;
+                        }
+                    }
+                    _Out = _Rt_copy_sub(_Out, (*this)[_Index]);
+                }
+                else
+                {
+                    *_Out = *_Fmt;
+                    ++_Out;
+                }
+            }
+            return _Out;
+        }
+
+        /* & and \n, with a backslash quoting anything else */
+        template <class _OutIt>
+        _OutIt
+        _Rt_format_sed(
+            _OutIt _Out,
+            const char_type *_Fmt,
+            const char_type *_Fmt_last) const
+        {
+            for (; _Fmt != _Fmt_last; ++_Fmt)
+            {
+                if (*_Fmt == static_cast<char_type>('&'))
+                {
+                    _Out = _Rt_copy_sub(_Out, (*this)[0]);
+                }
+                else if (*_Fmt == static_cast<char_type>('\\') && _Fmt + 1 != _Fmt_last)
+                {
+                    ++_Fmt;
+                    const int _Digit = _Rt_digit(*_Fmt);
+                    if (_Digit >= 0)
+                    {
+                        _Out = _Rt_copy_sub(_Out, (*this)[static_cast<size_t>(_Digit)]);
+                    }
+                    else
+                    {
+                        *_Out = *_Fmt;
+                        ++_Out;
+                    }
+                }
+                else
+                {
+                    *_Out = *_Fmt;
+                    ++_Out;
+                }
+            }
+            return _Out;
+        }
+
+        _Storage _Subs;
+        value_type _Prefix;
+        value_type _Suffix;
+        value_type _Unmatched;
+        _BidIt _Base{};
+        bool _Ready = false;
+    };
+
+    template <class _BidIt, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const match_results<_BidIt, _Alloc> &_Left,
+        const match_results<_BidIt, _Alloc> &_Right)
+    {
+        if (!_Left.ready() && !_Right.ready())
+            return true;
+        if (_Left.ready() != _Right.ready())
+            return false;
+        if (_Left.empty() || _Right.empty())
+            return _Left.empty() && _Right.empty();
+        if (_Left.size() != _Right.size() || !(_Left.prefix() == _Right.prefix()) || !(_Left.suffix() == _Right.suffix()))
+            return false;
+        for (size_t _Index = 0; _Index < _Left.size(); ++_Index)
+        {
+            if (!(_Left[_Index] == _Right[_Index]))
+                return false;
+        }
+        return true;
+    }
+
+    template <class _BidIt, class _Alloc>
+    void
+    swap(
+        match_results<_BidIt, _Alloc> &_Left,
+        match_results<_BidIt, _Alloc> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    using cmatch = match_results<const char *>;
+    using wcmatch = match_results<const wchar_t *>;
+    using smatch = match_results<string::const_iterator>;
+    using wsmatch = match_results<wstring::const_iterator>;
+
+    namespace pmr
+    {
+        template <class _BidIt>
+        using match_results = std::match_results<_BidIt, polymorphic_allocator<sub_match<_BidIt>>>;
+
+        using cmatch = match_results<const char *>;
+        using wcmatch = match_results<const wchar_t *>;
+        using smatch = match_results<pmr::string::const_iterator>;
+        using wsmatch = match_results<pmr::wstring::const_iterator>;
+    }
+
+    /* Runs the matcher; _Results may be null when the caller only wants the answer */
+    template <class _BidIt, class _Alloc, class _Elem, class _Traits>
+    bool
+    _Rt_regex_run(
+        _BidIt _First,
+        _BidIt _Last,
+        match_results<_BidIt, _Alloc> *_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags,
+        bool _Full)
+    {
+        const _Rt_rx_program<_Elem, _Traits> *const _Prog = _Re._Rt_program();
+
+        if (!_Prog)
+        {
+            if (_Results)
+                _Results->_Rt_set_failed(_Last);
+            return false;
+        }
+
+        const _Traits &_Tr = _Re._Rt_traits();
+        _Rt_rx_matcher<_BidIt, _Elem, _Traits> _Matcher(*_Prog, _Tr, _First, _Last, _Flags, _Full);
+        bool _Found = false;
+
+        if (_Full || (_Flags & regex_constants::match_continuous))
+        {
+            _Found = _Matcher._Rt_try_at(_First);
+        }
+        else
+        {
+            for (_BidIt _Start = _First;; ++_Start)
+            {
+                if (_Prog->_Has_first)
+                {
+                    while (_Start != _Last && _Tr.translate(*_Start) != _Prog->_First)
+                        ++_Start;
+                    if (_Start == _Last)
+                        break;
+                }
+                if (_Matcher._Rt_try_at(_Start))
+                {
+                    _Found = true;
+                    break;
+                }
+                if (_Start == _Last)
+                    break;
+            }
+        }
+
+        if (_Results)
+        {
+            if (_Found)
+                _Results->_Rt_set(_Matcher._Caps, static_cast<size_t>(_Prog->_Marks) + 1, _First, _Last);
+            else
+                _Results->_Rt_set_failed(_Last);
+        }
+        return _Found;
+    }
+
+    template <class _BidIt, class _Alloc, class _Elem, class _Traits>
+    bool
+    regex_match(
+        _BidIt _First,
+        _BidIt _Last,
+        match_results<_BidIt, _Alloc> &_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return _Rt_regex_run(_First, _Last, &_Results, _Re, _Flags, true);
+    }
+
+    template <class _BidIt, class _Elem, class _Traits>
+    bool
+    regex_match(
+        _BidIt _First,
+        _BidIt _Last,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return _Rt_regex_run(_First, _Last, static_cast<match_results<_BidIt> *>(nullptr), _Re, _Flags, true);
+    }
+
+    template <class _Elem, class _Alloc, class _Traits>
+    bool
+    regex_match(
+        const _Elem *_Text,
+        match_results<const _Elem *, _Alloc> &_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_match(_Text, _Text + _Traits::length(_Text), _Results, _Re, _Flags);
+    }
+
+    template <class _ST, class _SA, class _Alloc, class _Elem, class _Traits>
+    bool
+    regex_match(
+        const basic_string<_Elem, _ST, _SA> &_Text,
+        match_results<typename basic_string<_Elem, _ST, _SA>::const_iterator, _Alloc> &_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_match(_Text.begin(), _Text.end(), _Results, _Re, _Flags);
+    }
+
+    template <class _ST, class _SA, class _Alloc, class _Elem, class _Traits>
+    bool regex_match(const basic_string<_Elem, _ST, _SA> &&, match_results<typename basic_string<_Elem, _ST, _SA>::const_iterator, _Alloc> &,
+                     const basic_regex<_Elem, _Traits> &, regex_constants::match_flag_type = regex_constants::match_default) = delete;
+
+    template <class _Elem, class _Traits>
+    bool
+    regex_match(
+        const _Elem *_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_match(_Text, _Text + _Traits::length(_Text), _Re, _Flags);
+    }
+
+    template <class _ST, class _SA, class _Elem, class _Traits>
+    bool
+    regex_match(
+        const basic_string<_Elem, _ST, _SA> &_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_match(_Text.begin(), _Text.end(), _Re, _Flags);
+    }
+
+    template <class _BidIt, class _Alloc, class _Elem, class _Traits>
+    bool
+    regex_search(
+        _BidIt _First,
+        _BidIt _Last,
+        match_results<_BidIt, _Alloc> &_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return _Rt_regex_run(_First, _Last, &_Results, _Re, _Flags, false);
+    }
+
+    template <class _BidIt, class _Elem, class _Traits>
+    bool
+    regex_search(
+        _BidIt _First,
+        _BidIt _Last,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return _Rt_regex_run(_First, _Last, static_cast<match_results<_BidIt> *>(nullptr), _Re, _Flags, false);
+    }
+
+    template <class _Elem, class _Alloc, class _Traits>
+    bool
+    regex_search(
+        const _Elem *_Text,
+        match_results<const _Elem *, _Alloc> &_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_search(_Text, _Text + _Traits::length(_Text), _Results, _Re, _Flags);
+    }
+
+    template <class _Elem, class _Traits>
+    bool
+    regex_search(
+        const _Elem *_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_search(_Text, _Text + _Traits::length(_Text), _Re, _Flags);
+    }
+
+    template <class _ST, class _SA, class _Elem, class _Traits>
+    bool
+    regex_search(
+        const basic_string<_Elem, _ST, _SA> &_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_search(_Text.begin(), _Text.end(), _Re, _Flags);
+    }
+
+    template <class _ST, class _SA, class _Alloc, class _Elem, class _Traits>
+    bool
+    regex_search(
+        const basic_string<_Elem, _ST, _SA> &_Text,
+        match_results<typename basic_string<_Elem, _ST, _SA>::const_iterator, _Alloc> &_Results,
+        const basic_regex<_Elem, _Traits> &_Re,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return regex_search(_Text.begin(), _Text.end(), _Results, _Re, _Flags);
+    }
+
+    template <class _ST, class _SA, class _Alloc, class _Elem, class _Traits>
+    bool regex_search(const basic_string<_Elem, _ST, _SA> &&, match_results<typename basic_string<_Elem, _ST, _SA>::const_iterator, _Alloc> &,
+                      const basic_regex<_Elem, _Traits> &, regex_constants::match_flag_type = regex_constants::match_default) = delete;
+
+    template <class _BidIt, class _Elem = typename iterator_traits<_BidIt>::value_type, class _Traits = regex_traits<_Elem>>
+    class regex_iterator
+    {
+    public:
+        using regex_type = basic_regex<_Elem, _Traits>;
+        using iterator_category = forward_iterator_tag;
+        using value_type = match_results<_BidIt>;
+        using difference_type = ptrdiff_t;
+        using pointer = const value_type *;
+        using reference = const value_type &;
+
+        regex_iterator() : _Begin(), _End(), _Re(nullptr), _Flags(regex_constants::match_default)
+        {
+        }
+
+        regex_iterator(
+            _BidIt _First,
+            _BidIt _Last,
+            const regex_type &_Regex,
+            regex_constants::match_flag_type _Match_flags = regex_constants::match_default)
+            : _Begin(_First), _End(_Last), _Re(std::addressof(_Regex)), _Flags(_Match_flags)
+        {
+            if (!regex_search(_Begin, _End, _Match, *_Re, _Flags))
+                _Re = nullptr;
+        }
+
+        regex_iterator(_BidIt, _BidIt, const regex_type &&, regex_constants::match_flag_type = regex_constants::match_default) = delete;
+
+        regex_iterator(const regex_iterator &) = default;
+        regex_iterator &operator=(const regex_iterator &) = default;
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            const regex_iterator &_Other) const
+        {
+            if (!_Re || !_Other._Re)
+                return !_Re && !_Other._Re;
+            return _Begin == _Other._Begin && _End == _Other._End && _Re == _Other._Re && _Flags == _Other._Flags &&
+                   _Match[0] == _Other._Match[0];
+        }
+
+        _RTCPP_NODISCARD const value_type &operator*() const { return _Match; }
+        _RTCPP_NODISCARD const value_type *operator->() const { return std::addressof(_Match); }
+
+        regex_iterator &
+        operator++()
+        {
+            _BidIt _Start = _Match[0].second;
+            const _BidIt _Previous_end = _Start;
+
+            if (_Match[0].first == _Match[0].second)
+            {
+                if (_Start == _End)
+                {
+                    _Re = nullptr;
+                    return *this;
+                }
+
+                regex_constants::match_flag_type _Retry = _Flags | regex_constants::match_not_null | regex_constants::match_continuous;
+                if (_Start != _Begin)
+                    _Retry |= regex_constants::match_prev_avail;
+                if (regex_search(_Start, _End, _Match, *_Re, _Retry))
+                {
+                    _Match._Rt_rebase(_Previous_end, _Begin);
+                    return *this;
+                }
+                ++_Start;
+            }
+
+            _Flags |= regex_constants::match_prev_avail;
+            if (regex_search(_Start, _End, _Match, *_Re, _Flags))
+                _Match._Rt_rebase(_Previous_end, _Begin);
+            else
+                _Re = nullptr;
+            return *this;
+        }
+
+        regex_iterator
+        operator++(int)
+        {
+            regex_iterator _Old = *this;
+            ++*this;
+            return _Old;
+        }
+
+    private:
+        _BidIt _Begin;
+        _BidIt _End;
+        const regex_type *_Re;
+        regex_constants::match_flag_type _Flags;
+        match_results<_BidIt> _Match;
+    };
+
+    using cregex_iterator = regex_iterator<const char *>;
+    using wcregex_iterator = regex_iterator<const wchar_t *>;
+    using sregex_iterator = regex_iterator<string::const_iterator>;
+    using wsregex_iterator = regex_iterator<wstring::const_iterator>;
+
+    template <class _BidIt, class _Elem = typename iterator_traits<_BidIt>::value_type, class _Traits = regex_traits<_Elem>>
+    class regex_token_iterator
+    {
+    public:
+        using regex_type = basic_regex<_Elem, _Traits>;
+        using iterator_category = forward_iterator_tag;
+        using value_type = sub_match<_BidIt>;
+        using difference_type = ptrdiff_t;
+        using pointer = const value_type *;
+        using reference = const value_type &;
+
+        regex_token_iterator() : _Result(nullptr), _Index(0)
+        {
+        }
+
+        regex_token_iterator(
+            _BidIt _First,
+            _BidIt _Last,
+            const regex_type &_Regex,
+            int _Submatch = 0,
+            regex_constants::match_flag_type _Flags = regex_constants::match_default)
+            : _Position(_First, _Last, _Regex, _Flags), _Result(nullptr), _Index(0), _Subs(1, _Submatch)
+        {
+            _Rt_start(_First, _Last);
+        }
+
+        regex_token_iterator(
+            _BidIt _First,
+            _BidIt _Last,
+            const regex_type &_Regex,
+            const vector<int> &_Submatches,
+            regex_constants::match_flag_type _Flags = regex_constants::match_default)
+            : _Position(_First, _Last, _Regex, _Flags), _Result(nullptr), _Index(0), _Subs(_Submatches)
+        {
+            _Rt_start(_First, _Last);
+        }
+
+        regex_token_iterator(
+            _BidIt _First,
+            _BidIt _Last,
+            const regex_type &_Regex,
+            initializer_list<int> _Submatches,
+            regex_constants::match_flag_type _Flags = regex_constants::match_default)
+            : _Position(_First, _Last, _Regex, _Flags), _Result(nullptr), _Index(0), _Subs(_Submatches)
+        {
+            _Rt_start(_First, _Last);
+        }
+
+        template <size_t _Count>
+        regex_token_iterator(
+            _BidIt _First,
+            _BidIt _Last,
+            const regex_type &_Regex,
+            const int (&_Submatches)[_Count],
+            regex_constants::match_flag_type _Flags = regex_constants::match_default)
+            : _Position(_First, _Last, _Regex, _Flags), _Result(nullptr), _Index(0), _Subs(_Submatches, _Submatches + _Count)
+        {
+            _Rt_start(_First, _Last);
+        }
+
+        regex_token_iterator(_BidIt, _BidIt, const regex_type &&, int = 0, regex_constants::match_flag_type = regex_constants::match_default) = delete;
+        regex_token_iterator(_BidIt, _BidIt, const regex_type &&, const vector<int> &,
+                             regex_constants::match_flag_type = regex_constants::match_default) = delete;
+        regex_token_iterator(_BidIt, _BidIt, const regex_type &&, initializer_list<int>,
+                             regex_constants::match_flag_type = regex_constants::match_default) = delete;
+        template <size_t _Count>
+        regex_token_iterator(_BidIt, _BidIt, const regex_type &&, const int (&)[_Count],
+                             regex_constants::match_flag_type = regex_constants::match_default) = delete;
+
+        regex_token_iterator(
+            const regex_token_iterator &_Other)
+            : _Position(_Other._Position), _Suffix(_Other._Suffix), _Result(nullptr), _Index(_Other._Index), _Subs(_Other._Subs)
+        {
+            _Rt_rebind(_Other);
+        }
+
+        regex_token_iterator &
+        operator=(
+            const regex_token_iterator &_Other)
+        {
+            if (this != &_Other)
+            {
+                _Position = _Other._Position;
+                _Suffix = _Other._Suffix;
+                _Index = _Other._Index;
+                _Subs = _Other._Subs;
+                _Rt_rebind(_Other);
+            }
+            return *this;
+        }
+
+        _RTCPP_NODISCARD bool
+        operator==(
+            const regex_token_iterator &_Other) const
+        {
+            if (!_Result || !_Other._Result)
+                return !_Result && !_Other._Result;
+
+            const bool _Is_suffix = _Result == &_Suffix;
+            const bool _Other_suffix = _Other._Result == &_Other._Suffix;
+            if (_Is_suffix || _Other_suffix)
+                return _Is_suffix && _Other_suffix && _Suffix == _Other._Suffix;
+            return _Position == _Other._Position && _Index == _Other._Index && _Subs == _Other._Subs;
+        }
+
+        _RTCPP_NODISCARD const value_type &operator*() const { return *_Result; }
+        _RTCPP_NODISCARD const value_type *operator->() const { return _Result; }
+
+        regex_token_iterator &
+        operator++()
+        {
+            if (!_Result)
+                return *this;
+            if (_Result == &_Suffix)
+            {
+                _Result = nullptr;
+                return *this;
+            }
+            if (_Index + 1 < _Subs.size())
+            {
+                ++_Index;
+                _Result = &_Rt_current();
+                return *this;
+            }
+
+            _Index = 0;
+            const regex_iterator<_BidIt, _Elem, _Traits> _Previous = _Position;
+            ++_Position;
+            if (_Position != regex_iterator<_BidIt, _Elem, _Traits>())
+            {
+                _Result = &_Rt_current();
+            }
+            else if (_Rt_has_minus_one() && _Previous->suffix().length() != 0)
+            {
+                _Suffix = _Previous->suffix();
+                _Suffix.matched = true;
+                _Result = &_Suffix;
+            }
+            else
+            {
+                _Result = nullptr;
+            }
+            return *this;
+        }
+
+        regex_token_iterator
+        operator++(int)
+        {
+            regex_token_iterator _Old = *this;
+            ++*this;
+            return _Old;
+        }
+
+    private:
+        bool
+        _Rt_has_minus_one() const
+        {
+            for (int _Sub : _Subs)
+            {
+                if (_Sub == -1)
+                    return true;
+            }
+            return false;
+        }
+
+        const value_type &
+        _Rt_current() const
+        {
+            const int _Sub = _Subs[_Index];
+            return _Sub == -1 ? (*_Position).prefix() : (*_Position)[static_cast<size_t>(_Sub)];
+        }
+
+        void
+        _Rt_start(
+            _BidIt _First,
+            _BidIt _Last)
+        {
+            if (_Position != regex_iterator<_BidIt, _Elem, _Traits>())
+            {
+                _Result = &_Rt_current();
+            }
+            else if (_Rt_has_minus_one())
+            {
+                _Suffix.first = _First;
+                _Suffix.second = _Last;
+                _Suffix.matched = _First != _Last;
+                _Result = &_Suffix;
+            }
+        }
+
+        void
+        _Rt_rebind(
+            const regex_token_iterator &_Other)
+        {
+            if (!_Other._Result)
+                _Result = nullptr;
+            else if (_Other._Result == &_Other._Suffix)
+                _Result = &_Suffix;
+            else
+                _Result = &_Rt_current();
+        }
+
+        regex_iterator<_BidIt, _Elem, _Traits> _Position;
+        value_type _Suffix;
+        const value_type *_Result;
+        size_t _Index;
+        vector<int> _Subs;
+    };
+
+    using cregex_token_iterator = regex_token_iterator<const char *>;
+    using wcregex_token_iterator = regex_token_iterator<const wchar_t *>;
+    using sregex_token_iterator = regex_token_iterator<string::const_iterator>;
+    using wsregex_token_iterator = regex_token_iterator<wstring::const_iterator>;
+
+    template <class _OutIt, class _BidIt, class _Traits, class _Elem>
+    _OutIt
+    _Rt_regex_replace(
+        _OutIt _Out,
+        _BidIt _First,
+        _BidIt _Last,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const _Elem *_Fmt,
+        size_t _Fmt_count,
+        regex_constants::match_flag_type _Flags)
+    {
+        regex_iterator<_BidIt, _Elem, _Traits> _Scan(_First, _Last, _Re, _Flags);
+        const regex_iterator<_BidIt, _Elem, _Traits> _Done;
+        const bool _Copy = !(_Flags & regex_constants::format_no_copy);
+
+        if (_Scan == _Done)
+        {
+            if (_Copy)
+            {
+                for (; _First != _Last; ++_First)
+                {
+                    *_Out = *_First;
+                    ++_Out;
+                }
+            }
+            return _Out;
+        }
+
+        sub_match<_BidIt> _Tail;
+        for (; _Scan != _Done; ++_Scan)
+        {
+            if (_Copy)
+            {
+                for (_BidIt _Pos = _Scan->prefix().first; _Pos != _Scan->prefix().second; ++_Pos)
+                {
+                    *_Out = *_Pos;
+                    ++_Out;
+                }
+            }
+            _Out = _Scan->format(_Out, _Fmt, _Fmt + _Fmt_count, _Flags);
+            _Tail = _Scan->suffix();
+            if (_Flags & regex_constants::format_first_only)
+                break;
+        }
+
+        if (_Copy)
+        {
+            for (_BidIt _Pos = _Tail.first; _Pos != _Tail.second; ++_Pos)
+            {
+                *_Out = *_Pos;
+                ++_Out;
+            }
+        }
+        return _Out;
+    }
+
+    template <class _OutIt, class _BidIt, class _Traits, class _Elem, class _ST, class _SA>
+    _OutIt
+    regex_replace(
+        _OutIt _Out,
+        _BidIt _First,
+        _BidIt _Last,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const basic_string<_Elem, _ST, _SA> &_Fmt,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return _Rt_regex_replace(_Out, _First, _Last, _Re, _Fmt.data(), _Fmt.size(), _Flags);
+    }
+
+    template <class _OutIt, class _BidIt, class _Traits, class _Elem>
+    _OutIt
+    regex_replace(
+        _OutIt _Out,
+        _BidIt _First,
+        _BidIt _Last,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const _Elem *_Fmt,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        return _Rt_regex_replace(_Out, _First, _Last, _Re, _Fmt, char_traits<_Elem>::length(_Fmt), _Flags);
+    }
+
+    template <class _Traits, class _Elem, class _ST, class _SA, class _FST, class _FSA>
+    basic_string<_Elem, _ST, _SA>
+    regex_replace(
+        const basic_string<_Elem, _ST, _SA> &_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const basic_string<_Elem, _FST, _FSA> &_Fmt,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        basic_string<_Elem, _ST, _SA> _Result;
+        _Rt_regex_replace(back_inserter(_Result), _Text.begin(), _Text.end(), _Re, _Fmt.data(), _Fmt.size(), _Flags);
+        return _Result;
+    }
+
+    template <class _Traits, class _Elem, class _ST, class _SA>
+    basic_string<_Elem, _ST, _SA>
+    regex_replace(
+        const basic_string<_Elem, _ST, _SA> &_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const _Elem *_Fmt,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        basic_string<_Elem, _ST, _SA> _Result;
+        _Rt_regex_replace(back_inserter(_Result), _Text.begin(), _Text.end(), _Re, _Fmt, char_traits<_Elem>::length(_Fmt), _Flags);
+        return _Result;
+    }
+
+    template <class _Traits, class _Elem, class _ST, class _SA>
+    basic_string<_Elem>
+    regex_replace(
+        const _Elem *_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const basic_string<_Elem, _ST, _SA> &_Fmt,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        basic_string<_Elem> _Result;
+        _Rt_regex_replace(back_inserter(_Result), _Text, _Text + char_traits<_Elem>::length(_Text), _Re, _Fmt.data(), _Fmt.size(), _Flags);
+        return _Result;
+    }
+
+    template <class _Traits, class _Elem>
+    basic_string<_Elem>
+    regex_replace(
+        const _Elem *_Text,
+        const basic_regex<_Elem, _Traits> &_Re,
+        const _Elem *_Fmt,
+        regex_constants::match_flag_type _Flags = regex_constants::match_default)
+    {
+        basic_string<_Elem> _Result;
+        _Rt_regex_replace(back_inserter(_Result), _Text, _Text + char_traits<_Elem>::length(_Text), _Re, _Fmt,
+                          char_traits<_Elem>::length(_Fmt), _Flags);
+        return _Result;
+    }
+}

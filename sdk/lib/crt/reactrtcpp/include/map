@@ -1,0 +1,878 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <map>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/comparisons.h>
+#include <rtcpp/node_container.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/tree.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <tuple>
+#include <utility>
+
+namespace std
+{
+    template <class _Key, class _Ty, class _Compare = less<_Key>, class _Alloc = allocator<pair<const _Key, _Ty>>>
+    class map;
+
+    template <class _Key, class _Ty, class _Compare = less<_Key>, class _Alloc = allocator<pair<const _Key, _Ty>>>
+    class multimap;
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc, bool _Is_multi>
+    struct _Rt_map_traits
+    {
+        using key_type = _Key;
+        using value_type = pair<const _Key, _Ty>;
+        using key_compare = _Compare;
+        using allocator_type = _Alloc;
+
+        static constexpr bool _Multi = _Is_multi;
+        static constexpr bool _Is_set = false;
+
+        static const _Key &
+        _Key_of(
+            const value_type &_Value) noexcept
+        {
+            return _Value.first;
+        }
+    };
+
+    template <class _Key, class _Ty, class _Compare>
+    class _Rt_map_value_compare
+    {
+    public:
+        bool
+        operator()(
+            const pair<const _Key, _Ty> &_Left,
+            const pair<const _Key, _Ty> &_Right) const
+        {
+            return comp(_Left.first, _Right.first);
+        }
+
+    protected:
+        _Rt_map_value_compare(
+            _Compare _Comp) : comp(_Comp)
+        {
+        }
+
+        _Compare comp;
+    };
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    class map : public _Rt_tree<_Rt_map_traits<_Key, _Ty, _Compare, _Alloc, false>>
+    {
+        using _Base = _Rt_tree<_Rt_map_traits<_Key, _Ty, _Compare, _Alloc, false>>;
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        using key_type = _Key;
+        using mapped_type = _Ty;
+        using value_type = pair<const _Key, _Ty>;
+        using key_compare = _Compare;
+        using allocator_type = _Alloc;
+        using typename _Base::size_type;
+        using typename _Base::difference_type;
+        using typename _Base::reference;
+        using typename _Base::const_reference;
+        using typename _Base::pointer;
+        using typename _Base::const_pointer;
+        using typename _Base::iterator;
+        using typename _Base::const_iterator;
+        using typename _Base::reverse_iterator;
+        using typename _Base::const_reverse_iterator;
+        using node_type = _Rt_map_node_handle<_Rt_tree_node<value_type>, _Alloc, _Key, _Ty>;
+        using insert_return_type = _Rt_insert_return<iterator, node_type>;
+
+        class value_compare : public _Rt_map_value_compare<_Key, _Ty, _Compare>
+        {
+            friend class map;
+
+        protected:
+            value_compare(
+                _Compare _Comp) : _Rt_map_value_compare<_Key, _Ty, _Compare>(_Comp)
+            {
+            }
+        };
+
+        /* Construction */
+
+        map() : map(_Compare())
+        {
+        }
+
+        explicit map(
+            const _Compare &_Comp,
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        map(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_First, _Last);
+        }
+
+        map(
+            const map &_Other) : _Base(_Other, _Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+        }
+
+        map(
+            map &&_Other) noexcept(is_nothrow_move_constructible_v<_Compare>) : _Base(static_cast<_Base &&>(_Other))
+        {
+        }
+
+        explicit map(
+            const _Alloc &_Allocator) : _Base(_Compare(), _Allocator)
+        {
+        }
+
+        map(
+            const map &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(_Other, _Allocator)
+        {
+        }
+
+        map(
+            map &&_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(static_cast<_Base &&>(_Other), _Allocator)
+        {
+        }
+
+        map(
+            initializer_list<value_type> _List,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        map(
+            _Iter _First,
+            _Iter _Last,
+            const _Alloc &_Allocator) : map(_First, _Last, _Compare(), _Allocator)
+        {
+        }
+
+        map(
+            initializer_list<value_type> _List,
+            const _Alloc &_Allocator) : map(_List, _Compare(), _Allocator)
+        {
+        }
+
+        ~map() = default;
+
+        map &
+        operator=(
+            const map &_Other)
+        {
+            this->_Copy_assign(_Other);
+            return *this;
+        }
+
+        map &
+        operator=(
+            map &&_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_move_assignable_v<_Compare>)
+        {
+            this->_Move_assign(_Other);
+            return *this;
+        }
+
+        map &
+        operator=(
+            initializer_list<value_type> _List)
+        {
+            this->_Assign_list(_List.begin(), _List.end());
+            return *this;
+        }
+
+        /* Element access */
+
+        mapped_type &
+        operator[](
+            const key_type &_Key_value)
+        {
+            return this->_Try_emplace(_Key_value).first->second;
+        }
+
+        mapped_type &
+        operator[](
+            key_type &&_Key_value)
+        {
+            return this->_Try_emplace(static_cast<key_type &&>(_Key_value)).first->second;
+        }
+
+        mapped_type &
+        at(
+            const key_type &_Key_value)
+        {
+            iterator _Where = this->find(_Key_value);
+            if (_Where == this->end())
+                _Rt_throw_out_of_range("map::at key not found");
+            return _Where->second;
+        }
+
+        const mapped_type &
+        at(
+            const key_type &_Key_value) const
+        {
+            const_iterator _Where = this->find(_Key_value);
+            if (_Where == this->end())
+                _Rt_throw_out_of_range("map::at key not found");
+            return _Where->second;
+        }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        pair<iterator, bool>
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_unique(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        emplace_hint(
+            const_iterator _Hint,
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_unique_hint(_Hint, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        pair<iterator, bool>
+        insert(
+            const value_type &_Value)
+        {
+            return this->_Emplace_unique(_Value);
+        }
+
+        pair<iterator, bool>
+        insert(
+            value_type &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        pair<iterator, bool>
+        insert(
+            _Pair &&_Value)
+        {
+            return this->_Emplace_unique(static_cast<_Pair &&>(_Value));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            const value_type &_Value)
+        {
+            return this->_Emplace_unique_hint(_Hint, _Value);
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            value_type &&_Value)
+        {
+            return this->_Emplace_unique_hint(_Hint, static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        iterator
+        insert(
+            const_iterator _Hint,
+            _Pair &&_Value)
+        {
+            return this->_Emplace_unique_hint(_Hint, static_cast<_Pair &&>(_Value));
+        }
+
+        template <class _Iter>
+        void
+        insert(
+            _Iter _First,
+            _Iter _Last)
+        {
+            for (; _First != _Last; ++_First)
+                this->_Emplace_unique_hint(this->cend(), *_First);
+        }
+
+        void
+        insert(
+            initializer_list<value_type> _List)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        node_type
+        extract(
+            const_iterator _Where)
+        {
+            return this->template _Extract_at<node_type>(_Where._Rt_link());
+        }
+
+        node_type
+        extract(
+            const key_type &_Key_value)
+        {
+            return this->template _Extract_key<node_type>(_Key_value);
+        }
+
+        insert_return_type
+        insert(
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_unique(static_cast<node_type &&>(_Node_handle));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_unique_hint(_Hint, static_cast<node_type &&>(_Node_handle));
+        }
+
+        template <class... _Args>
+        pair<iterator, bool>
+        try_emplace(
+            const key_type &_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace(_Key_value, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        pair<iterator, bool>
+        try_emplace(
+            key_type &&_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace(static_cast<key_type &&>(_Key_value), static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        try_emplace(
+            const_iterator _Hint,
+            const key_type &_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace_hint(_Hint, _Key_value, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        try_emplace(
+            const_iterator _Hint,
+            key_type &&_Key_value,
+            _Args &&..._Arguments)
+        {
+            return this->_Try_emplace_hint(_Hint, static_cast<key_type &&>(_Key_value), static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class _Mapped>
+        pair<iterator, bool>
+        insert_or_assign(
+            const key_type &_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign(_Key_value, static_cast<_Mapped &&>(_Value));
+        }
+
+        template <class _Mapped>
+        pair<iterator, bool>
+        insert_or_assign(
+            key_type &&_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign(static_cast<key_type &&>(_Key_value), static_cast<_Mapped &&>(_Value));
+        }
+
+        template <class _Mapped>
+        iterator
+        insert_or_assign(
+            const_iterator _Hint,
+            const key_type &_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign_hint(_Hint, _Key_value, static_cast<_Mapped &&>(_Value));
+        }
+
+        template <class _Mapped>
+        iterator
+        insert_or_assign(
+            const_iterator _Hint,
+            key_type &&_Key_value,
+            _Mapped &&_Value)
+        {
+            return this->_Insert_or_assign_hint(_Hint, static_cast<key_type &&>(_Key_value), static_cast<_Mapped &&>(_Value));
+        }
+
+        void
+        swap(
+            map &_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_swappable_v<_Compare>)
+        {
+            this->_Swap(_Other);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            map<_Key, _Ty, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            map<_Key, _Ty, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multimap<_Key, _Ty, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multimap<_Key, _Ty, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        /* Observers */
+
+        _RTCPP_NODISCARD value_compare value_comp() const { return value_compare(this->_Compare); }
+    };
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    class multimap : public _Rt_tree<_Rt_map_traits<_Key, _Ty, _Compare, _Alloc, true>>
+    {
+        using _Base = _Rt_tree<_Rt_map_traits<_Key, _Ty, _Compare, _Alloc, true>>;
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        using key_type = _Key;
+        using mapped_type = _Ty;
+        using value_type = pair<const _Key, _Ty>;
+        using key_compare = _Compare;
+        using allocator_type = _Alloc;
+        using typename _Base::size_type;
+        using typename _Base::difference_type;
+        using typename _Base::reference;
+        using typename _Base::const_reference;
+        using typename _Base::pointer;
+        using typename _Base::const_pointer;
+        using typename _Base::iterator;
+        using typename _Base::const_iterator;
+        using typename _Base::reverse_iterator;
+        using typename _Base::const_reverse_iterator;
+        using node_type = _Rt_map_node_handle<_Rt_tree_node<value_type>, _Alloc, _Key, _Ty>;
+
+        class value_compare : public _Rt_map_value_compare<_Key, _Ty, _Compare>
+        {
+            friend class multimap;
+
+        protected:
+            value_compare(
+                _Compare _Comp) : _Rt_map_value_compare<_Key, _Ty, _Compare>(_Comp)
+            {
+            }
+        };
+
+        /* Construction */
+
+        multimap() : multimap(_Compare())
+        {
+        }
+
+        explicit multimap(
+            const _Compare &_Comp,
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        multimap(
+            _Iter _First,
+            _Iter _Last,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_First, _Last);
+        }
+
+        multimap(
+            const multimap &_Other) : _Base(_Other, _Alloc_traits::select_on_container_copy_construction(_Other._Allocator))
+        {
+        }
+
+        multimap(
+            multimap &&_Other) noexcept(is_nothrow_move_constructible_v<_Compare>) : _Base(static_cast<_Base &&>(_Other))
+        {
+        }
+
+        explicit multimap(
+            const _Alloc &_Allocator) : _Base(_Compare(), _Allocator)
+        {
+        }
+
+        multimap(
+            const multimap &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(_Other, _Allocator)
+        {
+        }
+
+        multimap(
+            multimap &&_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Base(static_cast<_Base &&>(_Other), _Allocator)
+        {
+        }
+
+        multimap(
+            initializer_list<value_type> _List,
+            const _Compare &_Comp = _Compare(),
+            const _Alloc &_Allocator = _Alloc()) : _Base(_Comp, _Allocator)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        multimap(
+            _Iter _First,
+            _Iter _Last,
+            const _Alloc &_Allocator) : multimap(_First, _Last, _Compare(), _Allocator)
+        {
+        }
+
+        multimap(
+            initializer_list<value_type> _List,
+            const _Alloc &_Allocator) : multimap(_List, _Compare(), _Allocator)
+        {
+        }
+
+        ~multimap() = default;
+
+        multimap &
+        operator=(
+            const multimap &_Other)
+        {
+            this->_Copy_assign(_Other);
+            return *this;
+        }
+
+        multimap &
+        operator=(
+            multimap &&_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_move_assignable_v<_Compare>)
+        {
+            this->_Move_assign(_Other);
+            return *this;
+        }
+
+        multimap &
+        operator=(
+            initializer_list<value_type> _List)
+        {
+            this->_Assign_list(_List.begin(), _List.end());
+            return *this;
+        }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        iterator
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_multi(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        template <class... _Args>
+        iterator
+        emplace_hint(
+            const_iterator _Hint,
+            _Args &&..._Arguments)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<_Args &&>(_Arguments)...);
+        }
+
+        iterator
+        insert(
+            const value_type &_Value)
+        {
+            return this->_Emplace_multi(_Value);
+        }
+
+        iterator
+        insert(
+            value_type &&_Value)
+        {
+            return this->_Emplace_multi(static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        iterator
+        insert(
+            _Pair &&_Value)
+        {
+            return this->_Emplace_multi(static_cast<_Pair &&>(_Value));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            const value_type &_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, _Value);
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            value_type &&_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<value_type &&>(_Value));
+        }
+
+        template <class _Pair>
+            requires is_constructible_v<value_type, _Pair &&>
+        iterator
+        insert(
+            const_iterator _Hint,
+            _Pair &&_Value)
+        {
+            return this->_Emplace_multi_hint(_Hint, static_cast<_Pair &&>(_Value));
+        }
+
+        template <class _Iter>
+        void
+        insert(
+            _Iter _First,
+            _Iter _Last)
+        {
+            for (; _First != _Last; ++_First)
+                this->_Emplace_multi_hint(this->cend(), *_First);
+        }
+
+        void
+        insert(
+            initializer_list<value_type> _List)
+        {
+            insert(_List.begin(), _List.end());
+        }
+
+        node_type
+        extract(
+            const_iterator _Where)
+        {
+            return this->template _Extract_at<node_type>(_Where._Rt_link());
+        }
+
+        node_type
+        extract(
+            const key_type &_Key_value)
+        {
+            return this->template _Extract_key<node_type>(_Key_value);
+        }
+
+        iterator
+        insert(
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_multi(static_cast<node_type &&>(_Node_handle));
+        }
+
+        iterator
+        insert(
+            const_iterator _Hint,
+            node_type &&_Node_handle)
+        {
+            return this->_Insert_node_multi_hint(_Hint, static_cast<node_type &&>(_Node_handle));
+        }
+
+        void
+        swap(
+            multimap &_Other) noexcept(_Alloc_traits::is_always_equal::value && is_nothrow_swappable_v<_Compare>)
+        {
+            this->_Swap(_Other);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multimap<_Key, _Ty, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            multimap<_Key, _Ty, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            map<_Key, _Ty, _Other_compare, _Alloc> &_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        template <class _Other_compare>
+        void
+        merge(
+            map<_Key, _Ty, _Other_compare, _Alloc> &&_Source)
+        {
+            this->_Merge(_Source);
+        }
+
+        /* Observers */
+
+        _RTCPP_NODISCARD value_compare value_comp() const { return value_compare(this->_Compare); }
+    };
+
+    /* Deduction guides */
+
+    template <class _Iter, class _Compare = less<_Rt_assoc_iter_key_t<_Iter>>, class _Alloc = allocator<_Rt_assoc_iter_alloc_t<_Iter>>>
+        requires _Rt_is_input_iterator<_Iter> && (!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    map(_Iter, _Iter, _Compare = _Compare(), _Alloc = _Alloc())
+        -> map<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, _Compare, _Alloc>;
+
+    template <class _Key, class _Ty, class _Compare = less<_Key>, class _Alloc = allocator<pair<const _Key, _Ty>>>
+        requires(!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    map(initializer_list<pair<_Key, _Ty>>, _Compare = _Compare(), _Alloc = _Alloc()) -> map<_Key, _Ty, _Compare, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    map(_Iter, _Iter, _Alloc)
+        -> map<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, less<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    map(initializer_list<pair<_Key, _Ty>>, _Alloc) -> map<_Key, _Ty, less<_Key>, _Alloc>;
+
+    template <class _Iter, class _Compare = less<_Rt_assoc_iter_key_t<_Iter>>, class _Alloc = allocator<_Rt_assoc_iter_alloc_t<_Iter>>>
+        requires _Rt_is_input_iterator<_Iter> && (!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    multimap(_Iter, _Iter, _Compare = _Compare(), _Alloc = _Alloc())
+        -> multimap<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, _Compare, _Alloc>;
+
+    template <class _Key, class _Ty, class _Compare = less<_Key>, class _Alloc = allocator<pair<const _Key, _Ty>>>
+        requires(!_Rt_qualifies_as_allocator<_Compare>) && _Rt_qualifies_as_allocator<_Alloc>
+    multimap(initializer_list<pair<_Key, _Ty>>, _Compare = _Compare(), _Alloc = _Alloc()) -> multimap<_Key, _Ty, _Compare, _Alloc>;
+
+    template <class _Iter, class _Alloc>
+        requires _Rt_is_input_iterator<_Iter> && _Rt_qualifies_as_allocator<_Alloc>
+    multimap(_Iter, _Iter, _Alloc)
+        -> multimap<_Rt_assoc_iter_key_t<_Iter>, _Rt_assoc_iter_mapped_t<_Iter>, less<_Rt_assoc_iter_key_t<_Iter>>, _Alloc>;
+
+    template <class _Key, class _Ty, class _Alloc>
+        requires _Rt_qualifies_as_allocator<_Alloc>
+    multimap(initializer_list<pair<_Key, _Ty>>, _Alloc) -> multimap<_Key, _Ty, less<_Key>, _Alloc>;
+
+    /* Comparisons, swap and erase_if */
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const map<_Key, _Ty, _Compare, _Alloc> &_Left,
+        const map<_Key, _Ty, _Compare, _Alloc> &_Right)
+    {
+        return _Left.size() == _Right.size() && std::_Rt_ranges_equal(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD _Rt_synth_three_way_result<pair<const _Key, _Ty>>
+    operator<=>(
+        const map<_Key, _Ty, _Compare, _Alloc> &_Left,
+        const map<_Key, _Ty, _Compare, _Alloc> &_Right)
+    {
+        return std::_Rt_ranges_three_way(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    void
+    swap(
+        map<_Key, _Ty, _Compare, _Alloc> &_Left,
+        map<_Key, _Ty, _Compare, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc, class _Predicate>
+    typename map<_Key, _Ty, _Compare, _Alloc>::size_type
+    erase_if(
+        map<_Key, _Ty, _Compare, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return std::_Rt_erase_nodes_if(_Target, _Remove);
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const multimap<_Key, _Ty, _Compare, _Alloc> &_Left,
+        const multimap<_Key, _Ty, _Compare, _Alloc> &_Right)
+    {
+        return _Left.size() == _Right.size() && std::_Rt_ranges_equal(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    _RTCPP_NODISCARD _Rt_synth_three_way_result<pair<const _Key, _Ty>>
+    operator<=>(
+        const multimap<_Key, _Ty, _Compare, _Alloc> &_Left,
+        const multimap<_Key, _Ty, _Compare, _Alloc> &_Right)
+    {
+        return std::_Rt_ranges_three_way(_Left.begin(), _Left.end(), _Right.begin(), _Right.end());
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc>
+    void
+    swap(
+        multimap<_Key, _Ty, _Compare, _Alloc> &_Left,
+        multimap<_Key, _Ty, _Compare, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Key, class _Ty, class _Compare, class _Alloc, class _Predicate>
+    typename multimap<_Key, _Ty, _Compare, _Alloc>::size_type
+    erase_if(
+        multimap<_Key, _Ty, _Compare, _Alloc> &_Target,
+        _Predicate _Remove)
+    {
+        return std::_Rt_erase_nodes_if(_Target, _Remove);
+    }
+}

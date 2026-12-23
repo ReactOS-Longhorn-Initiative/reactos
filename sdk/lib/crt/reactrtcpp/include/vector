@@ -1,0 +1,1497 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <vector>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/throw.h>
+#include <rtcpp/uninitialized.h>
+#include <rtcpp/wrap_iterator.h>
+#include <compare>
+#include <initializer_list>
+#include <iterator>
+#include <stdexcept>
+#include <limits>
+#include <utility>
+
+namespace std
+{
+    template <class _Ty, class _Alloc = allocator<_Ty>>
+    class vector
+    {
+        using _Alloc_traits = allocator_traits<_Alloc>;
+
+    public:
+        static_assert(is_same_v<_Ty, typename _Alloc_traits::value_type>, "the allocator must allocate the element type");
+
+        using value_type = _Ty;
+        using allocator_type = _Alloc;
+        using pointer = typename _Alloc_traits::pointer;
+        using const_pointer = typename _Alloc_traits::const_pointer;
+        using reference = value_type &;
+        using const_reference = const value_type &;
+        using size_type = typename _Alloc_traits::size_type;
+        using difference_type = typename _Alloc_traits::difference_type;
+        using iterator = _Rt_wrap_iterator<_Ty, vector>;
+        using const_iterator = _Rt_wrap_iterator<const _Ty, vector>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+        /* Construction */
+
+        constexpr vector() noexcept(noexcept(_Alloc())) : vector(_Alloc())
+        {
+        }
+
+        constexpr explicit vector(
+            const _Alloc &_Allocator) noexcept : _Allocator_value(_Allocator)
+        {
+        }
+
+        constexpr explicit vector(
+            size_type _Count,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Allocate_exact(_Count);
+            _Last = _Rt_uninitialized_fill_n_a(_Allocator_value, _First, _Count);
+        }
+
+        constexpr vector(
+            size_type _Count,
+            const _Ty &_Value,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Allocate_exact(_Count);
+            _Last = _Rt_uninitialized_fill_n_a(_Allocator_value, _First, _Count, _Value);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr vector(
+            _Iter _Source_first,
+            _Iter _Source_last,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Construct_range(_Source_first, _Source_last);
+        }
+
+        constexpr vector(
+            const vector &_Other)
+            : _Allocator_value(_Alloc_traits::select_on_container_copy_construction(_Other._Allocator_value))
+        {
+            _Construct_range(_Other._First, _Other._Last);
+        }
+
+        constexpr vector(
+            vector &&_Other) noexcept
+            : _Allocator_value(static_cast<_Alloc &&>(_Other._Allocator_value)), _First(_Other._First), _Last(_Other._Last),
+              _End(_Other._End)
+        {
+            _Other._First = _Other._Last = _Other._End = nullptr;
+        }
+
+        constexpr vector(
+            const vector &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Allocator_value(_Allocator)
+        {
+            _Construct_range(_Other._First, _Other._Last);
+        }
+
+        constexpr vector(
+            vector &&_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Allocator_value(_Allocator)
+        {
+            if (_Equal_allocator(_Other))
+            {
+                _Steal(_Other);
+            }
+            else
+            {
+                _Allocate_exact(_Other.size());
+                _Last = _Rt_uninitialized_move_a(_Allocator_value, _Other._First, _Other._Last, _First);
+            }
+        }
+
+        constexpr vector(
+            initializer_list<_Ty> _List,
+            const _Alloc &_Allocator = _Alloc()) : _Allocator_value(_Allocator)
+        {
+            _Construct_range(_List.begin(), _List.end());
+        }
+
+        constexpr ~vector()
+        {
+            _Release();
+        }
+
+        /* Assignment */
+
+        constexpr vector &
+        operator=(
+            const vector &_Other)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_copy_assignment::value)
+            {
+                if (!_Equal_allocator(_Other))
+                    _Release();
+                _Allocator_value = _Other._Allocator_value;
+            }
+            _Assign_range(_Other._First, _Other._Last);
+            return *this;
+        }
+
+        constexpr vector &
+        operator=(
+            vector &&_Other) noexcept(_Alloc_traits::propagate_on_container_move_assignment::value ||
+                                      _Alloc_traits::is_always_equal::value)
+        {
+            if (this == std::addressof(_Other))
+                return *this;
+
+            if constexpr (_Alloc_traits::propagate_on_container_move_assignment::value)
+            {
+                _Release();
+                _Allocator_value = static_cast<_Alloc &&>(_Other._Allocator_value);
+                _Steal(_Other);
+            }
+            else if (_Equal_allocator(_Other))
+            {
+                _Release();
+                _Steal(_Other);
+            }
+            else
+            {
+                _Assign_range(std::make_move_iterator(_Other._First), std::make_move_iterator(_Other._Last));
+            }
+            return *this;
+        }
+
+        constexpr vector &
+        operator=(
+            initializer_list<_Ty> _List)
+        {
+            _Assign_range(_List.begin(), _List.end());
+            return *this;
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr void
+        assign(
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            _Assign_range(_Source_first, _Source_last);
+        }
+
+        constexpr void
+        assign(
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            if (_Count > capacity())
+            {
+                vector _Fresh(_Count, _Value, _Allocator_value);
+                _Release();
+                _Steal(_Fresh);
+                return;
+            }
+
+            const size_type _Old_size = size();
+            for (size_type _Index = 0; _Index < (_Count < _Old_size ? _Count : _Old_size); ++_Index)
+                _First[_Index] = _Value;
+            if (_Count > _Old_size)
+                _Last = _Rt_uninitialized_fill_n_a(_Allocator_value, _Last, _Count - _Old_size, _Value);
+            else
+                _Destroy_tail(_First + _Count);
+        }
+
+        constexpr void assign(initializer_list<_Ty> _List) { _Assign_range(_List.begin(), _List.end()); }
+
+        _RTCPP_NODISCARD constexpr allocator_type get_allocator() const noexcept { return _Allocator_value; }
+
+        /* Iterators */
+
+        _RTCPP_NODISCARD constexpr iterator begin() noexcept { return iterator(_First); }
+        _RTCPP_NODISCARD constexpr const_iterator begin() const noexcept { return const_iterator(_First); }
+        _RTCPP_NODISCARD constexpr iterator end() noexcept { return iterator(_Last); }
+        _RTCPP_NODISCARD constexpr const_iterator end() const noexcept { return const_iterator(_Last); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD constexpr const_iterator cend() const noexcept { return end(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crend() const noexcept { return rend(); }
+
+        /* Capacity */
+
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return _First == _Last; }
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return static_cast<size_type>(_Last - _First); }
+
+        _RTCPP_NODISCARD constexpr size_type
+        max_size() const noexcept
+        {
+            const size_type _Alloc_max = _Alloc_traits::max_size(_Allocator_value);
+            const size_type _Diff_max = static_cast<size_type>(numeric_limits<difference_type>::max());
+            return _Alloc_max < _Diff_max ? _Alloc_max : _Diff_max;
+        }
+
+        _RTCPP_NODISCARD constexpr size_type capacity() const noexcept { return static_cast<size_type>(_End - _First); }
+
+        constexpr void
+        resize(
+            size_type _Count)
+        {
+            _Resize(_Count);
+        }
+
+        constexpr void
+        resize(
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            _Resize(_Count, _Value);
+        }
+
+        constexpr void
+        reserve(
+            size_type _Requested)
+        {
+            if (_Requested > max_size())
+                _Rt_throw_length_error("vector too long");
+            if (_Requested > capacity())
+                _Reallocate(_Requested);
+        }
+
+        constexpr void
+        shrink_to_fit()
+        {
+            if (_Last == _End)
+                return;
+            if (_First == _Last)
+            {
+                _Release();
+                return;
+            }
+            _RTCPP_TRY
+            {
+                _Reallocate(size());
+            }
+            _RTCPP_CATCH_ALL
+            {
+                /* shrink_to_fit is only a request */
+            }
+        }
+
+        /* Element access */
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            size_type _Index) noexcept
+        {
+            _RTCPP_ASSERT(_Index < size(), "vector index out of range");
+            return _First[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        operator[](
+            size_type _Index) const noexcept
+        {
+            _RTCPP_ASSERT(_Index < size(), "vector index out of range");
+            return _First[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        at(
+            size_type _Index)
+        {
+            if (_Index >= size())
+                _Rt_throw_out_of_range("vector::at");
+            return _First[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        at(
+            size_type _Index) const
+        {
+            if (_Index >= size())
+                _Rt_throw_out_of_range("vector::at");
+            return _First[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference front() noexcept { return *_First; }
+        _RTCPP_NODISCARD constexpr const_reference front() const noexcept { return *_First; }
+        _RTCPP_NODISCARD constexpr reference back() noexcept { return _Last[-1]; }
+        _RTCPP_NODISCARD constexpr const_reference back() const noexcept { return _Last[-1]; }
+        _RTCPP_NODISCARD constexpr _Ty *data() noexcept { return _First; }
+        _RTCPP_NODISCARD constexpr const _Ty *data() const noexcept { return _First; }
+
+        /* Modifiers */
+
+        template <class... _Args>
+        constexpr reference
+        emplace_back(
+            _Args &&..._Arguments)
+        {
+            if (_Last != _End)
+            {
+                _Alloc_traits::construct(_Allocator_value, _Last, std::forward<_Args>(_Arguments)...);
+                ++_Last;
+            }
+            else
+            {
+                _Grow_and_emplace(size(), std::forward<_Args>(_Arguments)...);
+            }
+            return _Last[-1];
+        }
+
+        constexpr void push_back(const _Ty &_Value) { emplace_back(_Value); }
+        constexpr void push_back(_Ty &&_Value) { emplace_back(std::move(_Value)); }
+
+        constexpr void
+        pop_back() noexcept
+        {
+            --_Last;
+            _Alloc_traits::destroy(_Allocator_value, _Last);
+        }
+
+        template <class... _Args>
+        constexpr iterator
+        emplace(
+            const_iterator _Where,
+            _Args &&..._Arguments)
+        {
+            const size_type _Index = static_cast<size_type>(_Where._Ptr - _First);
+
+            if (_Last == _End)
+            {
+                _Grow_and_emplace(_Index, std::forward<_Args>(_Arguments)...);
+            }
+            else if (_First + _Index == _Last)
+            {
+                _Alloc_traits::construct(_Allocator_value, _Last, std::forward<_Args>(_Arguments)...);
+                ++_Last;
+            }
+            else
+            {
+                /* Build the value first: the arguments may refer to elements that are about to move */
+                _Ty _Value(std::forward<_Args>(_Arguments)...);
+                _Open_gap(_First + _Index, 1);
+                _First[_Index] = std::move(_Value);
+            }
+            return iterator(_First + _Index);
+        }
+
+        constexpr iterator insert(const_iterator _Where, const _Ty &_Value) { return emplace(_Where, _Value); }
+        constexpr iterator insert(const_iterator _Where, _Ty &&_Value) { return emplace(_Where, std::move(_Value)); }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            size_type _Count,
+            const _Ty &_Value)
+        {
+            const size_type _Index = static_cast<size_type>(_Where._Ptr - _First);
+
+            if (_Count == 0)
+                return iterator(_First + _Index);
+
+            if (_Count <= static_cast<size_type>(_End - _Last))
+            {
+                const _Ty _Copy(_Value);
+                const size_type _Tail = size() - _Index;
+
+                if (_Count <= _Tail)
+                {
+                    _Open_gap(_First + _Index, _Count);
+                    for (size_type _Offset = 0; _Offset < _Count; ++_Offset)
+                        _First[_Index + _Offset] = _Copy;
+                }
+                else
+                {
+                    /* The new elements reach past the old end: construct those, then relocate the tail behind them */
+                    _Ty *_Old_last = _Last;
+                    _Last = _Rt_uninitialized_fill_n_a(_Allocator_value, _Last, _Count - _Tail, _Copy);
+                    _Last = _Rt_uninitialized_move_a(_Allocator_value, _First + _Index, _Old_last, _Last);
+                    for (_Ty *_Fill = _First + _Index; _Fill != _Old_last; ++_Fill)
+                        *_Fill = _Copy;
+                }
+            }
+            else
+            {
+                _Rebuild(_Grown_capacity(size() + _Count), _Index, _Count, [&](_Ty *_Slot) {
+                    return _Rt_uninitialized_fill_n_a(_Allocator_value, _Slot, _Count, _Value);
+                });
+            }
+            return iterator(_First + _Index);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            const size_type _Index = static_cast<size_type>(_Where._Ptr - _First);
+
+            if constexpr (_Rt_is_forward_iterator<_Iter>)
+            {
+                /* Gather first: the range may alias this vector */
+                vector _Items(_Source_first, _Source_last, _Allocator_value);
+                _Insert_moved(_Index, _Items);
+            }
+            else
+            {
+                vector _Items(_Allocator_value);
+                for (; _Source_first != _Source_last; ++_Source_first)
+                    _Items.emplace_back(*_Source_first);
+                _Insert_moved(_Index, _Items);
+            }
+            return iterator(_First + _Index);
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            initializer_list<_Ty> _List)
+        {
+            return insert(_Where, _List.begin(), _List.end());
+        }
+
+        constexpr iterator
+        erase(
+            const_iterator _Where)
+        {
+            return erase(_Where, _Where + 1);
+        }
+
+        constexpr iterator
+        erase(
+            const_iterator _Range_first,
+            const_iterator _Range_last)
+        {
+            _Ty *_Hole = const_cast<_Ty *>(_Range_first._Ptr);
+            _Ty *_Rest = const_cast<_Ty *>(_Range_last._Ptr);
+
+            if (_Hole != _Rest)
+            {
+                _Ty *_Write = _Hole;
+                for (_Ty *_Read = _Rest; _Read != _Last; ++_Read, ++_Write)
+                    *_Write = std::move(*_Read);
+                _Destroy_tail(_Write);
+            }
+            return iterator(_Hole);
+        }
+
+        constexpr void
+        swap(
+            vector &_Other) noexcept(_Alloc_traits::propagate_on_container_swap::value || _Alloc_traits::is_always_equal::value)
+        {
+            _Rt_propagate_on_swap(_Allocator_value, _Other._Allocator_value);
+            std::swap(_First, _Other._First);
+            std::swap(_Last, _Other._Last);
+            std::swap(_End, _Other._End);
+        }
+
+        constexpr void
+        clear() noexcept
+        {
+            _Destroy_tail(_First);
+        }
+
+    private:
+        _RTCPP_NODISCARD constexpr bool
+        _Equal_allocator(
+            const vector &_Other) const noexcept
+        {
+            if constexpr (_Alloc_traits::is_always_equal::value)
+                return true;
+            else
+                return _Allocator_value == _Other._Allocator_value;
+        }
+
+        constexpr void
+        _Steal(
+            vector &_Other) noexcept
+        {
+            _First = _Other._First;
+            _Last = _Other._Last;
+            _End = _Other._End;
+            _Other._First = _Other._Last = _Other._End = nullptr;
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty *
+        _Allocate(
+            size_type _Count)
+        {
+            if (_Count > max_size())
+                _Rt_throw_length_error("vector too long");
+            return std::to_address(_Alloc_traits::allocate(_Allocator_value, _Count));
+        }
+
+        constexpr void
+        _Deallocate(
+            _Ty *_Block,
+            size_type _Count) noexcept
+        {
+            if (_Block)
+                _Alloc_traits::deallocate(_Allocator_value, pointer_traits<pointer>::pointer_to(*_Block), _Count);
+        }
+
+        /* Only on an empty vector with no storage */
+        constexpr void
+        _Allocate_exact(
+            size_type _Count)
+        {
+            if (_Count == 0)
+                return;
+            _First = _Last = _Allocate(_Count);
+            _End = _First + _Count;
+        }
+
+        constexpr void
+        _Release() noexcept
+        {
+            if (_First)
+            {
+                _Rt_destroy_range_a(_Allocator_value, _First, _Last);
+                _Deallocate(_First, capacity());
+                _First = _Last = _End = nullptr;
+            }
+        }
+
+        constexpr void
+        _Destroy_tail(
+            _Ty *_New_last) noexcept
+        {
+            _Rt_destroy_range_a(_Allocator_value, _New_last, _Last);
+            _Last = _New_last;
+        }
+
+        _RTCPP_NODISCARD constexpr size_type
+        _Grown_capacity(
+            size_type _Required) const
+        {
+            const size_type _Limit = max_size();
+            const size_type _Old = capacity();
+
+            if (_Required > _Limit)
+                _Rt_throw_length_error("vector too long");
+            if (_Old > _Limit - _Old / 2)
+                return _Limit;
+
+            const size_type _Grown = _Old + _Old / 2;
+            return _Grown < _Required ? _Required : _Grown;
+        }
+
+        /*
+         * Moves into a new block of _New_capacity with _Count new elements made by _Construct_middle at _Index.
+         * The middle is built first, so arguments that refer to old elements stay valid; the old block is kept
+         * untouched if anything throws.
+         */
+        template <class _Make>
+        constexpr void
+        _Rebuild(
+            size_type _New_capacity,
+            size_type _Index,
+            size_type _Count,
+            _Make _Construct_middle)
+        {
+            struct _Block_guard
+            {
+                vector *_Owner;
+                _Ty *_Block;
+                size_type _Capacity_value;
+
+                constexpr ~_Block_guard()
+                {
+                    if (_Block)
+                        _Owner->_Deallocate(_Block, _Capacity_value);
+                }
+            };
+
+            _Ty *_Block = _Allocate(_New_capacity);
+            _Block_guard _Free{ this, _Block, _New_capacity };
+            _Rt_rollback_a<_Alloc> _Built{ _Allocator_value, _Block + _Index, _Block + _Index };
+
+            _Built._Current = _Construct_middle(_Block + _Index);
+            _Rt_uninitialized_relocate_a(_Allocator_value, _First, _First + _Index, _Block);
+            _Built._First = _Block;
+            _Ty *_New_last = _Rt_uninitialized_relocate_a(_Allocator_value, _First + _Index, _Last, _Block + _Index + _Count);
+
+            _Built._Release();
+            _Free._Block = nullptr;
+            _Release();
+            _First = _Block;
+            _Last = _New_last;
+            _End = _Block + _New_capacity;
+        }
+
+        constexpr void
+        _Reallocate(
+            size_type _New_capacity)
+        {
+            _Rebuild(_New_capacity, size(), 0, [](_Ty *_Slot) { return _Slot; });
+        }
+
+        template <class... _Args>
+        constexpr void
+        _Grow_and_emplace(
+            size_type _Index,
+            _Args &&..._Arguments)
+        {
+            _Rebuild(_Grown_capacity(size() + 1), _Index, 1, [&](_Ty *_Slot) {
+                _Alloc_traits::construct(_Allocator_value, _Slot, std::forward<_Args>(_Arguments)...);
+                return _Slot + 1;
+            });
+        }
+
+        /* Shifts [_Where, _Last) up by _Count within capacity; the gap holds moved-from elements */
+        constexpr void
+        _Open_gap(
+            _Ty *_Where,
+            size_type _Count)
+        {
+            _Ty *_Old_last = _Last;
+            _Ty *_Move_source = _Old_last - _Count;
+
+            _Last = _Rt_uninitialized_move_a(_Allocator_value, _Move_source, _Old_last, _Old_last);
+            for (_Ty *_Read = _Move_source, *_Write = _Old_last; _Read != _Where;)
+                *--_Write = std::move(*--_Read);
+        }
+
+        /* Inserts the elements of _Items (already gathered, so no aliasing) at _Index */
+        constexpr void
+        _Insert_moved(
+            size_type _Index,
+            vector &_Items)
+        {
+            const size_type _Count = _Items.size();
+
+            if (_Count == 0)
+                return;
+
+            if (_Count <= static_cast<size_type>(_End - _Last))
+            {
+                const size_type _Tail = size() - _Index;
+                if (_Count <= _Tail)
+                {
+                    _Open_gap(_First + _Index, _Count);
+                    for (size_type _Offset = 0; _Offset < _Count; ++_Offset)
+                        _First[_Index + _Offset] = std::move(_Items._First[_Offset]);
+                }
+                else
+                {
+                    _Ty *_Old_last = _Last;
+                    _Last = _Rt_uninitialized_move_a(_Allocator_value, _Items._First + _Tail, _Items._Last, _Last);
+                    _Last = _Rt_uninitialized_move_a(_Allocator_value, _First + _Index, _Old_last, _Last);
+                    for (size_type _Offset = 0; _Offset < _Tail; ++_Offset)
+                        _First[_Index + _Offset] = std::move(_Items._First[_Offset]);
+                }
+                return;
+            }
+
+            _Rebuild(_Grown_capacity(size() + _Count), _Index, _Count, [&](_Ty *_Slot) {
+                return _Rt_uninitialized_move_a(_Allocator_value, _Items._First, _Items._Last, _Slot);
+            });
+        }
+
+        template <class _Iter, class _Sent>
+        constexpr void
+        _Construct_range(
+            _Iter _Source_first,
+            _Sent _Source_last)
+        {
+            if constexpr (_Rt_is_forward_iterator<_Iter>)
+            {
+                _Allocate_exact(static_cast<size_type>(std::distance(_Source_first, _Source_last)));
+                _Last = _Rt_uninitialized_copy_a(_Allocator_value, _Source_first, _Source_last, _First);
+            }
+            else
+            {
+                _RTCPP_TRY
+                {
+                    for (; _Source_first != _Source_last; ++_Source_first)
+                        emplace_back(*_Source_first);
+                }
+                _RTCPP_CATCH_ALL
+                {
+                    _Release();
+                    _RTCPP_RETHROW;
+                }
+            }
+        }
+
+        template <class _Iter>
+        constexpr void
+        _Assign_range(
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            if constexpr (_Rt_is_forward_iterator<_Iter>)
+            {
+                const auto _Count = static_cast<size_type>(std::distance(_Source_first, _Source_last));
+                if (_Count > capacity())
+                {
+                    vector _Fresh(_Allocator_value);
+                    _Fresh._Allocate_exact(_Count);
+                    _Fresh._Last = _Rt_uninitialized_copy_a(_Fresh._Allocator_value, _Source_first, _Source_last, _Fresh._First);
+                    _Release();
+                    _Steal(_Fresh);
+                    return;
+                }
+
+                _Ty *_Write = _First;
+                for (; _Write != _Last && _Source_first != _Source_last; ++_Write, (void)++_Source_first)
+                    *_Write = *_Source_first;
+                if (_Source_first != _Source_last)
+                    _Last = _Rt_uninitialized_copy_a(_Allocator_value, _Source_first, _Source_last, _Last);
+                else
+                    _Destroy_tail(_Write);
+            }
+            else
+            {
+                _Ty *_Write = _First;
+                for (; _Write != _Last && _Source_first != _Source_last; ++_Write, (void)++_Source_first)
+                    *_Write = *_Source_first;
+                if (_Source_first == _Source_last)
+                {
+                    _Destroy_tail(_Write);
+                    return;
+                }
+                for (; _Source_first != _Source_last; ++_Source_first)
+                    emplace_back(*_Source_first);
+            }
+        }
+
+        template <class... _Args>
+        constexpr void
+        _Resize(
+            size_type _Count,
+            const _Args &..._Value)
+        {
+            const size_type _Old_size = size();
+
+            if (_Count <= _Old_size)
+            {
+                _Destroy_tail(_First + _Count);
+                return;
+            }
+
+            if (_Count > capacity())
+            {
+                _Rebuild(_Grown_capacity(_Count), _Old_size, _Count - _Old_size, [&](_Ty *_Slot) {
+                    return _Rt_uninitialized_fill_n_a(_Allocator_value, _Slot, _Count - _Old_size, _Value...);
+                });
+                return;
+            }
+            _Last = _Rt_uninitialized_fill_n_a(_Allocator_value, _Last, _Count - _Old_size, _Value...);
+        }
+
+        _RTCPP_NO_UNIQUE_ADDRESS _Alloc _Allocator_value;
+        _Ty *_First = nullptr;
+        _Ty *_Last = nullptr;
+        _Ty *_End = nullptr;
+    };
+
+    template <class _Iter, class _Alloc = allocator<typename iterator_traits<_Iter>::value_type>>
+        requires _Rt_is_input_iterator<_Iter>
+    vector(_Iter, _Iter, _Alloc = _Alloc()) -> vector<typename iterator_traits<_Iter>::value_type, _Alloc>;
+
+    template <class _Ty, class _Alloc>
+    _RTCPP_NODISCARD constexpr bool
+    operator==(
+        const vector<_Ty, _Alloc> &_Left,
+        const vector<_Ty, _Alloc> &_Right)
+    {
+        if (_Left.size() != _Right.size())
+            return false;
+        for (typename vector<_Ty, _Alloc>::size_type _Index = 0; _Index < _Left.size(); ++_Index)
+        {
+            if (!(_Left[_Index] == _Right[_Index]))
+                return false;
+        }
+        return true;
+    }
+
+    template <class _Ty, class _Alloc>
+    _RTCPP_NODISCARD constexpr _Rt_synth_three_way_result<_Ty>
+    operator<=>(
+        const vector<_Ty, _Alloc> &_Left,
+        const vector<_Ty, _Alloc> &_Right)
+    {
+        const auto _Common = _Left.size() < _Right.size() ? _Left.size() : _Right.size();
+
+        for (typename vector<_Ty, _Alloc>::size_type _Index = 0; _Index < _Common; ++_Index)
+        {
+            if (auto _Order = _Rt_synth_three_way(_Left[_Index], _Right[_Index]); _Order != 0)
+                return _Order;
+        }
+        return _Left.size() <=> _Right.size();
+    }
+
+    template <class _Ty, class _Alloc>
+    constexpr void
+    swap(
+        vector<_Ty, _Alloc> &_Left,
+        vector<_Ty, _Alloc> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Alloc, class _Predicate>
+    constexpr typename vector<_Ty, _Alloc>::size_type
+    erase_if(
+        vector<_Ty, _Alloc> &_Values,
+        _Predicate _Remove)
+    {
+        auto _Write = _Values.begin();
+        for (auto _Read = _Values.begin(); _Read != _Values.end(); ++_Read)
+        {
+            if (!_Remove(*_Read))
+            {
+                if (_Write != _Read)
+                    *_Write = std::move(*_Read);
+                ++_Write;
+            }
+        }
+        const auto _Removed = static_cast<typename vector<_Ty, _Alloc>::size_type>(_Values.end() - _Write);
+        _Values.erase(_Write, _Values.end());
+        return _Removed;
+    }
+
+    template <class _Ty, class _Alloc, class _Other>
+    constexpr typename vector<_Ty, _Alloc>::size_type
+    erase(
+        vector<_Ty, _Alloc> &_Values,
+        const _Other &_Value)
+    {
+        return std::erase_if(_Values, [&_Value](const _Ty &_Element) { return _Element == _Value; });
+    }
+
+    /* vector<bool>: bits packed into words */
+
+    using _Rt_bit_word = unsigned long long;
+    inline constexpr size_t _Rt_bits_per_word = sizeof(_Rt_bit_word) * 8;
+
+    class _Rt_bit_reference
+    {
+    public:
+        constexpr _Rt_bit_reference(
+            _Rt_bit_word *_Word_arg,
+            size_t _Bit_arg) noexcept : _Word(_Word_arg), _Mask(_Rt_bit_word(1) << _Bit_arg)
+        {
+        }
+
+        constexpr _Rt_bit_reference(const _Rt_bit_reference &) = default;
+
+        constexpr ~_Rt_bit_reference() = default;
+
+        constexpr operator bool() const noexcept { return (*_Word & _Mask) != 0; }
+
+        constexpr _Rt_bit_reference &
+        operator=(
+            bool _Value) noexcept
+        {
+            if (_Value)
+                *_Word |= _Mask;
+            else
+                *_Word &= ~_Mask;
+            return *this;
+        }
+
+        constexpr _Rt_bit_reference &
+        operator=(
+            const _Rt_bit_reference &_Other) noexcept
+        {
+            return *this = static_cast<bool>(_Other);
+        }
+
+        /* C++23 const assignment, which proxy-reference algorithms rely on */
+        constexpr const _Rt_bit_reference &
+        operator=(
+            bool _Value) const noexcept
+        {
+            if (_Value)
+                *_Word |= _Mask;
+            else
+                *_Word &= ~_Mask;
+            return *this;
+        }
+
+        constexpr void flip() noexcept { *_Word ^= _Mask; }
+        constexpr bool operator~() const noexcept { return (*_Word & _Mask) == 0; }
+
+        friend constexpr void
+        swap(
+            _Rt_bit_reference _Left,
+            _Rt_bit_reference _Right) noexcept
+        {
+            const bool _Temp = _Left;
+            _Left = static_cast<bool>(_Right);
+            _Right = _Temp;
+        }
+
+        friend constexpr void
+        swap(
+            _Rt_bit_reference _Left,
+            bool &_Right) noexcept
+        {
+            const bool _Temp = _Left;
+            _Left = _Right;
+            _Right = _Temp;
+        }
+
+        friend constexpr void
+        swap(
+            bool &_Left,
+            _Rt_bit_reference _Right) noexcept
+        {
+            const bool _Temp = _Left;
+            _Left = _Right;
+            _Right = _Temp;
+        }
+
+    private:
+        _Rt_bit_word *_Word;
+        _Rt_bit_word _Mask;
+    };
+
+    template <bool _Const>
+    class _Rt_bit_iterator
+    {
+    public:
+        using iterator_category = random_access_iterator_tag;
+        using value_type = bool;
+        using difference_type = ptrdiff_t;
+        using pointer = void;
+        using reference = conditional_t<_Const, bool, _Rt_bit_reference>;
+        using const_reference = bool;
+
+        constexpr _Rt_bit_iterator() noexcept = default;
+
+        constexpr _Rt_bit_iterator(
+            _Rt_bit_word *_Word_arg,
+            size_t _Bit_arg) noexcept : _Word(_Word_arg), _Bit(_Bit_arg)
+        {
+        }
+
+        template <bool _Other_const>
+            requires(_Const && !_Other_const)
+        constexpr _Rt_bit_iterator(
+            const _Rt_bit_iterator<_Other_const> &_Source) noexcept : _Word(_Source._Word), _Bit(_Source._Bit)
+        {
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator*() const noexcept
+        {
+            if constexpr (_Const)
+                return (*_Word >> _Bit) & 1;
+            else
+                return _Rt_bit_reference(_Word, _Bit);
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            difference_type _Index) const noexcept
+        {
+            return *(*this + _Index);
+        }
+
+        constexpr _Rt_bit_iterator &
+        operator++() noexcept
+        {
+            if (++_Bit == _Rt_bits_per_word)
+            {
+                _Bit = 0;
+                ++_Word;
+            }
+            return *this;
+        }
+
+        constexpr _Rt_bit_iterator operator++(int) noexcept { _Rt_bit_iterator _Old = *this; ++*this; return _Old; }
+
+        constexpr _Rt_bit_iterator &
+        operator--() noexcept
+        {
+            if (_Bit-- == 0)
+            {
+                _Bit = _Rt_bits_per_word - 1;
+                --_Word;
+            }
+            return *this;
+        }
+
+        constexpr _Rt_bit_iterator operator--(int) noexcept { _Rt_bit_iterator _Old = *this; --*this; return _Old; }
+
+        constexpr _Rt_bit_iterator &
+        operator+=(
+            difference_type _Count) noexcept
+        {
+            const difference_type _Position = static_cast<difference_type>(_Bit) + _Count;
+            difference_type _Words = _Position / static_cast<difference_type>(_Rt_bits_per_word);
+            difference_type _Remainder = _Position % static_cast<difference_type>(_Rt_bits_per_word);
+
+            if (_Remainder < 0)
+            {
+                _Remainder += _Rt_bits_per_word;
+                --_Words;
+            }
+            _Word += _Words;
+            _Bit = static_cast<size_t>(_Remainder);
+            return *this;
+        }
+
+        constexpr _Rt_bit_iterator &
+        operator-=(
+            difference_type _Count) noexcept
+        {
+            return *this += -_Count;
+        }
+
+        _RTCPP_NODISCARD constexpr _Rt_bit_iterator
+        operator+(
+            difference_type _Count) const noexcept
+        {
+            _Rt_bit_iterator _Result = *this;
+            return _Result += _Count;
+        }
+
+        _RTCPP_NODISCARD friend constexpr _Rt_bit_iterator
+        operator+(
+            difference_type _Count,
+            const _Rt_bit_iterator &_Where) noexcept
+        {
+            return _Where + _Count;
+        }
+
+        _RTCPP_NODISCARD constexpr _Rt_bit_iterator
+        operator-(
+            difference_type _Count) const noexcept
+        {
+            _Rt_bit_iterator _Result = *this;
+            return _Result -= _Count;
+        }
+
+        template <bool _Other_const>
+        _RTCPP_NODISCARD constexpr difference_type
+        operator-(
+            const _Rt_bit_iterator<_Other_const> &_Right) const noexcept
+        {
+            return (_Word - _Right._Word) * static_cast<difference_type>(_Rt_bits_per_word) +
+                   static_cast<difference_type>(_Bit) - static_cast<difference_type>(_Right._Bit);
+        }
+
+        template <bool _Other_const>
+        _RTCPP_NODISCARD constexpr bool
+        operator==(
+            const _Rt_bit_iterator<_Other_const> &_Right) const noexcept
+        {
+            return _Word == _Right._Word && _Bit == _Right._Bit;
+        }
+
+        template <bool _Other_const>
+        _RTCPP_NODISCARD constexpr strong_ordering
+        operator<=>(
+            const _Rt_bit_iterator<_Other_const> &_Right) const noexcept
+        {
+            if (auto _Order = _Word <=> _Right._Word; _Order != 0)
+                return _Order;
+            return _Bit <=> _Right._Bit;
+        }
+
+        _Rt_bit_word *_Word = nullptr;
+        size_t _Bit = 0;
+    };
+
+    template <class _Alloc>
+    class vector<bool, _Alloc>
+    {
+        using _Word_alloc = _Rt_rebind_alloc_t<_Alloc, _Rt_bit_word>;
+        using _Word_vector = vector<_Rt_bit_word, _Word_alloc>;
+
+    public:
+        using value_type = bool;
+        using allocator_type = _Alloc;
+        using pointer = void;
+        using const_pointer = void;
+        using const_reference = bool;
+        using size_type = typename allocator_traits<_Alloc>::size_type;
+        using difference_type = typename allocator_traits<_Alloc>::difference_type;
+        using iterator = _Rt_bit_iterator<false>;
+        using const_iterator = _Rt_bit_iterator<true>;
+        using reverse_iterator = std::reverse_iterator<iterator>;
+        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+        using reference = _Rt_bit_reference;
+
+        constexpr vector() noexcept(noexcept(_Alloc())) : _Words(_Word_alloc()) {}
+        constexpr explicit vector(const _Alloc &_Allocator) noexcept : _Words(_Word_alloc(_Allocator)) {}
+
+        constexpr explicit vector(
+            size_type _Count,
+            const _Alloc &_Allocator = _Alloc()) : vector(_Count, false, _Allocator)
+        {
+        }
+
+        constexpr vector(
+            size_type _Count,
+            const bool &_Value,
+            const _Alloc &_Allocator = _Alloc())
+            : _Words(_Words_for(_Count), _Value ? ~_Rt_bit_word(0) : 0, _Word_alloc(_Allocator)), _Bit_count(_Count)
+        {
+            _Clear_unused();
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr vector(
+            _Iter _Source_first,
+            _Iter _Source_last,
+            const _Alloc &_Allocator = _Alloc()) : _Words(_Word_alloc(_Allocator))
+        {
+            for (; _Source_first != _Source_last; ++_Source_first)
+                push_back(static_cast<bool>(*_Source_first));
+        }
+
+        constexpr vector(
+            initializer_list<bool> _List,
+            const _Alloc &_Allocator = _Alloc()) : vector(_List.begin(), _List.end(), _Allocator)
+        {
+        }
+
+        constexpr vector(const vector &) = default;
+        constexpr vector(vector &&_Other) noexcept : _Words(std::move(_Other._Words)), _Bit_count(std::exchange(_Other._Bit_count, 0)) {}
+
+        constexpr vector(
+            const vector &_Other,
+            const type_identity_t<_Alloc> &_Allocator) : _Words(_Other._Words, _Word_alloc(_Allocator)), _Bit_count(_Other._Bit_count)
+        {
+        }
+
+        constexpr vector(
+            vector &&_Other,
+            const type_identity_t<_Alloc> &_Allocator)
+            : _Words(std::move(_Other._Words), _Word_alloc(_Allocator)), _Bit_count(std::exchange(_Other._Bit_count, 0))
+        {
+        }
+
+        constexpr ~vector() = default;
+
+        constexpr vector &operator=(const vector &) = default;
+
+        constexpr vector &
+        operator=(
+            vector &&_Other) noexcept(noexcept(_Words = std::move(_Other._Words)))
+        {
+            _Words = std::move(_Other._Words);
+            _Bit_count = std::exchange(_Other._Bit_count, 0);
+            return *this;
+        }
+
+        constexpr vector &
+        operator=(
+            initializer_list<bool> _List)
+        {
+            assign(_List.begin(), _List.end());
+            return *this;
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr void
+        assign(
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            clear();
+            for (; _Source_first != _Source_last; ++_Source_first)
+                push_back(static_cast<bool>(*_Source_first));
+        }
+
+        constexpr void
+        assign(
+            size_type _Count,
+            const bool &_Value)
+        {
+            clear();
+            resize(_Count, _Value);
+        }
+
+        constexpr void assign(initializer_list<bool> _List) { assign(_List.begin(), _List.end()); }
+
+        _RTCPP_NODISCARD constexpr allocator_type get_allocator() const noexcept { return _Alloc(_Words.get_allocator()); }
+
+        _RTCPP_NODISCARD constexpr iterator begin() noexcept { return iterator(_Words.data(), 0); }
+        _RTCPP_NODISCARD constexpr const_iterator begin() const noexcept { return const_iterator(const_cast<_Rt_bit_word *>(_Words.data()), 0); }
+        _RTCPP_NODISCARD constexpr iterator end() noexcept { return begin() + static_cast<difference_type>(_Bit_count); }
+        _RTCPP_NODISCARD constexpr const_iterator end() const noexcept { return begin() + static_cast<difference_type>(_Bit_count); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
+        _RTCPP_NODISCARD constexpr reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
+        _RTCPP_NODISCARD constexpr const_iterator cbegin() const noexcept { return begin(); }
+        _RTCPP_NODISCARD constexpr const_iterator cend() const noexcept { return end(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crbegin() const noexcept { return rbegin(); }
+        _RTCPP_NODISCARD constexpr const_reverse_iterator crend() const noexcept { return rend(); }
+
+        _RTCPP_NODISCARD constexpr bool empty() const noexcept { return _Bit_count == 0; }
+        _RTCPP_NODISCARD constexpr size_type size() const noexcept { return _Bit_count; }
+        _RTCPP_NODISCARD constexpr size_type max_size() const noexcept { return _Words.max_size() / 2 * _Rt_bits_per_word; }
+        _RTCPP_NODISCARD constexpr size_type capacity() const noexcept { return _Words.capacity() * _Rt_bits_per_word; }
+
+        constexpr void
+        reserve(
+            size_type _Requested)
+        {
+            _Words.reserve(_Words_for(_Requested));
+        }
+
+        constexpr void shrink_to_fit() { _Words.shrink_to_fit(); }
+
+        _RTCPP_NODISCARD constexpr reference
+        operator[](
+            size_type _Index) noexcept
+        {
+            return reference(_Words.data() + _Index / _Rt_bits_per_word, _Index % _Rt_bits_per_word);
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        operator[](
+            size_type _Index) const noexcept
+        {
+            return (_Words[_Index / _Rt_bits_per_word] >> (_Index % _Rt_bits_per_word)) & 1;
+        }
+
+        _RTCPP_NODISCARD constexpr reference
+        at(
+            size_type _Index)
+        {
+            if (_Index >= _Bit_count)
+                _Rt_throw_out_of_range("vector<bool>::at");
+            return (*this)[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr const_reference
+        at(
+            size_type _Index) const
+        {
+            if (_Index >= _Bit_count)
+                _Rt_throw_out_of_range("vector<bool>::at");
+            return (*this)[_Index];
+        }
+
+        _RTCPP_NODISCARD constexpr reference front() noexcept { return (*this)[0]; }
+        _RTCPP_NODISCARD constexpr const_reference front() const noexcept { return (*this)[0]; }
+        _RTCPP_NODISCARD constexpr reference back() noexcept { return (*this)[_Bit_count - 1]; }
+        _RTCPP_NODISCARD constexpr const_reference back() const noexcept { return (*this)[_Bit_count - 1]; }
+
+        template <class... _Args>
+        constexpr reference
+        emplace_back(
+            _Args &&..._Arguments)
+        {
+            push_back(bool(std::forward<_Args>(_Arguments)...));
+            return back();
+        }
+
+        constexpr void
+        push_back(
+            const bool &_Value)
+        {
+            if (_Bit_count % _Rt_bits_per_word == 0)
+                _Words.push_back(0);
+            ++_Bit_count;
+            back() = _Value;
+        }
+
+        constexpr void
+        pop_back() noexcept
+        {
+            --_Bit_count;
+            _Shrink_words();
+        }
+
+        template <class... _Args>
+        constexpr iterator
+        emplace(
+            const_iterator _Where,
+            _Args &&..._Arguments)
+        {
+            return insert(_Where, bool(std::forward<_Args>(_Arguments)...));
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            const bool &_Value)
+        {
+            return insert(_Where, 1, _Value);
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            size_type _Count,
+            const bool &_Value)
+        {
+            const size_type _Index = static_cast<size_type>(_Where - cbegin());
+            const size_type _Old_size = _Bit_count;
+
+            resize(_Old_size + _Count);
+            for (size_type _Move = _Old_size; _Move > _Index; --_Move)
+                (*this)[_Move - 1 + _Count] = static_cast<bool>((*this)[_Move - 1]);
+            for (size_type _Offset = 0; _Offset < _Count; ++_Offset)
+                (*this)[_Index + _Offset] = _Value;
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        template <class _Iter>
+            requires _Rt_is_input_iterator<_Iter>
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            _Iter _Source_first,
+            _Iter _Source_last)
+        {
+            const size_type _Index = static_cast<size_type>(_Where - cbegin());
+            vector _Items(_Source_first, _Source_last, get_allocator());
+            const size_type _Count = _Items.size();
+            const size_type _Old_size = _Bit_count;
+
+            resize(_Old_size + _Count);
+            for (size_type _Move = _Old_size; _Move > _Index; --_Move)
+                (*this)[_Move - 1 + _Count] = static_cast<bool>((*this)[_Move - 1]);
+            for (size_type _Offset = 0; _Offset < _Count; ++_Offset)
+                (*this)[_Index + _Offset] = static_cast<bool>(_Items[_Offset]);
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        constexpr iterator
+        insert(
+            const_iterator _Where,
+            initializer_list<bool> _List)
+        {
+            return insert(_Where, _List.begin(), _List.end());
+        }
+
+        constexpr iterator erase(const_iterator _Where) { return erase(_Where, _Where + 1); }
+
+        constexpr iterator
+        erase(
+            const_iterator _Range_first,
+            const_iterator _Range_last)
+        {
+            const size_type _Index = static_cast<size_type>(_Range_first - cbegin());
+            const size_type _Count = static_cast<size_type>(_Range_last - _Range_first);
+
+            for (size_type _Move = _Index + _Count; _Move < _Bit_count; ++_Move)
+                (*this)[_Move - _Count] = static_cast<bool>((*this)[_Move]);
+            _Bit_count -= _Count;
+            _Shrink_words();
+            return begin() + static_cast<difference_type>(_Index);
+        }
+
+        constexpr void
+        swap(
+            vector &_Other) noexcept(noexcept(_Words.swap(_Other._Words)))
+        {
+            _Words.swap(_Other._Words);
+            std::swap(_Bit_count, _Other._Bit_count);
+        }
+
+        static constexpr void
+        swap(
+            reference _Left,
+            reference _Right) noexcept
+        {
+            const bool _Temp = _Left;
+            _Left = static_cast<bool>(_Right);
+            _Right = _Temp;
+        }
+
+        constexpr void
+        flip() noexcept
+        {
+            for (auto &_Word : _Words)
+                _Word = ~_Word;
+            _Clear_unused();
+        }
+
+        constexpr void
+        clear() noexcept
+        {
+            _Words.clear();
+            _Bit_count = 0;
+        }
+
+        constexpr void
+        resize(
+            size_type _Count,
+            bool _Value = false)
+        {
+            const size_type _Old_size = _Bit_count;
+
+            _Words.resize(_Words_for(_Count), 0);
+            _Bit_count = _Count;
+            for (size_type _Index = _Old_size; _Index < _Count && _Value; ++_Index)
+                (*this)[_Index] = true;
+            _Clear_unused();
+        }
+
+        /* For hash<vector<bool>> */
+        _RTCPP_NODISCARD const _Rt_bit_word *_Rt_words() const noexcept { return _Words.data(); }
+        _RTCPP_NODISCARD size_t _Rt_word_count() const noexcept { return _Words.size(); }
+
+    private:
+        static constexpr size_type
+        _Words_for(
+            size_type _Bits) noexcept
+        {
+            return (_Bits + _Rt_bits_per_word - 1) / _Rt_bits_per_word;
+        }
+
+        /* Bits past size() stay zero, so comparisons and hashes can work on whole words */
+        constexpr void
+        _Clear_unused() noexcept
+        {
+            const size_type _Used = _Bit_count % _Rt_bits_per_word;
+            if (_Used && !_Words.empty())
+                _Words.back() &= (_Rt_bit_word(1) << _Used) - 1;
+        }
+
+        constexpr void
+        _Shrink_words() noexcept
+        {
+            _Words.resize(_Words_for(_Bit_count));
+            _Clear_unused();
+        }
+
+        _Word_vector _Words;
+        size_type _Bit_count = 0;
+    };
+
+    template <class _Alloc>
+    struct hash<vector<bool, _Alloc>>
+    {
+        _RTCPP_NODISCARD size_t
+        operator()(
+            const vector<bool, _Alloc> &_Values) const noexcept
+        {
+            return _Rt_hash_bytes(_Values._Rt_words(), _Values._Rt_word_count() * sizeof(_Rt_bit_word)) ^ _Values.size();
+        }
+    };
+}

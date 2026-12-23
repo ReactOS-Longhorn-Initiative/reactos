@@ -1,0 +1,350 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <syncstream>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <memory>
+#include <ostream>
+#include <streambuf>
+#include <string>
+#include <utility>
+
+namespace std
+{
+    /*
+     * One lock per wrapped buffer, shared by every syncbuf that wraps it; src/syncstream.cpp keeps
+     * them in a table keyed by the buffer address.
+     */
+    void *
+    _Rt_syncbuf_attach(
+        const void *_Wrapped);
+
+    void
+    _Rt_syncbuf_detach(
+        void *_Entry) noexcept;
+
+    void
+    _Rt_syncbuf_lock(
+        void *_Entry) noexcept;
+
+    void
+    _Rt_syncbuf_unlock(
+        void *_Entry) noexcept;
+
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_syncbuf : public _Rt_syncbuf_control<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+        using allocator_type = _Alloc;
+        using streambuf_type = basic_streambuf<_Elem, _Traits>;
+
+        basic_syncbuf() : basic_syncbuf(nullptr)
+        {
+        }
+
+        explicit basic_syncbuf(
+            streambuf_type *_Target) : basic_syncbuf(_Target, _Alloc())
+        {
+        }
+
+        basic_syncbuf(
+            streambuf_type *_Target,
+            const _Alloc &_Allocator) : _Wrapped(_Target), _Data(_Allocator)
+        {
+            _Entry = _Target ? _Rt_syncbuf_attach(_Target) : nullptr;
+            _Rt_grow(0);
+        }
+
+        basic_syncbuf(
+            basic_syncbuf &&_Other) : _Wrapped(_Other._Wrapped), _Entry(_Other._Entry), _Data(_Other._Data.get_allocator()),
+                                      _Emit_on_sync(_Other._Emit_on_sync), _Pending_flush(_Other._Pending_flush)
+        {
+            _Rt_take_text(_Other);
+            _Other._Wrapped = nullptr;
+            _Other._Entry = nullptr;
+            _Other._Pending_flush = false;
+        }
+
+        ~basic_syncbuf() override
+        {
+            _RTCPP_TRY
+            {
+                emit();
+            }
+            _RTCPP_CATCH_ALL
+            {
+            }
+            if (_Entry)
+                _Rt_syncbuf_detach(_Entry);
+        }
+
+        basic_syncbuf &
+        operator=(
+            basic_syncbuf &&_Other)
+        {
+            if (this == &_Other)
+                return *this;
+
+            emit();
+            if (_Entry)
+                _Rt_syncbuf_detach(_Entry);
+
+            _Wrapped = std::exchange(_Other._Wrapped, nullptr);
+            _Entry = std::exchange(_Other._Entry, nullptr);
+            _Emit_on_sync = _Other._Emit_on_sync;
+            _Pending_flush = std::exchange(_Other._Pending_flush, false);
+            _Rt_take_text(_Other);
+            return *this;
+        }
+
+        void
+        swap(
+            basic_syncbuf &_Other)
+        {
+            const size_t _Mine = _Rt_used();
+            const size_t _Theirs = _Other._Rt_used();
+
+            std::swap(_Wrapped, _Other._Wrapped);
+            std::swap(_Entry, _Other._Entry);
+            std::swap(_Emit_on_sync, _Other._Emit_on_sync);
+            std::swap(_Pending_flush, _Other._Pending_flush);
+            _Data.swap(_Other._Data);
+            _Rt_place(_Theirs);
+            _Other._Rt_place(_Mine);
+        }
+
+        /* Moves everything written so far to the wrapped buffer in one locked step */
+        bool
+        emit()
+        {
+            if (!_Wrapped)
+                return false;
+
+            const size_t _Used = _Rt_used();
+            bool _Ok = true;
+
+            _Rt_syncbuf_lock(_Entry);
+            _RTCPP_TRY
+            {
+                if (_Used && _Wrapped->sputn(_Data.data(), static_cast<streamsize>(_Used)) != static_cast<streamsize>(_Used))
+                    _Ok = false;
+                if (_Pending_flush && _Wrapped->pubsync() == -1)
+                    _Ok = false;
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Rt_syncbuf_unlock(_Entry);
+                _RTCPP_RETHROW;
+            }
+            _Rt_syncbuf_unlock(_Entry);
+
+            _Pending_flush = false;
+            _Rt_place(0);
+            return _Ok;
+        }
+
+        _RTCPP_NODISCARD streambuf_type *get_wrapped() const noexcept { return _Wrapped; }
+        _RTCPP_NODISCARD allocator_type get_allocator() const noexcept { return _Data.get_allocator(); }
+
+        void
+        set_emit_on_sync(
+            bool _Enable) noexcept
+        {
+            _Emit_on_sync = _Enable;
+        }
+
+        void
+        _Rt_emit_on_sync(
+            bool _Enable) noexcept override
+        {
+            _Emit_on_sync = _Enable;
+        }
+
+        bool _Rt_emit_now() override { return emit(); }
+
+    protected:
+        int
+        sync() override
+        {
+            _Pending_flush = true;
+            if (_Emit_on_sync)
+                return emit() ? 0 : -1;
+            return 0;
+        }
+
+        int_type
+        overflow(
+            int_type _Char = _Traits::eof()) override
+        {
+            if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                return _Traits::not_eof(_Char);
+
+            _RTCPP_TRY
+            {
+                _Rt_grow(_Rt_used() + 1);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                return _Traits::eof();
+            }
+            *this->pptr() = _Traits::to_char_type(_Char);
+            this->pbump(1);
+            return _Char;
+        }
+
+    private:
+        size_t _Rt_used() const { return this->pbase() ? static_cast<size_t>(this->pptr() - this->pbase()) : 0; }
+
+        /* Lays the put area over the string with _Used characters already written */
+        void
+        _Rt_place(
+            size_t _Used)
+        {
+            _Elem *const _Base = _Data.data();
+            this->setp(_Base, _Base + _Data.size());
+            size_t _Left = _Used;
+            while (_Left > static_cast<size_t>(INT_MAX))
+            {
+                this->pbump(INT_MAX);
+                _Left -= static_cast<size_t>(INT_MAX);
+            }
+            this->pbump(static_cast<int>(_Left));
+        }
+
+        void
+        _Rt_grow(
+            size_t _Need)
+        {
+            const size_t _Used = _Rt_used();
+
+            if (_Need <= _Data.size() && _Data.size())
+                return;
+
+            size_t _Size = _Data.size() < 64 ? 128 : _Data.size() * 2;
+            while (_Size < _Need)
+                _Size *= 2;
+            _Data.resize(_Size);
+            _Rt_place(_Used);
+        }
+
+        void
+        _Rt_take_text(
+            basic_syncbuf &_Other)
+        {
+            const size_t _Used = _Other._Rt_used();
+
+            _Data = std::move(_Other._Data);
+            _Rt_place(_Used);
+            _Other._Data.clear();
+            _Other.setp(nullptr, nullptr);
+            _Other._Rt_grow(0);
+        }
+
+        streambuf_type *_Wrapped;
+        void *_Entry = nullptr;
+        basic_string<_Elem, _Traits, _Alloc> _Data;
+        bool _Emit_on_sync = false;
+        bool _Pending_flush = false;
+    };
+
+    template <class _Elem, class _Traits, class _Alloc>
+    void
+    swap(
+        basic_syncbuf<_Elem, _Traits, _Alloc> &_Left,
+        basic_syncbuf<_Elem, _Traits, _Alloc> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits, class _Alloc>
+    class basic_osyncstream : public basic_ostream<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+        using allocator_type = _Alloc;
+        using streambuf_type = basic_streambuf<_Elem, _Traits>;
+        using syncbuf_type = basic_syncbuf<_Elem, _Traits, _Alloc>;
+
+        basic_osyncstream(
+            streambuf_type *_Target,
+            const _Alloc &_Allocator) : basic_ostream<_Elem, _Traits>(std::addressof(_Buf)), _Buf(_Target, _Allocator)
+        {
+        }
+
+        explicit basic_osyncstream(
+            streambuf_type *_Target) : basic_osyncstream(_Target, _Alloc())
+        {
+        }
+
+        basic_osyncstream(
+            basic_ostream<_Elem, _Traits> &_Target,
+            const _Alloc &_Allocator) : basic_osyncstream(_Target.rdbuf(), _Allocator)
+        {
+        }
+
+        explicit basic_osyncstream(
+            basic_ostream<_Elem, _Traits> &_Target) : basic_osyncstream(_Target.rdbuf(), _Alloc())
+        {
+        }
+
+        basic_osyncstream(
+            basic_osyncstream &&_Other) noexcept : basic_ostream<_Elem, _Traits>(std::move(_Other)), _Buf(std::move(_Other._Buf))
+        {
+            this->set_rdbuf(std::addressof(_Buf));
+        }
+
+        ~basic_osyncstream() override = default;
+
+        basic_osyncstream &
+        operator=(
+            basic_osyncstream &&_Other)
+        {
+            basic_ostream<_Elem, _Traits>::operator=(std::move(_Other));
+            _Buf = std::move(_Other._Buf);
+            return *this;
+        }
+
+        void
+        emit()
+        {
+            const typename basic_ostream<_Elem, _Traits>::sentry _Ok(*this);
+
+            if (!_Ok)
+                return;
+            _RTCPP_TRY
+            {
+                if (!_Buf.emit())
+                    this->setstate(ios_base::badbit);
+            }
+            _RTCPP_CATCH_ALL
+            {
+                this->_Rt_set_state(this->rdstate() | ios_base::badbit, true);
+            }
+        }
+
+        _RTCPP_NODISCARD streambuf_type *get_wrapped() const noexcept { return _Buf.get_wrapped(); }
+
+        _RTCPP_NODISCARD syncbuf_type *
+        rdbuf() const noexcept
+        {
+            return const_cast<syncbuf_type *>(std::addressof(_Buf));
+        }
+
+    private:
+        syncbuf_type _Buf;
+    };
+}

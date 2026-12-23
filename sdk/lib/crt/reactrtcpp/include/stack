@@ -1,0 +1,213 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <stack>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/allocator_arg.h>
+#include <rtcpp/node_container.h>
+#include <compare>
+#include <deque>
+#include <initializer_list>
+#include <type_traits>
+
+namespace std
+{
+    template <class _Ty, class _Container = deque<_Ty>>
+    class stack
+    {
+    public:
+        using value_type = typename _Container::value_type;
+        using reference = typename _Container::reference;
+        using const_reference = typename _Container::const_reference;
+        using size_type = typename _Container::size_type;
+        using container_type = _Container;
+
+    protected:
+        _Container c;
+
+    public:
+        stack() : stack(_Container())
+        {
+        }
+
+        explicit stack(
+            const _Container &_Source) : c(_Source)
+        {
+        }
+
+        explicit stack(
+            _Container &&_Source) : c(static_cast<_Container &&>(_Source))
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        explicit stack(
+            const _Alloc &_Allocator) : c(_Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        stack(
+            const _Container &_Source,
+            const _Alloc &_Allocator) : c(_Source, _Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        stack(
+            _Container &&_Source,
+            const _Alloc &_Allocator) : c(static_cast<_Container &&>(_Source), _Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        stack(
+            const stack &_Other,
+            const _Alloc &_Allocator) : c(_Other.c, _Allocator)
+        {
+        }
+
+        template <class _Alloc>
+            requires uses_allocator_v<_Container, _Alloc>
+        stack(
+            stack &&_Other,
+            const _Alloc &_Allocator) : c(static_cast<_Container &&>(_Other.c), _Allocator)
+        {
+        }
+
+        _RTCPP_NODISCARD bool empty() const { return c.empty(); }
+        _RTCPP_NODISCARD size_type size() const { return c.size(); }
+        _RTCPP_NODISCARD reference top() { return c.back(); }
+        _RTCPP_NODISCARD const_reference top() const { return c.back(); }
+
+        void
+        push(
+            const value_type &_Value)
+        {
+            c.push_back(_Value);
+        }
+
+        void
+        push(
+            value_type &&_Value)
+        {
+            c.push_back(static_cast<value_type &&>(_Value));
+        }
+
+        template <class... _Args>
+        decltype(auto)
+        emplace(
+            _Args &&..._Arguments)
+        {
+            return c.emplace_back(static_cast<_Args &&>(_Arguments)...);
+        }
+
+        void pop() { c.pop_back(); }
+
+        void
+        swap(
+            stack &_Other) noexcept(is_nothrow_swappable_v<_Container>)
+        {
+            using std::swap;
+            swap(c, _Other.c);
+        }
+
+        /* The comparisons below read the protected container through this */
+        _RTCPP_NODISCARD const _Container &_Rt_container() const noexcept { return c; }
+    };
+
+    template <class _Container>
+        requires(!_Rt_qualifies_as_allocator<_Container>)
+    stack(_Container) -> stack<typename _Container::value_type, _Container>;
+
+    template <class _Container, class _Alloc>
+        requires(!_Rt_qualifies_as_allocator<_Container>) && uses_allocator_v<_Container, _Alloc>
+    stack(_Container, _Alloc) -> stack<typename _Container::value_type, _Container>;
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() == _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator!=(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() != _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator<(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() < _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator>(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() > _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator<=(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() <= _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+    _RTCPP_NODISCARD bool
+    operator>=(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() >= _Right._Rt_container();
+    }
+
+    template <class _Ty, three_way_comparable _Container>
+    _RTCPP_NODISCARD compare_three_way_result_t<_Container>
+    operator<=>(
+        const stack<_Ty, _Container> &_Left,
+        const stack<_Ty, _Container> &_Right)
+    {
+        return _Left._Rt_container() <=> _Right._Rt_container();
+    }
+
+    template <class _Ty, class _Container>
+        requires is_swappable_v<_Container>
+    void
+    swap(
+        stack<_Ty, _Container> &_Left,
+        stack<_Ty, _Container> &_Right) noexcept(noexcept(_Left.swap(_Right)))
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Ty, class _Container, class _Alloc>
+    struct uses_allocator<stack<_Ty, _Container>, _Alloc> : uses_allocator<_Container, _Alloc>::type
+    {
+    };
+}

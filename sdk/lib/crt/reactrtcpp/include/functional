@@ -1,0 +1,1337 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <functional>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <rtcpp/comparisons.h>
+#include <rtcpp/erased.h>
+#include <rtcpp/hash.h>
+#include <rtcpp/pack.h>
+#include <rtcpp/ranges_functional.h>
+#include <rtcpp/throw.h>
+#include <compare>
+#include <concepts>
+#include <exception>
+#include <tuple>
+#include <type_traits>
+#include <typeinfo>
+#include <utility>
+
+/* The searchers are not provided yet: they need containers this library does not have */
+
+namespace std
+{
+    /* invoke */
+
+    template <class _Callable, class... _Args>
+    constexpr invoke_result_t<_Callable, _Args...>
+    invoke(
+        _Callable &&_Fn,
+        _Args &&..._Arguments) noexcept(is_nothrow_invocable_v<_Callable, _Args...>)
+    {
+        return _Rt_invoke(std::forward<_Callable>(_Fn), std::forward<_Args>(_Arguments)...);
+    }
+
+    /* reference_wrapper */
+
+    template <class _Ty>
+    void _Rt_reference_target(_Ty &) noexcept;
+    template <class _Ty>
+    void _Rt_reference_target(_Ty &&) = delete;
+
+    template <class _Ty>
+    class reference_wrapper
+    {
+        _Ty *_Pointer;
+
+    public:
+        using type = _Ty;
+
+        template <class _Other>
+            requires(!is_same_v<remove_cvref_t<_Other>, reference_wrapper> &&
+                     requires { _Rt_reference_target<_Ty>(declval<_Other>()); })
+        constexpr reference_wrapper(
+            _Other &&_Value) noexcept(noexcept(_Rt_reference_target<_Ty>(declval<_Other>())))
+            : _Pointer(nullptr)
+        {
+            _Ty &_Target = std::forward<_Other>(_Value);
+
+            _Pointer = __builtin_addressof(_Target);
+        }
+
+        reference_wrapper(const reference_wrapper &) noexcept = default;
+        reference_wrapper &operator=(const reference_wrapper &) noexcept = default;
+
+        constexpr operator _Ty &() const noexcept
+        {
+            return *_Pointer;
+        }
+
+        _RTCPP_NODISCARD constexpr _Ty &
+        get() const noexcept
+        {
+            return *_Pointer;
+        }
+
+        template <class... _Args>
+        constexpr invoke_result_t<_Ty &, _Args...>
+        operator()(
+            _Args &&..._Arguments) const noexcept(is_nothrow_invocable_v<_Ty &, _Args...>)
+        {
+            return _Rt_invoke(*_Pointer, std::forward<_Args>(_Arguments)...);
+        }
+    };
+
+    template <class _Ty>
+    reference_wrapper(_Ty &) -> reference_wrapper<_Ty>;
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr reference_wrapper<_Ty>
+    ref(
+        _Ty &_Value) noexcept
+    {
+        return reference_wrapper<_Ty>(_Value);
+    }
+
+    template <class _Ty>
+    void ref(const _Ty &&) = delete;
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr reference_wrapper<_Ty>
+    ref(
+        reference_wrapper<_Ty> _Value) noexcept
+    {
+        return _Value;
+    }
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr reference_wrapper<const _Ty>
+    cref(
+        const _Ty &_Value) noexcept
+    {
+        return reference_wrapper<const _Ty>(_Value);
+    }
+
+    template <class _Ty>
+    void cref(const _Ty &&) = delete;
+
+    template <class _Ty>
+    _RTCPP_NODISCARD constexpr reference_wrapper<const _Ty>
+    cref(
+        reference_wrapper<_Ty> _Value) noexcept
+    {
+        return reference_wrapper<const _Ty>(_Value.get());
+    }
+
+    /* Arithmetic operations */
+
+    template <class _Ty = void>
+    struct plus
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left + _Right;
+        }
+    };
+
+    template <>
+    struct plus<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) + std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) + std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) + std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct minus
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left - _Right;
+        }
+    };
+
+    template <>
+    struct minus<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) - std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) - std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) - std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct multiplies
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left * _Right;
+        }
+    };
+
+    template <>
+    struct multiplies<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) * std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) * std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) * std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct divides
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left / _Right;
+        }
+    };
+
+    template <>
+    struct divides<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) / std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) / std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) / std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct modulus
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left % _Right;
+        }
+    };
+
+    template <>
+    struct modulus<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) % std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) % std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) % std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct negate
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Value) const
+        {
+            return -_Value;
+        }
+    };
+
+    template <>
+    struct negate<void>
+    {
+        template <class _Ty>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty &&_Value) const noexcept(noexcept(-std::forward<_Ty>(_Value))) -> decltype(-std::forward<_Ty>(_Value))
+        {
+            return -std::forward<_Ty>(_Value);
+        }
+
+        using is_transparent = int;
+    };
+
+    /* Logical operations */
+
+    template <class _Ty = void>
+    struct logical_and
+    {
+        _RTCPP_NODISCARD constexpr bool
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left && _Right;
+        }
+    };
+
+    template <>
+    struct logical_and<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) && std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) && std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) && std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct logical_or
+    {
+        _RTCPP_NODISCARD constexpr bool
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left || _Right;
+        }
+    };
+
+    template <>
+    struct logical_or<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) || std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) || std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) || std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct logical_not
+    {
+        _RTCPP_NODISCARD constexpr bool
+        operator()(
+            const _Ty &_Value) const
+        {
+            return !_Value;
+        }
+    };
+
+    template <>
+    struct logical_not<void>
+    {
+        template <class _Ty>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty &&_Value) const noexcept(noexcept(!std::forward<_Ty>(_Value))) -> decltype(!std::forward<_Ty>(_Value))
+        {
+            return !std::forward<_Ty>(_Value);
+        }
+
+        using is_transparent = int;
+    };
+
+    /* Bitwise operations */
+
+    template <class _Ty = void>
+    struct bit_and
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left & _Right;
+        }
+    };
+
+    template <>
+    struct bit_and<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) & std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) & std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) & std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct bit_or
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left | _Right;
+        }
+    };
+
+    template <>
+    struct bit_or<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) | std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) | std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) | std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct bit_xor
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Left,
+            const _Ty &_Right) const
+        {
+            return _Left ^ _Right;
+        }
+    };
+
+    template <>
+    struct bit_xor<void>
+    {
+        template <class _Ty1, class _Ty2>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty1 &&_Left,
+            _Ty2 &&_Right) const noexcept(noexcept(std::forward<_Ty1>(_Left) ^ std::forward<_Ty2>(_Right)))
+            -> decltype(std::forward<_Ty1>(_Left) ^ std::forward<_Ty2>(_Right))
+        {
+            return std::forward<_Ty1>(_Left) ^ std::forward<_Ty2>(_Right);
+        }
+
+        using is_transparent = int;
+    };
+
+    template <class _Ty = void>
+    struct bit_not
+    {
+        _RTCPP_NODISCARD constexpr _Ty
+        operator()(
+            const _Ty &_Value) const
+        {
+            return ~_Value;
+        }
+    };
+
+    template <>
+    struct bit_not<void>
+    {
+        template <class _Ty>
+        _RTCPP_NODISCARD constexpr auto
+        operator()(
+            _Ty &&_Value) const noexcept(noexcept(~std::forward<_Ty>(_Value))) -> decltype(~std::forward<_Ty>(_Value))
+        {
+            return ~std::forward<_Ty>(_Value);
+        }
+
+        using is_transparent = int;
+    };
+
+    /* not_fn: the call operators forward the wrapper's own value category and constness */
+
+    struct _Rt_wrapper_tag
+    {
+        explicit _Rt_wrapper_tag() = default;
+    };
+
+    template <class _Fn>
+    class _Rt_not_fn
+    {
+        _Fn _Func;
+
+    public:
+        template <class _Other>
+        constexpr _Rt_not_fn(
+            _Rt_wrapper_tag,
+            _Other &&_Source) noexcept(is_nothrow_constructible_v<_Fn, _Other>)
+            : _Func(std::forward<_Other>(_Source))
+        {
+        }
+
+        template <class... _Args>
+            requires is_invocable_v<_Fn &, _Args...>
+        constexpr auto
+        operator()(
+            _Args &&..._Arguments) & noexcept(noexcept(!_Rt_invoke(declval<_Fn &>(), declval<_Args>()...)))
+            -> decltype(!_Rt_invoke(declval<_Fn &>(), declval<_Args>()...))
+        {
+            return !_Rt_invoke(_Func, std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class... _Args>
+            requires is_invocable_v<const _Fn &, _Args...>
+        constexpr auto
+        operator()(
+            _Args &&..._Arguments) const & noexcept(noexcept(!_Rt_invoke(declval<const _Fn &>(), declval<_Args>()...)))
+            -> decltype(!_Rt_invoke(declval<const _Fn &>(), declval<_Args>()...))
+        {
+            return !_Rt_invoke(_Func, std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class... _Args>
+            requires is_invocable_v<_Fn, _Args...>
+        constexpr auto
+        operator()(
+            _Args &&..._Arguments) && noexcept(noexcept(!_Rt_invoke(declval<_Fn>(), declval<_Args>()...)))
+            -> decltype(!_Rt_invoke(declval<_Fn>(), declval<_Args>()...))
+        {
+            return !_Rt_invoke(std::move(_Func), std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class... _Args>
+            requires is_invocable_v<const _Fn, _Args...>
+        constexpr auto
+        operator()(
+            _Args &&..._Arguments) const && noexcept(noexcept(!_Rt_invoke(declval<const _Fn>(), declval<_Args>()...)))
+            -> decltype(!_Rt_invoke(declval<const _Fn>(), declval<_Args>()...))
+        {
+            return !_Rt_invoke(std::move(_Func), std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class... _Args>
+            requires(!is_invocable_v<_Fn &, _Args...>)
+        void operator()(_Args &&...) & = delete;
+
+        template <class... _Args>
+            requires(!is_invocable_v<const _Fn &, _Args...>)
+        void operator()(_Args &&...) const & = delete;
+
+        template <class... _Args>
+            requires(!is_invocable_v<_Fn, _Args...>)
+        void operator()(_Args &&...) && = delete;
+
+        template <class... _Args>
+            requires(!is_invocable_v<const _Fn, _Args...>)
+        void operator()(_Args &&...) const && = delete;
+    };
+
+    template <class _Fn>
+    _RTCPP_NODISCARD constexpr _Rt_not_fn<decay_t<_Fn>>
+    not_fn(
+        _Fn &&_Func) noexcept(is_nothrow_constructible_v<decay_t<_Fn>, _Fn>)
+    {
+        static_assert(is_constructible_v<decay_t<_Fn>, _Fn> && is_move_constructible_v<decay_t<_Fn>>,
+                      "not_fn needs a callable it can store");
+        return _Rt_not_fn<decay_t<_Fn>>(_Rt_wrapper_tag{}, std::forward<_Fn>(_Func));
+    }
+
+    /* bind_front */
+
+    template <class _Fn, class... _Bound>
+    class _Rt_bind_front
+    {
+        using _Rt_indices = index_sequence_for<_Bound...>;
+
+        _Fn _Func;
+        tuple<_Bound...> _Bound_args;
+
+        template <class _Self, size_t... _Indices, class... _Call>
+        static constexpr decltype(auto)
+        _Rt_call(
+            _Self &&_This,
+            index_sequence<_Indices...>,
+            _Call &&..._Arguments)
+        {
+            return _Rt_invoke(std::forward<_Self>(_This)._Func, std::get<_Indices>(std::forward<_Self>(_This)._Bound_args)...,
+                              std::forward<_Call>(_Arguments)...);
+        }
+
+    public:
+        template <class _Other, class... _Args>
+        constexpr _Rt_bind_front(
+            _Rt_wrapper_tag,
+            _Other &&_Source,
+            _Args &&..._Arguments)
+            : _Func(std::forward<_Other>(_Source)), _Bound_args(std::forward<_Args>(_Arguments)...)
+        {
+        }
+
+        template <class... _Call>
+            requires is_invocable_v<_Fn &, _Bound &..., _Call...>
+        constexpr invoke_result_t<_Fn &, _Bound &..., _Call...>
+        operator()(
+            _Call &&..._Arguments) & noexcept(is_nothrow_invocable_v<_Fn &, _Bound &..., _Call...>)
+        {
+            return _Rt_call(*this, _Rt_indices{}, std::forward<_Call>(_Arguments)...);
+        }
+
+        template <class... _Call>
+            requires is_invocable_v<const _Fn &, const _Bound &..., _Call...>
+        constexpr invoke_result_t<const _Fn &, const _Bound &..., _Call...>
+        operator()(
+            _Call &&..._Arguments) const & noexcept(is_nothrow_invocable_v<const _Fn &, const _Bound &..., _Call...>)
+        {
+            return _Rt_call(*this, _Rt_indices{}, std::forward<_Call>(_Arguments)...);
+        }
+
+        template <class... _Call>
+            requires is_invocable_v<_Fn, _Bound..., _Call...>
+        constexpr invoke_result_t<_Fn, _Bound..., _Call...>
+        operator()(
+            _Call &&..._Arguments) && noexcept(is_nothrow_invocable_v<_Fn, _Bound..., _Call...>)
+        {
+            return _Rt_call(std::move(*this), _Rt_indices{}, std::forward<_Call>(_Arguments)...);
+        }
+
+        template <class... _Call>
+            requires is_invocable_v<const _Fn, const _Bound..., _Call...>
+        constexpr invoke_result_t<const _Fn, const _Bound..., _Call...>
+        operator()(
+            _Call &&..._Arguments) const && noexcept(is_nothrow_invocable_v<const _Fn, const _Bound..., _Call...>)
+        {
+            return _Rt_call(std::move(*this), _Rt_indices{}, std::forward<_Call>(_Arguments)...);
+        }
+
+        template <class... _Call>
+            requires(!is_invocable_v<_Fn &, _Bound &..., _Call...>)
+        void operator()(_Call &&...) & = delete;
+
+        template <class... _Call>
+            requires(!is_invocable_v<const _Fn &, const _Bound &..., _Call...>)
+        void operator()(_Call &&...) const & = delete;
+
+        template <class... _Call>
+            requires(!is_invocable_v<_Fn, _Bound..., _Call...>)
+        void operator()(_Call &&...) && = delete;
+
+        template <class... _Call>
+            requires(!is_invocable_v<const _Fn, const _Bound..., _Call...>)
+        void operator()(_Call &&...) const && = delete;
+    };
+
+    template <class _Fn, class... _Args>
+    _RTCPP_NODISCARD constexpr _Rt_bind_front<decay_t<_Fn>, decay_t<_Args>...>
+    bind_front(
+        _Fn &&_Func,
+        _Args &&..._Arguments)
+    {
+        static_assert(is_constructible_v<decay_t<_Fn>, _Fn> && is_move_constructible_v<decay_t<_Fn>>,
+                      "bind_front needs a callable it can store");
+        static_assert(((is_constructible_v<decay_t<_Args>, _Args> && is_move_constructible_v<decay_t<_Args>>) && ...),
+                      "bind_front needs arguments it can store");
+        return _Rt_bind_front<decay_t<_Fn>, decay_t<_Args>...>(_Rt_wrapper_tag{}, std::forward<_Fn>(_Func),
+                                                              std::forward<_Args>(_Arguments)...);
+    }
+
+    /* bind */
+
+    template <class _Ty>
+    struct is_bind_expression : false_type
+    {
+    };
+
+    template <class _Ty>
+    struct is_bind_expression<const _Ty> : is_bind_expression<_Ty>
+    {
+    };
+
+    template <class _Ty>
+    struct is_bind_expression<volatile _Ty> : is_bind_expression<_Ty>
+    {
+    };
+
+    template <class _Ty>
+    struct is_bind_expression<const volatile _Ty> : is_bind_expression<_Ty>
+    {
+    };
+
+    template <class _Ty>
+    inline constexpr bool is_bind_expression_v = is_bind_expression<_Ty>::value;
+
+    template <class _Ty>
+    struct is_placeholder : integral_constant<int, 0>
+    {
+    };
+
+    template <class _Ty>
+    struct is_placeholder<const _Ty> : is_placeholder<_Ty>
+    {
+    };
+
+    template <class _Ty>
+    struct is_placeholder<volatile _Ty> : is_placeholder<_Ty>
+    {
+    };
+
+    template <class _Ty>
+    struct is_placeholder<const volatile _Ty> : is_placeholder<_Ty>
+    {
+    };
+
+    template <class _Ty>
+    inline constexpr int is_placeholder_v = is_placeholder<_Ty>::value;
+
+    template <int _Number>
+    struct _Rt_placeholder
+    {
+    };
+
+    template <int _Number>
+    struct is_placeholder<_Rt_placeholder<_Number>> : integral_constant<int, _Number>
+    {
+    };
+
+    namespace placeholders
+    {
+        inline constexpr _Rt_placeholder<1> _1{};
+        inline constexpr _Rt_placeholder<2> _2{};
+        inline constexpr _Rt_placeholder<3> _3{};
+        inline constexpr _Rt_placeholder<4> _4{};
+        inline constexpr _Rt_placeholder<5> _5{};
+        inline constexpr _Rt_placeholder<6> _6{};
+        inline constexpr _Rt_placeholder<7> _7{};
+        inline constexpr _Rt_placeholder<8> _8{};
+        inline constexpr _Rt_placeholder<9> _9{};
+        inline constexpr _Rt_placeholder<10> _10{};
+        inline constexpr _Rt_placeholder<11> _11{};
+        inline constexpr _Rt_placeholder<12> _12{};
+        inline constexpr _Rt_placeholder<13> _13{};
+        inline constexpr _Rt_placeholder<14> _14{};
+        inline constexpr _Rt_placeholder<15> _15{};
+        inline constexpr _Rt_placeholder<16> _16{};
+        inline constexpr _Rt_placeholder<17> _17{};
+        inline constexpr _Rt_placeholder<18> _18{};
+        inline constexpr _Rt_placeholder<19> _19{};
+        inline constexpr _Rt_placeholder<20> _20{};
+    }
+
+    /* How one bound argument becomes a call argument; _Arg carries the wrapper's constness */
+    template <class _Arg, class _Call_tuple, class = void>
+    struct _Rt_bind_arg
+    {
+        using type = _Arg &;
+
+        static constexpr type
+        _Get(
+            _Arg &_Bound,
+            _Call_tuple &) noexcept
+        {
+            return _Bound;
+        }
+    };
+
+    template <class _Arg, class _Call_tuple>
+    struct _Rt_bind_arg<_Arg, _Call_tuple, enable_if_t<_Rt_is_reference_wrapper<remove_cv_t<_Arg>>>>
+    {
+        using type = typename remove_cv_t<_Arg>::type &;
+
+        static constexpr type
+        _Get(
+            _Arg &_Bound,
+            _Call_tuple &) noexcept
+        {
+            return _Bound.get();
+        }
+    };
+
+    template <class _Arg, class _Call_tuple>
+    struct _Rt_bind_arg<_Arg, _Call_tuple, enable_if_t<(is_placeholder_v<remove_cv_t<_Arg>> > 0)>>
+    {
+        static constexpr size_t _Position = static_cast<size_t>(is_placeholder_v<remove_cv_t<_Arg>>) - 1;
+        using type = tuple_element_t<_Position, _Call_tuple>;
+
+        static constexpr type
+        _Get(
+            _Arg &,
+            _Call_tuple &_Call) noexcept
+        {
+            return std::get<_Position>(std::move(_Call));
+        }
+    };
+
+    template <class _Arg, class _Call_tuple>
+    struct _Rt_bind_arg<_Arg, _Call_tuple, enable_if_t<is_bind_expression_v<remove_cv_t<_Arg>>>>
+    {
+        template <size_t... _Indices>
+        static constexpr auto
+        _Call_nested(
+            _Arg &_Bound,
+            _Call_tuple &_Call,
+            index_sequence<_Indices...>) -> decltype(_Bound(std::get<_Indices>(std::move(_Call))...))
+        {
+            (void)_Call;
+            return _Bound(std::get<_Indices>(std::move(_Call))...);
+        }
+
+        using type = decltype(_Call_nested(declval<_Arg &>(), declval<_Call_tuple &>(), make_index_sequence<tuple_size_v<_Call_tuple>>{}));
+
+        static constexpr type
+        _Get(
+            _Arg &_Bound,
+            _Call_tuple &_Call)
+        {
+            return _Call_nested(_Bound, _Call, make_index_sequence<tuple_size_v<_Call_tuple>>{});
+        }
+    };
+
+    struct _Rt_bind_unforced
+    {
+    };
+
+    template <class _Forced, class _Fn, class _Call_tuple, class... _Bound>
+    struct _Rt_bind_result
+    {
+        using type = _Forced;
+    };
+
+    template <class _Fn, class _Call_tuple, class... _Bound>
+    struct _Rt_bind_result<_Rt_bind_unforced, _Fn, _Call_tuple, _Bound...>
+        : invoke_result<_Fn, typename _Rt_bind_arg<_Bound, _Call_tuple>::type...>
+    {
+    };
+
+    template <class _Forced, class _Fn, class... _Bound>
+    class _Rt_binder
+    {
+        using _Rt_indices = index_sequence_for<_Bound...>;
+
+        _Fn _Func;
+        tuple<_Bound...> _Bound_args;
+
+        template <class _Result, class _Self_fn, class _Self_bound, class _Call_tuple, size_t... _Indices>
+        static constexpr _Result
+        _Rt_call(
+            _Self_fn &_Target,
+            _Self_bound &_Values,
+            _Call_tuple &_Call,
+            index_sequence<_Indices...>)
+        {
+            (void)_Values;
+            (void)_Call;
+            return _Rt_invoke_r<_Result>(
+                _Target, _Rt_bind_arg<remove_reference_t<decltype(std::get<_Indices>(_Values))>, _Call_tuple>::_Get(std::get<_Indices>(_Values), _Call)...);
+        }
+
+    public:
+        template <class _Other, class... _Args>
+        constexpr _Rt_binder(
+            _Rt_wrapper_tag,
+            _Other &&_Source,
+            _Args &&..._Arguments)
+            : _Func(std::forward<_Other>(_Source)), _Bound_args(std::forward<_Args>(_Arguments)...)
+        {
+        }
+
+        template <class... _Call>
+        constexpr typename _Rt_bind_result<_Forced, _Fn &, tuple<_Call &&...>, _Bound...>::type
+        operator()(
+            _Call &&..._Arguments)
+        {
+            using _Result = typename _Rt_bind_result<_Forced, _Fn &, tuple<_Call &&...>, _Bound...>::type;
+            tuple<_Call &&...> _Call_args(std::forward<_Call>(_Arguments)...);
+
+            return _Rt_call<_Result>(_Func, _Bound_args, _Call_args, _Rt_indices{});
+        }
+
+        template <class... _Call>
+        constexpr typename _Rt_bind_result<_Forced, const _Fn &, tuple<_Call &&...>, const _Bound...>::type
+        operator()(
+            _Call &&..._Arguments) const
+        {
+            using _Result = typename _Rt_bind_result<_Forced, const _Fn &, tuple<_Call &&...>, const _Bound...>::type;
+            tuple<_Call &&...> _Call_args(std::forward<_Call>(_Arguments)...);
+
+            return _Rt_call<_Result>(_Func, _Bound_args, _Call_args, _Rt_indices{});
+        }
+    };
+
+    template <class _Forced, class _Fn, class... _Bound>
+    struct is_bind_expression<_Rt_binder<_Forced, _Fn, _Bound...>> : true_type
+    {
+    };
+
+    template <class _Fn, class... _Args>
+    _RTCPP_NODISCARD constexpr _Rt_binder<_Rt_bind_unforced, decay_t<_Fn>, decay_t<_Args>...>
+    bind(
+        _Fn &&_Func,
+        _Args &&..._Arguments)
+    {
+        return _Rt_binder<_Rt_bind_unforced, decay_t<_Fn>, decay_t<_Args>...>(_Rt_wrapper_tag{}, std::forward<_Fn>(_Func),
+                                                                            std::forward<_Args>(_Arguments)...);
+    }
+
+    template <class _Result, class _Fn, class... _Args>
+    _RTCPP_NODISCARD constexpr _Rt_binder<_Result, decay_t<_Fn>, decay_t<_Args>...>
+    bind(
+        _Fn &&_Func,
+        _Args &&..._Arguments)
+    {
+        return _Rt_binder<_Result, decay_t<_Fn>, decay_t<_Args>...>(_Rt_wrapper_tag{}, std::forward<_Fn>(_Func),
+                                                                   std::forward<_Args>(_Arguments)...);
+    }
+
+    /* mem_fn */
+
+    template <class _Member>
+    class _Rt_mem_fn
+    {
+        _Member _Pointer;
+
+    public:
+        constexpr explicit _Rt_mem_fn(
+            _Member _Value) noexcept : _Pointer(_Value)
+        {
+        }
+
+        template <class... _Args>
+        constexpr invoke_result_t<const _Member &, _Args...>
+        operator()(
+            _Args &&..._Arguments) const noexcept(is_nothrow_invocable_v<const _Member &, _Args...>)
+        {
+            return _Rt_invoke(_Pointer, std::forward<_Args>(_Arguments)...);
+        }
+    };
+
+    template <class _Ty, class _Class>
+    _RTCPP_NODISCARD constexpr _Rt_mem_fn<_Ty _Class::*>
+    mem_fn(
+        _Ty _Class::*_Pointer) noexcept
+    {
+        return _Rt_mem_fn<_Ty _Class::*>(_Pointer);
+    }
+
+    /* function */
+
+    class bad_function_call : public exception
+    {
+    public:
+        bad_function_call() noexcept : exception("bad function call", 1)
+        {
+        }
+    };
+
+    template <class _Signature>
+    class function;
+
+    template <class _Ty>
+    inline constexpr bool _Rt_is_std_function = false;
+    template <class _Signature>
+    inline constexpr bool _Rt_is_std_function<function<_Signature>> = true;
+
+    using _Rt_function_storage = _Rt_erased_storage<sizeof(void *) * 4>;
+    using _Rt_function_ops = _Rt_erased_ops<_Rt_function_storage>;
+
+    template <class _Result, class... _Args>
+    class function<_Result(_Args...)>
+    {
+        _Rt_function_storage _Storage;
+        const _Rt_function_ops *_Ops;
+        _Result (*_Invoker)(const _Rt_function_storage &, _Args &&...);
+
+        template <class _Fn>
+        static _Result
+        _Rt_call(
+            const _Rt_function_storage &_Source,
+            _Args &&..._Arguments)
+        {
+            return _Rt_invoke_r<_Result>(*_Rt_erased_handler<_Fn, _Rt_function_storage>::_Get(_Source), std::forward<_Args>(_Arguments)...);
+        }
+
+        template <class _Fn>
+        static bool
+        _Rt_is_empty(
+            const _Fn &_Func) noexcept
+        {
+            if constexpr (is_pointer_v<_Fn> || is_member_pointer_v<_Fn>)
+                return _Func == nullptr;
+            else if constexpr (_Rt_is_std_function<_Fn>)
+                return !_Func;
+            else
+                return false;
+        }
+
+    public:
+        using result_type = _Result;
+
+        function() noexcept : _Storage{}, _Ops(nullptr), _Invoker(nullptr)
+        {
+        }
+
+        function(
+            nullptr_t) noexcept : _Storage{}, _Ops(nullptr), _Invoker(nullptr)
+        {
+        }
+
+        function(
+            const function &_Other) : _Storage{}, _Ops(nullptr), _Invoker(nullptr)
+        {
+            if (_Other._Ops != nullptr)
+            {
+                _Other._Ops->_Copy(_Storage, _Other._Storage);
+                _Ops = _Other._Ops;
+                _Invoker = _Other._Invoker;
+            }
+        }
+
+        function(
+            function &&_Other) noexcept : _Storage{}, _Ops(nullptr), _Invoker(nullptr)
+        {
+            if (_Other._Ops != nullptr)
+            {
+                _Other._Ops->_Move(_Storage, _Other._Storage);
+                _Ops = _Other._Ops;
+                _Invoker = _Other._Invoker;
+                _Other._Ops = nullptr;
+                _Other._Invoker = nullptr;
+            }
+        }
+
+        template <class _Fn>
+            requires(!is_same_v<_Fn, function> && is_invocable_r_v<_Result, _Fn &, _Args...>)
+        function(
+            _Fn _Func) : _Storage{}, _Ops(nullptr), _Invoker(nullptr)
+        {
+            static_assert(is_copy_constructible_v<_Fn>, "function needs a copy constructible target");
+
+            if (_Rt_is_empty(_Func))
+                return;
+            _Rt_erased_handler<_Fn, _Rt_function_storage>::_Create(_Storage, std::move(_Func));
+            _Ops = &_Rt_erased_ops_for<_Fn, _Rt_function_storage>;
+            _Invoker = &_Rt_call<_Fn>;
+        }
+
+        ~function()
+        {
+            if (_Ops != nullptr)
+                _Ops->_Destroy(_Storage);
+        }
+
+        function &
+        operator=(
+            const function &_Other)
+        {
+            function(_Other).swap(*this);
+            return *this;
+        }
+
+        function &
+        operator=(
+            function &&_Other) noexcept
+        {
+            function(std::move(_Other)).swap(*this);
+            return *this;
+        }
+
+        function &
+        operator=(
+            nullptr_t) noexcept
+        {
+            function().swap(*this);
+            return *this;
+        }
+
+        template <class _Fn>
+            requires(!is_same_v<decay_t<_Fn>, function> && is_invocable_r_v<_Result, decay_t<_Fn> &, _Args...>)
+        function &
+        operator=(
+            _Fn &&_Func)
+        {
+            function(std::forward<_Fn>(_Func)).swap(*this);
+            return *this;
+        }
+
+        template <class _Fn>
+        function &
+        operator=(
+            reference_wrapper<_Fn> _Func) noexcept
+        {
+            function(_Func).swap(*this);
+            return *this;
+        }
+
+        void
+        swap(
+            function &_Other) noexcept
+        {
+            if (this == &_Other)
+                return;
+
+            _Rt_function_storage _Temp{};
+            const _Rt_function_ops *_Temp_ops = _Other._Ops;
+            auto _Temp_invoker = _Other._Invoker;
+
+            if (_Temp_ops != nullptr)
+                _Temp_ops->_Move(_Temp, _Other._Storage);
+            _Other._Ops = _Ops;
+            _Other._Invoker = _Invoker;
+            if (_Ops != nullptr)
+                _Ops->_Move(_Other._Storage, _Storage);
+            _Ops = _Temp_ops;
+            _Invoker = _Temp_invoker;
+            if (_Temp_ops != nullptr)
+                _Temp_ops->_Move(_Storage, _Temp);
+        }
+
+        explicit operator bool() const noexcept
+        {
+            return _Invoker != nullptr;
+        }
+
+        _Result
+        operator()(
+            _Args... _Arguments) const
+        {
+            if (_Invoker == nullptr)
+                _Rt_throw_bad_function_call();
+            return _Invoker(_Storage, std::forward<_Args>(_Arguments)...);
+        }
+
+#if _RTCPP_RTTI
+        _RTCPP_NODISCARD const type_info &
+        target_type() const noexcept
+        {
+            return _Ops != nullptr ? _Ops->_Type() : typeid(void);
+        }
+#endif
+
+        template <class _Ty>
+        _RTCPP_NODISCARD _Ty *
+        target() noexcept
+        {
+            return _Rt_erased_target<_Ty>(_Ops, _Storage);
+        }
+
+        template <class _Ty>
+        _RTCPP_NODISCARD const _Ty *
+        target() const noexcept
+        {
+            return _Rt_erased_target<_Ty>(_Ops, _Storage);
+        }
+    };
+
+    /* Deduction from a call operator's member function pointer type */
+    template <class _Member>
+    struct _Rt_function_guide
+    {
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...)>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) &>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) & noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) &&>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) && noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const &>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const & noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const &&>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const && noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) volatile>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) volatile noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) volatile &>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) volatile & noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) volatile &&>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) volatile && noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const volatile>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const volatile noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const volatile &>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const volatile & noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const volatile &&>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class _Class, class... _Args>
+    struct _Rt_function_guide<_Result (_Class::*)(_Args...) const volatile && noexcept>
+    {
+        using type = _Result(_Args...);
+    };
+
+    template <class _Result, class... _Args>
+    function(_Result (*)(_Args...)) -> function<_Result(_Args...)>;
+
+    template <class _Fn>
+    function(_Fn) -> function<typename _Rt_function_guide<decltype(&_Fn::operator())>::type>;
+
+    template <class _Result, class... _Args>
+    _RTCPP_NODISCARD bool
+    operator==(
+        const function<_Result(_Args...)> &_Func,
+        nullptr_t) noexcept
+    {
+        return !_Func;
+    }
+
+    template <class _Result, class... _Args>
+    void
+    swap(
+        function<_Result(_Args...)> &_Left,
+        function<_Result(_Args...)> &_Right) noexcept
+    {
+        _Left.swap(_Right);
+    }
+}

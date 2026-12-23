@@ -1,0 +1,28 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <cfenv>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <fenv.h>
+
+namespace std
+{
+    using ::fenv_t;
+    using ::fexcept_t;
+    using ::feclearexcept;
+    using ::fegetexceptflag;
+    using ::feraiseexcept;
+    using ::fesetexceptflag;
+    using ::fetestexcept;
+    using ::fegetround;
+    using ::fesetround;
+    using ::fegetenv;
+    using ::feholdexcept;
+    using ::fesetenv;
+    using ::feupdateenv;
+}

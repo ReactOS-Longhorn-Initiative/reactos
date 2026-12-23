@@ -1,0 +1,47 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <ctime>
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <time.h>
+
+namespace std
+{
+    using ::clock_t;
+    using ::size_t;
+    using ::time_t;
+    using ::tm;
+    using ::clock;
+    using ::difftime;
+    using ::mktime;
+    using ::time;
+    using ::asctime;
+    using ::ctime;
+    using ::gmtime;
+    using ::localtime;
+    using ::strftime;
+}
+
+#ifndef TIME_UTC
+#define TIME_UTC 1
+#endif
+
+namespace std
+{
+    /* The C runtime has no C11 timespec, so the library supplies it */
+    struct timespec
+    {
+        time_t tv_sec;
+        long tv_nsec;
+    };
+
+    int
+    timespec_get(
+        timespec *_Time,
+        int _Base) noexcept;
+}

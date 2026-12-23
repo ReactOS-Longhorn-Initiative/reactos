@@ -1,0 +1,1116 @@
+/*
+ * PROJECT:     ReactOS C++ Standard Library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     <fstream>: file buffers over Win32 handles, with text mode line ends and codecvt
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+#pragma once
+
+#include <rtcpp/config.h>
+#include <filesystem>
+#include <istream>
+#include <locale>
+#include <memory>
+#include <ostream>
+#include <string>
+#include <utility>
+
+namespace std
+{
+    /* Win32 file access in src/fstream.cpp; the handle is null when the open failed */
+    void *
+    _Rt_file_open(
+        const wchar_t *_Name,
+        ios_base::openmode _Mode) noexcept;
+
+    void *
+    _Rt_file_open(
+        const char *_Name,
+        ios_base::openmode _Mode) noexcept;
+
+    /* Bytes read, 0 at the end, -1 on error */
+    long long
+    _Rt_file_read(
+        void *_Handle,
+        void *_Buffer,
+        size_t _Size) noexcept;
+
+    bool
+    _Rt_file_write(
+        void *_Handle,
+        const void *_Buffer,
+        size_t _Size) noexcept;
+
+    /* New position, or -1 */
+    long long
+    _Rt_file_seek(
+        void *_Handle,
+        long long _Offset,
+        ios_base::seekdir _Way) noexcept;
+
+    bool
+    _Rt_file_close(
+        void *_Handle) noexcept;
+
+    template <class _Elem, class _Traits>
+    class basic_filebuf : public basic_streambuf<_Elem, _Traits>
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        basic_filebuf()
+        {
+            _Rt_load_codecvt(this->getloc());
+        }
+
+        basic_filebuf(const basic_filebuf &) = delete;
+
+        basic_filebuf(
+            basic_filebuf &&_Other) : basic_streambuf<_Elem, _Traits>(_Other)
+        {
+            _Rt_take(_Other);
+        }
+
+        ~basic_filebuf() override
+        {
+            _RTCPP_TRY
+            {
+                close();
+            }
+            _RTCPP_CATCH_ALL
+            {
+            }
+            _Rt_free_buffers();
+        }
+
+        basic_filebuf &operator=(const basic_filebuf &) = delete;
+
+        basic_filebuf &
+        operator=(
+            basic_filebuf &&_Other)
+        {
+            if (this != &_Other)
+            {
+                close();
+                _Rt_free_buffers();
+                basic_streambuf<_Elem, _Traits>::operator=(_Other);
+                _Rt_take(_Other);
+            }
+            return *this;
+        }
+
+        void
+        swap(
+            basic_filebuf &_Other)
+        {
+            basic_streambuf<_Elem, _Traits>::swap(_Other);
+            std::swap(_Handle, _Other._Handle);
+            std::swap(_Mode, _Other._Mode);
+            std::swap(_Cvt, _Other._Cvt);
+            std::swap(_State, _Other._State);
+            std::swap(_Get_state, _Other._Get_state);
+            std::swap(_Int_buf, _Other._Int_buf);
+            std::swap(_Ext_buf, _Other._Ext_buf);
+            std::swap(_Raw_map, _Other._Raw_map);
+            std::swap(_Ext_count, _Other._Ext_count);
+            std::swap(_Ext_used, _Other._Ext_used);
+            std::swap(_Raw_start, _Other._Raw_start);
+            std::swap(_Raw_len, _Other._Raw_len);
+            std::swap(_Pending_cr, _Other._Pending_cr);
+            std::swap(_At_end, _Other._At_end);
+            std::swap(_Unbuffered, _Other._Unbuffered);
+            std::swap(_Writing, _Other._Writing);
+        }
+
+        _RTCPP_NODISCARD bool is_open() const { return _Handle != nullptr; }
+
+        basic_filebuf *
+        open(
+            const char *_Name,
+            ios_base::openmode _Open_mode)
+        {
+            return _Rt_open(_Rt_file_open(_Name, _Open_mode), _Open_mode);
+        }
+
+        basic_filebuf *
+        open(
+            const wchar_t *_Name,
+            ios_base::openmode _Open_mode)
+        {
+            return _Rt_open(_Rt_file_open(_Name, _Open_mode), _Open_mode);
+        }
+
+        basic_filebuf *
+        open(
+            const string &_Name,
+            ios_base::openmode _Open_mode)
+        {
+            return open(_Name.c_str(), _Open_mode);
+        }
+
+        basic_filebuf *
+        open(
+            const wstring &_Name,
+            ios_base::openmode _Open_mode)
+        {
+            return open(_Name.c_str(), _Open_mode);
+        }
+
+        basic_filebuf *
+        open(
+            const filesystem::path &_Name,
+            ios_base::openmode _Open_mode)
+        {
+            return open(_Name.c_str(), _Open_mode);
+        }
+
+        basic_filebuf *
+        close()
+        {
+            if (!_Handle)
+                return nullptr;
+
+            bool _Ok = true;
+            _RTCPP_TRY
+            {
+                if (_Writing && !_Rt_flush_put())
+                    _Ok = false;
+                if (_Ok && (_Mode & (ios_base::out | ios_base::app)) && !_Rt_unshift())
+                    _Ok = false;
+            }
+            _RTCPP_CATCH_ALL
+            {
+                _Rt_file_close(_Handle);
+                _Handle = nullptr;
+                _Rt_reset_areas();
+                _RTCPP_RETHROW;
+            }
+
+            if (!_Rt_file_close(_Handle))
+                _Ok = false;
+            _Handle = nullptr;
+            _Rt_reset_areas();
+            return _Ok ? this : nullptr;
+        }
+
+    protected:
+        streamsize
+        showmanyc() override
+        {
+            if (!_Handle || !(_Mode & ios_base::in))
+                return -1;
+            return 0;
+        }
+
+        int_type
+        underflow() override
+        {
+            if (this->gptr() && this->gptr() < this->egptr())
+                return _Traits::to_int_type(*this->gptr());
+            if (!_Handle || !(_Mode & ios_base::in))
+                return _Traits::eof();
+            if (_Writing && !_Rt_switch_to_read())
+                return _Traits::eof();
+            if (!_Rt_fill())
+                return _Traits::eof();
+            return _Traits::to_int_type(*this->gptr());
+        }
+
+        int_type
+        pbackfail(
+            int_type _Char = _Traits::eof()) override
+        {
+            if (!_Handle || !this->gptr() || this->eback() >= this->gptr())
+                return _Traits::eof();
+
+            if (_Traits::eq_int_type(_Char, _Traits::eof()))
+            {
+                this->gbump(-1);
+                return _Traits::not_eof(_Char);
+            }
+            if (_Traits::eq(_Traits::to_char_type(_Char), this->gptr()[-1]))
+            {
+                this->gbump(-1);
+                return _Char;
+            }
+            return _Traits::eof();
+        }
+
+        int_type
+        overflow(
+            int_type _Char = _Traits::eof()) override
+        {
+            if (!_Handle || !(_Mode & (ios_base::out | ios_base::app)))
+                return _Traits::eof();
+            if (!_Writing && !_Rt_switch_to_write())
+                return _Traits::eof();
+
+            if (_Unbuffered)
+            {
+                if (_Traits::eq_int_type(_Char, _Traits::eof()))
+                    return _Traits::not_eof(_Char);
+
+                _Elem _One = _Traits::to_char_type(_Char);
+                return _Rt_write_chars(&_One, 1) == 1 ? _Char : _Traits::eof();
+            }
+
+            if (!_Traits::eq_int_type(_Char, _Traits::eof()))
+            {
+                if (this->pptr() == this->epptr() && !_Rt_flush_put())
+                    return _Traits::eof();
+                *this->pptr() = _Traits::to_char_type(_Char);
+                this->pbump(1);
+                if (this->pptr() == this->epptr() && !_Rt_flush_put())
+                    return _Traits::eof();
+                return _Char;
+            }
+            return _Rt_flush_put() ? _Traits::not_eof(_Char) : _Traits::eof();
+        }
+
+        basic_streambuf<_Elem, _Traits> *
+        setbuf(
+            _Elem *_Buffer,
+            streamsize _Count) override
+        {
+            if (!_Buffer && _Count == 0)
+            {
+                if (_Writing)
+                    _Rt_flush_put();
+                _Unbuffered = true;
+                this->setp(nullptr, nullptr);
+            }
+            return this;
+        }
+
+        pos_type
+        seekoff(
+            off_type _Off,
+            ios_base::seekdir _Way,
+            ios_base::openmode = ios_base::in | ios_base::out) override
+        {
+            const int _Width = _Cvt ? _Cvt->encoding() : 1;
+
+            if (!_Handle || _Width < 0 || (_Off != 0 && _Width <= 0))
+                return pos_type(off_type(-1));
+
+            long long _Target;
+            if (_Way == ios_base::cur)
+            {
+                const long long _Here = _Rt_position();
+                if (_Here < 0)
+                    return pos_type(off_type(-1));
+                if (_Off == 0)
+                {
+                    pos_type _Result(_Here);
+                    _Result.state(_Get_area_active() ? _Get_state : _State);
+                    return _Result;
+                }
+                _Target = _Here + _Off * (_Width > 0 ? _Width : 1);
+                _Way = ios_base::beg;
+            }
+            else
+            {
+                _Target = _Off * (_Width > 0 ? _Width : 1);
+            }
+
+            if (!_Rt_leave_modes())
+                return pos_type(off_type(-1));
+
+            const long long _New = _Rt_file_seek(_Handle, _Target, _Way);
+            if (_New < 0)
+                return pos_type(off_type(-1));
+            _State = state_type();
+            return pos_type(_New);
+        }
+
+        pos_type
+        seekpos(
+            pos_type _Pos,
+            ios_base::openmode = ios_base::in | ios_base::out) override
+        {
+            if (!_Handle || !_Rt_leave_modes())
+                return pos_type(off_type(-1));
+
+            const long long _New = _Rt_file_seek(_Handle, static_cast<long long>(static_cast<streamoff>(_Pos)), ios_base::beg);
+            if (_New < 0)
+                return pos_type(off_type(-1));
+            _State = _Pos.state();
+            return pos_type(_New);
+        }
+
+        int
+        sync() override
+        {
+            if (!_Handle)
+                return 0;
+            if (_Writing && !_Rt_flush_put())
+                return -1;
+            return 0;
+        }
+
+        void
+        imbue(
+            const locale &_Loc) override
+        {
+            _Rt_load_codecvt(_Loc);
+        }
+
+    private:
+        using state_type = typename _Traits::state_type;
+        using _Cvt_type = codecvt<_Elem, char, state_type>;
+
+        static constexpr size_t _Int_size = 4096;
+        static constexpr size_t _Ext_size = 4096 + 32;
+
+        void
+        _Rt_load_codecvt(
+            const locale &_Loc)
+        {
+            _Cvt = nullptr;
+            if (has_facet<_Cvt_type>(_Loc))
+            {
+                const _Cvt_type &_Facet = use_facet<_Cvt_type>(_Loc);
+                if (!_Facet.always_noconv())
+                    _Cvt = &_Facet;
+            }
+            if constexpr (!is_same_v<_Elem, char>)
+            {
+                /* Without a facet there is no way to reach bytes; the stream then fails on use */
+                if (!_Cvt && !has_facet<_Cvt_type>(_Loc))
+                    _Cvt = nullptr;
+            }
+        }
+
+        bool _Text_mode() const { return !(_Mode & ios_base::binary); }
+        bool _Get_area_active() const { return this->eback() != nullptr; }
+
+        void
+        _Rt_take(
+            basic_filebuf &_Other)
+        {
+            _Handle = std::exchange(_Other._Handle, nullptr);
+            _Mode = _Other._Mode;
+            _Cvt = _Other._Cvt;
+            _State = _Other._State;
+            _Get_state = _Other._Get_state;
+            _Int_buf = std::exchange(_Other._Int_buf, nullptr);
+            _Ext_buf = std::exchange(_Other._Ext_buf, nullptr);
+            _Raw_map = std::exchange(_Other._Raw_map, nullptr);
+            _Ext_count = _Other._Ext_count;
+            _Ext_used = _Other._Ext_used;
+            _Raw_start = _Other._Raw_start;
+            _Raw_len = _Other._Raw_len;
+            _Pending_cr = _Other._Pending_cr;
+            _At_end = _Other._At_end;
+            _Unbuffered = _Other._Unbuffered;
+            _Writing = _Other._Writing;
+            _Other.setg(nullptr, nullptr, nullptr);
+            _Other.setp(nullptr, nullptr);
+            _Other._Writing = false;
+        }
+
+        void
+        _Rt_free_buffers() noexcept
+        {
+            delete[] _Int_buf;
+            delete[] _Ext_buf;
+            delete[] _Raw_map;
+            _Int_buf = nullptr;
+            _Ext_buf = nullptr;
+            _Raw_map = nullptr;
+        }
+
+        void
+        _Rt_reset_areas() noexcept
+        {
+            this->setg(nullptr, nullptr, nullptr);
+            this->setp(nullptr, nullptr);
+            _Writing = false;
+            _Ext_count = 0;
+            _Ext_used = 0;
+            _Raw_len = 0;
+            _Pending_cr = false;
+            _At_end = false;
+            _State = state_type();
+            _Get_state = state_type();
+        }
+
+        basic_filebuf *
+        _Rt_open(
+            void *_New,
+            ios_base::openmode _Open_mode)
+        {
+            if (_Handle || !_New)
+            {
+                if (_New)
+                    _Rt_file_close(_New);
+                return nullptr;
+            }
+
+            if (!_Int_buf)
+            {
+                _Int_buf = new _Elem[_Int_size];
+                _Ext_buf = new char[_Ext_size];
+                _Raw_map = new unsigned int[_Ext_size];
+            }
+
+            _Handle = _New;
+            _Mode = _Open_mode;
+            _Rt_reset_areas();
+            _Unbuffered = false;
+            if (_Open_mode & ios_base::ate)
+            {
+                if (_Rt_file_seek(_Handle, 0, ios_base::end) < 0)
+                {
+                    _Rt_file_close(_Handle);
+                    _Handle = nullptr;
+                    return nullptr;
+                }
+            }
+            return this;
+        }
+
+        /* Leaves both modes: pending output is written and the file is placed where reading stopped */
+        bool
+        _Rt_leave_modes()
+        {
+            if (_Writing)
+            {
+                if (!_Rt_flush_put())
+                    return false;
+                this->setp(nullptr, nullptr);
+                _Writing = false;
+            }
+            if (_Get_area_active() || _Ext_count || _Pending_cr)
+            {
+                const long long _Here = _Rt_position();
+                this->setg(nullptr, nullptr, nullptr);
+                _Ext_count = 0;
+                _Ext_used = 0;
+                _Raw_len = 0;
+                _Pending_cr = false;
+                _At_end = false;
+                if (_Here < 0 || _Rt_file_seek(_Handle, _Here, ios_base::beg) < 0)
+                    return false;
+            }
+            return true;
+        }
+
+        bool
+        _Rt_switch_to_write()
+        {
+            if (!_Rt_leave_modes())
+                return false;
+            _Writing = true;
+            if (!_Unbuffered)
+                this->setp(_Int_buf, _Int_buf + _Int_size);
+            return true;
+        }
+
+        bool
+        _Rt_switch_to_read()
+        {
+            if (!_Rt_flush_put())
+                return false;
+            this->setp(nullptr, nullptr);
+            _Writing = false;
+            return true;
+        }
+
+        /* The file position of the next character the stream would read or write */
+        long long
+        _Rt_position()
+        {
+            if (_Writing)
+            {
+                if (!_Rt_flush_put())
+                    return -1;
+                return _Rt_file_seek(_Handle, 0, ios_base::cur);
+            }
+            if (!_Get_area_active())
+            {
+                const long long _File = _Rt_file_seek(_Handle, 0, ios_base::cur);
+                if (_File < 0 || (!_Ext_count && !_Pending_cr))
+                    return _File;
+                return _Raw_start;
+            }
+
+            const size_t _Consumed = static_cast<size_t>(this->gptr() - this->eback());
+            size_t _Ext_offset;
+            if (!_Cvt)
+            {
+                _Ext_offset = _Consumed;
+            }
+            else
+            {
+                state_type _Probe = _Get_state;
+                _Ext_offset = static_cast<size_t>(_Cvt->length(_Probe, _Ext_buf, _Ext_buf + _Ext_used, _Consumed));
+            }
+
+            if (!_Text_mode())
+                return _Raw_start + static_cast<long long>(_Ext_offset);
+            if (_Ext_offset < _Ext_count)
+                return _Raw_start + static_cast<long long>(_Raw_map[_Ext_offset]);
+            return _Raw_start + static_cast<long long>(_Raw_len) - (_Pending_cr ? 1 : 0);
+        }
+
+        /* Reads and converts the next run of characters into the get area */
+        bool
+        _Rt_fill()
+        {
+            /* Keep the bytes that did not make a whole character last time */
+            if (_Get_area_active() || _Ext_used)
+            {
+                const size_t _Left = _Ext_count - _Ext_used;
+                size_t _Shift;
+
+                if (!_Text_mode())
+                    _Shift = _Ext_used;
+                else if (_Left)
+                    _Shift = _Raw_map[_Ext_used];
+                else
+                    _Shift = _Raw_len - (_Pending_cr ? 1 : 0);
+
+                for (size_t _Index = 0; _Index < _Left; ++_Index)
+                {
+                    _Ext_buf[_Index] = _Ext_buf[_Ext_used + _Index];
+                    _Raw_map[_Index] = _Raw_map[_Ext_used + _Index] - static_cast<unsigned int>(_Shift);
+                }
+                _Raw_start += static_cast<long long>(_Shift);
+                _Raw_len -= _Shift;
+                _Ext_count = _Left;
+                _Ext_used = 0;
+                this->setg(nullptr, nullptr, nullptr);
+            }
+            else if (!_Ext_count && !_Pending_cr)
+            {
+                _Raw_start = _Rt_file_seek(_Handle, 0, ios_base::cur);
+                if (_Raw_start < 0)
+                    return false;
+                _Raw_len = 0;
+                _At_end = false;
+            }
+
+            for (;;)
+            {
+                if (!_At_end && _Ext_count < _Ext_size - 16)
+                {
+                    char _Raw[4096];
+                    size_t _Want = _Ext_size - 16 - _Ext_count;
+                    if (_Want > sizeof(_Raw))
+                        _Want = sizeof(_Raw);
+
+                    const long long _Read = _Rt_file_read(_Handle, _Raw, _Want);
+                    if (_Read < 0)
+                        return false;
+                    if (_Read == 0)
+                        _At_end = true;
+                    _Rt_append_raw(_Raw, static_cast<size_t>(_Read));
+                }
+
+                if (_Ext_count == 0)
+                    return false;
+
+                _Get_state = _State;
+                if (!_Cvt)
+                {
+                    if constexpr (is_same_v<_Elem, char>)
+                    {
+                        for (size_t _Index = 0; _Index < _Ext_count; ++_Index)
+                            _Int_buf[_Index] = _Ext_buf[_Index];
+                        _Ext_used = _Ext_count;
+                        this->setg(_Int_buf, _Int_buf, _Int_buf + _Ext_count);
+                        return true;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
+
+                const char *_Next = _Ext_buf;
+                _Elem *_Out = _Int_buf;
+                const codecvt_base::result _Status = _Cvt->in(_State, _Ext_buf, _Ext_buf + _Ext_count, _Next, _Int_buf, _Int_buf + _Int_size, _Out);
+
+                if (_Status == codecvt_base::noconv)
+                {
+                    if constexpr (is_same_v<_Elem, char>)
+                    {
+                        for (size_t _Index = 0; _Index < _Ext_count; ++_Index)
+                            _Int_buf[_Index] = _Ext_buf[_Index];
+                        _Ext_used = _Ext_count;
+                        this->setg(_Int_buf, _Int_buf, _Int_buf + _Ext_count);
+                        return true;
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
+
+                _Ext_used = static_cast<size_t>(_Next - _Ext_buf);
+                if (_Out != _Int_buf)
+                {
+                    this->setg(_Int_buf, _Int_buf, _Out);
+                    return true;
+                }
+                if (_Status == codecvt_base::error || _At_end)
+                    return false;
+            }
+        }
+
+        /* Appends raw bytes to the external buffer, folding CR LF in text mode */
+        void
+        _Rt_append_raw(
+            const char *_Raw,
+            size_t _Count)
+        {
+            if (!_Text_mode())
+            {
+                for (size_t _Index = 0; _Index < _Count; ++_Index)
+                    _Ext_buf[_Ext_count++] = _Raw[_Index];
+                _Raw_len += _Count;
+                return;
+            }
+
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                const char _Char = _Raw[_Index];
+
+                if (_Pending_cr)
+                {
+                    _Pending_cr = false;
+                    _Raw_map[_Ext_count] = static_cast<unsigned int>(_Raw_len - 1);
+                    if (_Char == '\n')
+                    {
+                        _Ext_buf[_Ext_count++] = '\n';
+                        ++_Raw_len;
+                        continue;
+                    }
+                    _Ext_buf[_Ext_count++] = '\r';
+                }
+
+                if (_Char == '\r')
+                {
+                    _Pending_cr = true;
+                    ++_Raw_len;
+                    continue;
+                }
+                _Raw_map[_Ext_count] = static_cast<unsigned int>(_Raw_len);
+                _Ext_buf[_Ext_count++] = _Char;
+                ++_Raw_len;
+            }
+
+            /* A CR at the very end of the file stands for itself */
+            if (_Count == 0 && _Pending_cr)
+            {
+                _Pending_cr = false;
+                _Raw_map[_Ext_count] = static_cast<unsigned int>(_Raw_len - 1);
+                _Ext_buf[_Ext_count++] = '\r';
+            }
+        }
+
+        /* Writes bytes, expanding LF to CR LF in text mode */
+        bool
+        _Rt_write_bytes(
+            const char *_Bytes,
+            size_t _Count)
+        {
+            if (!_Text_mode())
+                return _Rt_file_write(_Handle, _Bytes, _Count);
+
+            char _Out[1024];
+            size_t _Used = 0;
+            for (size_t _Index = 0; _Index < _Count; ++_Index)
+            {
+                if (_Used + 2 > sizeof(_Out))
+                {
+                    if (!_Rt_file_write(_Handle, _Out, _Used))
+                        return false;
+                    _Used = 0;
+                }
+                if (_Bytes[_Index] == '\n')
+                    _Out[_Used++] = '\r';
+                _Out[_Used++] = _Bytes[_Index];
+            }
+            return _Rt_file_write(_Handle, _Out, _Used);
+        }
+
+        /* Converts and writes characters; returns how many were taken */
+        size_t
+        _Rt_write_chars(
+            const _Elem *_First,
+            size_t _Count)
+        {
+            if (!_Cvt)
+            {
+                if constexpr (is_same_v<_Elem, char>)
+                    return _Rt_write_bytes(_First, _Count) ? _Count : 0;
+                else
+                    return 0;
+            }
+
+            const _Elem *const _Start = _First;
+            const _Elem *const _Last = _First + _Count;
+            while (_First != _Last)
+            {
+                char _Bytes[1024];
+                char *_Out = _Bytes;
+                const _Elem *_Next = _First;
+                const codecvt_base::result _Status = _Cvt->out(_State, _First, _Last, _Next, _Bytes, _Bytes + sizeof(_Bytes), _Out);
+
+                if (_Status == codecvt_base::noconv)
+                {
+                    if constexpr (is_same_v<_Elem, char>)
+                        return _Rt_write_bytes(_First, static_cast<size_t>(_Last - _First)) ? _Count : static_cast<size_t>(_First - _Start);
+                    else
+                        return static_cast<size_t>(_First - _Start);
+                }
+                if (_Status == codecvt_base::error)
+                    break;
+                if (_Out != _Bytes && !_Rt_write_bytes(_Bytes, static_cast<size_t>(_Out - _Bytes)))
+                    break;
+                if (_Next == _First && _Out == _Bytes)
+                    break;
+                _First = _Next;
+            }
+            return static_cast<size_t>(_First - _Start);
+        }
+
+        bool
+        _Rt_flush_put()
+        {
+            if (!this->pbase() || this->pptr() == this->pbase())
+                return true;
+
+            const size_t _Count = static_cast<size_t>(this->pptr() - this->pbase());
+            const size_t _Done = _Rt_write_chars(this->pbase(), _Count);
+            const size_t _Left = _Count - _Done;
+
+            /* A character split across the flush stays for next time */
+            for (size_t _Index = 0; _Index < _Left; ++_Index)
+                _Int_buf[_Index] = this->pbase()[_Done + _Index];
+            this->setp(_Int_buf, _Int_buf + _Int_size);
+            this->pbump(static_cast<int>(_Left));
+            return _Left == 0 || (_Left < 4 && _Done > 0);
+        }
+
+        bool
+        _Rt_unshift()
+        {
+            if (!_Cvt)
+                return true;
+
+            char _Bytes[32];
+            char *_Out = _Bytes;
+            const codecvt_base::result _Status = _Cvt->unshift(_State, _Bytes, _Bytes + sizeof(_Bytes), _Out);
+            if (_Status == codecvt_base::noconv)
+                return true;
+            if (_Status != codecvt_base::ok)
+                return false;
+            return _Out == _Bytes || _Rt_write_bytes(_Bytes, static_cast<size_t>(_Out - _Bytes));
+        }
+
+        void *_Handle = nullptr;
+        ios_base::openmode _Mode = 0;
+        const _Cvt_type *_Cvt = nullptr;
+        state_type _State{};
+        state_type _Get_state{};
+        _Elem *_Int_buf = nullptr;
+        char *_Ext_buf = nullptr;
+        unsigned int *_Raw_map = nullptr;
+        size_t _Ext_count = 0;
+        size_t _Ext_used = 0;
+        long long _Raw_start = 0;
+        size_t _Raw_len = 0;
+        bool _Pending_cr = false;
+        bool _At_end = false;
+        bool _Unbuffered = false;
+        bool _Writing = false;
+    };
+
+    template <class _Elem, class _Traits>
+    void
+    swap(
+        basic_filebuf<_Elem, _Traits> &_Left,
+        basic_filebuf<_Elem, _Traits> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    /* The three file streams differ only in their base and default mode */
+    template <class _Base, class _Elem, class _Traits, ios_base::openmode _Default, ios_base::openmode _Forced>
+    class _Rt_file_stream : public _Base
+    {
+    public:
+        using char_type = _Elem;
+        using int_type = typename _Traits::int_type;
+        using pos_type = typename _Traits::pos_type;
+        using off_type = typename _Traits::off_type;
+        using traits_type = _Traits;
+
+        _Rt_file_stream() : _Base(std::addressof(_Buf))
+        {
+        }
+
+        explicit _Rt_file_stream(
+            const char *_Name,
+            ios_base::openmode _Open_mode = _Default) : _Base(std::addressof(_Buf))
+        {
+            open(_Name, _Open_mode);
+        }
+
+        explicit _Rt_file_stream(
+            const wchar_t *_Name,
+            ios_base::openmode _Open_mode = _Default) : _Base(std::addressof(_Buf))
+        {
+            open(_Name, _Open_mode);
+        }
+
+        explicit _Rt_file_stream(
+            const string &_Name,
+            ios_base::openmode _Open_mode = _Default) : _Base(std::addressof(_Buf))
+        {
+            open(_Name, _Open_mode);
+        }
+
+        explicit _Rt_file_stream(
+            const wstring &_Name,
+            ios_base::openmode _Open_mode = _Default) : _Base(std::addressof(_Buf))
+        {
+            open(_Name, _Open_mode);
+        }
+
+        template <class _Path>
+            requires is_same_v<_Path, filesystem::path>
+        explicit _Rt_file_stream(
+            const _Path &_Name,
+            ios_base::openmode _Open_mode = _Default) : _Base(std::addressof(_Buf))
+        {
+            open(_Name.c_str(), _Open_mode);
+        }
+
+        _Rt_file_stream(const _Rt_file_stream &) = delete;
+
+        _Rt_file_stream(
+            _Rt_file_stream &&_Other) : _Base(std::move(_Other)), _Buf(std::move(_Other._Buf))
+        {
+            _Base::set_rdbuf(std::addressof(_Buf));
+        }
+
+        _Rt_file_stream &operator=(const _Rt_file_stream &) = delete;
+
+        _Rt_file_stream &
+        operator=(
+            _Rt_file_stream &&_Other)
+        {
+            _Base::operator=(std::move(_Other));
+            _Buf = std::move(_Other._Buf);
+            return *this;
+        }
+
+        void
+        swap(
+            _Rt_file_stream &_Other)
+        {
+            _Base::swap(_Other);
+            _Buf.swap(_Other._Buf);
+        }
+
+        _RTCPP_NODISCARD basic_filebuf<_Elem, _Traits> *
+        rdbuf() const
+        {
+            return const_cast<basic_filebuf<_Elem, _Traits> *>(std::addressof(_Buf));
+        }
+
+        _RTCPP_NODISCARD bool is_open() const { return _Buf.is_open(); }
+
+        void
+        open(
+            const char *_Name,
+            ios_base::openmode _Open_mode = _Default)
+        {
+            _Rt_result(_Buf.open(_Name, _Open_mode | _Forced));
+        }
+
+        void
+        open(
+            const wchar_t *_Name,
+            ios_base::openmode _Open_mode = _Default)
+        {
+            _Rt_result(_Buf.open(_Name, _Open_mode | _Forced));
+        }
+
+        void
+        open(
+            const string &_Name,
+            ios_base::openmode _Open_mode = _Default)
+        {
+            open(_Name.c_str(), _Open_mode);
+        }
+
+        void
+        open(
+            const wstring &_Name,
+            ios_base::openmode _Open_mode = _Default)
+        {
+            open(_Name.c_str(), _Open_mode);
+        }
+
+        void
+        open(
+            const filesystem::path &_Name,
+            ios_base::openmode _Open_mode = _Default)
+        {
+            open(_Name.c_str(), _Open_mode);
+        }
+
+        void
+        close()
+        {
+            if (!_Buf.close())
+                this->setstate(ios_base::failbit);
+        }
+
+    private:
+        void
+        _Rt_result(
+            basic_filebuf<_Elem, _Traits> *_Opened)
+        {
+            if (_Opened)
+                this->clear();
+            else
+                this->setstate(ios_base::failbit);
+        }
+
+        basic_filebuf<_Elem, _Traits> _Buf;
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_ifstream : public _Rt_file_stream<basic_istream<_Elem, _Traits>, _Elem, _Traits, ios_base::in, ios_base::in>
+    {
+        using _Impl = _Rt_file_stream<basic_istream<_Elem, _Traits>, _Elem, _Traits, ios_base::in, ios_base::in>;
+
+    public:
+        using _Impl::_Impl;
+
+        basic_ifstream() = default;
+
+        /* Written out: the virtual base basic_ios has no move members to default to */
+        basic_ifstream(
+            basic_ifstream &&_Other) : _Impl(std::move(_Other))
+        {
+        }
+
+        basic_ifstream &
+        operator=(
+            basic_ifstream &&_Other)
+        {
+            _Impl::operator=(std::move(_Other));
+            return *this;
+        }
+
+        void
+        swap(
+            basic_ifstream &_Other)
+        {
+            _Impl::swap(_Other);
+        }
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_ofstream : public _Rt_file_stream<basic_ostream<_Elem, _Traits>, _Elem, _Traits, ios_base::out, ios_base::out>
+    {
+        using _Impl = _Rt_file_stream<basic_ostream<_Elem, _Traits>, _Elem, _Traits, ios_base::out, ios_base::out>;
+
+    public:
+        using _Impl::_Impl;
+
+        basic_ofstream() = default;
+
+        /* Written out: the virtual base basic_ios has no move members to default to */
+        basic_ofstream(
+            basic_ofstream &&_Other) : _Impl(std::move(_Other))
+        {
+        }
+
+        basic_ofstream &
+        operator=(
+            basic_ofstream &&_Other)
+        {
+            _Impl::operator=(std::move(_Other));
+            return *this;
+        }
+
+        void
+        swap(
+            basic_ofstream &_Other)
+        {
+            _Impl::swap(_Other);
+        }
+    };
+
+    template <class _Elem, class _Traits>
+    class basic_fstream : public _Rt_file_stream<basic_iostream<_Elem, _Traits>, _Elem, _Traits, ios_base::in | ios_base::out, 0>
+    {
+        using _Impl = _Rt_file_stream<basic_iostream<_Elem, _Traits>, _Elem, _Traits, ios_base::in | ios_base::out, 0>;
+
+    public:
+        using _Impl::_Impl;
+
+        basic_fstream() = default;
+
+        /* Written out: the virtual base basic_ios has no move members to default to */
+        basic_fstream(
+            basic_fstream &&_Other) : _Impl(std::move(_Other))
+        {
+        }
+
+        basic_fstream &
+        operator=(
+            basic_fstream &&_Other)
+        {
+            _Impl::operator=(std::move(_Other));
+            return *this;
+        }
+
+        void
+        swap(
+            basic_fstream &_Other)
+        {
+            _Impl::swap(_Other);
+        }
+    };
+
+    template <class _Elem, class _Traits>
+    void
+    swap(
+        basic_ifstream<_Elem, _Traits> &_Left,
+        basic_ifstream<_Elem, _Traits> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits>
+    void
+    swap(
+        basic_ofstream<_Elem, _Traits> &_Left,
+        basic_ofstream<_Elem, _Traits> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+
+    template <class _Elem, class _Traits>
+    void
+    swap(
+        basic_fstream<_Elem, _Traits> &_Left,
+        basic_fstream<_Elem, _Traits> &_Right)
+    {
+        _Left.swap(_Right);
+    }
+}
