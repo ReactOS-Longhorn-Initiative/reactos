@@ -71,6 +71,8 @@ static BOOL g_block_hover;
 static NMLISTVIEW g_nmlistview;
 /* notification data for LVN_ITEMCHANGING */
 static NMLISTVIEW g_nmlistview_changing;
+static NMITEMACTIVATE g_activation;
+static UINT g_activation_count;
 /* format reported to control:
    -1 falls to defproc, anything else returned */
 static INT notifyFormat;
@@ -741,6 +743,10 @@ static LRESULT WINAPI parent_wnd_proc(HWND hwnd, UINT message, WPARAM wParam, LP
 
               return TRUE;
               }
+          case LVN_ITEMACTIVATE:
+              g_activation = *(NMITEMACTIVATE *)lParam;
+              g_activation_count++;
+              break;
           case LVN_ITEMCHANGING:
               {
                   NMLISTVIEW *nmlv = (NMLISTVIEW*)lParam;
@@ -6913,6 +6919,51 @@ static void test_header_proc(void)
     DestroyWindow(hwnd);
 }
 
+static void
+test_keyboard_activation(void)
+{
+    BYTE saved[256], keys[256] = {0};
+    HWND hwnd;
+    UINT flags;
+
+    hwnd = create_listview_control(LVS_LIST);
+    if (!hwnd)
+        return;
+
+    g_activation_count = 0;
+    SendMessageA(hwnd, WM_KEYDOWN, VK_RETURN, 1);
+    expect(0, g_activation_count);
+
+    insert_item(hwnd, 0);
+    insert_item(hwnd, 1);
+    ListView_SetItemState(hwnd, 1, LVIS_FOCUSED | LVIS_SELECTED, LVIS_FOCUSED | LVIS_SELECTED);
+
+    if (!GetKeyboardState(saved))
+    {
+        skip("Could not save keyboard state.\n");
+        DestroyWindow(hwnd);
+        return;
+    }
+
+    for (flags = 0; flags <= (LVKF_ALT | LVKF_CONTROL | LVKF_SHIFT); flags++)
+    {
+        keys[VK_MENU] = (flags & LVKF_ALT) ? 0x80 : 0;
+        keys[VK_CONTROL] = (flags & LVKF_CONTROL) ? 0x80 : 0;
+        keys[VK_SHIFT] = (flags & LVKF_SHIFT) ? 0x80 : 0;
+        ok(SetKeyboardState(keys), "Could not set keyboard state.\n");
+        g_activation_count = 0;
+        SendMessageA(hwnd, WM_KEYDOWN, VK_RETURN, 1);
+        expect(1, g_activation_count);
+        expect(1, g_activation.iItem);
+        expect(0, g_activation.iSubItem);
+        expect2(-1, -1, g_activation.ptAction.x, g_activation.ptAction.y);
+        expect(flags, g_activation.uKeyFlags);
+    }
+
+    ok(SetKeyboardState(saved), "Could not restore keyboard state.\n");
+    DestroyWindow(hwnd);
+}
+
 static void test_oneclickactivate(void)
 {
     TRACKMOUSEEVENT track;
@@ -7851,6 +7902,7 @@ START_TEST(listview)
     test_insertitem();
     test_LVM_INSERTITEM();
     test_header_proc();
+    test_keyboard_activation();
     test_oneclickactivate();
     test_callback_mask();
     test_state_image();
@@ -7903,6 +7955,7 @@ START_TEST(listview)
     test_LVM_SETITEMTEXT();
     test_LVM_REDRAWITEMS();
     test_WM_PRINTCLIENT();
+    test_keyboard_activation();
     test_oneclickactivate();
     test_state_image();
     test_LVSCW_AUTOSIZE();
