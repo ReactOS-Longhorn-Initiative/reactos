@@ -5,14 +5,19 @@ add_definitions(-D_WIN32_WINNT=0x600 -DWINVER=0x600)
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-# The in-tree spec still lists GetThemeStream as a stub; this engine implements it
-set(UXTHEME_TREE_SPEC ${REACTOS_SOURCE_DIR}/dll/win32/uxtheme/uxtheme_vista.spec)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${UXTHEME_TREE_SPEC})
-file(READ ${UXTHEME_TREE_SPEC} UXTHEME_SPEC)
-string(REPLACE "102 stub GetThemeStream" "102 stdcall GetThemeStream(ptr long long long ptr ptr ptr)" UXTHEME_SPEC "${UXTHEME_SPEC}")
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/uxtheme_vista.spec "${UXTHEME_SPEC}")
-file(RELATIVE_PATH UXTHEME_SPEC_PATH ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/uxtheme_vista.spec)
-spec2def(uxtheme.dll ${UXTHEME_SPEC_PATH} ADD_IMPORTLIB)
+if(DLL_EXPORT_VERSION GREATER_EQUAL 0xA00)
+    spec2def(uxtheme.dll uxtheme.spec ADD_IMPORTLIB)
+else()
+    set(UXTHEME_TREE_SPEC ${REACTOS_SOURCE_DIR}/dll/win32/uxtheme/uxtheme_vista.spec)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${UXTHEME_TREE_SPEC})
+    file(READ ${UXTHEME_TREE_SPEC} UXTHEME_SPEC)
+    string(REPLACE "102 stub GetThemeStream" "102 stdcall GetThemeStream(ptr long long long ptr ptr ptr)" UXTHEME_SPEC "${UXTHEME_SPEC}")
+    string(REPLACE "55 stub DrawThemeParentBackgroundEx" "55 stdcall DrawThemeParentBackgroundEx(ptr ptr long ptr)" UXTHEME_SPEC "${UXTHEME_SPEC}")
+    string(REPLACE "87 stub GetThemeBitMap" "87 stdcall GetThemeBitmap(ptr long long long long ptr)" UXTHEME_SPEC "${UXTHEME_SPEC}")
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/uxtheme_vista.spec "${UXTHEME_SPEC}")
+    file(RELATIVE_PATH UXTHEME_SPEC_PATH ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/uxtheme_vista.spec)
+    spec2def(uxtheme.dll ${UXTHEME_SPEC_PATH} ADD_IMPORTLIB)
+endif()
 
 list(APPEND SOURCE
     src/main.cpp
