@@ -8,7 +8,7 @@
 #include "Primitives.hpp"
 #include "../model/Tmt.hpp"
 
-const PROPERTYMAP g_property_map[24] =
+const PROPERTYMAP g_property_map[UX_PROPERTY_MAP_ROWS] =
 {
     { TPID_BITMAPIMAGE,      TMT_IMAGEFILE,       TMT_FILENAME,   16 },
     { TPID_BITMAPIMAGE1,     TMT_IMAGEFILE1,      TMT_FILENAME,   16 },
@@ -16,10 +16,12 @@ const PROPERTYMAP g_property_map[24] =
     { TPID_BITMAPIMAGE3,     TMT_IMAGEFILE3,      TMT_FILENAME,   16 },
     { TPID_BITMAPIMAGE4,     TMT_IMAGEFILE4,      TMT_FILENAME,   16 },
     { TPID_BITMAPIMAGE5,     TMT_IMAGEFILE5,      TMT_FILENAME,   16 },
+    { TPID_BITMAPIMAGE6,     TMT_IMAGEFILE6,      TMT_FILENAME,   16 },
+    { TPID_BITMAPIMAGE7,     TMT_IMAGEFILE7,      TMT_FILENAME,   16 },
     { TPID_STOCKBITMAPIMAGE, TMT_STOCKIMAGEFILE,  TMT_FILENAME,   16 },
     { TPID_GLYPHIMAGE,       TMT_GLYPHIMAGEFILE,  TMT_FILENAME,   16 },
     { TPID_ATLASIMAGE,       TMT_ATLASIMAGE,      TMT_DISKSTREAM, -1 },
-    { TPID_ATLASINPUTIMAGE,  TMT_ATLASINPUTIMAGE, TMT_STRING,     -1 },
+    { TPID_ATLASINPUTIMAGE,  TMT_ATLASINPUTIMAGE, TMT_STRING,     16 },
     { TPID_ENUM,             0,                   TMT_ENUM,        4 },
     { TPID_STRING,           0,                   TMT_STRING,     -1 },
     { TPID_INT,              0,                   TMT_INT,         4 },
@@ -34,6 +36,14 @@ const PROPERTYMAP g_property_map[24] =
     { TPID_INTLIST,          0,                   TMT_INTLIST,    -1 },
     { TPID_DISKSTREAM,       0,                   TMT_DISKSTREAM, -1 },
     { TPID_STREAM,           0,                   TMT_STREAM,     -1 },
+    { TPID_ANIMATION,        TMT_ANIMATION,       TMT_HCCOLOR,    -1 },
+    { TPID_TIMINGFUNCTION,   TMT_TIMINGFUNCTION,  TMT_BITMAPIMAGETYPE, -1 },
+    { TPID_SIMPLIFIEDIMAGE,  0,                   TMT_SIMPLIFIEDIMAGETYPE, -1 },
+    { TPID_HIGHCONTRASTCOLORTYPE, 0,              TMT_HCCOLOR,     4 },
+    { TPID_BITMAPIMAGETYPE,  0,                   TMT_BITMAPIMAGETYPE, 16 },
+    { TPID_COMPOSEDIMAGETYPE, 0,                  TMT_COMPOSEDIMAGETYPE, 16 },
+    { TPID_FLOAT,            0,                   TMT_FLOAT,       4 },
+    { TPID_FLOATLIST,        0,                   TMT_FLOATLIST,  -1 },
 };
 
 TPID GetThemePrimitiveID(int lSymbolVal, int lType)
@@ -41,7 +51,7 @@ TPID GetThemePrimitiveID(int lSymbolVal, int lType)
     int iCandidate = -1;
     int i;
 
-    for (i = 0; i < 24; i++)
+    for (i = 0; i < UX_PROPERTY_MAP_ROWS; i++)
     {
         if (g_property_map[i].lType == lType)
         {
@@ -62,7 +72,7 @@ TPID GetThemePrimitiveID(int lSymbolVal, int lType)
 
 static const PROPERTYMAP* FindPropertyMapRow(TPID id)
 {
-    for (int i = 0; i < 24; i++)
+    for (int i = 0; i < UX_PROPERTY_MAP_ROWS; i++)
         if (g_property_map[i].lPrimVal == (int)id)
             return &g_property_map[i];
     return NULL;
@@ -537,8 +547,12 @@ HRESULT LoadVSRecordData(const VSLOADCTX* pCtx, const VSRECORD* pRec,
     case TPID_BITMAPIMAGE3:
     case TPID_BITMAPIMAGE4:
     case TPID_BITMAPIMAGE5:
+    case TPID_BITMAPIMAGE6:
+    case TPID_BITMAPIMAGE7:
     case TPID_STOCKBITMAPIMAGE:
     case TPID_GLYPHIMAGE:
+    case TPID_BITMAPIMAGETYPE:
+    case TPID_COMPOSEDIMAGETYPE:
         return LoadImageFileRes(pCtx, pRec, pvBuf, pcbBuf);
 
     case TPID_ATLASIMAGE:

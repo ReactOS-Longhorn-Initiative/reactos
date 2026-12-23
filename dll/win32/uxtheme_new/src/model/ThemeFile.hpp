@@ -73,12 +73,20 @@ public:
     CThemePart*       EnsurePart(int iPartId);
     const CThemeProperty* FindProperty(int lSymbolVal) const;
 
+    /* States of part 0, which every part of the class falls back to */
+    const CThemeState* FindState(
+        _In_ int iStateId) const;
+
+    CThemeState* EnsureState(
+        _In_ int iStateId);
+
     CStringW strFullName;
     CStringW strApp;
     CStringW strClass;
     int      iBaseClass;
 
     CArray<CThemeProperty> properties;
+    CArray<CThemeState>    states;
     CArray<CThemePart>     parts;
 
 private:
@@ -100,9 +108,7 @@ private:
     LONG m_cRef;
 
 public:
-    int nVersion;
-
-    CThemeFile() : m_cRef(1), nVersion(0) { }
+    CThemeFile() : m_cRef(1), nVersion(0), dpi(96), iGlobalsClass(-1) { }
 
     LONG AddRef() { return InterlockedIncrement(&m_cRef); }
     LONG Release()
@@ -120,10 +126,25 @@ public:
 
     int FindClass(const WCHAR* pszName) const;
 
+    /* Class whose app name matches pszApp exactly */
+    int FindAppClass(
+        _In_ const WCHAR* pszApp,
+        _In_ const WCHAR* pszClass) const;
+
+    /* Class that has no app name */
+    int FindPlainClass(
+        _In_ const WCHAR* pszClass) const;
+
     int EnsureClass(const WCHAR* pszFullName);
 
     const CThemeProperty* ResolveProperty(int iClass, int iPartId, int iStateId,
                                           int lSymbolVal) const;
+
+    int nVersion;
+    int dpi;
+
+    /* Where every class chain ends, as the packed theme jumps to [globals] last */
+    int iGlobalsClass;
 
     CPeModule style;
     CPeModule mui;

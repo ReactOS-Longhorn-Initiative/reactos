@@ -23,12 +23,28 @@ public:
 
     virtual HRESULT AddVariant(const WCHAR* pszName, const WCHAR* pszSize,
                                const WCHAR* pszColor) = 0;
+
+    /* A class gets its place in the load order, which BCMAP indexes */
+    virtual HRESULT AddClass(
+        _In_ const WCHAR* pszClass) = 0;
 };
+
+/* Images and their DPIs come in up to seven numbered slots */
+#define UX_IMAGE_SLOTS 7
+
+int UxImageFileSymbol(
+    _In_ int iSlot);
+
+int UxMinDpiSymbol(
+    _In_ int iSlot);
+
+int UxComposedImageSymbol(
+    _In_ int iSlot);
 
 class CVSUnpack
 {
 public:
-    CVSUnpack();
+    explicit CVSUnpack(_In_ int dpi);
     ~CVSUnpack();
 
     HRESULT Initialize(const CPeModule* pStyle, const CPeModule* pMui);
@@ -39,6 +55,9 @@ public:
                              IParserCallBack* pfnCB);
 
     HRESULT LoadBaseClassDataMap(IParserCallBack* pfnCB);
+
+    HRESULT LoadAnimationDataMap(
+        _In_ IParserCallBack* pfnCB);
 
     HRESULT EnumVariants(IParserCallBack* pfnCB);
 
@@ -61,10 +80,17 @@ private:
                                          const VSRECORD* pRec, int lSymbolVal);
 
     static bool _DelayRecord(const VSRECORD* pRec);
+    static int _SlotOf(
+        _In_ int lSymbolVal,
+        _In_ int (*pfnSymbol)(int));
     HRESULT _SaveRecord(const VSRECORD* pRec);
+    HRESULT _BeginClassSection(
+        _In_ IParserCallBack* pfnCB,
+        _In_ int iClass);
     HRESULT _FlushDelayedRecords(IParserCallBack* pfnCB);
     void    _ClearDpiRecords();
 
+    int m_dpi;
     int m_iCurClass;
     int m_iCurPart;
     int m_iCurState;
@@ -78,8 +104,14 @@ private:
     CStringW m_strSize;
     CStringW m_strColor;
 
-    const VSRECORD* m_rgImageDpiRec[5];
-    const VSRECORD* m_rgImageRec[5];
+    const VSRECORD* m_rgImageDpiRec[UX_IMAGE_SLOTS];
+    const VSRECORD* m_rgImageRec[UX_IMAGE_SLOTS];
+    const VSRECORD* m_rgComposedRec[UX_IMAGE_SLOTS];
+
+    int  m_iGlobalsClass;
+    int  m_iSysMetricsClass;
+    bool m_fGlobalsAdded;
+    bool m_fSysMetricsAdded;
 };
 
 int GetScreenDpi(void);
