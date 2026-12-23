@@ -1,0 +1,6 @@
+add_executable(dusertest main.cpp)
+reactui_target(dusertest)
+set_module_type(dusertest win32cui)
+target_link_libraries(dusertest cppstl)
+add_importlibs(dusertest duser gdiplus user32 gdi32 msvcrt kernel32)
+add_cd_file(TARGET dusertest DESTINATION reactos/bin FOR all)

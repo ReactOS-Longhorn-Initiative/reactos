@@ -15,3 +15,4 @@ endfunction()
 
 add_subdirectory(duser)
 add_subdirectory(dui70)
+add_subdirectory(test)
