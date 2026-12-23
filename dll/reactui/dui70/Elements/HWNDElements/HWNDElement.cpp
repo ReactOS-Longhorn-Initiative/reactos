@@ -440,7 +440,7 @@ HWNDElement::OnCompositionChanged()
 {
     Event CompositionEvent = {};
 
-    CompositionEvent.uidType.m_Value = &DirectUI::HWNDElement::CompositionChange;
+    CompositionEvent.uidType = CompositionChange();
     FireEvent(&CompositionEvent, false, false);
 }
 
