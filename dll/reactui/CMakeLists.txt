@@ -13,3 +13,4 @@ function(reactui_target _target)
     endif()
 endfunction()
 
+add_subdirectory(duser)
