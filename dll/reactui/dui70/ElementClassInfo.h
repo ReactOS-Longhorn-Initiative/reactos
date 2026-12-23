@@ -11,7 +11,7 @@
 namespace DirectUI
 {
 
-class ElementClassInfo : public IClassInfo
+class ElementClassInfo final : public IClassInfo
 {
 public:
     static HRESULT Register(_In_reads_opt_(PropertyCount) const PropertyInfo** Properties,

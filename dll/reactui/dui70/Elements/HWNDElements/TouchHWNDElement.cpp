@@ -84,7 +84,7 @@ RosuiGetTouchHwndStates()
 }
 
 /* Tooltip callbacks; holds a plain pointer that the owner clears before it goes away */
-class RosuiTouchTooltipSink : public ITouchTooltipEventSink
+class RosuiTouchTooltipSink final : public ITouchTooltipEventSink
 {
 public:
     RosuiTouchTooltipSink(
@@ -158,7 +158,7 @@ private:
 };
 
 /* Drops the tooltip when the element it belongs to is destroyed */
-class RosuiTooltipTargetListener : public IElementListener
+class RosuiTooltipTargetListener final : public IElementListener
 {
 public:
     RosuiTooltipTargetListener(
