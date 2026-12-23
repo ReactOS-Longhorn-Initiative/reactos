@@ -102,13 +102,26 @@ BOOL WINAPI IsThemeDialogTextureEnabled(HWND hwnd)
     return (dwFlags & ETDT_ENABLE) && !(dwFlags & ETDT_DISABLE);
 }
 
-HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT* prc)
+#define UX_PROP_PARENT_PAINTING    0xA915
+
+#ifndef DTPB_WINDOWDC
+#define DTPB_WINDOWDC               0x00000001
+#endif
+
+HRESULT
+WINAPI
+DrawThemeParentBackgroundEx(
+    _In_ HWND hwnd,
+    _In_ HDC hdc,
+    _In_ DWORD dwFlags,
+    _In_opt_ const RECT* prc)
 {
-    RECT rt;
-    POINT org;
     HWND hParent;
-    HRGN hrgnClip = NULL;
-    int nHasClip = -1;
+    HRGN hrgnSaved;
+    RECT rc;
+    POINT ptOrg;
+    BOOL fRestoreClip = FALSE;
+    int nClip;
 
     if (!IsWindow(hwnd) || !hdc)
         return E_HANDLE;
@@ -117,39 +130,72 @@ HRESULT WINAPI DrawThemeParentBackground(HWND hwnd, HDC hdc, RECT* prc)
     if (!hParent)
         return S_OK;
 
-    if (prc)
-    {
-        rt = *prc;
-        MapWindowPoints(hwnd, hParent, (LPPOINT)&rt, 2);
+    /* The parent is already painting for one of its children */
+    if ((ULONG_PTR)GetPropW(hParent, (LPCWSTR)MAKEINTATOM(UX_PROP_PARENT_PAINTING)) & 1)
+        return S_FALSE;
 
-        hrgnClip = CreateRectRgn(0, 0, 1, 1);
-        nHasClip = GetClipRgn(hdc, hrgnClip);
-        if (nHasClip != -1)
-            IntersectClipRect(hdc, prc->left, prc->top, prc->right, prc->bottom);
+    hrgnSaved = CreateRectRgn(0, 0, 1, 1);
+    nClip = hrgnSaved ? GetClipRgn(hdc, hrgnSaved) : -1;
+    if (nClip == -1)
+    {
+        HRESULT hr = HRESULT_FROM_WIN32(GetLastError());
+
+        if (FAILED(hr) && (dwFlags || prc))
+        {
+            if (hrgnSaved)
+                DeleteObject(hrgnSaved);
+            return hr;
+        }
     }
     else
     {
-        GetClientRect(hwnd, &rt);
-        MapWindowPoints(hwnd, hParent, (LPPOINT)&rt, 2);
+        if (nClip == 0)
+        {
+            DeleteObject(hrgnSaved);
+            hrgnSaved = NULL;
+        }
+        fRestoreClip = TRUE;
     }
-
-    OffsetViewportOrgEx(hdc, -rt.left, -rt.top, &org);
-
-    SendMessageW(hParent, WM_ERASEBKGND, (WPARAM)hdc, 0);
-    SendMessageW(hParent, WM_PRINTCLIENT, (WPARAM)hdc, PRF_CLIENT);
-
-    SetViewportOrgEx(hdc, org.x, org.y, NULL);
 
     if (prc)
+        IntersectClipRect(hdc, prc->left, prc->top, prc->right, prc->bottom);
+
+    if (dwFlags & DTPB_WINDOWDC)
     {
-        if (nHasClip == 0)
-            SelectClipRgn(hdc, NULL);
-        else if (nHasClip == 1)
-            SelectClipRgn(hdc, hrgnClip);
-        DeleteObject(hrgnClip);
+        GetWindowRect(hwnd, &rc);
+        MapWindowPoints(NULL, hParent, (LPPOINT)&rc, 2);
+    }
+    else
+    {
+        GetClientRect(hwnd, &rc);
+        MapWindowPoints(hwnd, hParent, (LPPOINT)&rc, 2);
     }
 
+    SetPropW(hParent, (LPCWSTR)MAKEINTATOM(UX_PROP_PARENT_PAINTING), (HANDLE)1);
+
+    OffsetViewportOrgEx(hdc, -rc.left, -rc.top, &ptOrg);
+    SendMessageW(hParent, WM_ERASEBKGND, (WPARAM)hdc, 0);
+    SendMessageW(hParent, WM_PRINTCLIENT, (WPARAM)hdc, PRF_CLIENT);
+    SetViewportOrgEx(hdc, ptOrg.x, ptOrg.y, NULL);
+
+    RemovePropW(hParent, (LPCWSTR)MAKEINTATOM(UX_PROP_PARENT_PAINTING));
+
+    if (fRestoreClip)
+        SelectClipRgn(hdc, hrgnSaved);
+    if (hrgnSaved)
+        DeleteObject(hrgnSaved);
+
     return S_OK;
+}
+
+HRESULT
+WINAPI
+DrawThemeParentBackground(
+    _In_ HWND hwnd,
+    _In_ HDC hdc,
+    _In_opt_ RECT* prc)
+{
+    return DrawThemeParentBackgroundEx(hwnd, hdc, 0, prc);
 }
 
 }
