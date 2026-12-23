@@ -72,7 +72,7 @@ endif()
 
 set_module_type(comctl32_v6 win32dll UNICODE)
 target_link_libraries(comctl32_v6 uuid wine wine_dll_version ${PSEH_LIB} oldnames)
-add_delay_importlibs(comctl32_v6 oleacc oleaut32 winmm uxtheme uxtheme_ros)
+add_delay_importlibs(comctl32_v6 oleacc oleaut32 winmm uxtheme)
 add_importlibs(comctl32_v6 user32 gdi32 advapi32 usp10 imm32 msvcrt kernelbase ntdll)
 set_target_properties(comctl32_v6 PROPERTIES OUTPUT_NAME "comctl32" PDB_NAME "comctl32_v6" COMPILE_PDB_NAME "comctl32_v6")
 add_pch(comctl32_v6 precomp.h "${PCH_SKIP_SOURCE}")
