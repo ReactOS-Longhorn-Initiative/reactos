@@ -36,7 +36,7 @@ struct SheetRule
     std::vector<SheetDecl> m_Declarations;
 };
 
-class StyleSheetImpl : public StyleSheet
+class StyleSheetImpl final : public StyleSheet
 {
 public:
     virtual void Destroy();
