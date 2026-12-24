@@ -476,6 +476,159 @@ WmipReadDataBlock(
     return Status;
 }
 
+/**
+ * @brief Checks the offsets and flags in a request for a single instance, item or method.
+ */
+static
+BOOLEAN
+WmipIsInstanceRequestValid(
+    _In_ ULONG IoControlCode,
+    _In_reads_bytes_(InputLength) PWNODE_SINGLE_INSTANCE Instance,
+    _In_ ULONG InputLength,
+    _In_ ULONG OutputLength)
+{
+    BOOLEAN HasInputData = (IoControlCode != IOCTL_WMI_READ_INSTANCE);
+    BOOLEAN HasOutput = !HasInputData || (IoControlCode == IOCTL_WMI_RUN_METHOD);
+    PWNODE_SINGLE_ITEM Item = (PWNODE_SINGLE_ITEM)Instance;
+    ULONG NodeFlag, HeaderSize, NameOffset, DataOffset, DataSize, NameEnd;
+
+    if ((IoControlCode == IOCTL_WMI_WRITE_ITEM) || (IoControlCode == IOCTL_WMI_RUN_METHOD))
+    {
+        NodeFlag = WNODE_FLAG_SINGLE_ITEM;
+        if (IoControlCode == IOCTL_WMI_RUN_METHOD)
+            NodeFlag = WNODE_FLAG_METHOD_ITEM;
+
+        /* A WNODE_METHOD_ITEM has the same layout */
+        HeaderSize = FIELD_OFFSET(WNODE_SINGLE_ITEM, VariableData);
+        if (InputLength < HeaderSize)
+            return FALSE;
+
+        DataOffset = Item->DataBlockOffset;
+        DataSize = Item->SizeDataItem;
+    }
+    else
+    {
+        NodeFlag = WNODE_FLAG_SINGLE_INSTANCE;
+        HeaderSize = FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData);
+        if (InputLength < HeaderSize)
+            return FALSE;
+
+        DataOffset = Instance->DataBlockOffset;
+        DataSize = Instance->SizeDataBlock;
+    }
+
+    if ((Instance->WnodeHeader.BufferSize != InputLength) ||
+        ((Instance->WnodeHeader.Flags & ~WNODE_FLAG_STATIC_INSTANCE_NAMES) != NodeFlag))
+    {
+        return FALSE;
+    }
+
+    NameEnd = HeaderSize;
+    NameOffset = Instance->OffsetInstanceName;
+    if (NameOffset)
+    {
+        if ((NameOffset < HeaderSize) ||
+            (NameOffset % sizeof(WCHAR)) ||
+            (NameOffset > InputLength - sizeof(USHORT)))
+        {
+            return FALSE;
+        }
+
+        NameEnd = NameOffset + sizeof(USHORT) + *(PUSHORT)((PUCHAR)Instance + NameOffset);
+        if ((NameEnd > InputLength) || (HasOutput && (NameEnd > OutputLength)))
+            return FALSE;
+    }
+
+    if (DataOffset && ((DataOffset < NameEnd) || (DataOffset % sizeof(ULONG64))))
+        return FALSE;
+
+    if (HasInputData &&
+        DataOffset &&
+        ((DataSize > InputLength) || (DataOffset > InputLength - DataSize)))
+    {
+        return FALSE;
+    }
+
+    /* The answer goes to the same place */
+    return !HasOutput ||
+           ((OutputLength >= HeaderSize) && DataOffset && (DataOffset <= OutputLength));
+}
+
+/**
+ * @brief Handles the four IOCTLs that work on one instance of a data block.
+ */
+static
+NTSTATUS
+WmipHandleInstanceRequest(
+    _In_ ULONG IoControlCode,
+    _Inout_ PVOID Buffer,
+    _In_ ULONG InputLength,
+    _Inout_ PULONG OutputLength)
+{
+    PWNODE_SINGLE_INSTANCE Instance = Buffer;
+    PWMIP_GUID_OBJECT GuidObject;
+    ACCESS_MASK DesiredAccess;
+    ULONG BufferSize, ReturnSize;
+    UCHAR MinorFunction;
+    NTSTATUS Status;
+
+    if (!WmipIsInstanceRequestValid(IoControlCode, Instance, InputLength, *OutputLength))
+        return STATUS_UNSUCCESSFUL;
+
+    BufferSize = InputLength;
+    switch (IoControlCode)
+    {
+        case IOCTL_WMI_READ_INSTANCE:
+            MinorFunction = IRP_MN_QUERY_SINGLE_INSTANCE;
+            DesiredAccess = WMIGUID_QUERY;
+            BufferSize = *OutputLength;
+            break;
+
+        case IOCTL_WMI_WRITE_INSTANCE:
+            MinorFunction = IRP_MN_CHANGE_SINGLE_INSTANCE;
+            DesiredAccess = WMIGUID_SET;
+            break;
+
+        case IOCTL_WMI_WRITE_ITEM:
+            MinorFunction = IRP_MN_CHANGE_SINGLE_ITEM;
+            DesiredAccess = WMIGUID_SET;
+            break;
+
+        default:
+            MinorFunction = IRP_MN_EXECUTE_METHOD;
+            DesiredAccess = WMIGUID_EXECUTE;
+            BufferSize = *OutputLength;
+            break;
+    }
+
+    Status = ObReferenceObjectByHandle(Instance->WnodeHeader.KernelHandle,
+                                       DesiredAccess,
+                                       WmipGuidObjectType,
+                                       ExGetPreviousMode(),
+                                       (PVOID*)&GuidObject,
+                                       NULL);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    /* Drivers may leave gaps in the answer, so don't let old pool contents show up there */
+    if (BufferSize > InputLength)
+        RtlZeroMemory((PUCHAR)Buffer + InputLength, BufferSize - InputLength);
+
+    Status = WmipSendInstanceRequest(&GuidObject->Guid,
+                                     MinorFunction,
+                                     Buffer,
+                                     BufferSize,
+                                     &ReturnSize);
+    ObDereferenceObject(GuidObject);
+
+    /* Changes have no answer */
+    if (DesiredAccess == WMIGUID_SET)
+        ReturnSize = 0;
+
+    *OutputLength = ReturnSize;
+    return Status;
+}
+
 static
 NTSTATUS
 WmiSetMark(
@@ -555,6 +708,15 @@ WmipDeviceControlDispatch(
         case IOCTL_WMI_READ_DATA_BLOCK:
         {
             Status = WmipReadDataBlock(Buffer, InputLength, &OutputLength);
+            break;
+        }
+
+        case IOCTL_WMI_READ_INSTANCE:
+        case IOCTL_WMI_WRITE_INSTANCE:
+        case IOCTL_WMI_WRITE_ITEM:
+        case IOCTL_WMI_RUN_METHOD:
+        {
+            Status = WmipHandleInstanceRequest(IoControlCode, Buffer, InputLength, &OutputLength);
             break;
         }
 
