@@ -10,9 +10,6 @@
 #include <new>
 #include <strsafe.h>
 
-/* A reference count of -1 marks a constant value that is never counted or freed */
-#define ROSUI_VALUE_STATIC_REFCOUNT (-1)
-
 #define ROSUI_PIXEL_ALPHA_MASK 0xFF000000
 
 /* Encoded strings: memory protection works on 16 byte blocks, keyed to this process */
@@ -775,7 +772,7 @@ Value*
 WINAPI
 Value::GetAtomZero()
 {
-    static Value AtomZero(ValueType::Atom);
+    static RosuiStaticValue AtomZero(ValueType::Atom);
     return &AtomZero;
 }
 
@@ -783,7 +780,7 @@ Value*
 WINAPI
 Value::GetBoolFalse()
 {
-    static Value BoolFalse(ValueType::Bool, FALSE);
+    static RosuiStaticValue BoolFalse(ValueType::Bool, FALSE);
     return &BoolFalse;
 }
 
@@ -791,7 +788,7 @@ Value*
 WINAPI
 Value::GetBoolTrue()
 {
-    static Value BoolTrue(ValueType::Bool, TRUE);
+    static RosuiStaticValue BoolTrue(ValueType::Bool, TRUE);
     return &BoolTrue;
 }
 
@@ -799,7 +796,7 @@ Value*
 WINAPI
 Value::GetColorTrans()
 {
-    static Value ColorTransparent(ValueType::Color, 2);
+    static RosuiStaticValue ColorTransparent(ValueType::Color, 2);
     return &ColorTransparent;
 }
 
@@ -807,7 +804,7 @@ Value*
 WINAPI
 Value::GetCursorNull()
 {
-    static Value CursorNull(ValueType::Cursor, 0);
+    static RosuiStaticValue CursorNull(ValueType::Cursor, 0);
     return &CursorNull;
 }
 
@@ -815,7 +812,7 @@ Value*
 WINAPI
 Value::GetElListNull()
 {
-    static Value ElementListNull(ValueType::Ellist, 0);
+    static RosuiStaticValue ElementListNull(ValueType::Ellist, 0);
     return &ElementListNull;
 }
 
@@ -823,7 +820,7 @@ Value*
 WINAPI
 Value::GetElementNull()
 {
-    static Value ElementNull(ValueType::Element, 0);
+    static RosuiStaticValue ElementNull(ValueType::Element, 0);
     return &ElementNull;
 }
 
@@ -831,7 +828,7 @@ Value*
 WINAPI
 Value::GetExprNull()
 {
-    static Value ExpressionNull(ValueType::Expr, 0);
+    static RosuiStaticValue ExpressionNull(ValueType::Expr, 0);
     return &ExpressionNull;
 }
 
@@ -839,7 +836,7 @@ Value*
 WINAPI
 Value::GetIntMinusOne()
 {
-    static Value IntMinusOne(ValueType::Int, -1);
+    static RosuiStaticValue IntMinusOne(ValueType::Int, -1);
     return &IntMinusOne;
 }
 
@@ -847,7 +844,7 @@ Value*
 WINAPI
 Value::GetIntZero()
 {
-    static Value IntZero(ValueType::Int, 0);
+    static RosuiStaticValue IntZero(ValueType::Int, 0);
     return &IntZero;
 }
 
@@ -855,7 +852,7 @@ Value*
 WINAPI
 Value::GetLayoutNull()
 {
-    static Value LayoutNull(ValueType::Layout, 0);
+    static RosuiStaticValue LayoutNull(ValueType::Layout, 0);
     return &LayoutNull;
 }
 
@@ -863,7 +860,7 @@ Value*
 WINAPI
 Value::GetNull()
 {
-    static Value NullValue(ValueType::Null, 0);
+    static RosuiStaticValue NullValue(ValueType::Null, 0);
     return &NullValue;
 }
 
@@ -871,7 +868,7 @@ Value*
 WINAPI
 Value::GetPointZero()
 {
-    static Value PointZero(ValueType::Point, 0);
+    static RosuiStaticValue PointZero(ValueType::Point, 0);
     return &PointZero;
 }
 
@@ -879,7 +876,7 @@ Value*
 WINAPI
 Value::GetRectZero()
 {
-    static Value RectZero(ValueType::Rect, 0);
+    static RosuiStaticValue RectZero(ValueType::Rect, 0);
     return &RectZero;
 }
 
@@ -887,7 +884,7 @@ Value*
 WINAPI
 Value::GetSheetNull()
 {
-    static Value SheetNull(ValueType::Sheet, 0);
+    static RosuiStaticValue SheetNull(ValueType::Sheet, 0);
     return &SheetNull;
 }
 
@@ -895,7 +892,7 @@ Value*
 WINAPI
 Value::GetSizeZero()
 {
-    static Value SizeZero(ValueType::Size, 0);
+    static RosuiStaticValue SizeZero(ValueType::Size, 0);
     return &SizeZero;
 }
 
@@ -903,25 +900,23 @@ Value*
 WINAPI
 Value::GetStringNull()
 {
-    static Value StringNull(ValueType::String, 0);
+    static RosuiStaticValue StringNull(ValueType::String, 0);
     return &StringNull;
 }
 
-/* TODO: Set the flags field to 0xB */
 Value*
 WINAPI
 Value::GetUnavailable()
 {
-    static Value Unavailable(ValueType::Atom, 0);
+    static RosuiStaticValue Unavailable(ValueType::Unavailable);
     return &Unavailable;
 }
 
-/* TODO: Set the flags field to 0xB */
 Value*
 WINAPI
 Value::GetUnset()
 {
-    static Value Unset(ValueType::Cursor, 0);
+    static RosuiStaticValue Unset(ValueType::Unset);
     return &Unset;
 }
 

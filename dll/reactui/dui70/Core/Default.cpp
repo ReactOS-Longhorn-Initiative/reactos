@@ -17,7 +17,7 @@ Value*
 WINAPI
 svDefaultSelection()
 {
-    static Value val(ValueType::Int, ROSUI_NO_SELECTION);
+    static RosuiStaticValue val(ValueType::Int, ROSUI_NO_SELECTION);
     return &val;
 }
 
@@ -25,7 +25,7 @@ Value*
 WINAPI
 svDefaultForeground()
 {
-    static Value val(ValueType::Int, ROSUI_SYSCOLOR_BASE + COLOR_WINDOWTEXT);
+    static RosuiStaticValue val(ValueType::Int, ROSUI_SYSCOLOR_BASE + COLOR_WINDOWTEXT);
     return &val;
 }
 
@@ -33,7 +33,7 @@ Value*
 WINAPI
 svDefaultBackground()
 {
-    static Value val(ValueType::Int, ROSUI_SYSCOLOR_BASE + COLOR_WINDOW);
+    static RosuiStaticValue val(ValueType::Int, ROSUI_SYSCOLOR_BASE + COLOR_WINDOW);
     return &val;
 }
 
@@ -42,7 +42,7 @@ WINAPI
 svDefaultAlpha()
 {
     // TODO: set the remaining unknown field
-    static Value val(ValueType::Int, ROSUI_DEFAULT_ALPHA);
+    static RosuiStaticValue val(ValueType::Int, ROSUI_DEFAULT_ALPHA);
     return &val;
 }
 

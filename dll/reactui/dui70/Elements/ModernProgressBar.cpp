@@ -32,10 +32,8 @@ Value*
 WINAPI
 RosuiProgressMaximumDefault()
 {
-    static Value* s_Maximum = Value::CreateInt(100);
-
-    s_Maximum->AddRef();
-    return s_Maximum;
+    static RosuiStaticValue Maximum(ValueType::Int, 100);
+    return &Maximum;
 }
 
 const PropertyInfo*
