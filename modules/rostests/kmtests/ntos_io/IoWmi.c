@@ -31,6 +31,16 @@ static UNICODE_STRING DynamicName = RTL_CONSTANT_STRING(L"KmtDynamic");
 static ULONG InstanceValues[TEST_INSTANCES];
 static ULONG InstanceRequests;
 static BOOLEAN IsDynamic;
+static LONG EventsOn;
+
+/* What the last event looked like to a listener */
+typedef struct _TEST_LISTENER
+{
+    KEVENT Event;
+    ULONG Count;
+    ULONG Size;
+    ULONG64 Buffer[64];
+} TEST_LISTENER, *PTEST_LISTENER;
 
 typedef struct _REG_REQUEST
 {
@@ -227,6 +237,19 @@ TestSystemControl(
     {
         ok_eq_pointer((PVOID)IoStack->Parameters.WMI.ProviderId, DeviceObject);
         Status = AnswerInstanceRequest(IoStack, &Irp->IoStatus.Information);
+    }
+
+    if ((DeviceObject == Request.DeviceObject) &&
+        ((IoStack->MinorFunction == IRP_MN_ENABLE_EVENTS) ||
+         (IoStack->MinorFunction == IRP_MN_DISABLE_EVENTS)))
+    {
+        ok(IsEqualGUID(IoStack->Parameters.WMI.DataPath, &TestGuid), "Wrong GUID\n");
+        ok_eq_pointer((PVOID)IoStack->Parameters.WMI.ProviderId, DeviceObject);
+        if (IoStack->MinorFunction == IRP_MN_ENABLE_EVENTS)
+            InterlockedIncrement(&EventsOn);
+        else
+            InterlockedDecrement(&EventsOn);
+        Status = STATUS_SUCCESS;
     }
 
     if ((DeviceObject == Request.DeviceObject) &&
@@ -572,16 +595,367 @@ TestDynamicInstances(
     ok_eq_ulong(InstanceRequests, 4UL);
 }
 
+/* The kernel may turn events on or off from a worker thread */
+static
+VOID
+CheckEventsOn(
+    _In_ LONG Expected)
+{
+    LARGE_INTEGER Delay;
+    ULONG i;
+
+    Delay.QuadPart = -10 * 1000 * 50;
+    for (i = 0; (i < 100) && (EventsOn != Expected); i++)
+        KeDelayExecutionThread(KernelMode, FALSE, &Delay);
+
+    ok_eq_long(EventsOn, Expected);
+}
+
+static FWMI_NOTIFICATION_CALLBACK TestListenerCallback;
+
+static
+VOID
+NTAPI
+TestListenerCallback(
+    PVOID Wnode,
+    PVOID Context)
+{
+    PWNODE_HEADER Header = Wnode;
+    PTEST_LISTENER Listener = Context;
+
+    ok_irql(PASSIVE_LEVEL);
+    Listener->Count++;
+    Listener->Size = Header->BufferSize;
+    RtlZeroMemory(Listener->Buffer, sizeof(Listener->Buffer));
+    RtlCopyMemory(Listener->Buffer, Wnode, min(Listener->Size, sizeof(Listener->Buffer)));
+    KeSetEvent(&Listener->Event, IO_NO_INCREMENT, FALSE);
+}
+
+static
+PVOID
+OpenListener(
+    _Out_ PTEST_LISTENER Listener)
+{
+    PVOID Object = NULL;
+    NTSTATUS Status;
+
+    RtlZeroMemory(Listener, sizeof(*Listener));
+    KeInitializeEvent(&Listener->Event, SynchronizationEvent, FALSE);
+
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_NOTIFICATION, &Object);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (!NT_SUCCESS(Status))
+        return NULL;
+
+    Status = IoWMISetNotificationCallback(Object, TestListenerCallback, Listener);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    return Object;
+}
+
+static
+BOOLEAN
+WaitForListener(
+    _Inout_ PTEST_LISTENER Listener,
+    _In_ LONG Milliseconds)
+{
+    LARGE_INTEGER Timeout;
+
+    Timeout.QuadPart = Milliseconds * -10000LL;
+    return KeWaitForSingleObject(&Listener->Event,
+                                 Executive,
+                                 KernelMode,
+                                 FALSE,
+                                 &Timeout) == STATUS_SUCCESS;
+}
+
+/* The kernel frees the event once it is written */
+static
+PVOID
+AllocateEvent(
+    _In_ ULONG Size,
+    _In_ ULONG Flags)
+{
+    PWNODE_HEADER Wnode;
+
+    Wnode = ExAllocatePoolWithTag(NonPagedPool, Size, 'WtmK');
+    if (skip(Wnode != NULL, "Out of memory\n"))
+        return NULL;
+
+    RtlZeroMemory(Wnode, Size);
+    Wnode->BufferSize = Size;
+    Wnode->ProviderId = IoWMIDeviceObjectToProviderId(Request.DeviceObject);
+    Wnode->Guid = TestGuid;
+    Wnode->Flags = WNODE_FLAG_EVENT_ITEM | Flags;
+    KeQuerySystemTime(&Wnode->TimeStamp);
+    return Wnode;
+}
+
+static
+VOID
+WriteEvent(
+    _In_ PVOID Wnode,
+    _In_ BOOLEAN IsRaised)
+{
+    KIRQL OldIrql = PASSIVE_LEVEL;
+    NTSTATUS Status;
+
+    if (IsRaised)
+        KeRaiseIrql(DISPATCH_LEVEL, &OldIrql);
+    Status = IoWMIWriteEvent(Wnode);
+    if (IsRaised)
+        KeLowerIrql(OldIrql);
+
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (!NT_SUCCESS(Status))
+        ExFreePoolWithTag(Wnode, 'WtmK');
+}
+
+static
+VOID
+CheckEventName(
+    _In_ PTEST_LISTENER Listener,
+    _In_ ULONG NameOffset,
+    _In_ PCWSTR Expected)
+{
+    PUSHORT Counted;
+    WCHAR Name[16];
+
+    ok(NameOffset != 0, "The event has no name\n");
+    ok(NameOffset + sizeof(USHORT) <= Listener->Size, "NameOffset = %lu\n", NameOffset);
+    if (!NameOffset || (NameOffset + sizeof(USHORT) > Listener->Size))
+        return;
+
+    Counted = (PUSHORT)((PUCHAR)Listener->Buffer + NameOffset);
+    ok(NameOffset + sizeof(USHORT) + *Counted <= Listener->Size, "Length = %u\n", *Counted);
+
+    RtlZeroMemory(Name, sizeof(Name));
+    RtlCopyMemory(Name, Counted + 1, min(*Counted, sizeof(Name) - sizeof(UNICODE_NULL)));
+    ok_eq_wstr(Name, Expected);
+}
+
+static
+VOID
+WriteInstanceEvent(
+    _In_ ULONG Index,
+    _In_ ULONG Value,
+    _In_ BOOLEAN IsRaised)
+{
+    ULONG DataOffset = ALIGN_UP_BY(FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData), 8);
+    PWNODE_SINGLE_INSTANCE Instance;
+
+    Instance = AllocateEvent(DataOffset + sizeof(Value),
+                             WNODE_FLAG_SINGLE_INSTANCE | WNODE_FLAG_STATIC_INSTANCE_NAMES);
+    if (!Instance)
+        return;
+
+    Instance->InstanceIndex = Index;
+    Instance->DataBlockOffset = DataOffset;
+    Instance->SizeDataBlock = sizeof(Value);
+    *(PULONG)((PUCHAR)Instance + DataOffset) = Value;
+    WriteEvent(Instance, IsRaised);
+}
+
+static
+VOID
+CheckInstanceEvent(
+    _Inout_ PTEST_LISTENER Listener,
+    _In_ PCWSTR Name,
+    _In_ ULONG Value)
+{
+    PWNODE_SINGLE_INSTANCE Instance = (PWNODE_SINGLE_INSTANCE)Listener->Buffer;
+    BOOLEAN IsWritten = WaitForListener(Listener, 10000);
+
+    ok(IsWritten, "No event\n");
+    if (!IsWritten)
+        return;
+
+    ok(IsEqualGUID(&Instance->WnodeHeader.Guid, &TestGuid), "Wrong GUID\n");
+    ok(!!(Instance->WnodeHeader.Flags & WNODE_FLAG_EVENT_ITEM), "No WNODE_FLAG_EVENT_ITEM\n");
+    ok(!!(Instance->WnodeHeader.Flags & WNODE_FLAG_SINGLE_INSTANCE), "Wrong flags\n");
+    ok_eq_ulong(Instance->WnodeHeader.Linkage, 0UL);
+    ok_eq_ulong(Instance->SizeDataBlock, (ULONG)sizeof(Value));
+    ok(Instance->DataBlockOffset + sizeof(Value) <= Listener->Size, "Bad offset\n");
+    if (Instance->DataBlockOffset + sizeof(Value) <= Listener->Size)
+        ok_eq_ulong(*(PULONG)((PUCHAR)Instance + Instance->DataBlockOffset), Value);
+    CheckEventName(Listener, Instance->OffsetInstanceName, Name);
+}
+
+static
+VOID
+TestStaticEvents(
+    _Inout_ PTEST_LISTENER Listener)
+{
+    PWNODE_EVENT_REFERENCE Reference;
+    PWNODE_SINGLE_INSTANCE Instance;
+    PWNODE_ALL_DATA AllData;
+    PULONG NameOffsets;
+    BOOLEAN IsWritten;
+
+    WriteInstanceEvent(0, 0x4000, FALSE);
+    CheckInstanceEvent(Listener, L"KmtWmi0", 0x4000);
+    WriteInstanceEvent(1, 0x4001, TRUE);
+    CheckInstanceEvent(Listener, L"KmtWmi1", 0x4001);
+
+    /* The event still arrives if its index is wrong, only without a name */
+    WriteInstanceEvent(TEST_INSTANCES, 0x4002, FALSE);
+    IsWritten = WaitForListener(Listener, 10000);
+    ok(IsWritten, "No event\n");
+    Instance = (PWNODE_SINGLE_INSTANCE)Listener->Buffer;
+    ok_eq_ulong(Instance->OffsetInstanceName, 0UL);
+
+    /* All instances at once */
+    AllData = AllocateEvent(TEST_NODE_SIZE,
+                            WNODE_FLAG_ALL_DATA |
+                            WNODE_FLAG_FIXED_INSTANCE_SIZE |
+                            WNODE_FLAG_STATIC_INSTANCE_NAMES);
+    if (AllData)
+    {
+        AllData->DataBlockOffset = sizeof(*AllData);
+        AllData->InstanceCount = TEST_INSTANCES;
+        AllData->FixedInstanceSize = sizeof(ULONG);
+        WriteEvent(AllData, FALSE);
+
+        IsWritten = WaitForListener(Listener, 10000);
+        ok(IsWritten, "No event\n");
+        AllData = (PWNODE_ALL_DATA)Listener->Buffer;
+        ok_eq_ulong(AllData->InstanceCount, (ULONG)TEST_INSTANCES);
+        ok(AllData->OffsetInstanceNameOffsets >= TEST_NODE_SIZE, "No names\n");
+        if (IsWritten && (AllData->OffsetInstanceNameOffsets >= TEST_NODE_SIZE) &&
+            (AllData->OffsetInstanceNameOffsets + 2 * sizeof(ULONG) <= Listener->Size))
+        {
+            NameOffsets = (PULONG)((PUCHAR)AllData + AllData->OffsetInstanceNameOffsets);
+            CheckEventName(Listener, NameOffsets[0], L"KmtWmi0");
+            CheckEventName(Listener, NameOffsets[1], L"KmtWmi1");
+        }
+    }
+
+    /* A reference has the kernel ask for the data */
+    InstanceRequests = 0;
+    InstanceValues[1] = 0x4003;
+    Reference = AllocateEvent(sizeof(*Reference),
+                              WNODE_FLAG_EVENT_REFERENCE | WNODE_FLAG_STATIC_INSTANCE_NAMES);
+    if (Reference)
+    {
+        Reference->TargetGuid = TestGuid;
+        Reference->TargetInstanceIndex = 1;
+        Reference->TargetDataBlockSize = sizeof(ULONG);
+        WriteEvent(Reference, FALSE);
+        CheckInstanceEvent(Listener, L"KmtWmi1", 0x4003);
+        ok_eq_ulong(InstanceRequests, 1UL);
+    }
+
+    /* The driver may also say a size that is too small */
+    Reference = AllocateEvent(sizeof(*Reference),
+                              WNODE_FLAG_EVENT_REFERENCE | WNODE_FLAG_STATIC_INSTANCE_NAMES);
+    if (Reference)
+    {
+        Reference->TargetGuid = TestGuid;
+        Reference->TargetInstanceIndex = 1;
+        WriteEvent(Reference, FALSE);
+        CheckInstanceEvent(Listener, L"KmtWmi1", 0x4003);
+        ok_eq_ulong(InstanceRequests, 3UL);
+    }
+}
+
+static
+VOID
+TestDynamicEvent(
+    _Inout_ PTEST_LISTENER Listener)
+{
+    PWNODE_EVENT_REFERENCE Reference;
+    ULONG Size;
+    PUSHORT Counted;
+
+    /* The name in the reference finds the data */
+    InstanceValues[0] = 0x4004;
+    Size = FIELD_OFFSET(WNODE_EVENT_REFERENCE, TargetInstanceName) +
+           sizeof(USHORT) + DynamicName.Length;
+    Reference = AllocateEvent(Size, WNODE_FLAG_EVENT_REFERENCE);
+    if (!Reference)
+        return;
+
+    Reference->TargetGuid = TestGuid;
+    Reference->TargetDataBlockSize = sizeof(ULONG);
+    Counted = (PUSHORT)Reference->TargetInstanceName;
+    *Counted = DynamicName.Length;
+    RtlCopyMemory(Counted + 1, DynamicName.Buffer, DynamicName.Length);
+    WriteEvent(Reference, FALSE);
+    CheckInstanceEvent(Listener, DynamicName.Buffer, 0x4004);
+}
+
+static
+VOID
+TestEvents(VOID)
+{
+    PTEST_LISTENER Listeners;
+    PVOID Objects[2];
+    PWNODE_HEADER Wnode;
+    BOOLEAN IsWritten;
+    ULONG i;
+
+    Listeners = ExAllocatePoolWithTag(NonPagedPool, 2 * sizeof(*Listeners), 'WtmK');
+    if (skip(Listeners != NULL, "Out of memory\n"))
+        return;
+
+    /* Only the first listener turns the events on */
+    CheckEventsOn(0);
+    Objects[0] = OpenListener(&Listeners[0]);
+    CheckEventsOn(1);
+
+    TestStaticEvents(&Listeners[0]);
+
+    Objects[1] = OpenListener(&Listeners[1]);
+    CheckEventsOn(1);
+
+    WriteInstanceEvent(0, 0x4005, FALSE);
+    CheckInstanceEvent(&Listeners[0], L"KmtWmi0", 0x4005);
+    CheckInstanceEvent(&Listeners[1], L"KmtWmi0", 0x4005);
+
+    /* Nobody listens to other events */
+    Listeners[0].Count = 0;
+    Wnode = AllocateEvent(sizeof(*Wnode), 0);
+    if (Wnode)
+    {
+        Wnode->Guid.Data1++;
+        WriteEvent(Wnode, FALSE);
+        IsWritten = WaitForListener(&Listeners[0], 200);
+        ok(!IsWritten, "Got an event of another data block\n");
+    }
+
+    /* None may get lost */
+    for (i = 0; i < 50; i++)
+        WriteInstanceEvent(i % TEST_INSTANCES, i, (i & 2) != 0);
+    for (i = 0; (i < 100) && (Listeners[0].Count < 50); i++)
+        WaitForListener(&Listeners[0], 100);
+    ok_eq_ulong(Listeners[0].Count, 50UL);
+
+    if (Objects[1])
+        ObDereferenceObject(Objects[1]);
+    CheckEventsOn(1);
+    if (Objects[0])
+        ObDereferenceObject(Objects[0]);
+    CheckEventsOn(0);
+
+    ExFreePoolWithTag(Listeners, 'WtmK');
+}
+
 static
 VOID
 TestRequests(
     _In_ PDEVICE_OBJECT DeviceObject)
 {
     PDRIVER_DISPATCH OldDispatch = KmtDriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL];
+    PTEST_LISTENER Listener;
     PVOID DataBlock = NULL;
+    PVOID EventObject = NULL;
     NTSTATUS Status;
 
     IsDynamic = FALSE;
+    EventsOn = 0;
+
+    Listener = ExAllocatePoolWithTag(NonPagedPool, sizeof(*Listener), 'WtmK');
+    if (skip(Listener != NULL, "Out of memory\n"))
+        return;
 
     RtlZeroMemory(&Request, sizeof(Request));
     KeInitializeEvent(&Request.Event, SynchronizationEvent, FALSE);
@@ -604,7 +978,17 @@ TestRequests(
     if (!skip(NT_SUCCESS(Status), "No data block\n"))
     {
         TestStaticInstances(DataBlock);
+        TestEvents();
         TestDynamicInstances(DataBlock);
+
+        /* Events stay turned on when the driver registers its data blocks again */
+        EventObject = OpenListener(Listener);
+        CheckEventsOn(1);
+        Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_UPDATE_GUIDS);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        CheckRequest(WMIUPDATE, FALSE);
+        TestDynamicEvent(Listener);
+        CheckEventsOn(1);
     }
 
     Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_DEREGISTER);
@@ -628,6 +1012,23 @@ TestRequests(
     if (NT_SUCCESS(Status))
         ObDereferenceObject(DataBlock);
 
+    /* A provider that comes later learns that somebody already waits for its events */
+    if (EventObject)
+    {
+        EventsOn = 0;
+        Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_REGISTER);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        CheckRequest(WMIREGISTER, FALSE);
+        TestDynamicEvent(Listener);
+        CheckEventsOn(1);
+        ObDereferenceObject(EventObject);
+        CheckEventsOn(0);
+
+        Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_DEREGISTER);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+    }
+
+    ExFreePoolWithTag(Listener, 'WtmK');
     KmtDriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = OldDispatch;
 }
 
