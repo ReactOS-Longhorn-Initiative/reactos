@@ -343,3 +343,445 @@ WmiQueryAllDataA(
     SetLastError(Error);
     return Error;
 }
+
+/**
+ * @brief Finishes a call, the WMI functions return their error and also set it.
+ */
+static
+ULONG
+ReturnWmiError(
+    _In_ ULONG Error)
+{
+    SetLastError(Error);
+    return Error;
+}
+
+static
+ULONG
+NameToUnicode(
+    _In_opt_ PCSTR Name,
+    _Out_ PUNICODE_STRING UnicodeName)
+{
+    if (!Name)
+        return ERROR_INVALID_PARAMETER;
+
+    if (!RtlCreateUnicodeStringFromAsciiz(UnicodeName, Name))
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    return ERROR_SUCCESS;
+}
+
+/**
+ * @brief Allocates a request for one instance, with the instance name after the header.
+ *
+ * The answer replaces the request, so BufferSize gets room for DataSize bytes at DataOffset.
+ */
+static
+ULONG
+CreateInstanceRequest(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ ULONG NodeFlag,
+    _In_ ULONG HeaderSize,
+    _In_ PCWSTR InstanceName,
+    _In_ ULONG DataSize,
+    _Outptr_ PVOID *Request,
+    _Out_ PULONG DataOffset)
+{
+    SIZE_T NameLength = wcslen(InstanceName) * sizeof(WCHAR);
+    PWNODE_SINGLE_INSTANCE Instance;
+    PUSHORT Counted;
+
+    if (NameLength > MAXUSHORT)
+        return ERROR_INVALID_PARAMETER;
+
+    *DataOffset = ALIGN_UP_BY(HeaderSize + sizeof(USHORT) + (ULONG)NameLength, sizeof(ULONG64));
+    if (DataSize > MAXULONG - *DataOffset)
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    /* All the requests begin like this one */
+    Instance = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, *DataOffset + DataSize);
+    if (!Instance)
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    Instance->WnodeHeader.BufferSize = *DataOffset + DataSize;
+    Instance->WnodeHeader.Flags = NodeFlag;
+    Instance->WnodeHeader.KernelHandle = DataBlockHandle;
+    Instance->OffsetInstanceName = HeaderSize;
+
+    Counted = (PUSHORT)((PUCHAR)Instance + HeaderSize);
+    *Counted = (USHORT)NameLength;
+    CopyMemory(Counted + 1, InstanceName, NameLength);
+
+    *Request = Instance;
+    return ERROR_SUCCESS;
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiQuerySingleInstanceW(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCWSTR InstanceName,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer)
+{
+    ULONG Size, DataSize = 0, DataOffset, ReturnSize, Error;
+    PWNODE_SINGLE_INSTANCE Instance;
+    PVOID Request;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!InstanceName || !BufferSize || (Buffer && (*BufferSize > MAXLONG)))
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    Size = Buffer ? *BufferSize : 0;
+    if (Size > FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData))
+        DataSize = Size - FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData);
+
+    Error = CreateInstanceRequest(DataBlockHandle,
+                                  WNODE_FLAG_SINGLE_INSTANCE,
+                                  FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData),
+                                  InstanceName,
+                                  DataSize,
+                                  &Request,
+                                  &DataOffset);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Instance = Request;
+    Instance->WnodeHeader.BufferSize = DataOffset;
+    Instance->DataBlockOffset = DataOffset;
+
+    Error = SendWmiRequest(IOCTL_WMI_READ_INSTANCE,
+                           Instance,
+                           DataOffset,
+                           max(Size, DataOffset),
+                           &ReturnSize);
+    if (Error == ERROR_SUCCESS)
+    {
+        if (Instance->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL)
+        {
+            ReturnSize = ((PWNODE_TOO_SMALL)Instance)->SizeNeeded;
+            Error = ERROR_INSUFFICIENT_BUFFER;
+        }
+        else if (Size < ReturnSize)
+        {
+            Error = ERROR_INSUFFICIENT_BUFFER;
+        }
+        else
+        {
+            CopyMemory(Buffer, Instance, ReturnSize);
+        }
+
+        *BufferSize = ReturnSize;
+    }
+
+    HeapFree(GetProcessHeap(), 0, Instance);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiQuerySingleInstanceA(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCSTR InstanceName,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer)
+{
+    PWNODE_SINGLE_INSTANCE Instance = Buffer;
+    UNICODE_STRING Name;
+    ULONG Error;
+
+    Error = NameToUnicode(InstanceName, &Name);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Error = WmiQuerySingleInstanceW(DataBlockHandle, Name.Buffer, BufferSize, Buffer);
+    RtlFreeUnicodeString(&Name);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+
+    Error = CountedNameToAnsi((PUSHORT)((PUCHAR)Instance + Instance->OffsetInstanceName));
+    if (Error == ERROR_SUCCESS)
+        Instance->WnodeHeader.Flags |= WNODE_FLAG_ANSI_INSTANCENAMES;
+
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiSetSingleInstanceW(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCWSTR InstanceName,
+    _In_ ULONG Version,
+    _In_ ULONG ValueBufferSize,
+    _In_reads_bytes_(ValueBufferSize) PVOID ValueBuffer)
+{
+    ULONG DataOffset, ReturnSize, Error;
+    PWNODE_SINGLE_INSTANCE Instance;
+    PVOID Request;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!InstanceName || !ValueBuffer)
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    Error = CreateInstanceRequest(DataBlockHandle,
+                                  WNODE_FLAG_SINGLE_INSTANCE,
+                                  FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData),
+                                  InstanceName,
+                                  ValueBufferSize,
+                                  &Request,
+                                  &DataOffset);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Instance = Request;
+    Instance->WnodeHeader.Version = Version;
+    Instance->DataBlockOffset = DataOffset;
+    Instance->SizeDataBlock = ValueBufferSize;
+    CopyMemory((PUCHAR)Instance + DataOffset, ValueBuffer, ValueBufferSize);
+
+    Error = SendWmiRequest(IOCTL_WMI_WRITE_INSTANCE,
+                           Instance,
+                           Instance->WnodeHeader.BufferSize,
+                           0,
+                           &ReturnSize);
+
+    HeapFree(GetProcessHeap(), 0, Instance);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiSetSingleInstanceA(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCSTR InstanceName,
+    _In_ ULONG Version,
+    _In_ ULONG ValueBufferSize,
+    _In_reads_bytes_(ValueBufferSize) PVOID ValueBuffer)
+{
+    UNICODE_STRING Name;
+    ULONG Error;
+
+    Error = NameToUnicode(InstanceName, &Name);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Error = WmiSetSingleInstanceW(DataBlockHandle,
+                                  Name.Buffer,
+                                  Version,
+                                  ValueBufferSize,
+                                  ValueBuffer);
+    RtlFreeUnicodeString(&Name);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiSetSingleItemW(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCWSTR InstanceName,
+    _In_ ULONG DataItemId,
+    _In_ ULONG Version,
+    _In_ ULONG ValueBufferSize,
+    _In_reads_bytes_(ValueBufferSize) PVOID ValueBuffer)
+{
+    ULONG DataOffset, ReturnSize, Error;
+    PWNODE_SINGLE_ITEM Item;
+    PVOID Request;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!InstanceName || !ValueBuffer)
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    Error = CreateInstanceRequest(DataBlockHandle,
+                                  WNODE_FLAG_SINGLE_ITEM,
+                                  FIELD_OFFSET(WNODE_SINGLE_ITEM, VariableData),
+                                  InstanceName,
+                                  ValueBufferSize,
+                                  &Request,
+                                  &DataOffset);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Item = Request;
+    Item->WnodeHeader.Version = Version;
+    Item->ItemId = DataItemId;
+    Item->DataBlockOffset = DataOffset;
+    Item->SizeDataItem = ValueBufferSize;
+    CopyMemory((PUCHAR)Item + DataOffset, ValueBuffer, ValueBufferSize);
+
+    Error = SendWmiRequest(IOCTL_WMI_WRITE_ITEM,
+                           Item,
+                           Item->WnodeHeader.BufferSize,
+                           0,
+                           &ReturnSize);
+
+    HeapFree(GetProcessHeap(), 0, Item);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiSetSingleItemA(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCSTR InstanceName,
+    _In_ ULONG DataItemId,
+    _In_ ULONG Version,
+    _In_ ULONG ValueBufferSize,
+    _In_reads_bytes_(ValueBufferSize) PVOID ValueBuffer)
+{
+    UNICODE_STRING Name;
+    ULONG Error;
+
+    Error = NameToUnicode(InstanceName, &Name);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Error = WmiSetSingleItemW(DataBlockHandle,
+                              Name.Buffer,
+                              DataItemId,
+                              Version,
+                              ValueBufferSize,
+                              ValueBuffer);
+    RtlFreeUnicodeString(&Name);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiExecuteMethodW(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCWSTR InstanceName,
+    _In_ ULONG MethodId,
+    _In_ ULONG InputSize,
+    _In_reads_bytes_opt_(InputSize) PVOID InputBuffer,
+    _Inout_opt_ ULONG *OutputSize,
+    _Out_writes_bytes_opt_(*OutputSize) PVOID OutputBuffer)
+{
+    ULONG DataOffset, Room, ResultSize, ReturnSize, Error;
+    PWNODE_METHOD_ITEM Method;
+    PVOID Request;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!InstanceName ||
+        (!InputBuffer && InputSize) ||
+        (OutputBuffer && (!OutputSize || (*OutputSize > MAXLONG))))
+    {
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+    }
+
+    Room = OutputBuffer ? *OutputSize : 0;
+    Error = CreateInstanceRequest(DataBlockHandle,
+                                  WNODE_FLAG_METHOD_ITEM,
+                                  FIELD_OFFSET(WNODE_METHOD_ITEM, VariableData),
+                                  InstanceName,
+                                  max(Room, InputSize),
+                                  &Request,
+                                  &DataOffset);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Method = Request;
+    Method->WnodeHeader.BufferSize = DataOffset + InputSize;
+    Method->MethodId = MethodId;
+    Method->DataBlockOffset = DataOffset;
+    Method->SizeDataBlock = InputSize;
+    if (InputSize)
+        CopyMemory((PUCHAR)Method + DataOffset, InputBuffer, InputSize);
+
+    Error = SendWmiRequest(IOCTL_WMI_RUN_METHOD,
+                           Method,
+                           DataOffset + InputSize,
+                           DataOffset + Room,
+                           &ReturnSize);
+    if (Error != ERROR_SUCCESS)
+        goto Exit;
+
+    if ((ReturnSize < ALIGN_UP_BY(sizeof(WNODE_TOO_SMALL), sizeof(ULONG64))) ||
+        (ReturnSize < Method->WnodeHeader.BufferSize))
+    {
+        Error = ERROR_WMI_DP_FAILED;
+        goto Exit;
+    }
+
+    if (Method->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL)
+    {
+        ResultSize = ((PWNODE_TOO_SMALL)Method)->SizeNeeded - DataOffset;
+        Error = ERROR_INSUFFICIENT_BUFFER;
+    }
+    else
+    {
+        ResultSize = Method->SizeDataBlock;
+        if (ResultSize > (OutputSize ? *OutputSize : 0))
+            Error = ERROR_INSUFFICIENT_BUFFER;
+        else if (OutputBuffer)
+            CopyMemory(OutputBuffer, (PUCHAR)Method + Method->DataBlockOffset, ResultSize);
+    }
+
+    if (OutputSize)
+        *OutputSize = ResultSize;
+
+Exit:
+    HeapFree(GetProcessHeap(), 0, Method);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiExecuteMethodA(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ PCSTR InstanceName,
+    _In_ ULONG MethodId,
+    _In_ ULONG InputSize,
+    _In_reads_bytes_opt_(InputSize) PVOID InputBuffer,
+    _Inout_opt_ ULONG *OutputSize,
+    _Out_writes_bytes_opt_(*OutputSize) PVOID OutputBuffer)
+{
+    UNICODE_STRING Name;
+    ULONG Error;
+
+    Error = NameToUnicode(InstanceName, &Name);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    Error = WmiExecuteMethodW(DataBlockHandle,
+                              Name.Buffer,
+                              MethodId,
+                              InputSize,
+                              InputBuffer,
+                              OutputSize,
+                              OutputBuffer);
+    RtlFreeUnicodeString(&Name);
+    return ReturnWmiError(Error);
+}
