@@ -44,9 +44,15 @@ struct UpdateCache
 
 #define DEFINE_PROP_TYPE(ValueKind) PropCapability type = { ValueKind, 0, UINT_MAX }
 
-/* Defines NameProp(), which returns the static PropertyInfo for the property */
+/* Property comparisons use the address of the descriptor in dui70. */
+#ifdef DIRECTUI_EXPORTS
+#ifdef __GNUC__
+#define ROSUI_PROPERTY_EXPORT __declspec(dllexport)
+#else
+#define ROSUI_PROPERTY_EXPORT
+#endif
 #define DEFINE_PROPERTY(Name, Id, ValueKind, DefaultValue, Flags, Flags2)                     \
-    static inline const PropertyInfo* WINAPI Name##Prop()                                    \
+    static ROSUI_PROPERTY_EXPORT const PropertyInfo* WINAPI Name##Prop()                     \
     {                                                                                        \
         static PropertyInfoData Name##data = {};                                             \
         static DEFINE_PROP_TYPE(ValueKind);                                                  \
@@ -54,6 +60,10 @@ struct UpdateCache
                                         DefaultValue, &Name##data};                          \
         return &propInfo;                                                                    \
     }
+#else
+#define DEFINE_PROPERTY(Name, Id, ValueKind, DefaultValue, Flags, Flags2) \
+    static const PropertyInfo* WINAPI Name##Prop()
+#endif
 
 /* Reads a bool property's local value; interaction states are only stored locally and
    stylesheet matching relies on this not recursing into the sheet. */
