@@ -5241,7 +5241,6 @@ DWORD WINAPI DECLSPEC_HOTPATCH EnumDynamicTimeZoneInformation( const DWORD index
                                                                DYNAMIC_TIME_ZONE_INFORMATION *info )
 #else
 DWORD WINAPI DECLSPEC_HOTPATCH EnumDynamicTimeZoneInformation( DWORD index,
-#endif
                                                                DYNAMIC_TIME_ZONE_INFORMATION *info )
 #endif
 {
