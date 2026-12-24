@@ -430,6 +430,7 @@ RosuiSetExtent(
 
 Element::~Element()
 {
+    delete[] m_TypeName;
     RosuiGetListenerTable().Forget(this);
     RosuiGetLayoutStateTable().Forget(this);
 }

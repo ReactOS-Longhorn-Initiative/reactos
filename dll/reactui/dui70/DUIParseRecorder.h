@@ -15,9 +15,9 @@ namespace DirectUI
 
 class DUIParseRecorder
 {
+public:
     ~DUIParseRecorder();
 
-public:
     static HRESULT Create(_In_ DUIXmlParser* Parser, _Outptr_ DUIParseRecorder** Result);
 
     void Reset();

@@ -1228,6 +1228,14 @@ DUIXmlParser::DUIXmlParser() :
 DUIXmlParser::~DUIXmlParser()
 {
     _DestroyTables();
+    for (DUIParsePlayer* Player : m_ParsePlayers)
+        delete Player;
+    for (ParsedSheet& Entry : m_StyleSheets)
+        delete[] Entry.ResId;
+    delete m_ValueParser;
+    delete m_Recorder;
+    if (m_XmlLiteModule)
+        FreeLibrary(m_XmlLiteModule);
 }
 
 DUIXmlParser&
@@ -1248,14 +1256,18 @@ DUIXmlParser::Create(
 {
     DPRINT("Entry\n");
 
+    *Result = NULL;
     DUIXmlParser* Parser = new DUIXmlParser;
-    *Result = Parser;
+    if (!Parser)
+        return E_OUTOFMEMORY;
 
     HRESULT hr = Parser->Initialize();
     if (FAILED(hr))
     {
         DPRINT1("Failed to init Parser\n");
-        ErrorCallback(L"DUIXmlParser::Initialize failed", L"", -1, ErrorContext);
+        if (ErrorCallback)
+            ErrorCallback(L"DUIXmlParser::Initialize failed", L"", -1, ErrorContext);
+        delete Parser;
         return hr;
     }
 
@@ -1263,7 +1275,7 @@ DUIXmlParser::Create(
     Parser->m_GetSheetContext = SheetContext;
     Parser->m_ParseErrorCallback = ErrorCallback;
     Parser->m_ParseErrorContext = ErrorContext;
-
+    *Result = Parser;
     return S_OK;
 }
 

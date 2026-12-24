@@ -91,7 +91,12 @@ DUIParsePlayer::CreateElement(
 
                 /* Keep the markup type name so painting still works under UnknownElement */
                 if (SUCCEEDED(hr) && !m_Frames.empty() && GetCurrentFrame()->Instance)
-                    GetCurrentFrame()->Instance->m_TypeName = TypeName;
+                {
+                    Element* Instance = GetCurrentFrame()->Instance;
+                    delete[] Instance->m_TypeName;
+                    Instance->m_TypeName = NULL;
+                    hr = HStrDup(TypeName, &Instance->m_TypeName);
+                }
                 break;
             }
 
@@ -157,6 +162,20 @@ DUIParsePlayer::CreateElement(
 
     if (FAILED(hr))
     {
+        while (!m_Frames.empty())
+        {
+            ReplayStackFrame* Frame = GetCurrentFrame();
+            _PopStackFrame();
+            if (Frame->Children)
+            {
+                for (Element* Child : *Frame->Children)
+                    Child->Destroy(false);
+                delete Frame->Children;
+            }
+            if (Frame->Instance && Frame->Instance != Substitute)
+                Frame->Instance->Destroy(false);
+            delete Frame;
+        }
         DPRINT1("Failed to create element with resid %ws\n", ResId);
         return hr;
     }
@@ -189,6 +208,8 @@ DUIParsePlayer::_InstantiateElement(
     }
 
     HRESULT hr = ClassInfo->CreateInstance(NULL, DeferCookie, &Frame->Instance);
+    if (SUCCEEDED(hr) && !Frame->Instance)
+        hr = E_UNEXPECTED;
     if (FAILED(hr))
     {
         if (Frame->Instance)
@@ -199,15 +220,10 @@ DUIParsePlayer::_InstantiateElement(
         }
 
         _PopStackFrame();
+        delete Frame;
         m_Parser->SendParseError(L"Failed to create element", ClassInfo->GetName(),
                                  LineInfo.LineNumber, LineInfo.LinePosition, hr);
         return hr;
-    }
-
-    if (!Frame->Instance)
-    {
-        DPRINT1("CreateInstance() returned OK for element %ws however it is NULL\n",
-                ClassInfo->GetName());
     }
 
     /* TODO: repeater handling */
@@ -218,13 +234,14 @@ HRESULT
 DUIParsePlayer::_PopToArgs(
     _In_ LINEINFO LineInfo)
 {
-    ReplayStackFrame* Child = GetCurrentFrame();
+    Element* Child = GetCurrentFrame()->Instance;
+    delete GetCurrentFrame();
     _PopStackFrame();
 
     /* Popping the root ends the tree */
     if (m_Frames.empty())
     {
-        m_CreatedElement = Child->Instance;
+        m_CreatedElement = Child;
         return S_OK;
     }
 
@@ -233,7 +250,7 @@ DUIParsePlayer::_PopToArgs(
     if (!ParentFrame->Children)
         ParentFrame->Children = new std::list<Element*>();
 
-    ParentFrame->Children->push_back(Child->Instance);
+    ParentFrame->Children->push_back(Child);
     return S_OK;
 }
 
@@ -251,7 +268,9 @@ DUIParsePlayer::_AddArgs(
     for (Element* Child : *Frame->Children)
         Children[i++] = Child;
 
-    if (FAILED(Frame->Instance->Insert(Children, ChildCount, 0)))
+    hr = Frame->Instance->Insert(Children, ChildCount, 0);
+    delete[] Children;
+    if (FAILED(hr))
     {
         m_Parser->SendParseError(L"Failed to add elements to parent", L"", LineInfo.LineNumber,
                                  LineInfo.LinePosition, hr);
