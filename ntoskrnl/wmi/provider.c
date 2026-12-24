@@ -98,20 +98,315 @@ WmipIsRegStringValid(
 }
 
 /**
+ * @brief Reads a checked string from the answer of a driver, some of them count the terminator.
+ */
+static
+VOID
+WmipReadRegString(
+    _In_ PWMIREGINFOW RegInfo,
+    _In_ ULONG Offset,
+    _Out_ PUNICODE_STRING String)
+{
+    PUSHORT Counted = (PUSHORT)((PUCHAR)RegInfo + Offset);
+
+    String->Buffer = (PWCH)(Counted + 1);
+    String->MaximumLength = *Counted;
+    String->Length = (USHORT)(wcsnlen(String->Buffer, *Counted / sizeof(WCHAR)) * sizeof(WCHAR));
+}
+
+/**
+ * @brief Frees data blocks, except for the names that another array still uses.
+ */
+static
+VOID
+WmipFreeDataBlocks(
+    _In_opt_ PWMIP_DATA_BLOCK DataBlocks,
+    _In_ ULONG Count,
+    _In_opt_ PWMIP_DATA_BLOCK KeptBlocks,
+    _In_ ULONG KeptCount)
+{
+    ULONG i, j;
+
+    if (!DataBlocks)
+        return;
+
+    for (i = 0; i < Count; i++)
+    {
+        for (j = 0; j < KeptCount; j++)
+        {
+            if (KeptBlocks[j].Names == DataBlocks[i].Names)
+                break;
+        }
+
+        if ((j == KeptCount) && DataBlocks[i].Names)
+            ExFreePoolWithTag(DataBlocks[i].Names, TAG_WMI_PROVIDER);
+    }
+
+    ExFreePoolWithTag(DataBlocks, TAG_WMI_PROVIDER);
+}
+
+/**
+ * @brief Checks the names that other providers use for the same data block.
+ *
+ * @param[out] NextIndex
+ * If present, Name is a base name and this gets the first index that is still free for it.
+ *
+ * @return TRUE if another provider has an instance with this exact name.
+ */
+static
+BOOLEAN
+WmipIsNameTaken(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid,
+    _In_ PCUNICODE_STRING Name,
+    _Out_opt_ PULONG NextIndex)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    BOOLEAN IsTaken = FALSE;
+    PWMIP_PROVIDER Other;
+    PLIST_ENTRY Entry;
+    PUSHORT Counted;
+    KIRQL OldIrql;
+    ULONG i, j;
+
+    if (NextIndex)
+        *NextIndex = 0;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink; Entry != &ProviderList; Entry = Entry->Flink)
+    {
+        Other = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if ((Other == Provider) || Other->IsDetached)
+            continue;
+
+        for (i = 0; i < Other->DataBlockCount; i++)
+        {
+            DataBlock = &Other->DataBlocks[i];
+            if (!DataBlock->Names || !IsEqualGUID(&DataBlock->Guid, Guid))
+                continue;
+
+            Counted = DataBlock->Names;
+            if (NextIndex)
+            {
+                if ((DataBlock->BaseNameLength == Name->Length) &&
+                    RtlEqualMemory(Counted + 1, Name->Buffer, Name->Length))
+                {
+                    *NextIndex = max(*NextIndex, DataBlock->BaseIndex + DataBlock->InstanceCount);
+                }
+                continue;
+            }
+
+            for (j = 0; !IsTaken && (j < DataBlock->InstanceCount); j++)
+            {
+                IsTaken = (*Counted == Name->Length + sizeof(UNICODE_NULL)) &&
+                          RtlEqualMemory(Counted + 1, Name->Buffer, Name->Length);
+                Counted += 1 + *Counted / sizeof(WCHAR);
+            }
+        }
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return IsTaken;
+}
+
+/**
+ * @brief Names each instance with the base name of the driver or device and a number.
+ */
+static
+NTSTATUS
+WmipNameFromBase(
+    _In_ PWMIP_PROVIDER Provider,
+    _Inout_ PWMIP_DATA_BLOCK DataBlock,
+    _In_ PCUNICODE_STRING BaseName)
+{
+    ULONG EntrySize = sizeof(USHORT) + BaseName->Length + WMIP_NAME_SUFFIX_LENGTH * sizeof(WCHAR);
+    UNICODE_STRING Number;
+    PUSHORT Counted;
+    ULONG i;
+
+    if ((EntrySize > MAXUSHORT) || (DataBlock->InstanceCount > MAXLONG / EntrySize))
+        return STATUS_INVALID_PARAMETER;
+
+    DataBlock->Names = ExAllocatePoolWithTag(NonPagedPool,
+                                             DataBlock->InstanceCount * EntrySize,
+                                             TAG_WMI_PROVIDER);
+    if (!DataBlock->Names)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    WmipIsNameTaken(Provider, &DataBlock->Guid, BaseName, &DataBlock->BaseIndex);
+    DataBlock->BaseNameLength = BaseName->Length;
+
+    Counted = DataBlock->Names;
+    for (i = 0; i < DataBlock->InstanceCount; i++)
+    {
+        RtlCopyMemory(Counted + 1, BaseName->Buffer, BaseName->Length);
+
+        Number.Buffer = (PWCH)(Counted + 1) + BaseName->Length / sizeof(WCHAR);
+        Number.Length = 0;
+        Number.MaximumLength = WMIP_NAME_SUFFIX_LENGTH * sizeof(WCHAR);
+        RtlIntegerToUnicodeString(DataBlock->BaseIndex + i, 10, &Number);
+        Number.Buffer[Number.Length / sizeof(WCHAR)] = UNICODE_NULL;
+
+        *Counted = BaseName->Length + Number.Length + sizeof(UNICODE_NULL);
+        Counted += 1 + *Counted / sizeof(WCHAR);
+    }
+
+    DataBlock->NamesSize = (ULONG)((PUCHAR)Counted - (PUCHAR)DataBlock->Names);
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Takes the instance names from a list, with a letter added to those that are taken.
+ */
+static
+NTSTATUS
+WmipNameFromList(
+    _In_ PWMIP_PROVIDER Provider,
+    _Inout_ PWMIP_DATA_BLOCK DataBlock,
+    _In_ PWMIREGINFOW RegInfo,
+    _In_ ULONG RegInfoSize,
+    _In_ ULONG Offset)
+{
+    ULONG NamesSize = 0, NameOffset = Offset;
+    UNICODE_STRING Name;
+    ULONG i, Suffix;
+    PUSHORT Counted;
+
+    for (i = 0; i < DataBlock->InstanceCount; i++)
+    {
+        if (!NameOffset || !WmipIsRegStringValid(RegInfo, RegInfoSize, NameOffset))
+            return STATUS_INVALID_PARAMETER;
+
+        WmipReadRegString(RegInfo, NameOffset, &Name);
+        if (Name.Length > MAXUSHORT - WMIP_NAME_SUFFIX_LENGTH * sizeof(WCHAR))
+            return STATUS_INVALID_PARAMETER;
+
+        NamesSize += sizeof(USHORT) + Name.Length + WMIP_NAME_SUFFIX_LENGTH * sizeof(WCHAR);
+        NameOffset += sizeof(USHORT) + (Name.MaximumLength & ~1);
+    }
+
+    DataBlock->Names = ExAllocatePoolWithTag(NonPagedPool, NamesSize, TAG_WMI_PROVIDER);
+    if (!DataBlock->Names)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Counted = DataBlock->Names;
+    for (i = 0; i < DataBlock->InstanceCount; i++)
+    {
+        WmipReadRegString(RegInfo, Offset, &Name);
+        Offset += sizeof(USHORT) + (Name.MaximumLength & ~1);
+
+        RtlCopyMemory(Counted + 1, Name.Buffer, Name.Length);
+        Name.Buffer = (PWCH)(Counted + 1);
+
+        /* Goes from A to Z, then on to the next letter */
+        Suffix = 0;
+        while (WmipIsNameTaken(Provider, &DataBlock->Guid, &Name, NULL))
+        {
+            if (!(Suffix % 26))
+            {
+                if (Suffix / 26 == WMIP_NAME_SUFFIX_LENGTH - 1)
+                    return STATUS_INSUFFICIENT_RESOURCES;
+
+                Name.Length += sizeof(WCHAR);
+            }
+
+            Name.Buffer[Name.Length / sizeof(WCHAR) - 1] = (WCHAR)(L'A' + Suffix % 26);
+            Suffix++;
+        }
+
+        Name.Buffer[Name.Length / sizeof(WCHAR)] = UNICODE_NULL;
+        *Counted = Name.Length + sizeof(UNICODE_NULL);
+        Counted += 1 + *Counted / sizeof(WCHAR);
+    }
+
+    DataBlock->NamesSize = (ULONG)((PUCHAR)Counted - (PUCHAR)DataBlock->Names);
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Names the instances of a data block. Drivers without static names do it themselves.
+ */
+static
+NTSTATUS
+WmipNameInstances(
+    _In_ PWMIP_PROVIDER Provider,
+    _Inout_ PWMIP_DATA_BLOCK DataBlock,
+    _In_ PWMIREGINFOW RegInfo,
+    _In_ ULONG RegInfoSize,
+    _In_ PWMIREGGUIDW RegGuid)
+{
+    UNICODE_STRING BaseName, DeviceName;
+    PDEVICE_NODE DeviceNode;
+    NTSTATUS Status;
+
+    if (!DataBlock->InstanceCount)
+        return STATUS_SUCCESS;
+
+    if (RegGuid->Flags & WMIREG_FLAG_INSTANCE_PDO)
+    {
+        DeviceNode = RegGuid->Pdo ? IopGetDeviceNode((PDEVICE_OBJECT)RegGuid->Pdo) : NULL;
+        if (!DeviceNode || !DeviceNode->InstancePath.Length)
+            return STATUS_SUCCESS;
+
+        /* The number follows an underscore */
+        DeviceName.Length = 0;
+        DeviceName.MaximumLength = DeviceNode->InstancePath.Length + sizeof(L"_");
+        DeviceName.Buffer = ExAllocatePoolWithTag(PagedPool,
+                                                  DeviceName.MaximumLength,
+                                                  TAG_WMI_PROVIDER);
+        if (!DeviceName.Buffer)
+            return STATUS_INSUFFICIENT_RESOURCES;
+
+        RtlCopyUnicodeString(&DeviceName, &DeviceNode->InstancePath);
+        RtlAppendUnicodeToString(&DeviceName, L"_");
+        Status = WmipNameFromBase(Provider, DataBlock, &DeviceName);
+        ExFreePoolWithTag(DeviceName.Buffer, TAG_WMI_PROVIDER);
+        return Status;
+    }
+
+    if (RegGuid->Flags & WMIREG_FLAG_INSTANCE_LIST)
+    {
+        return WmipNameFromList(Provider,
+                                DataBlock,
+                                RegInfo,
+                                RegInfoSize,
+                                RegGuid->InstanceNameList);
+    }
+
+    if (RegGuid->Flags & WMIREG_FLAG_INSTANCE_BASENAME)
+    {
+        if (!RegGuid->BaseNameOffset ||
+            !WmipIsRegStringValid(RegInfo, RegInfoSize, RegGuid->BaseNameOffset))
+        {
+            return STATUS_INVALID_PARAMETER;
+        }
+
+        WmipReadRegString(RegInfo, RegGuid->BaseNameOffset, &BaseName);
+        return WmipNameFromBase(Provider, DataBlock, &BaseName);
+    }
+
+    return STATUS_SUCCESS;
+}
+
+/**
  * @brief Applies one checked answer to the data blocks of a provider.
  *
- * Only the refresh worker changes them, so the lock is just needed to swap the array.
+ * Only the refresh worker changes them, so the locks are just needed to swap the array.
  */
 static
 NTSTATUS
 WmipMergeDataBlocks(
     _Inout_ PWMIP_PROVIDER Provider,
-    _In_ PWMIREGINFOW RegInfo)
+    _In_ PWMIREGINFOW RegInfo,
+    _In_ ULONG RegInfoSize)
 {
     PWMIP_DATA_BLOCK OldBlocks = Provider->DataBlocks;
-    ULONG Count = Provider->DataBlockCount;
+    ULONG OldCount = Provider->DataBlockCount;
+    ULONG Count = OldCount;
     PWMIP_DATA_BLOCK NewBlocks;
+    WMIP_DATA_BLOCK DataBlock;
     PWMIREGGUIDW RegGuid;
+    NTSTATUS Status;
     KIRQL OldIrql;
     ULONG i, j;
 
@@ -137,10 +432,17 @@ WmipMergeDataBlocks(
                 break;
         }
 
+        /* A driver that lists the same GUID twice would only confuse the queries */
+        if ((j < Count) && ((j >= OldCount) || (NewBlocks[j].Names != OldBlocks[j].Names)))
+            continue;
+
         if (RegGuid->Flags & WMIREG_FLAG_REMOVE_GUID)
         {
             if (j < Count)
-                NewBlocks[j] = NewBlocks[--Count];
+            {
+                NewBlocks[j].Flags = WMIREG_FLAG_REMOVE_GUID;
+                NewBlocks[j].Names = NULL;
+            }
             continue;
         }
 
@@ -151,21 +453,42 @@ WmipMergeDataBlocks(
             continue;
         }
 
-        NewBlocks[j].Guid = RegGuid->Guid;
-        NewBlocks[j].Flags = RegGuid->Flags;
-        NewBlocks[j].InstanceCount = RegGuid->InstanceCount;
+        RtlZeroMemory(&DataBlock, sizeof(DataBlock));
+        DataBlock.Guid = RegGuid->Guid;
+        DataBlock.Flags = RegGuid->Flags;
+        DataBlock.InstanceCount = RegGuid->InstanceCount;
+
+        Status = WmipNameInstances(Provider, &DataBlock, RegInfo, RegInfoSize, RegGuid);
+        if (!NT_SUCCESS(Status))
+        {
+            if (DataBlock.Names)
+                ExFreePoolWithTag(DataBlock.Names, TAG_WMI_PROVIDER);
+
+            WmipFreeDataBlocks(NewBlocks, Count, OldBlocks, OldCount);
+            return Status;
+        }
+
+        NewBlocks[j] = DataBlock;
         if (j == Count)
             Count++;
     }
 
+    for (i = 0; i < Count;)
+    {
+        if (NewBlocks[i].Flags & WMIREG_FLAG_REMOVE_GUID)
+            NewBlocks[i] = NewBlocks[--Count];
+        else
+            i++;
+    }
+
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
     KeAcquireSpinLock(&ProviderListLock, &OldIrql);
     Provider->DataBlocks = NewBlocks;
     Provider->DataBlockCount = Count;
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
 
-    if (OldBlocks)
-        ExFreePoolWithTag(OldBlocks, TAG_WMI_PROVIDER);
-
+    WmipFreeDataBlocks(OldBlocks, OldCount, NewBlocks, Count);
     return STATUS_SUCCESS;
 }
 
@@ -197,7 +520,7 @@ WmipParseRegInfo(
             break;
         }
 
-        Status = WmipMergeDataBlocks(Provider, RegInfo);
+        Status = WmipMergeDataBlocks(Provider, RegInfo, Size);
         if (!NT_SUCCESS(Status))
             DPRINT1("Failed to store the WMI data blocks: 0x%lx\n", Status);
 
@@ -390,6 +713,7 @@ WmipAttachProvider(
     Provider->DeviceObject = DeviceObject;
     Provider->IsCallback = IsCallback;
     ExInitializeRundownProtection(&Provider->Rundown);
+    ExInitializeFastMutex(&Provider->DataBlocksLock);
 
     if (!IsCallback)
         ObReferenceObject(DeviceObject);
@@ -449,8 +773,7 @@ WmipDetachProvider(
     if (!Provider->IsCallback)
         ObDereferenceObject(DeviceObject);
 
-    if (Provider->DataBlocks)
-        ExFreePoolWithTag(Provider->DataBlocks, TAG_WMI_PROVIDER);
+    WmipFreeDataBlocks(Provider->DataBlocks, Provider->DataBlockCount, NULL, 0);
 
     ExFreePoolWithTag(Provider, TAG_WMI_PROVIDER);
     return STATUS_SUCCESS;
@@ -577,6 +900,70 @@ WmipNextProvider(
 }
 
 /**
+ * @brief Adds the static instance names to the answer of a driver.
+ *
+ * @return The number of bytes the node takes with its names, even if they didn't fit.
+ */
+static
+ULONG
+WmipAddInstanceNames(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid,
+    _Inout_updates_bytes_(BufferSize) PWNODE_ALL_DATA Wnode,
+    _In_ ULONG BufferSize,
+    _In_ ULONG NodeSize)
+{
+    ULONG NameOffset, OffsetsOffset;
+    PWMIP_DATA_BLOCK DataBlock;
+    PULONG NameOffsets;
+    ULONG SizeNeeded;
+    ULONG i;
+
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
+
+    SizeNeeded = NodeSize;
+    DataBlock = WmipFindDataBlock(Provider, Guid);
+    if (!DataBlock || !DataBlock->Names)
+        goto Exit;
+
+    OffsetsOffset = ALIGN_UP_BY(NodeSize, sizeof(ULONG));
+    NameOffset = OffsetsOffset + DataBlock->InstanceCount * sizeof(*NameOffsets);
+    SizeNeeded = NameOffset + DataBlock->NamesSize;
+    if (SizeNeeded < NodeSize)
+    {
+        SizeNeeded = 0;
+        goto Exit;
+    }
+
+    if (SizeNeeded > BufferSize)
+        Wnode->WnodeHeader.Flags |= WNODE_FLAG_TOO_SMALL;
+
+    if ((Wnode->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL) ||
+        (Wnode->InstanceCount > DataBlock->InstanceCount))
+    {
+        goto Exit;
+    }
+
+    RtlCopyMemory((PUCHAR)Wnode + NameOffset, DataBlock->Names, DataBlock->NamesSize);
+
+    NameOffsets = (PULONG)((PUCHAR)Wnode + OffsetsOffset);
+    for (i = 0; i < DataBlock->InstanceCount; i++)
+    {
+        NameOffsets[i] = NameOffset;
+        NameOffset += sizeof(USHORT) + *(PUSHORT)((PUCHAR)Wnode + NameOffset);
+    }
+
+    Wnode->OffsetInstanceNameOffsets = OffsetsOffset;
+    Wnode->WnodeHeader.BufferSize = SizeNeeded;
+    if (DataBlock->Flags & WMIREG_FLAG_INSTANCE_PDO)
+        Wnode->WnodeHeader.Flags |= WNODE_FLAG_PDO_INSTANCE_NAMES;
+
+Exit:
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
+    return SizeNeeded;
+}
+
+/**
  * @brief Has one driver fill in a data block.
  *
  * @return The number of bytes the node takes or would take if there was room, 0 without data.
@@ -590,15 +977,24 @@ WmipReadProvider(
     _Out_writes_bytes_(BufferSize) PWNODE_ALL_DATA Wnode,
     _In_ ULONG BufferSize)
 {
+    PWMIP_DATA_BLOCK DataBlock;
     ULONG_PTR Information;
+    BOOLEAN HasNames;
     ULONG SizeNeeded;
     NTSTATUS Status;
+
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
+    DataBlock = WmipFindDataBlock(Provider, Guid);
+    HasNames = DataBlock && DataBlock->Names;
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
 
     RtlZeroMemory(Wnode, BufferSize);
     Wnode->WnodeHeader.BufferSize = sizeof(Wnode->WnodeHeader);
     Wnode->WnodeHeader.ProviderId = Provider->ProviderId;
     Wnode->WnodeHeader.Guid = *Guid;
     Wnode->WnodeHeader.Flags = WNODE_FLAG_ALL_DATA;
+    if (HasNames)
+        Wnode->WnodeHeader.Flags |= WNODE_FLAG_STATIC_INSTANCE_NAMES;
 
     Status = WmipCallProvider(Provider,
                               IRP_MN_QUERY_ALL_DATA,
@@ -615,7 +1011,10 @@ WmipReadProvider(
     if (Wnode->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL)
     {
         SizeNeeded = ((PWNODE_TOO_SMALL)Wnode)->SizeNeeded;
-        return (SizeNeeded > BufferSize) ? SizeNeeded : 0;
+        if (SizeNeeded <= BufferSize)
+            return 0;
+
+        return WmipAddInstanceNames(Provider, Guid, Wnode, BufferSize, SizeNeeded);
     }
 
     /* User mode gets to see all of this, so don't trust the size */
@@ -627,7 +1026,7 @@ WmipReadProvider(
         return 0;
     }
 
-    return SizeNeeded;
+    return WmipAddInstanceNames(Provider, Guid, Wnode, BufferSize, SizeNeeded);
 }
 
 /**

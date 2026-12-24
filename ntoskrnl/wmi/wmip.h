@@ -9,6 +9,9 @@ extern PDEVICE_OBJECT WmipDataDevice;
 /* Room for the answer when a driver is asked for its data blocks */
 #define WMIP_REG_INFO_SIZE 0x2000
 
+/* Room for the number or the letters that make an instance name unique, and the terminator */
+#define WMIP_NAME_SUFFIX_LENGTH 11
+
 /* A data block registered with one of these can't be queried */
 #define WMIP_FLAGS_WITHOUT_DATA (WMIREG_FLAG_EVENT_ONLY_GUID | WMIREG_FLAG_TRACED_GUID)
 
@@ -38,6 +41,12 @@ typedef struct _WMIP_DATA_BLOCK
     GUID Guid;
     ULONG Flags;
     ULONG InstanceCount;
+
+    /* One counted string for each instance. BaseNameLength is 0 if the driver made them up */
+    PVOID Names;
+    ULONG NamesSize;
+    ULONG BaseIndex;
+    USHORT BaseNameLength;
 } WMIP_DATA_BLOCK, *PWMIP_DATA_BLOCK;
 
 typedef struct _WMIP_PROVIDER
@@ -56,6 +65,8 @@ typedef struct _WMIP_PROVIDER
     /* Held while the driver works on a request */
     EX_RUNDOWN_REF Rundown;
 
+    /* Keeps the data blocks around while a query copies the names */
+    FAST_MUTEX DataBlocksLock;
     PWMIP_DATA_BLOCK DataBlocks;
     ULONG DataBlockCount;
 } WMIP_PROVIDER, *PWMIP_PROVIDER;
