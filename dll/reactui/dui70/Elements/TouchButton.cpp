@@ -51,10 +51,7 @@ TouchButton::Create(
     _Inout_opt_ DWORD* DeferCookie,
     _Outptr_ Element** Result)
 {
-    TouchButton* NewButton = new TouchButton();
-
-    *Result = NewButton;
-    return NewButton->Initialize(ActiveFlags, Parent, DeferCookie);
+    return CreateAndInit<TouchButton, UINT>(ActiveFlags, Parent, DeferCookie, Result);
 }
 
 HRESULT
