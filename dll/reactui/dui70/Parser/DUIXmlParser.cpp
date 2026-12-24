@@ -1452,28 +1452,30 @@ DUIXmlParser::SetPreprocessedXML(
     /* TODO: use GetThemeAppProperties and IsAppThemed and check DWM composition */
     m_IsThemed = TRUE;
 
-    int XmlBytes = static_cast<int>(sizeof(*Xml)) * lstrlenW(Xml);
+    SIZE_T XmlBytes = sizeof(*Xml) * lstrlenW(Xml);
     HGLOBAL XmlGlobal = GlobalAlloc(GMEM_MOVEABLE, XmlBytes);
-    LPVOID XmlData = NULL;
     IXmlReader* Reader = NULL;
-
+    hr = E_OUTOFMEMORY;
     if (XmlGlobal)
-        XmlData = GlobalLock(XmlGlobal);
-
-    if (XmlData)
     {
-        memcpy(XmlData, Xml, XmlBytes);
-        GlobalUnlock(XmlData);
-
-        hr = CreateXmlReaderFromHGLOBAL(XmlData, &Reader);
-        if (SUCCEEDED(hr))
-            hr = InitializeParserFromXmlLiteReader(Reader);
-
-        GlobalFree(XmlGlobal);
+        void* Data = GlobalLock(XmlGlobal);
+        if (Data)
+        {
+            memcpy(Data, Xml, XmlBytes);
+            GlobalUnlock(XmlGlobal);
+            hr = CreateXmlReaderFromHGLOBAL(XmlGlobal, &Reader);
+            if (SUCCEEDED(hr))
+                hr = InitializeParserFromXmlLiteReader(Reader);
+        }
     }
 
     if (FAILED(hr))
         SendParseError(L"Error parsing DUI-XML", L"", Reader, hr);
+    m_XmlReader = NULL;
+    if (Reader)
+        Reader->Release();
+    if (XmlGlobal)
+        GlobalFree(XmlGlobal);
 
     _LeaveOnCurrentThread();
     return hr;
@@ -1500,12 +1502,14 @@ DUIXmlParser::SetXML(
     void* Buffer = PreprocessBuffer(Xml, XmlLength, FALSE);
     if (Buffer)
     {
-        SetPreprocessedXML(static_cast<const wchar_t*>(Buffer), Module, ResourceModule);
+        hr = SetPreprocessedXML(static_cast<const wchar_t*>(Buffer), Module, ResourceModule);
+        if (hr == S_FALSE)
+            hr = S_OK;
         delete[] static_cast<char*>(Buffer);
     }
     else
     {
-        hr = ERROR_OUTOFMEMORY;
+        hr = E_OUTOFMEMORY;
     }
 
     _LeaveOnCurrentThread();
@@ -2171,6 +2175,7 @@ DUIXmlParser::InitializeParserFromXmlLiteReader(
             FoundRoot = TRUE;
             if (wcscmp(ElementName, L"duixml"))
             {
+                hr = E_INVALIDARG;
                 SendParseError(L"Root node should be 'duixml'", NULL, Reader, hr);
                 break;
             }
@@ -2195,7 +2200,10 @@ DUIXmlParser::InitializeParserFromXmlLiteReader(
         {
             hr = _RecordElementTrees(Reader);
             if (FAILED(hr))
+            {
                 SendParseError(L"Error parsing XML", NULL, Reader, hr);
+                break;
+            }
         }
 
         /* Element trees consume their own children and end tag */
@@ -2279,10 +2287,7 @@ DUIXmlParser::ParseStyleSheets(
 
         if (_wcsicmp(ElementName, L"style"))
         {
-            /* FIXME: narrow string passed as a wide one */
-            SendParseError(reinterpret_cast<const wchar_t*>(
-                               "Non-style element was found while parsing for stylesheets"),
-                           ElementName, Reader, hr);
+            SendParseError(L"Expected a style element", ElementName, Reader, E_FAIL);
             return E_FAIL;
         }
 
@@ -2311,9 +2316,7 @@ DUIXmlParser::ParseStyleSheets(
         {
             hr = ROSUI_E_MISSING_ATTRIBUTE;
 
-            /* FIXME: narrow string passed as a wide one */
-            SendParseError(reinterpret_cast<const wchar_t*>("Style requires resid attribute"),
-                           L"resid attribute missing", Reader, ROSUI_E_MISSING_ATTRIBUTE);
+            SendParseError(L"Style requires resid attribute", NULL, Reader, hr);
         }
 
         if (FAILED(hr))
@@ -2333,7 +2336,7 @@ DUIXmlParser::ParseStyleSheets(
         }
         else
         {
-            delete ResId;
+            delete[] ResId;
         }
     }
 
@@ -2887,9 +2890,10 @@ DUIXmlParser::_RecordElementWithChildren(
         {
             XmlNodeType NodeType;
             hr = Reader->Read(&NodeType);
-            if (hr != S_OK || NodeType == XmlNodeType_EndElement)
+            if (hr != S_OK)
+                return FAILED(hr) ? hr : E_INVALIDARG;
+            if (NodeType == XmlNodeType_EndElement)
                 break;
-
             if (NodeType != XmlNodeType_Element)
                 continue;
 
@@ -2954,10 +2958,13 @@ DUIXmlParser::_RecordSetElementProperties(
             break;
 
         /* sheet is recorded like any value; replay resolves it to the StyleSheet */
+        HRESULT hr;
         if (!_wcsicmp(AttributeName, L"layout"))
-            _RecordElementLayout(Reader, AttributeValue);
+            hr = _RecordElementLayout(Reader, AttributeValue);
         else
-            _RecordSetValue(Reader, AttributeName, AttributeValue);
+            hr = _RecordSetValue(Reader, AttributeName, AttributeValue);
+        if (FAILED(hr))
+            return hr;
     }
 
     return S_OK;
