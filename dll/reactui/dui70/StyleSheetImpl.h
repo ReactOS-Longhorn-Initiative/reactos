@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <string>
 #include <vector>
 
 namespace DirectUI
@@ -17,8 +18,8 @@ namespace DirectUI
 struct SheetCond
 {
     int m_ConditionType;
-    const wchar_t* m_Name;
-    const wchar_t* m_Value;
+    std::wstring m_Name;
+    std::wstring m_Value;
 };
 
 /* One property assignment within a rule */

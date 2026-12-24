@@ -657,15 +657,40 @@ Value::CreateString(
     return NewValue;
 }
 
+/* Distinct values can wrap the same sheet, including sheets supplied by the caller. */
+static std::map<StyleSheet*, UINT> s_SheetReferences;
+
+static
+void
+RosuiReleaseSheet(
+    _In_ StyleSheet* Sheet)
+{
+    {
+        CritSecLock Lock(Element::GetFactoryLock());
+        auto Entry = s_SheetReferences.find(Sheet);
+        Entry->second -= 1;
+        if (Entry->second)
+            return;
+        s_SheetReferences.erase(Entry);
+    }
+    Sheet->Destroy();
+}
+
 Value*
 WINAPI
 Value::CreateStyleSheet(
     _In_opt_ StyleSheet* Sheet)
 {
     Value* NewValue = new Value(ValueType::Sheet);
+    if (!NewValue)
+        return NULL;
 
     if (Sheet)
+    {
         Sheet->MakeImmutable();
+        CritSecLock Lock(Element::GetFactoryLock());
+        ++s_SheetReferences[Sheet];
+    }
 
     NewValue->m_Sheet = Sheet;
     return NewValue;
@@ -1083,6 +1108,10 @@ Value::_ZeroRelease()
                 DeleteObject(m_Bitmap);
             else if (!m_WeakRef && m_Icon)
                 DestroyIcon(m_Icon);
+            break;
+        case ValueType::Sheet:
+            if (m_Sheet)
+                RosuiReleaseSheet(m_Sheet);
             break;
         case ValueType::Layout:
             if (m_Layout)
