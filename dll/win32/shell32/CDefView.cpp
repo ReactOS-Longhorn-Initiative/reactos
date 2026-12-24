@@ -3538,6 +3538,11 @@ HRESULT WINAPI CDefView::GetItemObject(UINT uItem, REFIID riid, LPVOID *ppvOut)
 
     *ppvOut = NULL;
 
+#ifdef __REACTOS__
+    if ((uItem & SVGIO_TYPE_MASK) != SVGIO_BACKGROUND &&
+        (riid == IID_IShellItemArray || riid == IID_IEnumIDList))
+        return Items(uItem, riid, ppvOut);
+#endif
     switch (uItem)
     {
         case SVGIO_BACKGROUND:
@@ -3633,12 +3638,79 @@ HRESULT STDMETHODCALLTYPE CDefView::SetCurrentViewMode(UINT ViewMode)
 
 HRESULT STDMETHODCALLTYPE CDefView::GetFolder(REFIID riid, void **ppv)
 {
+#ifdef __REACTOS__
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+    if (m_pidlParent && (riid == IID_IShellItem || riid == IID_IShellItem2 || riid == IID_IShellItemArray))
+    {
+        CComPtr<IShellItem> Folder;
+        HRESULT hr = SHCreateShellItem(NULL, NULL, m_pidlParent, &Folder);
+        if (FAILED(hr))
+            return hr;
+        if (riid == IID_IShellItemArray)
+            return SHCreateShellItemArrayFromShellItem(Folder, riid, ppv);
+        return Folder->QueryInterface(riid, ppv);
+    }
+#endif
     if (m_pSFParent == NULL)
         return E_FAIL;
 
     return m_pSFParent->QueryInterface(riid, ppv);
 }
 
+#ifdef __REACTOS__
+STDMETHODIMP
+CDefView::Item(
+    _In_ int Index,
+    _Out_ PITEMID_CHILD *Child)
+{
+    if (!Child)
+        return E_POINTER;
+    *Child = NULL;
+    if (!m_ListView || Index < 0 || Index >= m_ListView.GetItemCount())
+        return E_INVALIDARG;
+
+    PCUITEMID_CHILD Pidl = _PidlByItem(Index);
+    if (!Pidl)
+        return E_FAIL;
+    *Child = ILClone(Pidl);
+    return *Child ? S_OK : E_OUTOFMEMORY;
+}
+
+STDMETHODIMP
+CDefView::ItemCount(
+    _In_ UINT Flags,
+    _Out_ int *Count)
+{
+    if (!Count)
+        return E_POINTER;
+    *Count = 0;
+    if (!m_ListView)
+        return E_FAIL;
+
+    switch (Flags & SVGIO_TYPE_MASK)
+    {
+        case SVGIO_SELECTION:
+            *Count = m_ListView.GetSelectedCount();
+            break;
+        case SVGIO_CHECKED:
+        {
+            int Total = m_ListView.GetItemCount();
+            for (int i = 0; i < Total; ++i)
+            {
+                if (m_ListView.GetItemState(i, LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2))
+                    ++*Count;
+            }
+            break;
+        }
+        default:
+            *Count = m_ListView.GetItemCount();
+            break;
+    }
+    return S_OK;
+}
+#else
 HRESULT STDMETHODCALLTYPE CDefView::Item(int iItemIndex, PITEMID_CHILD *ppidl)
 {
     PCUITEMID_CHILD pidl = _PidlByItem(iItemIndex);
@@ -3663,11 +3735,83 @@ HRESULT STDMETHODCALLTYPE CDefView::ItemCount(UINT uFlags, int *pcItems)
         *pcItems = m_ListView.GetItemCount();
     return S_OK;
 }
+#endif
 
+#ifdef __REACTOS__
+STDMETHODIMP
+CDefView::Items(
+    _In_ UINT Flags,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+    if (!m_ListView)
+        return E_FAIL;
+
+    const UINT Type = Flags & SVGIO_TYPE_MASK;
+    if (Type == SVGIO_BACKGROUND)
+        return GetItemObject(Type, riid, Result);
+    if (Type != SVGIO_ALLVIEW && Type != SVGIO_SELECTION && Type != SVGIO_CHECKED)
+        return E_INVALIDARG;
+
+    int Total = Type == SVGIO_SELECTION ? m_ListView.GetSelectedCount() : m_ListView.GetItemCount();
+    CComHeapPtr<PCUITEMID_CHILD> Children;
+    if (Total && !Children.Allocate(Total))
+        return E_OUTOFMEMORY;
+
+    UINT Count = 0;
+    int i = -1;
+    for (int n = 0; n < Total; ++n)
+    {
+        i = Type == SVGIO_SELECTION ? m_ListView.GetNextItem(i, LVNI_SELECTED) : n;
+        if (i < 0)
+            break;
+        if (Type == SVGIO_CHECKED && m_ListView.GetItemState(i, LVIS_STATEIMAGEMASK) != INDEXTOSTATEIMAGEMASK(2))
+            continue;
+
+        PCUITEMID_CHILD Child = _PidlByItem(i);
+        if (Child)
+            Children[Count++] = Child;
+    }
+
+    if (riid == IID_IEnumIDList)
+    {
+        CComPtr<CEnumIDListBase> Enum;
+        HRESULT hr = ShellObjectCreator(Enum);
+        if (FAILED(hr))
+            return hr;
+        for (UINT i = 0; i < Count; ++i)
+        {
+            PITEMID_CHILD Copy = ILClone(Children[i]);
+            if (!Copy || !Enum->AddToEnumList(Copy))
+            {
+                ILFree(Copy);
+                return E_OUTOFMEMORY;
+            }
+        }
+        return Enum->QueryInterface(riid, Result);
+    }
+
+    if (!Count)
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    if (riid == IID_IShellItemArray)
+        return SHCreateShellItemArray(m_pidlParent, m_pSFParent, Count, Children, (IShellItemArray **)Result);
+
+    if (riid != IID_IDataObject && riid != IID_IContextMenu)
+        return E_NOINTERFACE;
+    HRESULT hr = m_pSFParent->GetUIObjectOf(m_hWnd, Count, Children, riid, NULL, Result);
+    if (SUCCEEDED(hr) && riid == IID_IContextMenu)
+        IUnknown_SetSite(static_cast<IContextMenu *>(*Result), static_cast<IShellView *>(this));
+    return hr;
+}
+#else
 HRESULT STDMETHODCALLTYPE CDefView::Items(UINT uFlags, REFIID riid, void **ppv)
 {
     return E_NOTIMPL;
 }
+#endif
 
 HRESULT STDMETHODCALLTYPE CDefView::GetSelectionMarkedItem(int *piItem)
 {
@@ -3761,6 +3905,19 @@ HRESULT STDMETHODCALLTYPE CDefView::SelectItem(int iItem, DWORD dwFlags)
     if (dwFlags & SVSI_SELECT)
         lvItem.state |= LVIS_SELECTED;
 
+#ifdef __REACTOS__
+    if (dwFlags & SVSI_NOSTATECHANGE)
+        lvItem.stateMask &= ~LVIS_SELECTED;
+    if (dwFlags & SVSI_FOCUSED)
+        lvItem.state |= LVIS_FOCUSED;
+    if (dwFlags & SVSI_SELECTIONMARK)
+        ListView_SetSelectionMark(m_ListView.m_hWnd, iItem);
+    if (dwFlags & SVSI_CHECK)
+    {
+        lvItem.stateMask |= LVIS_STATEIMAGEMASK;
+        lvItem.state |= INDEXTOSTATEIMAGEMASK(2);
+    }
+#endif
     if (dwFlags & SVSI_FOCUSED)
         lvItem.stateMask |= LVIS_FOCUSED;
 
