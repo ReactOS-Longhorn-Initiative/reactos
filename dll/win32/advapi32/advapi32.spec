@@ -689,8 +689,8 @@
 @ stub WmiDevInstToInstanceNameA
 @ stub WmiDevInstToInstanceNameW
 @ stub WmiEnumerateGuids
-@ stub WmiExecuteMethodA
-@ stub WmiExecuteMethodW
+@ stdcall WmiExecuteMethodA(ptr str long long ptr ptr ptr)
+@ stdcall WmiExecuteMethodW(ptr wstr long long ptr ptr ptr)
 @ stub WmiFileHandleToInstanceNameA
 @ stub WmiFileHandleToInstanceNameW
 @ stub WmiFreeBuffer
@@ -711,18 +711,18 @@
 @ stub WmiQueryAllDataMultipleW
 @ stdcall WmiQueryAllDataW(ptr ptr ptr)
 @ stub WmiQueryGuidInformation
-@ stub WmiQuerySingleInstanceA
+@ stdcall WmiQuerySingleInstanceA(ptr str ptr ptr)
 @ stub WmiQuerySingleInstanceMultipleA
 @ stub WmiQuerySingleInstanceMultipleW
-@ stub WmiQuerySingleInstanceW
+@ stdcall WmiQuerySingleInstanceW(ptr wstr ptr ptr)
 @ stdcall -version=0x502 WmiReceiveNotificationsA(long long long long) ntdll.EtwReceiveNotificationsA
 @ stdcall -stub -version=0x600+ WmiReceiveNotificationsA(long long long long) # EtwReceiveNotificationsA
 @ stdcall -version=0x502 WmiReceiveNotificationsW(long long long long) ntdll.EtwReceiveNotificationsW
 @ stdcall -stub -version=0x600+ WmiReceiveNotificationsW(long long long long) # EtwReceiveNotificationsW
-@ stub WmiSetSingleInstanceA
-@ stub WmiSetSingleInstanceW
-@ stub WmiSetSingleItemA
-@ stub WmiSetSingleItemW
+@ stdcall WmiSetSingleInstanceA(ptr str long long ptr)
+@ stdcall WmiSetSingleInstanceW(ptr wstr long long ptr)
+@ stdcall WmiSetSingleItemA(ptr str long long long ptr)
+@ stdcall WmiSetSingleItemW(ptr wstr long long long ptr)
 @ stub Wow64Win32ApiEntry
 @ stdcall WriteEncryptedFileRaw(ptr ptr ptr)
 @ stdcall -version=0x600+ RegLoadMUIStringW(ptr wstr wstr long ptr long wstr) advapi32_vista.RegLoadMUIStringW
