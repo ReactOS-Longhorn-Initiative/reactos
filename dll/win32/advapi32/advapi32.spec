@@ -699,10 +699,8 @@
 @ stub WmiGetTraceHeader
 @ stub WmiMofEnumerateResourcesA
 @ stub WmiMofEnumerateResourcesW
-@ stdcall -version=0x502 WmiNotificationRegistrationA(ptr long ptr long long) ntdll.EtwNotificationRegistrationA
-@ stdcall -stub -version=0x600+ WmiNotificationRegistrationA(ptr long ptr long long) # EtwNotificationRegistrationA
-@ stdcall -version=0x502 WmiNotificationRegistrationW(ptr long ptr long long) ntdll.EtwNotificationRegistrationW
-@ stdcall -stub -version=0x600+ WmiNotificationRegistrationW(ptr long ptr long long) # EtwNotificationRegistrationW
+@ stdcall WmiNotificationRegistrationA(ptr long ptr ptr long)
+@ stdcall WmiNotificationRegistrationW(ptr long ptr ptr long)
 @ stdcall WmiOpenBlock(ptr long ptr)
 @ stub WmiOpenTraceWithCursor
 @ stub WmiParseTraceEvent
@@ -715,10 +713,8 @@
 @ stub WmiQuerySingleInstanceMultipleA
 @ stub WmiQuerySingleInstanceMultipleW
 @ stdcall WmiQuerySingleInstanceW(ptr wstr ptr ptr)
-@ stdcall -version=0x502 WmiReceiveNotificationsA(long long long long) ntdll.EtwReceiveNotificationsA
-@ stdcall -stub -version=0x600+ WmiReceiveNotificationsA(long long long long) # EtwReceiveNotificationsA
-@ stdcall -version=0x502 WmiReceiveNotificationsW(long long long long) ntdll.EtwReceiveNotificationsW
-@ stdcall -stub -version=0x600+ WmiReceiveNotificationsW(long long long long) # EtwReceiveNotificationsW
+@ stdcall WmiReceiveNotificationsA(long ptr ptr ptr)
+@ stdcall WmiReceiveNotificationsW(long ptr ptr ptr)
 @ stdcall WmiSetSingleInstanceA(ptr str long long ptr)
 @ stdcall WmiSetSingleInstanceW(ptr wstr long long ptr)
 @ stdcall WmiSetSingleItemA(ptr str long long long ptr)
