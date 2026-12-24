@@ -521,12 +521,13 @@ public:
     struct ParsedSheet
     {
         const wchar_t* ResId;
-        StyleSheet* Sheet;
+        Value* Sheet;
     };
 
     StyleSheet* FindStyleSheet(_In_opt_ const wchar_t* ResId);
 
 protected:
+    void ClearStyleSheets();
     long CreateXmlReader(_Outptr_ IXmlReader** Result);
     long CreateXmlReaderFromHGLOBAL(_In_opt_ void* Xml, _Outptr_ IXmlReader** Result);
     HRESULT CreateXmlReaderInputWithEncodingName(_In_ IStream* Input,
