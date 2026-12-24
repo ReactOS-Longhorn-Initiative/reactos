@@ -23,6 +23,7 @@ list(APPEND SOURCE
     WmiDataBlock.c
     WmiDevice.c
     WmiInstance.c
+    WmiMultiple.c
     WmiNotification.c)
 
 list(APPEND PCH_SKIP_SOURCE

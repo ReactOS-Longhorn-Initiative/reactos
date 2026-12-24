@@ -24,6 +24,7 @@ extern void func_ServiceNetwork(void);
 extern void func_WmiDataBlock(void);
 extern void func_WmiDevice(void);
 extern void func_WmiInstance(void);
+extern void func_WmiMultiple(void);
 extern void func_WmiNotification(void);
 
 const struct test winetest_testlist[] =
@@ -50,6 +51,7 @@ const struct test winetest_testlist[] =
     { "WmiDataBlock", func_WmiDataBlock },
     { "WmiDevice", func_WmiDevice },
     { "WmiInstance", func_WmiInstance },
+    { "WmiMultiple", func_WmiMultiple },
     { "WmiNotification", func_WmiNotification },
     { 0, 0 }
 };
