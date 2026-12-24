@@ -22,6 +22,9 @@
 
 #include "precomp.h"
 #include "prop.h"
+#ifdef __REACTOS__
+#include "CShellItemProperties.h"
+#endif
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
 
@@ -100,6 +103,7 @@ HRESULT CShellItem::get_shellfolder(IBindCtx *pbc, REFIID riid, void **ppvOut)
     return psf->QueryInterface(riid, ppvOut);
 }
 
+#ifndef __REACTOS__
 HRESULT CShellItem::get_property_from_folder(REFPROPERTYKEY key, VARIANT *pvar)
 {
     CComPtr<IShellFolder2> psf;
@@ -109,6 +113,7 @@ HRESULT CShellItem::get_property_from_folder(REFPROPERTYKEY key, VARIANT *pvar)
         return psf->GetDetailsEx(pidl, (const SHCOLUMNID*)&key, pvar);
     return hr;
 }
+#endif
 
 HRESULT WINAPI CShellItem::BindToHandler(IBindCtx *pbc, REFGUID rbhid, REFIID riid, void **ppvOut)
 {
@@ -116,6 +121,10 @@ HRESULT WINAPI CShellItem::BindToHandler(IBindCtx *pbc, REFGUID rbhid, REFIID ri
     TRACE("(%p, %p,%s,%p,%p)\n", this, pbc, shdebugstr_guid(&rbhid), riid, ppvOut);
 
     *ppvOut = NULL;
+#ifdef __REACTOS__
+    if (IsEqualGUID(rbhid, BHID_PropertyStore))
+        return GetPropertyStore(GPS_DEFAULT, riid, ppvOut);
+#endif
     if (IsEqualGUID(rbhid, BHID_SFObject))
     {
         return get_shellfolder(pbc, riid, ppvOut);
@@ -237,6 +246,77 @@ HRESULT WINAPI CShellItem::Compare(IShellItem *oth, SICHINTF hint, int *piOrder)
         return S_OK;
 }
 
+#ifdef __REACTOS__
+HRESULT
+CShellItem::OpenStore(
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_opt_ IUnknown *CreateObject,
+    _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+    _In_ UINT Count,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+    if (!m_pidl)
+        return E_UNEXPECTED;
+    if (Flags & ~GPS_MASK_VALID)
+        return E_INVALIDARG;
+
+    if (Flags & GPS_TEMPORARY)
+    {
+        if (Keys || Flags != GPS_TEMPORARY)
+            return E_INVALIDARG;
+        if (!m_TemporaryStore)
+        {
+            HRESULT hr = PSCreateMemoryPropertyStore(IID_PPV_ARG(IPropertyStore, &m_TemporaryStore));
+            if (FAILED(hr))
+                return hr;
+        }
+        return m_TemporaryStore->QueryInterface(riid, Result);
+    }
+    return SHELL_OpenItemStore(m_pidl, m_Parent, Flags, CreateObject, Keys, Count, riid, Result);
+}
+
+HRESULT
+WINAPI
+CShellItem::GetPropertyStore(
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    return OpenStore(Flags, NULL, NULL, 0, riid, Result);
+}
+
+HRESULT
+WINAPI
+CShellItem::GetPropertyStoreWithCreateObject(
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_opt_ IUnknown *CreateObject,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    return OpenStore(Flags, CreateObject, NULL, 0, riid, Result);
+}
+
+HRESULT
+WINAPI
+CShellItem::GetPropertyStoreForKeys(
+    _In_reads_(Count) const PROPERTYKEY *Keys,
+    _In_ UINT Count,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+    if ((Flags & GPS_TEMPORARY) || (!Keys && Count))
+        return E_INVALIDARG;
+    return OpenStore(Flags, NULL, Keys, Count, riid, Result);
+}
+#else
 HRESULT WINAPI CShellItem::GetPropertyStore(_In_ GETPROPERTYSTOREFLAGS flags,
                                             _In_ REFIID riid, _Out_ void **ppv)
 {
@@ -270,6 +350,7 @@ HRESULT WINAPI CShellItem::GetPropertyStoreForKeys(const PROPERTYKEY *rgKeys, _I
     *ppv = NULL;
     return E_NOTIMPL;
 }
+#endif
 
 HRESULT WINAPI CShellItem::GetPropertyDescriptionList(_In_ REFPROPERTYKEY keyType, _In_ REFIID riid,
                                                       _Out_ void **ppv)
@@ -287,6 +368,24 @@ HRESULT WINAPI CShellItem::Update(_In_ IBindCtx *pbc)
     return E_NOTIMPL;
 }
 
+#ifdef __REACTOS__
+HRESULT
+WINAPI
+CShellItem::GetProperty(
+    _In_ REFPROPERTYKEY Key,
+    _Out_ PROPVARIANT *Value)
+{
+    if (!Value)
+        return E_INVALIDARG;
+    PropVariantInit(Value);
+    CComPtr<IPropertyStore> Store;
+    HRESULT hr = GetPropertyStoreForKeys(&Key, 1, GPS_BESTEFFORT | GPS_DELAYCREATION,
+                                         IID_PPV_ARG(IPropertyStore, &Store));
+    if (SUCCEEDED(hr))
+        hr = Store->GetValue(Key, Value);
+    return hr;
+}
+#else
 HRESULT WINAPI CShellItem::GetProperty(_In_ REFPROPERTYKEY key, _Out_ PROPVARIANT *ppropvar)
 {
     VARIANT v;
@@ -299,6 +398,7 @@ HRESULT WINAPI CShellItem::GetProperty(_In_ REFPROPERTYKEY key, _Out_ PROPVARIAN
     }
     return SHELL_VariantToPropVariant(&v, ppropvar);
 }
+#endif
 
 HRESULT CShellItem::get_converted_property(REFPROPERTYKEY key, PROPVARIANT *ppropvar, VARTYPE vt)
 {
@@ -307,6 +407,15 @@ HRESULT CShellItem::get_converted_property(REFPROPERTYKEY key, PROPVARIANT *ppro
     HRESULT hr = GetProperty(key, &pv);
     if (FAILED(hr))
         return hr;
+#ifdef __REACTOS__
+    if (pv.vt == VT_EMPTY)
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    if (pv.vt == vt)
+    {
+        *ppropvar = pv;
+        return S_OK;
+    }
+#endif
     hr = SHELL_PropVariantChangeType(ppropvar, pv, vt);
     PropVariantClear(&pv);
     return hr;
@@ -423,6 +532,7 @@ CShellItem::SetParentAndItem(
     ILFree(m_pidl);
     m_pidl = Combined;
     m_Parent = Folder;
+    m_TemporaryStore.Release();
     return S_OK;
 }
 
@@ -489,6 +599,7 @@ HRESULT WINAPI CShellItem::SetIDList(PCIDLIST_ABSOLUTE pidlx)
         m_pidl = new_pidl;
 #ifdef __REACTOS__
         m_Parent.Release();
+        m_TemporaryStore.Release();
 #endif
         return S_OK;
     }
@@ -914,6 +1025,25 @@ SHCreateItemWithParent(
     if (FAILED(hr))
         return hr;
     return Item->QueryInterface(riid, Result);
+}
+
+EXTERN_C HRESULT
+WINAPI
+SHGetPropertyStoreFromIDList(
+    _In_ PCIDLIST_ABSOLUTE Pidl,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+
+    CComPtr<IShellItem2> Item;
+    HRESULT hr = SHCreateItemFromIDList(Pidl, IID_PPV_ARG(IShellItem2, &Item));
+    if (FAILED(hr))
+        return hr;
+    return Item->GetPropertyStore(Flags, riid, Result);
 }
 #endif
 
