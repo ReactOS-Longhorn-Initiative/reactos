@@ -19,6 +19,7 @@ static LIST_ENTRY ProviderList = { &ProviderList, &ProviderList };
 
 static WORK_QUEUE_ITEM RefreshWorkItem;
 static BOOLEAN IsRefreshQueued;
+static KEVENT RefreshDoneEvent;
 
 #ifdef _WIN64
 static ULONG LastProviderId;
@@ -644,7 +645,10 @@ WmipTakeStaleProvider(
     }
 
     if (!Provider)
+    {
         IsRefreshQueued = FALSE;
+        KeSetEvent(&RefreshDoneEvent, IO_NO_INCREMENT, FALSE);
+    }
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
     return Provider;
@@ -686,8 +690,26 @@ WmipQueueRefresh(
         return;
 
     IsRefreshQueued = TRUE;
+    KeClearEvent(&RefreshDoneEvent);
     ExInitializeWorkItem(&RefreshWorkItem, WmipRefreshWorker, NULL);
     ExQueueWorkItem(&RefreshWorkItem, DelayedWorkQueue);
+}
+
+VOID
+NTAPI
+WmipInitializeProviders(VOID)
+{
+    KeInitializeEvent(&RefreshDoneEvent, NotificationEvent, TRUE);
+}
+
+/**
+ * @brief Waits until all providers that have registered so far were asked for their data blocks.
+ */
+VOID
+NTAPI
+WmipWaitForProviders(VOID)
+{
+    KeWaitForSingleObject(&RefreshDoneEvent, Executive, KernelMode, FALSE, NULL);
 }
 
 /**

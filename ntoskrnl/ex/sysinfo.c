@@ -273,9 +273,9 @@ ExpGetRawSMBiosTable(
     /* Query the required buffer size */
     WMIBufSize = 0;
     Status = IoWMIQueryAllData(DataBlockObject, &WMIBufSize, NULL);
-    if (!NT_SUCCESS(Status))
+    if (Status != STATUS_BUFFER_TOO_SMALL)
     {
-        DPRINT1("IoWMIOpenBlock failed: 0x%08lx\n", Status);
+        DPRINT1("IoWMIQueryAllData failed: 0x%08lx\n", Status);
         return Status;
     }
 

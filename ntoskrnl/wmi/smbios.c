@@ -215,63 +215,148 @@ WmipGetRawSMBiosTableData(
 }
 
 
+/**
+ * @brief Describes the only data block of the kernel, with its one instance.
+ */
+static
 NTSTATUS
-NTAPI
-WmipQueryRawSMBiosTables(
-    _Inout_ ULONG *InOutBufferSize,
-    _Out_opt_ PVOID OutBuffer)
+WmipDescribeSMBiosBlock(
+    _Out_writes_bytes_(BufferSize) PWMIREGINFOW RegInfo,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG_PTR Information)
 {
-    NTSTATUS Status;
-    PVOID TableData = NULL;
-    ULONG TableSize, ResultSize;
-    PWNODE_ALL_DATA AllData;
+    static const WCHAR InstanceName[] = L"SMBiosData";
+    const USHORT NameLength = sizeof(InstanceName) - sizeof(UNICODE_NULL);
+    const ULONG NameOffset = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid[1]);
+    PUSHORT Name;
 
-    /* Get the table data */
-    Status = WmipGetRawSMBiosTableData(OutBuffer ? &TableData : NULL, &TableSize);
+    if (BufferSize < NameOffset + sizeof(USHORT) + NameLength)
+        return STATUS_BUFFER_TOO_SMALL;
+
+    RtlZeroMemory(RegInfo, NameOffset);
+    RegInfo->BufferSize = NameOffset + sizeof(USHORT) + NameLength;
+    RegInfo->GuidCount = 1;
+    RegInfo->WmiRegGuid[0].Guid = MSSmBios_RawSMBiosTables_GUID;
+    RegInfo->WmiRegGuid[0].Flags = WMIREG_FLAG_INSTANCE_LIST;
+    RegInfo->WmiRegGuid[0].InstanceCount = 1;
+    RegInfo->WmiRegGuid[0].InstanceNameList = NameOffset;
+
+    Name = (PUSHORT)((PUCHAR)RegInfo + NameOffset);
+    *Name = NameLength;
+    RtlCopyMemory(Name + 1, InstanceName, NameLength);
+
+    *Information = RegInfo->BufferSize;
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Fills in the data of the SMBIOS block, for a query of all instances or of its only one.
+ */
+static
+NTSTATUS
+WmipReadSMBiosBlock(
+    _In_ UCHAR MinorFunction,
+    _Inout_updates_bytes_(BufferSize) PWNODE_HEADER Wnode,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG_PTR Information)
+{
+    PWNODE_SINGLE_INSTANCE Instance = (PWNODE_SINGLE_INSTANCE)Wnode;
+    PWNODE_TOO_SMALL TooSmall = (PWNODE_TOO_SMALL)Wnode;
+    PWNODE_ALL_DATA AllData = (PWNODE_ALL_DATA)Wnode;
+    ULONG DataOffset = sizeof(*AllData);
+    ULONG TableSize, SizeNeeded;
+    PVOID TableData;
+    NTSTATUS Status;
+
+    if (MinorFunction == IRP_MN_QUERY_SINGLE_INSTANCE)
+    {
+        if (!(Wnode->Flags & WNODE_FLAG_STATIC_INSTANCE_NAMES) || Instance->InstanceIndex)
+            return STATUS_WMI_INSTANCE_NOT_FOUND;
+
+        DataOffset = Instance->DataBlockOffset;
+    }
+
+    Status = WmipGetRawSMBiosTableData(&TableData, &TableSize);
     if (!NT_SUCCESS(Status))
     {
         DPRINT1("WmipGetRawSMBiosTableData failed: 0x%08lx\n", Status);
         return Status;
     }
 
-    ResultSize = sizeof(WNODE_ALL_DATA) + TableSize;
-
-    /* Check if the caller provided a buffer */
-    if ((OutBuffer != NULL) && (*InOutBufferSize != 0))
+    SizeNeeded = DataOffset + TableSize;
+    if (SizeNeeded > BufferSize)
     {
-        /* Check if the buffer is large enough */
-        if (*InOutBufferSize < ResultSize)
+        TooSmall->WnodeHeader.BufferSize = sizeof(*TooSmall);
+        TooSmall->WnodeHeader.Flags = WNODE_FLAG_TOO_SMALL;
+        TooSmall->SizeNeeded = SizeNeeded;
+        *Information = sizeof(*TooSmall);
+    }
+    else
+    {
+        if (MinorFunction == IRP_MN_QUERY_SINGLE_INSTANCE)
         {
-            DPRINT1("Buffer too small. Got %lu, need %lu\n",
-                    *InOutBufferSize, ResultSize);
-            *InOutBufferSize = ResultSize;
-            ExFreePoolWithTag(TableData, 'BTMS');
-            return STATUS_BUFFER_TOO_SMALL;
+            Instance->SizeDataBlock = TableSize;
+        }
+        else
+        {
+            Wnode->Flags |= WNODE_FLAG_FIXED_INSTANCE_SIZE;
+            AllData->DataBlockOffset = DataOffset;
+            AllData->InstanceCount = 1;
+            AllData->FixedInstanceSize = TableSize;
         }
 
-        /* FIXME: Report the provider id and the instance name */
-        AllData = OutBuffer;
-        RtlZeroMemory(AllData, sizeof(*AllData));
-        AllData->WnodeHeader.BufferSize = ResultSize;
-        KeQuerySystemTime(&AllData->WnodeHeader.TimeStamp);
-        AllData->WnodeHeader.Guid = MSSmBios_RawSMBiosTables_GUID;
-        AllData->WnodeHeader.Flags = WNODE_FLAG_ALL_DATA | WNODE_FLAG_FIXED_INSTANCE_SIZE;
-        AllData->DataBlockOffset = sizeof(WNODE_ALL_DATA);
-        AllData->InstanceCount = 1;
-        AllData->FixedInstanceSize = TableSize;
-
-        RtlCopyMemory(AllData + 1, TableData, TableSize);
+        Wnode->BufferSize = SizeNeeded;
+        KeQuerySystemTime(&Wnode->TimeStamp);
+        RtlCopyMemory((PUCHAR)Wnode + DataOffset, TableData, TableSize);
+        *Information = SizeNeeded;
     }
 
-    /* Set the size */
-    *InOutBufferSize = ResultSize;
-
-    /* Free the table buffer */
-    if (TableData != NULL)
-    {
-        ExFreePoolWithTag(TableData, 'BTMS');
-    }
-
+    ExFreePoolWithTag(TableData, 'BTMS');
     return STATUS_SUCCESS;
 }
 
+/**
+ * @brief Answers the requests for the SMBIOS tables, which can only be read.
+ */
+NTSTATUS
+NTAPI
+WmipHandleSMBiosRequest(
+    _In_ PIO_STACK_LOCATION IoStack,
+    _Out_ PULONG_PTR Information)
+{
+    PVOID Buffer = IoStack->Parameters.WMI.Buffer;
+    ULONG BufferSize = IoStack->Parameters.WMI.BufferSize;
+    PAGED_CODE();
+
+    *Information = 0;
+
+    if ((IoStack->MinorFunction == IRP_MN_REGINFO) ||
+        (IoStack->MinorFunction == IRP_MN_REGINFO_EX))
+    {
+        return WmipDescribeSMBiosBlock(Buffer, BufferSize, Information);
+    }
+
+    if (IoStack->MinorFunction > IRP_MN_EXECUTE_METHOD)
+        return STATUS_INVALID_DEVICE_REQUEST;
+
+    if (!IsEqualGUID(IoStack->Parameters.WMI.DataPath, &MSSmBios_RawSMBiosTables_GUID))
+        return STATUS_WMI_GUID_NOT_FOUND;
+
+    switch (IoStack->MinorFunction)
+    {
+        case IRP_MN_QUERY_ALL_DATA:
+        case IRP_MN_QUERY_SINGLE_INSTANCE:
+            return WmipReadSMBiosBlock(IoStack->MinorFunction, Buffer, BufferSize, Information);
+
+        case IRP_MN_CHANGE_SINGLE_INSTANCE:
+        case IRP_MN_CHANGE_SINGLE_ITEM:
+            return STATUS_WMI_READ_ONLY;
+
+        case IRP_MN_EXECUTE_METHOD:
+            return STATUS_INVALID_DEVICE_REQUEST;
+
+        /* There are no events and nothing to collect */
+        default:
+            return STATUS_SUCCESS;
+    }
+}

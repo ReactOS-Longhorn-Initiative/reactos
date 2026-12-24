@@ -109,6 +109,14 @@ WmipOpenGuidByName(
     _Out_ PHANDLE OutGuidObjectHandle,
     _Outptr_ PVOID *OutGuidObject);
 
+VOID
+NTAPI
+WmipInitializeProviders(VOID);
+
+VOID
+NTAPI
+WmipWaitForProviders(VOID);
+
 NTSTATUS
 NTAPI
 WmipAttachProvider(
@@ -142,14 +150,9 @@ WmipQueryProviders(
     _Inout_ PULONG BufferSize,
     _Out_writes_bytes_to_opt_(*BufferSize, *BufferSize) PVOID Buffer);
 
-BOOLEAN
-NTAPI
-WmipIsDataBlockServed(
-    _In_ LPCGUID Guid);
-
 NTSTATUS
 NTAPI
-WmipQueryRawSMBiosTables(
-    _Inout_ ULONG *InOutBufferSize,
-    _Out_opt_ PVOID OutBuffer);
+WmipHandleSMBiosRequest(
+    _In_ PIO_STACK_LOCATION IoStack,
+    _Out_ PULONG_PTR Information);
 

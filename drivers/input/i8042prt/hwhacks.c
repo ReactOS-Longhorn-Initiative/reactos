@@ -249,9 +249,9 @@ i8042InitializeHwHacks(
     /* Query the required buffer size */
     BufferSize = 0;
     Status = IoWMIQueryAllData(DataBlockObject, &BufferSize, NULL);
-    if (!NT_SUCCESS(Status))
+    if (Status != STATUS_BUFFER_TOO_SMALL)
     {
-        DPRINT1("IoWMIOpenBlock failed: 0x%08lx\n", Status);
+        DPRINT1("IoWMIQueryAllData failed: 0x%08lx\n", Status);
         return;
     }
 
@@ -279,7 +279,7 @@ i8042InitializeHwHacks(
 
     /* Parse the table */
     i8042ParseSMBiosTables(AllData + 1,
-                           AllData->WnodeHeader.BufferSize);
+                           AllData->FixedInstanceSize);
 
     /* Free the buffer */
     ExFreePoolWithTag(AllData, 'BTMS');
