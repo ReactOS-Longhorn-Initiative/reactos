@@ -644,6 +644,7 @@ HWNDElement::Initialize(
     SetGadgetStyle(m_Gadget,
                    (IsDoubleBuffered ? GS_BUFFERED : 0) | GS_OPAQUE | GS_RELATIVE,
                    s_GadgetStyleMask);
+    SetGadgetVisible(m_Gadget, FALSE);
 
     HDC ScreenDc = GetDC(NULL);
     m_Palette = CreateHalftonePalette(ScreenDc);
