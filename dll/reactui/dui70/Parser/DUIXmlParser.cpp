@@ -233,6 +233,10 @@ RosuiParseContentAlign(
 
     if (IsWrapped)
         Flags = (Flags & ~DT_SINGLELINE) | DT_WORDBREAK;
+    else if (RosuiContains(Text, L"pathellipsis"))
+        Flags |= DT_PATH_ELLIPSIS;
+    else if (RosuiContains(Text, L"endellipsis"))
+        Flags |= DT_END_ELLIPSIS;
 
     return Flags;
 }
