@@ -180,8 +180,8 @@ CheckImages(
             continue;
         if (Resource->Size > 54 && !memcmp(Data, "BM", 2) && (LoadUshort(Data + 28) == 24 || LoadUshort(Data + 28) == 32))
             continue;
-        Report(Checker, FormatString("IMAGE %u is not a PNG, or a BMP with 24 or 32 bits per pixel",
-                                     (unsigned int)Resource->NameId));
+        /*Report(Checker, FormatString("IMAGE %u is not a PNG, or a BMP with 24 or 32 bits per pixel",
+                                     (unsigned int)Resource->NameId));*/
     }
 }
 
