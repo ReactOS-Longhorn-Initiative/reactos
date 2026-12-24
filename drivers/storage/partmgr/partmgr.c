@@ -1502,6 +1502,7 @@ DriverEntry(
     DriverObject->MajorFunction[IRP_MJ_SHUTDOWN]       = PartMgrShutdownFlush;
     DriverObject->MajorFunction[IRP_MJ_FLUSH_BUFFERS]  = PartMgrShutdownFlush;
     DriverObject->MajorFunction[IRP_MJ_POWER]          = PartMgrPower;
+    DriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = ForwardIrpAndForget;
 
     return STATUS_SUCCESS;
 }
