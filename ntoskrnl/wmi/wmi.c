@@ -168,7 +168,7 @@ IoWMIWriteEvent(_Inout_ PVOID WnodeEventItem)
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
@@ -180,7 +180,14 @@ IoWMIOpenBlock(
     HANDLE GuidObjectHandle;
     NTSTATUS Status;
 
-    /* Open the GIOD object */
+    /* Events can be waited for before a provider shows up, queries need one */
+    if (!(DesiredAccess & (WMIGUID_NOTIFICATION | WRITE_DAC)) &&
+        !WmipIsDataBlockProvided(DataBlockGuid))
+    {
+        return STATUS_WMI_GUID_NOT_FOUND;
+    }
+
+    /* Open the GUID object */
     Status = WmipOpenGuid(DataBlockGuid,
                           DesiredAccess,
                           KernelMode,
@@ -192,6 +199,8 @@ IoWMIOpenBlock(
         return Status;
     }
 
+    /* The caller only gets the reference to the object */
+    ZwClose(GuidObjectHandle);
 
     return STATUS_SUCCESS;
 }

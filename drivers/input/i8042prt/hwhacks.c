@@ -252,6 +252,7 @@ i8042InitializeHwHacks(
     if (Status != STATUS_BUFFER_TOO_SMALL)
     {
         DPRINT1("IoWMIQueryAllData failed: 0x%08lx\n", Status);
+        ObDereferenceObject(DataBlockObject);
         return;
     }
 
@@ -259,11 +260,13 @@ i8042InitializeHwHacks(
     if (AllData == NULL)
     {
         DPRINT1("Failed to allocate %lu bytes for SMBIOS tables\n", BufferSize);
+        ObDereferenceObject(DataBlockObject);
         return;
     }
 
     /* Query the buffer data */
     Status = IoWMIQueryAllData(DataBlockObject, &BufferSize, AllData);
+    ObDereferenceObject(DataBlockObject);
     if (!NT_SUCCESS(Status))
     {
         DPRINT1("IoWMIOpenBlock failed: 0x%08lx\n", Status);
