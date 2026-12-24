@@ -61,17 +61,50 @@ WmiInitialize(
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIRegistrationControl(IN PDEVICE_OBJECT DeviceObject,
-                         IN ULONG Action)
+IoWMIRegistrationControl(
+    _In_ PDEVICE_OBJECT DeviceObject,
+    _In_ ULONG Action)
 {
-    DPRINT("IoWMIRegistrationControl() called for DO %p, requesting %lu action, returning success\n",
-        DeviceObject, Action);
+    BOOLEAN IsCallback = BooleanFlagOn(Action, WMIP_ACTION_CALLBACK);
+    NTSTATUS Status;
 
-    return STATUS_SUCCESS;
+    if (!WmipDataDevice)
+        return STATUS_UNSUCCESSFUL;
+
+    Action &= ~WMIP_ACTION_CALLBACK;
+
+    /* FIXME: Tell trace providers about the kernel logger */
+    if (Action & WMIREG_FLAG_TRACE_PROVIDER)
+        Action &= ~(WMIREG_FLAG_TRACE_PROVIDER | WMIREG_FLAG_TRACE_NOTIFY_MASK);
+
+    switch (Action)
+    {
+        case WMIREG_ACTION_REGISTER:
+            return WmipAttachProvider(DeviceObject, IsCallback);
+
+        case WMIREG_ACTION_DEREGISTER:
+            return WmipDetachProvider(DeviceObject);
+
+        case WMIREG_ACTION_REREGISTER:
+            Status = WmipDetachProvider(DeviceObject);
+            if (!NT_SUCCESS(Status))
+                return Status;
+
+            return WmipAttachProvider(DeviceObject, IsCallback);
+
+        case WMIREG_ACTION_UPDATE_GUIDS:
+            return WmipUpdateProvider(DeviceObject);
+
+        case WMIREG_ACTION_BLOCK_IRPS:
+            return WmipBlockProvider(DeviceObject);
+
+        default:
+            return STATUS_INVALID_PARAMETER;
+    }
 }
 
 /*
