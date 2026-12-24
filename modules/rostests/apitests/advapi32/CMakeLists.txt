@@ -22,7 +22,8 @@ list(APPEND SOURCE
     svchlp.c
     WmiDataBlock.c
     WmiDevice.c
-    WmiInstance.c)
+    WmiInstance.c
+    WmiNotification.c)
 
 list(APPEND PCH_SKIP_SOURCE
     testlist.c)
