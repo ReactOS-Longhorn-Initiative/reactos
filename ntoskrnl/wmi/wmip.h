@@ -47,6 +47,7 @@ typedef struct _WMIP_PROVIDER
     ULONG ProviderId;
     BOOLEAN IsCallback;
     BOOLEAN IsBlocked;
+    BOOLEAN IsDetached;
 
     /* The driver has to be asked for its data blocks, for the first time or again */
     BOOLEAN IsStale;
@@ -122,6 +123,13 @@ BOOLEAN
 NTAPI
 WmipIsDataBlockProvided(
     _In_ LPCGUID Guid);
+
+NTSTATUS
+NTAPI
+WmipQueryProviders(
+    _In_ LPCGUID Guid,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_to_opt_(*BufferSize, *BufferSize) PVOID Buffer);
 
 BOOLEAN
 NTAPI

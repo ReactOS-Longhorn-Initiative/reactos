@@ -7,6 +7,7 @@
 
 #include <ntoskrnl.h>
 #include <wmistr.h>
+#include <wmiioctl.h>
 #include "wmip.h"
 
 #define NDEBUG
@@ -38,7 +39,7 @@ WmipLookupProvider(
     for (Entry = ProviderList.Flink; Entry != &ProviderList; Entry = Entry->Flink)
     {
         Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
-        if (Provider->DeviceObject == DeviceObject)
+        if ((Provider->DeviceObject == DeviceObject) && !Provider->IsDetached)
             return Provider;
     }
 
@@ -432,13 +433,18 @@ WmipDetachProvider(
     KeAcquireSpinLock(&ProviderListLock, &OldIrql);
     Provider = WmipLookupProvider(DeviceObject);
     if (Provider)
-        RemoveEntryList(&Provider->ListEntry);
+        Provider->IsDetached = TRUE;
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
     if (!Provider)
         return STATUS_INVALID_PARAMETER;
 
     ExWaitForRundownProtectionRelease(&Provider->Rundown);
+
+    /* A query that used this provider needed its list entry to get to the next one */
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    RemoveEntryList(&Provider->ListEntry);
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
     if (!Provider->IsCallback)
         ObDereferenceObject(DeviceObject);
@@ -491,6 +497,28 @@ WmipUpdateProvider(
 }
 
 /**
+ * @brief Finds a data block of a provider that can be queried.
+ */
+static
+PWMIP_DATA_BLOCK
+WmipFindDataBlock(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    ULONG i;
+
+    for (i = 0; i < Provider->DataBlockCount; i++)
+    {
+        DataBlock = &Provider->DataBlocks[i];
+        if (IsEqualGUID(&DataBlock->Guid, Guid) && !(DataBlock->Flags & WMIP_FLAGS_WITHOUT_DATA))
+            return DataBlock;
+    }
+
+    return NULL;
+}
+
+/**
  * @brief Tells if a driver answers queries for a data block. Event GUIDs hold no data.
  */
 BOOLEAN
@@ -498,12 +526,10 @@ NTAPI
 WmipIsDataBlockProvided(
     _In_ LPCGUID Guid)
 {
-    PWMIP_DATA_BLOCK DataBlock;
     PWMIP_PROVIDER Provider;
     BOOLEAN IsProvided = FALSE;
     PLIST_ENTRY Entry;
     KIRQL OldIrql;
-    ULONG i;
 
     KeAcquireSpinLock(&ProviderListLock, &OldIrql);
     for (Entry = ProviderList.Flink;
@@ -511,16 +537,174 @@ WmipIsDataBlockProvided(
          Entry = Entry->Flink)
     {
         Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
-        for (i = 0; !IsProvided && (i < Provider->DataBlockCount); i++)
-        {
-            DataBlock = &Provider->DataBlocks[i];
-            IsProvided = IsEqualGUID(&DataBlock->Guid, Guid) &&
-                         !(DataBlock->Flags & WMIP_FLAGS_WITHOUT_DATA);
-        }
+        IsProvided = !Provider->IsDetached && WmipFindDataBlock(Provider, Guid);
     }
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
     return IsProvided;
+}
+
+/**
+ * @brief Moves on to the next provider of a data block and lets go of the current one.
+ */
+static
+PWMIP_PROVIDER
+WmipNextProvider(
+    _In_ LPCGUID Guid,
+    _In_opt_ PWMIP_PROVIDER Current)
+{
+    PWMIP_PROVIDER Provider = NULL;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = Current ? Current->ListEntry.Flink : ProviderList.Flink;
+         Entry != &ProviderList;
+         Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if (WmipFindDataBlock(Provider, Guid) && ExAcquireRundownProtection(&Provider->Rundown))
+            break;
+
+        Provider = NULL;
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    if (Current)
+        ExReleaseRundownProtection(&Current->Rundown);
+
+    return Provider;
+}
+
+/**
+ * @brief Has one driver fill in a data block.
+ *
+ * @return The number of bytes the node takes or would take if there was room, 0 without data.
+ * WNODE_FLAG_TOO_SMALL is set when the node isn't complete.
+ */
+static
+ULONG
+WmipReadProvider(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid,
+    _Out_writes_bytes_(BufferSize) PWNODE_ALL_DATA Wnode,
+    _In_ ULONG BufferSize)
+{
+    ULONG_PTR Information;
+    ULONG SizeNeeded;
+    NTSTATUS Status;
+
+    RtlZeroMemory(Wnode, BufferSize);
+    Wnode->WnodeHeader.BufferSize = sizeof(Wnode->WnodeHeader);
+    Wnode->WnodeHeader.ProviderId = Provider->ProviderId;
+    Wnode->WnodeHeader.Guid = *Guid;
+    Wnode->WnodeHeader.Flags = WNODE_FLAG_ALL_DATA;
+
+    Status = WmipCallProvider(Provider,
+                              IRP_MN_QUERY_ALL_DATA,
+                              &Wnode->WnodeHeader.Guid,
+                              Wnode,
+                              BufferSize,
+                              &Information);
+    if (!NT_SUCCESS(Status))
+    {
+        DPRINT("Device %p failed the query: 0x%lx\n", Provider->DeviceObject, Status);
+        return 0;
+    }
+
+    if (Wnode->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL)
+    {
+        SizeNeeded = ((PWNODE_TOO_SMALL)Wnode)->SizeNeeded;
+        return (SizeNeeded > BufferSize) ? SizeNeeded : 0;
+    }
+
+    /* User mode gets to see all of this, so don't trust the size */
+    SizeNeeded = Wnode->WnodeHeader.BufferSize;
+    if (!Wnode->InstanceCount ||
+        (SizeNeeded < FIELD_OFFSET(WNODE_ALL_DATA, OffsetInstanceDataAndLength)) ||
+        (SizeNeeded > BufferSize))
+    {
+        return 0;
+    }
+
+    return SizeNeeded;
+}
+
+/**
+ * @brief Collects a data block from all of its providers, as a chain of WNODE_ALL_DATA.
+ *
+ * @return STATUS_BUFFER_TOO_SMALL with the size to retry with if they don't all fit.
+ */
+NTSTATUS
+NTAPI
+WmipQueryProviders(
+    _In_ LPCGUID Guid,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_to_opt_(*BufferSize, *BufferSize) PVOID Buffer)
+{
+    ULONG64 Scratch[WMIP_MIN_ALL_DATA_SIZE / sizeof(ULONG64)];
+    ULONG Room = Buffer ? *BufferSize : 0;
+    ULONG TotalSize = 0, NodeSize, NodeRoom;
+    PWNODE_ALL_DATA Wnode, LastWnode = NULL;
+    BOOLEAN IsScratch = FALSE, IsShort = FALSE;
+    PWMIP_PROVIDER Provider = NULL;
+    NTSTATUS Status = STATUS_WMI_GUID_DISCONNECTED;
+
+    while ((Provider = WmipNextProvider(Guid, Provider)))
+    {
+        /* This is what remains if none of them has data */
+        Status = STATUS_WMI_GUID_NOT_FOUND;
+
+        /* Without room, the other providers still have to say how much they need */
+        if (IsShort || (Room < WMIP_MIN_ALL_DATA_SIZE))
+            IsScratch = TRUE;
+
+        if (IsScratch)
+        {
+            Wnode = (PWNODE_ALL_DATA)Scratch;
+            NodeRoom = sizeof(Scratch);
+        }
+        else
+        {
+            Wnode = (PWNODE_ALL_DATA)((PUCHAR)Buffer + TotalSize);
+            NodeRoom = Room;
+        }
+
+        NodeSize = WmipReadProvider(Provider, Guid, Wnode, NodeRoom);
+        if (!NodeSize)
+            continue;
+
+        NodeSize = ALIGN_UP_BY(max(NodeSize, WMIP_MIN_ALL_DATA_SIZE), sizeof(ULONG64));
+        if (!NodeSize || (TotalSize + NodeSize < TotalSize))
+        {
+            ExReleaseRundownProtection(&Provider->Rundown);
+            return STATUS_INTEGER_OVERFLOW;
+        }
+        TotalSize += NodeSize;
+
+        if (IsScratch || (Wnode->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL) || (NodeSize > Room))
+        {
+            IsShort = TRUE;
+            continue;
+        }
+
+        if (LastWnode)
+            LastWnode->WnodeHeader.Linkage = (ULONG)((PUCHAR)Wnode - (PUCHAR)LastWnode);
+
+        Wnode->WnodeHeader.Linkage = 0;
+        LastWnode = Wnode;
+        Room -= NodeSize;
+    }
+
+    if (!TotalSize)
+        return Status;
+
+    /* The data can change between two calls, but the size to retry with has to grow */
+    if (IsShort && (TotalSize <= *BufferSize))
+        TotalSize = *BufferSize + WMIP_MIN_ALL_DATA_SIZE;
+
+    *BufferSize = TotalSize;
+    return IsShort ? STATUS_BUFFER_TOO_SMALL : STATUS_SUCCESS;
 }
 
 #ifdef _WIN64
