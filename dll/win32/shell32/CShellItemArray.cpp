@@ -1,6 +1,7 @@
 
 
 #include "precomp.h"
+#include "CShellItemProperties.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
 
@@ -42,6 +43,8 @@ CShellItemArray::ItemCount() const
 STDMETHODIMP
 CShellItemArray::BindToHandler(_In_opt_ IBindCtx *pbc, _In_ REFGUID rbhid, _In_ REFIID riid, _Out_ void **ppv)
 {
+    if (IsEqualGUID(rbhid, BHID_PropertyStore))
+        return GetPropertyStore(GPS_DEFAULT, riid, ppv);
     UNIMPLEMENTED;
     *ppv = NULL;
     return E_NOTIMPL;
@@ -50,9 +53,7 @@ CShellItemArray::BindToHandler(_In_opt_ IBindCtx *pbc, _In_ REFGUID rbhid, _In_ 
 STDMETHODIMP
 CShellItemArray::GetPropertyStore(_In_ GETPROPERTYSTOREFLAGS flags, _In_ REFIID riid, _Out_ void **ppv)
 {
-    UNIMPLEMENTED;
-    *ppv = NULL;
-    return E_NOTIMPL;
+    return SHELL_OpenArrayStore(this, flags, riid, ppv);
 }
 
 STDMETHODIMP
@@ -208,6 +209,8 @@ CSimpleShellItemArray::Initialize(_In_reads_(count) IShellItem **pitems, _In_ UI
 STDMETHODIMP
 CSimpleShellItemArray::BindToHandler(_In_opt_ IBindCtx *pbc, _In_ REFGUID rbhid, _In_ REFIID riid, _Out_ void **ppv)
 {
+    if (IsEqualGUID(rbhid, BHID_PropertyStore))
+        return GetPropertyStore(GPS_DEFAULT, riid, ppv);
     UNIMPLEMENTED;
     *ppv = NULL;
     return E_NOTIMPL;
@@ -216,9 +219,7 @@ CSimpleShellItemArray::BindToHandler(_In_opt_ IBindCtx *pbc, _In_ REFGUID rbhid,
 STDMETHODIMP
 CSimpleShellItemArray::GetPropertyStore(_In_ GETPROPERTYSTOREFLAGS flags, _In_ REFIID riid, _Out_ void **ppv)
 {
-    UNIMPLEMENTED;
-    *ppv = NULL;
-    return E_NOTIMPL;
+    return SHELL_OpenArrayStore(this, flags, riid, ppv);
 }
 
 STDMETHODIMP

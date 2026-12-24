@@ -16,3 +16,10 @@ SHELL_OpenItemStore(
     _In_ UINT Count,
     _In_ REFIID riid,
     _COM_Outptr_ void **Result);
+
+HRESULT
+SHELL_OpenArrayStore(
+    _In_ IShellItemArray *Items,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result);
