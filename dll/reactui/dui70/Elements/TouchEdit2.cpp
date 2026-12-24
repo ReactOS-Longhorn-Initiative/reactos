@@ -88,7 +88,7 @@ HRESULT
 TouchEdit2::SetPromptText(
     _In_opt_z_ LPCWSTR Text)
 {
-    return SetValue(PromptTextProp(), ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateString(Text, NULL));
+    return RosuiSetLocalValue(this, PromptTextProp, Value::CreateString(Text, NULL));
 }
 
 IClassInfo*

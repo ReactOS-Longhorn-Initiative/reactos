@@ -153,12 +153,7 @@ HRESULT
 CCBase::SetWinStyle(
     _In_ int Style)
 {
-    Value* StyleValue = Value::CreateInt(Style);
-
-    if (!StyleValue)
-        return E_OUTOFMEMORY;
-
-    return SetValue(WinStyleProp, ROSUI_PROPERTY_VALUE_LOCAL, StyleValue);
+    return RosuiSetLocalValue(this, WinStyleProp, Value::CreateInt(Style));
 }
 
 /* WS_DISABLED follows Enabled so a control created later starts in the right state */

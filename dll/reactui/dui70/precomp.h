@@ -29,6 +29,13 @@ struct RosuiStaticValue : Value
     }
 };
 
+/* Store a newly created value and release the caller's reference. */
+HRESULT
+RosuiSetLocalValue(
+    _In_ Element* Target,
+    _In_ const PropertyInfo* (WINAPI* PropertyGetter)(),
+    _In_opt_ Value* NewValue);
+
 /* The calling thread's font cache, or NULL before InitThread */
 FontCache*
 WINAPI

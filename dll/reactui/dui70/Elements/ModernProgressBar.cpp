@@ -278,7 +278,7 @@ HRESULT
 ModernProgressBar::SetPosition(
     _In_ int Position)
 {
-    return SetValue(PositionProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Position));
+    return RosuiSetLocalValue(this, PositionProp, Value::CreateInt(Position));
 }
 
 int
@@ -291,7 +291,7 @@ HRESULT
 ModernProgressBar::SetMinimum(
     _In_ int Minimum)
 {
-    return SetValue(MinimumProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Minimum));
+    return RosuiSetLocalValue(this, MinimumProp, Value::CreateInt(Minimum));
 }
 
 int
@@ -304,7 +304,7 @@ HRESULT
 ModernProgressBar::SetMaximum(
     _In_ int Maximum)
 {
-    return SetValue(MaximumProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Maximum));
+    return RosuiSetLocalValue(this, MaximumProp, Value::CreateInt(Maximum));
 }
 
 int
@@ -317,7 +317,7 @@ HRESULT
 ModernProgressBar::SetState(
     _In_ int State)
 {
-    return SetValue(StateProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(State));
+    return RosuiSetLocalValue(this, StateProp, Value::CreateInt(State));
 }
 
 bool
@@ -443,7 +443,7 @@ ModernProgressBar::OnPropertyChanged(
             if (Track >> 24)
             {
                 m_TrackColor = Track;
-                SetValue(BackgroundProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateColor(0));
+                RosuiSetLocalValue(this, BackgroundProp, Value::CreateColor(0));
             }
         }
         else if (Property == StateProp() && m_IsDeterminate && NewValue->GetInt() == 1)

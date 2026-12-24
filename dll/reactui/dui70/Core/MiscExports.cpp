@@ -92,7 +92,7 @@ _CreateAndSetLayout(
     if (FAILED(hr))
         return hr;
 
-    return Target->SetValue(Element::LayoutProp, ROSUI_PROPERTY_VALUE_LOCAL, NewLayout);
+    return RosuiSetLocalValue(Target, Element::LayoutProp, NewLayout);
 }
 
 } // namespace DirectUI

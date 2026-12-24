@@ -825,7 +825,7 @@ TouchHWNDElement::SetFlags(
 {
     int Merged = (GetFlags() & ~Mask) | (Flags & Mask);
 
-    return SetValue(FlagsProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Merged));
+    return RosuiSetLocalValue(this, FlagsProp, Value::CreateInt(Merged));
 }
 
 bool
@@ -860,8 +860,7 @@ HRESULT
 TouchHWNDElement::SetTooltipMaximumLineCount(
     _In_ int LineCount)
 {
-    return SetValue(TooltipMaximumLineCountProp, ROSUI_PROPERTY_VALUE_LOCAL,
-                    Value::CreateInt(LineCount));
+    return RosuiSetLocalValue(this, TooltipMaximumLineCountProp, Value::CreateInt(LineCount));
 }
 
 /* The caller releases the returned value */
@@ -875,7 +874,6 @@ HRESULT
 TouchHWNDElement::SetWindowAccessGradientColor(
     _In_ Value* Color)
 {
-    Color->AddRef();
     return SetValue(WindowAccessGradientColorProp, ROSUI_PROPERTY_VALUE_LOCAL, Color);
 }
 
@@ -1286,7 +1284,7 @@ TouchHWNDElement::_UpdateScaleFactor()
 {
     int Scale = RosuiSystemScalePercent();
 
-    SetValue(ScaleFactorProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Scale));
+    RosuiSetLocalValue(this, ScaleFactorProp, Value::CreateInt(Scale));
     return Scale;
 }
 
