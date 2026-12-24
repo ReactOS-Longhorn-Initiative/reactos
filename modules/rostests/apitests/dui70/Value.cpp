@@ -137,6 +137,64 @@ static void TestAtoms()
     ok_int(FindAtomW(Name), 0);
 }
 
+static void TestStyleSheets()
+{
+    static const WCHAR Markup[] =
+        L"<duixml><stylesheets>"
+        L"<style resid=\"One\"><if class=\"unused\"><element width=\"12\"/></if>"
+        L"<element width=\"77\"/></style>"
+        L"<style resid=\"Two\"><element width=\"22\"/></style>"
+        L"</stylesheets></duixml>";
+    DUIXmlParser *Parser = NULL;
+    HRESULT hr = DUIXmlParser::Create(&Parser, NULL, NULL, NULL, NULL);
+    ok_hex(hr, S_OK);
+    if (FAILED(hr))
+        return;
+
+    ok_hex(Parser->SetXML(Markup, NULL, NULL), S_FALSE);
+    Value *First = NULL, *Read = NULL;
+    hr = Parser->GetSheet(L"One", &First);
+    ok_hex(hr, S_OK);
+    if (FAILED(hr))
+    {
+        Parser->Destroy();
+        return;
+    }
+    ok_int(First->GetRefCount(), 2);
+    ok_hex(Parser->GetSheet(L"One", &Read), S_OK);
+    ok_ptr(Read, First);
+    if (Read)
+        Read->Release();
+    ok_hex(Parser->GetSheet(L"Two", &Read), S_OK);
+    if (Read)
+        Read->Release();
+
+    Element *Target = NULL;
+    hr = Element::Create(0, NULL, NULL, &Target);
+    ok_hex(hr, S_OK);
+    if (SUCCEEDED(hr))
+    {
+        ok_hex(Target->SetValue(Element::SheetProp(), ROSUI_PROPERTY_VALUE_LOCAL, First), S_OK);
+        ok_int(Target->GetWidth(), 77);
+        Value* Wrapper = Value::CreateStyleSheet(First->GetStyleSheet());
+        ok(Wrapper && Wrapper != First, "Expected an independent sheet value\n");
+        if (Wrapper)
+            Wrapper->Release();
+        ok_int(Target->GetWidth(), 77);
+        ok_hex(Parser->SetXML(L"<duixml><element resid=\"Other\"/></duixml>", NULL, NULL), S_FALSE);
+        ok_hex(Parser->GetSheet(L"One", &Read), 0x8004005A);
+        ok_ptr(Read, NULL);
+        ok_int(First->GetRefCount(), 2);
+    }
+    Parser->Destroy();
+    First->Release();
+    if (Target)
+    {
+        ok_int(Target->GetWidth(), 77);
+        Target->Destroy(false);
+    }
+}
+
 START_TEST(Value)
 {
     HRESULT hr = InitProcessPriv(ROSUI_VERSION_WIN7, NULL, FALSE, false);
@@ -155,6 +213,7 @@ START_TEST(Value)
             TestProperties();
             TestChildren();
             TestAtoms();
+            TestStyleSheets();
         }
         UnInitThread();
     }
