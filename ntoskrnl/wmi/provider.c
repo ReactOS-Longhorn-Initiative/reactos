@@ -103,40 +103,51 @@ WmipFindDataBlock(
 }
 
 /**
- * @brief Has a driver turn its events for a data block on or off, if it hasn't done so yet.
+ * @brief Has a driver turn its events or its collection on or off, if it hasn't done so yet.
+ *
+ * Drivers only collect on request if the data block is marked as expensive.
  *
  * The caller holds the event control lock.
  */
 static
 VOID
-WmipControlProviderEvents(
+WmipControlProvider(
     _In_ PWMIP_PROVIDER Provider,
     _In_ LPCGUID Guid,
+    _In_ BOOLEAN IsCollection,
     _In_ BOOLEAN Enable)
 {
     PWMIP_DATA_BLOCK DataBlock;
     WNODE_HEADER Wnode = { 0 };
     ULONG_PTR Information;
     BOOLEAN HasChanged = FALSE;
+    PBOOLEAN IsEnabled;
+    UCHAR MinorFunction;
 
     ExAcquireFastMutex(&Provider->DataBlocksLock);
     DataBlock = WmipFindDataBlock(Provider, Guid, WMIP_FLAGS_WITHOUT_EVENTS);
-    if (DataBlock)
+    if (DataBlock && (!IsCollection || (DataBlock->Flags & WMIREG_FLAG_EXPENSIVE)))
     {
-        HasChanged = (DataBlock->HasEventsOn != Enable);
-        DataBlock->HasEventsOn = Enable;
+        IsEnabled = IsCollection ? &DataBlock->IsCollecting : &DataBlock->HasEventsOn;
+        HasChanged = (*IsEnabled != Enable);
+        *IsEnabled = Enable;
     }
     ExReleaseFastMutex(&Provider->DataBlocksLock);
 
     if (!HasChanged)
         return;
 
-    /* Drivers may still send events if they fail this, so nobody cares about the status */
+    if (IsCollection)
+        MinorFunction = Enable ? IRP_MN_ENABLE_COLLECTION : IRP_MN_DISABLE_COLLECTION;
+    else
+        MinorFunction = Enable ? IRP_MN_ENABLE_EVENTS : IRP_MN_DISABLE_EVENTS;
+
+    /* Drivers may still answer and send events if they fail this, so the status doesn't matter */
     Wnode.BufferSize = sizeof(Wnode);
     Wnode.ProviderId = Provider->ProviderId;
     Wnode.Guid = *Guid;
     WmipCallProvider(Provider,
-                     Enable ? IRP_MN_ENABLE_EVENTS : IRP_MN_DISABLE_EVENTS,
+                     MinorFunction,
                      &Wnode.Guid,
                      &Wnode,
                      sizeof(Wnode),
@@ -457,7 +468,7 @@ WmipNameInstances(
  * @brief Applies one checked answer to the data blocks of a provider.
  *
  * Only the refresh worker changes them, so the locks are just needed to swap the array. The caller
- * holds the event control lock, because the array also remembers which events are turned on.
+ * holds the event control lock, because the array also remembers what is turned on.
  */
 static
 NTSTATUS
@@ -524,7 +535,10 @@ WmipMergeDataBlocks(
         DataBlock.Flags = RegGuid->Flags;
         DataBlock.InstanceCount = RegGuid->InstanceCount;
         if (j < Count)
+        {
             DataBlock.HasEventsOn = NewBlocks[j].HasEventsOn;
+            DataBlock.IsCollecting = NewBlocks[j].IsCollecting;
+        }
 
         Status = WmipNameInstances(Provider, &DataBlock, RegInfo, RegInfoSize, RegGuid);
         if (!NT_SUCCESS(Status))
@@ -574,6 +588,7 @@ WmipParseRegInfo(
     _In_ BOOLEAN HasReferences)
 {
     PWMIREGGUIDW RegGuid;
+    LPCGUID Guid;
     NTSTATUS Status;
     ULONG Next, i;
 
@@ -594,11 +609,14 @@ WmipParseRegInfo(
         if (!NT_SUCCESS(Status))
             DPRINT1("Failed to store the WMI data blocks: 0x%lx\n", Status);
 
-        /* Somebody may have waited for this provider to show up */
+        /* Somebody may already wait for the events or have the data block open */
         for (i = 0; i < RegInfo->GuidCount; i++)
         {
-            if (WmipHasListener(&RegInfo->WmiRegGuid[i].Guid))
-                WmipControlProviderEvents(Provider, &RegInfo->WmiRegGuid[i].Guid, TRUE);
+            Guid = &RegInfo->WmiRegGuid[i].Guid;
+            if (WmipHasListener(Guid, FALSE))
+                WmipControlProvider(Provider, Guid, FALSE, TRUE);
+            if (WmipHasListener(Guid, TRUE))
+                WmipControlProvider(Provider, Guid, TRUE, TRUE);
         }
 
         WmipUnlockEventControl();
@@ -1344,20 +1362,21 @@ Exit:
 }
 
 /**
- * @brief Has all providers of a data block turn their events on or off.
+ * @brief Has all providers of a data block turn their events or their collection on or off.
  *
  * The caller holds the event control lock.
  */
 VOID
 NTAPI
-WmipControlEvents(
+WmipControlProviders(
     _In_ LPCGUID Guid,
+    _In_ BOOLEAN IsCollection,
     _In_ BOOLEAN Enable)
 {
     PWMIP_PROVIDER Provider = NULL;
 
     while ((Provider = WmipNextProvider(Guid, WMIP_FLAGS_WITHOUT_EVENTS, Provider)))
-        WmipControlProviderEvents(Provider, Guid, Enable);
+        WmipControlProvider(Provider, Guid, IsCollection, Enable);
 }
 
 /**

@@ -32,7 +32,10 @@ static WORK_QUEUE_ITEM EventWorkItem;
 static FAST_MUTEX ListenerLock;
 static LIST_ENTRY ListenerList = { &ListenerList, &ListenerList };
 
-/* Held while drivers are told to turn events on or off */
+/* The objects that were opened for queries, also protected by the listener lock */
+static LIST_ENTRY ReaderList = { &ReaderList, &ReaderList };
+
+/* Held while drivers are told to turn events or collection on or off */
 static KMUTEX EventControlMutex;
 
 VOID
@@ -81,19 +84,21 @@ WmipNextListener(
 }
 
 /**
- * @brief Tells if anybody waits for the events of a data block.
+ * @brief Tells if anybody waits for the events of a data block, or has it open for queries.
  */
 BOOLEAN
 NTAPI
 WmipHasListener(
-    _In_ LPCGUID Guid)
+    _In_ LPCGUID Guid,
+    _In_ BOOLEAN IsReader)
 {
+    PLIST_ENTRY ListHead = IsReader ? &ReaderList : &ListenerList;
     PWMIP_GUID_OBJECT GuidObject;
     BOOLEAN IsFound = FALSE;
     PLIST_ENTRY Entry;
 
     ExAcquireFastMutex(&ListenerLock);
-    for (Entry = ListenerList.Flink; !IsFound && (Entry != &ListenerList); Entry = Entry->Flink)
+    for (Entry = ListHead->Flink; !IsFound && (Entry != ListHead); Entry = Entry->Flink)
     {
         GuidObject = CONTAINING_RECORD(Entry, WMIP_GUID_OBJECT, ListenerLink);
         IsFound = IsEqualGUID(&GuidObject->Guid, Guid);
@@ -192,6 +197,36 @@ WmipFailEventIrp(
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
 }
 
+static
+VOID
+WmipAttachObject(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject,
+    _In_ BOOLEAN IsReader)
+{
+    GuidObject->IsReader = IsReader;
+
+    WmipLockEventControl();
+
+    ExAcquireFastMutex(&ListenerLock);
+    InsertTailList(IsReader ? &ReaderList : &ListenerList, &GuidObject->ListenerLink);
+    ExReleaseFastMutex(&ListenerLock);
+
+    WmipControlProviders(&GuidObject->Guid, IsReader, TRUE);
+
+    WmipUnlockEventControl();
+}
+
+/**
+ * @brief Adds an object that was opened for queries. The first one starts the collection.
+ */
+VOID
+NTAPI
+WmipAttachReader(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject)
+{
+    WmipAttachObject(GuidObject, TRUE);
+}
+
 /**
  * @brief Adds an object to the listeners. The first one has the drivers turn on their events.
  */
@@ -202,20 +237,11 @@ WmipAttachListener(
     _In_ BOOLEAN IsKernelObject)
 {
     GuidObject->IsKernelObject = IsKernelObject;
-
-    WmipLockEventControl();
-
-    ExAcquireFastMutex(&ListenerLock);
-    InsertTailList(&ListenerList, &GuidObject->ListenerLink);
-    ExReleaseFastMutex(&ListenerLock);
-
-    WmipControlEvents(&GuidObject->Guid, TRUE);
-
-    WmipUnlockEventControl();
+    WmipAttachObject(GuidObject, FALSE);
 }
 
 /**
- * @brief Cleans up an object that is about to go away. Does nothing if it never was a listener.
+ * @brief Cleans up an object that is about to go away. Does nothing if it never was attached.
  */
 VOID
 NTAPI
@@ -231,8 +257,8 @@ WmipDetachListener(
     RemoveEntryList(&GuidObject->ListenerLink);
     ExReleaseFastMutex(&ListenerLock);
 
-    if (!WmipHasListener(&GuidObject->Guid))
-        WmipControlEvents(&GuidObject->Guid, FALSE);
+    if (!WmipHasListener(&GuidObject->Guid, GuidObject->IsReader))
+        WmipControlProviders(&GuidObject->Guid, GuidObject->IsReader, FALSE);
 
     WmipUnlockEventControl();
 
@@ -593,7 +619,7 @@ WmipProcessPendingEvent(
     if (Wnode->Flags & WNODE_FLAG_EVENT_REFERENCE)
         Event = WmipQueryReferencedEvent((PWNODE_EVENT_REFERENCE)Wnode);
 
-    if (Event && WmipHasListener(&Event->Guid))
+    if (Event && WmipHasListener(&Event->Guid, FALSE))
     {
         NamedEvent = WmipAddEventNames(Event);
         while ((GuidObject = WmipNextListener(&NamedEvent->Guid, GuidObject)))

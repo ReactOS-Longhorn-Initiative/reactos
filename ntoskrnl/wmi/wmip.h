@@ -48,8 +48,11 @@ typedef struct _WMIP_GUID_OBJECT
     PIRP Irp;
     LIST_ENTRY IrpLink;
 
-    /* Only used if the object was opened for events */
+    /* Links objects that were opened for queries, or the ones for events */
     LIST_ENTRY ListenerLink;
+    BOOLEAN IsReader;
+
+    /* Only used if the object was opened for events */
     BOOLEAN IsKernelObject;
     WMI_NOTIFICATION_CALLBACK Callback;
     PVOID CallbackContext;
@@ -62,6 +65,7 @@ typedef struct _WMIP_DATA_BLOCK
     ULONG Flags;
     ULONG InstanceCount;
     BOOLEAN HasEventsOn;
+    BOOLEAN IsCollecting;
 
     /* One counted string for each instance. BaseNameLength is 0 if the driver made them up */
     PVOID Names;
@@ -170,8 +174,9 @@ WmipSendInstanceRequest(
 
 VOID
 NTAPI
-WmipControlEvents(
+WmipControlProviders(
     _In_ LPCGUID Guid,
+    _In_ BOOLEAN IsCollection,
     _In_ BOOLEAN Enable);
 
 PWNODE_HEADER
@@ -199,7 +204,13 @@ WmipUnlockEventControl(VOID);
 BOOLEAN
 NTAPI
 WmipHasListener(
-    _In_ LPCGUID Guid);
+    _In_ LPCGUID Guid,
+    _In_ BOOLEAN IsReader);
+
+VOID
+NTAPI
+WmipAttachReader(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject);
 
 VOID
 NTAPI

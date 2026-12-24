@@ -191,6 +191,8 @@ IoWMIOpenBlock(
 
     if (DesiredAccess & WMIGUID_NOTIFICATION)
         WmipAttachListener(*DataBlockObject, TRUE);
+    else if (!(DesiredAccess & WRITE_DAC))
+        WmipAttachReader(*DataBlockObject);
 
     /* The caller only gets the reference to the object */
     ZwClose(GuidObjectHandle);
