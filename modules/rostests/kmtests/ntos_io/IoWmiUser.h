@@ -40,6 +40,7 @@ typedef struct _TEST_WRITE_EVENTS
 typedef struct _TEST_COUNTS
 {
     LONG EventsOn;
+    LONG CollectionsOn;
     ULONG Queries;
     ULONG Changes;
 } TEST_COUNTS, *PTEST_COUNTS;

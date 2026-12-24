@@ -32,6 +32,7 @@ static ULONG InstanceValues[TEST_INSTANCES];
 static ULONG InstanceRequests;
 static BOOLEAN IsDynamic;
 static LONG EventsOn;
+static LONG CollectionsOn;
 
 /* What the last event looked like to a listener */
 typedef struct _TEST_LISTENER
@@ -253,6 +254,18 @@ TestSystemControl(
     }
 
     if ((DeviceObject == Request.DeviceObject) &&
+        ((IoStack->MinorFunction == IRP_MN_ENABLE_COLLECTION) ||
+         (IoStack->MinorFunction == IRP_MN_DISABLE_COLLECTION)))
+    {
+        ok(IsEqualGUID(IoStack->Parameters.WMI.DataPath, &TestGuid), "Wrong GUID\n");
+        if (IoStack->MinorFunction == IRP_MN_ENABLE_COLLECTION)
+            InterlockedIncrement(&CollectionsOn);
+        else
+            InterlockedDecrement(&CollectionsOn);
+        Status = STATUS_SUCCESS;
+    }
+
+    if ((DeviceObject == Request.DeviceObject) &&
         ((IoStack->MinorFunction == IRP_MN_REGINFO) ||
          (IoStack->MinorFunction == IRP_MN_REGINFO_EX)))
     {
@@ -271,7 +284,9 @@ TestSystemControl(
             RegInfo->BufferSize = TEST_REG_INFO_SIZE;
             RegInfo->GuidCount = 1;
             RegInfo->WmiRegGuid[0].Guid = TestGuid;
-            RegInfo->WmiRegGuid[0].Flags = IsDynamic ? 0 : WMIREG_FLAG_INSTANCE_BASENAME;
+            RegInfo->WmiRegGuid[0].Flags = WMIREG_FLAG_EXPENSIVE;
+            if (!IsDynamic)
+                RegInfo->WmiRegGuid[0].Flags |= WMIREG_FLAG_INSTANCE_BASENAME;
             RegInfo->WmiRegGuid[0].InstanceCount = TEST_INSTANCES;
             RegInfo->WmiRegGuid[0].BaseNameOffset = TEST_NAME_OFFSET;
             Name = (PUSHORT)((PUCHAR)RegInfo + TEST_NAME_OFFSET);
@@ -611,6 +626,21 @@ CheckEventsOn(
     ok_eq_long(EventsOn, Expected);
 }
 
+static
+VOID
+CheckCollectionsOn(
+    _In_ LONG Expected)
+{
+    LARGE_INTEGER Delay;
+    ULONG i;
+
+    Delay.QuadPart = -10 * 1000 * 50;
+    for (i = 0; (i < 100) && (CollectionsOn != Expected); i++)
+        KeDelayExecutionThread(KernelMode, FALSE, &Delay);
+
+    ok_eq_long(CollectionsOn, Expected);
+}
+
 static FWMI_NOTIFICATION_CALLBACK TestListenerCallback;
 
 static
@@ -948,10 +978,12 @@ TestRequests(
     PTEST_LISTENER Listener;
     PVOID DataBlock = NULL;
     PVOID EventObject = NULL;
+    PVOID Object;
     NTSTATUS Status;
 
     IsDynamic = FALSE;
     EventsOn = 0;
+    CollectionsOn = 0;
 
     Listener = ExAllocatePoolWithTag(NonPagedPool, sizeof(*Listener), 'WtmK');
     if (skip(Listener != NULL, "Out of memory\n"))
@@ -972,11 +1004,13 @@ TestRequests(
     CheckRequest(WMIUPDATE, FALSE);
 
     TestQuery();
+    CheckCollectionsOn(0);
 
     Status = IoWMIOpenBlock(&TestGuid, WMIGUID_QUERY | WMIGUID_SET | WMIGUID_EXECUTE, &DataBlock);
     ok_eq_hex(Status, STATUS_SUCCESS);
     if (!skip(NT_SUCCESS(Status), "No data block\n"))
     {
+        CheckCollectionsOn(1);
         TestStaticInstances(DataBlock);
         TestEvents();
         TestDynamicInstances(DataBlock);
@@ -989,6 +1023,7 @@ TestRequests(
         CheckRequest(WMIUPDATE, FALSE);
         TestDynamicEvent(Listener);
         CheckEventsOn(1);
+        CheckCollectionsOn(1);
     }
 
     Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_DEREGISTER);
@@ -1000,29 +1035,31 @@ TestRequests(
                         &DynamicName,
                         STATUS_WMI_GUID_DISCONNECTED,
                         STATUS_WMI_GUID_DISCONNECTED);
-        ObDereferenceObject(DataBlock);
     }
 
     /* Queries need a provider, events don't */
-    DataBlock = NULL;
-    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_QUERY, &DataBlock);
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_QUERY, &Object);
     ok_eq_hex(Status, STATUS_WMI_GUID_NOT_FOUND);
-    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_NOTIFICATION, &DataBlock);
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_NOTIFICATION, &Object);
     ok_eq_hex(Status, STATUS_SUCCESS);
     if (NT_SUCCESS(Status))
-        ObDereferenceObject(DataBlock);
+        ObDereferenceObject(Object);
 
-    /* A provider that comes later learns that somebody already waits for its events */
+    /* A provider that comes later learns who already uses its data block */
     if (EventObject)
     {
         EventsOn = 0;
+        CollectionsOn = 0;
         Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_REGISTER);
         ok_eq_hex(Status, STATUS_SUCCESS);
         CheckRequest(WMIREGISTER, FALSE);
         TestDynamicEvent(Listener);
         CheckEventsOn(1);
+        CheckCollectionsOn(1);
         ObDereferenceObject(EventObject);
         CheckEventsOn(0);
+        ObDereferenceObject(DataBlock);
+        CheckCollectionsOn(0);
 
         Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_DEREGISTER);
         ok_eq_hex(Status, STATUS_SUCCESS);
