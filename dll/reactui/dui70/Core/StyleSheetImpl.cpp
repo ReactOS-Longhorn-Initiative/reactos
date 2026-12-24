@@ -35,14 +35,12 @@ static const ROSUI_STATE_CONDITION s_StateConditions[] =
     { L"pressed", Button::PressedProp, TouchButton::PressedProp, false },
     { L"captured", Button::CapturedProp, TouchButton::CapturedProp, false },
     { L"enabled", Element::EnabledProp, NULL, true },
-    { L"windowactive", Element::WindowActiveProp, NULL, true },
+    { L"windowactive", Element::WindowActiveProp, NULL, false },
 };
 
-/*
- * Interaction states are stored as local values by the input code, so reading them
- * here does not recurse back into the sheet.
- */
-static bool
+/* Reading the current element's sheet here would evaluate the same condition again. */
+static
+bool
 GetElementState(
     _In_ Element* Target,
     _In_ const wchar_t* StateName)
@@ -52,13 +50,21 @@ GetElementState(
         if (_wcsicmp(StateName, State.Name) != 0)
             continue;
 
-        if (RosuiGetLocalBool(Target, State.Property(), State.DefaultValue))
-            return true;
+        const PropertyInfo* Property = State.Property();
+        Value* Current = Target->GetValue(Property, ROSUI_PROPERTY_VALUE_LOCAL, NULL);
+        if (Current->GetType() == (int)ValueType::Unset && Target->GetParent() &&
+            (Property == Element::EnabledProp() || Property == Element::SelectedProp() ||
+             Property == Element::WindowActiveProp()))
+        {
+            Current->Release();
+            Current = Target->GetParent()->GetValue(Property, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
+        }
 
-        if (!State.AltProperty)
-            return false;
-
-        return RosuiGetLocalBool(Target, State.AltProperty(), State.DefaultValue);
+        bool Result = Current->GetType() == (int)ValueType::Bool ? Current->GetBool() : State.DefaultValue;
+        Current->Release();
+        if (!Result && State.AltProperty)
+            Result = RosuiGetLocalBool(Target, State.AltProperty(), State.DefaultValue);
+        return Result;
     }
 
     return false;
@@ -306,12 +312,9 @@ StyleSheetImpl::GetSheetValue(
 
     for (SheetRule* Rule : m_Rules)
     {
-        if (!RuleMatches(Rule, Target))
-            continue;
-
         for (const SheetDecl& Declaration : Rule->m_Declarations)
         {
-            if (Declaration.m_Property == Property && Declaration.m_Value)
+            if (Declaration.m_Property == Property && Declaration.m_Value && RuleMatches(Rule, Target))
                 Result = Declaration.m_Value;
         }
     }
