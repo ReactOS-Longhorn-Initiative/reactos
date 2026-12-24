@@ -262,3 +262,26 @@ WmipHandleSMBiosRequest(
     _In_ PIO_STACK_LOCATION IoStack,
     _Out_ PULONG_PTR Information);
 
+NTSTATUS
+NTAPI
+WmipFindDeviceInstance(
+    _In_ LPCGUID Guid,
+    _In_ PDEVICE_OBJECT PhysicalDeviceObject,
+    _Outptr_ PUNICODE_STRING *DevicePath,
+    _Out_ PULONG BaseIndex);
+
+NTSTATUS
+NTAPI
+WmipGetFileDevice(
+    _In_ HANDLE FileHandle,
+    _In_ KPROCESSOR_MODE AccessMode,
+    _Outptr_ PDEVICE_OBJECT *PhysicalDeviceObject);
+
+NTSTATUS
+NTAPI
+WmipQueryMultiple(
+    _In_reads_(ObjectCount) PVOID *Objects,
+    _In_reads_opt_(ObjectCount) PUNICODE_STRING InstanceNames,
+    _In_ ULONG ObjectCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer);
