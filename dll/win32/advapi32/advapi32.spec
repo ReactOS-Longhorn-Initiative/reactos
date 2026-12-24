@@ -686,13 +686,13 @@
 @ stdcall WmiCloseBlock(ptr)
 @ stub WmiCloseTraceWithCursor
 @ stub WmiConvertTimestamp
-@ stub WmiDevInstToInstanceNameA
-@ stub WmiDevInstToInstanceNameW
+@ stdcall WmiDevInstToInstanceNameA(ptr long str long)
+@ stdcall WmiDevInstToInstanceNameW(ptr long wstr long)
 @ stub WmiEnumerateGuids
 @ stdcall WmiExecuteMethodA(ptr str long long ptr ptr ptr)
 @ stdcall WmiExecuteMethodW(ptr wstr long long ptr ptr ptr)
-@ stub WmiFileHandleToInstanceNameA
-@ stub WmiFileHandleToInstanceNameW
+@ stdcall WmiFileHandleToInstanceNameA(ptr ptr ptr ptr)
+@ stdcall WmiFileHandleToInstanceNameW(ptr ptr ptr ptr)
 @ stub WmiFreeBuffer
 @ stub WmiGetFirstTraceOffset
 @ stub WmiGetNextEvent
@@ -705,13 +705,13 @@
 @ stub WmiOpenTraceWithCursor
 @ stub WmiParseTraceEvent
 @ stdcall WmiQueryAllDataA(ptr ptr ptr)
-@ stub WmiQueryAllDataMultipleA
-@ stub WmiQueryAllDataMultipleW
+@ stdcall WmiQueryAllDataMultipleA(ptr long ptr ptr)
+@ stdcall WmiQueryAllDataMultipleW(ptr long ptr ptr)
 @ stdcall WmiQueryAllDataW(ptr ptr ptr)
 @ stub WmiQueryGuidInformation
 @ stdcall WmiQuerySingleInstanceA(ptr str ptr ptr)
-@ stub WmiQuerySingleInstanceMultipleA
-@ stub WmiQuerySingleInstanceMultipleW
+@ stdcall WmiQuerySingleInstanceMultipleA(ptr ptr long ptr ptr)
+@ stdcall WmiQuerySingleInstanceMultipleW(ptr ptr long ptr ptr)
 @ stdcall WmiQuerySingleInstanceW(ptr wstr ptr ptr)
 @ stdcall WmiReceiveNotificationsA(long ptr ptr ptr)
 @ stdcall WmiReceiveNotificationsW(long ptr ptr ptr)

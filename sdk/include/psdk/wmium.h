@@ -164,6 +164,72 @@ WmiReceiveNotificationsW(
     _In_ NOTIFICATIONCALLBACK Callback,
     _In_ ULONG_PTR DeliveryContext);
 
+ULONG
+WMIAPI
+WmiQueryAllDataMultipleA(
+    _In_reads_(HandleCount) WMIHANDLE *HandleList,
+    _In_ ULONG HandleCount,
+    _Inout_ ULONG *BufferSize,
+    _Out_writes_bytes_(*BufferSize) PVOID Buffer);
+
+ULONG
+WMIAPI
+WmiQueryAllDataMultipleW(
+    _In_reads_(HandleCount) WMIHANDLE *HandleList,
+    _In_ ULONG HandleCount,
+    _Inout_ ULONG *BufferSize,
+    _Out_writes_bytes_(*BufferSize) PVOID Buffer);
+
+ULONG
+WMIAPI
+WmiQuerySingleInstanceMultipleA(
+    _In_reads_(HandleCount) PWMIHANDLE HandleList,
+    _In_reads_(HandleCount) LPCSTR *InstanceNames,
+    _In_ ULONG HandleCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer);
+
+ULONG
+WMIAPI
+WmiQuerySingleInstanceMultipleW(
+    _In_reads_(HandleCount) PWMIHANDLE HandleList,
+    _In_reads_(HandleCount) LPCWSTR *InstanceNames,
+    _In_ ULONG HandleCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer);
+
+ULONG
+WMIAPI
+WmiFileHandleToInstanceNameA(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ HANDLE FileHandle,
+    _Inout_ ULONG *NumberCharacters,
+    _Out_writes_(*NumberCharacters) CHAR *InstanceNames);
+
+ULONG
+WMIAPI
+WmiFileHandleToInstanceNameW(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ HANDLE FileHandle,
+    _Inout_ ULONG *NumberCharacters,
+    _Out_writes_(*NumberCharacters) WCHAR *InstanceNames);
+
+ULONG
+WMIAPI
+WmiDevInstToInstanceNameA(
+    _Out_writes_opt_(InstanceNameLength) PSTR InstanceName,
+    _In_ ULONG InstanceNameLength,
+    _In_ PSTR DevInst,
+    _In_ ULONG InstanceIndex);
+
+ULONG
+WMIAPI
+WmiDevInstToInstanceNameW(
+    _Out_writes_opt_(InstanceNameLength) PWSTR InstanceName,
+    _In_ ULONG InstanceNameLength,
+    _In_ PWSTR DevInst,
+    _In_ ULONG InstanceIndex);
+
 #ifdef UNICODE
 #define WmiQueryAllData WmiQueryAllDataW
 #define WmiQuerySingleInstance WmiQuerySingleInstanceW
@@ -172,6 +238,10 @@ WmiReceiveNotificationsW(
 #define WmiExecuteMethod WmiExecuteMethodW
 #define WmiNotificationRegistration WmiNotificationRegistrationW
 #define WmiReceiveNotifications WmiReceiveNotificationsW
+#define WmiQueryAllDataMultiple WmiQueryAllDataMultipleW
+#define WmiQuerySingleInstanceMultiple WmiQuerySingleInstanceMultipleW
+#define WmiFileHandleToInstanceName WmiFileHandleToInstanceNameW
+#define WmiDevInstToInstanceName WmiDevInstToInstanceNameW
 #else
 #define WmiQueryAllData WmiQueryAllDataA
 #define WmiQuerySingleInstance WmiQuerySingleInstanceA
@@ -180,6 +250,10 @@ WmiReceiveNotificationsW(
 #define WmiExecuteMethod WmiExecuteMethodA
 #define WmiNotificationRegistration WmiNotificationRegistrationA
 #define WmiReceiveNotifications WmiReceiveNotificationsA
+#define WmiQueryAllDataMultiple WmiQueryAllDataMultipleA
+#define WmiQuerySingleInstanceMultiple WmiQuerySingleInstanceMultipleA
+#define WmiFileHandleToInstanceName WmiFileHandleToInstanceNameA
+#define WmiDevInstToInstanceName WmiDevInstToInstanceNameA
 #endif
 
 #ifdef __cplusplus

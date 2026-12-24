@@ -353,6 +353,28 @@ InstanceNamesToAnsi(
     return Error;
 }
 
+/**
+ * @brief Converts the names of a chain, every provider adds its own node with its own names.
+ */
+static
+ULONG
+AllDataToAnsi(
+    _Inout_ PWNODE_ALL_DATA Wnode)
+{
+    ULONG Error;
+
+    for (;;)
+    {
+        Wnode->WnodeHeader.Flags |= WNODE_FLAG_ANSI_INSTANCENAMES;
+
+        Error = InstanceNamesToAnsi(Wnode);
+        if ((Error != ERROR_SUCCESS) || !Wnode->WnodeHeader.Linkage)
+            return Error;
+
+        Wnode = (PWNODE_ALL_DATA)((PUCHAR)Wnode + Wnode->WnodeHeader.Linkage);
+    }
+}
+
 /*
  * @implemented
  */
@@ -363,25 +385,13 @@ WmiQueryAllDataA(
     _Inout_ PULONG BufferSize,
     _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer)
 {
-    PWNODE_ALL_DATA Wnode = Buffer;
     ULONG Error;
 
     Error = WmiQueryAllDataW(DataBlockHandle, BufferSize, Buffer);
     if (Error != ERROR_SUCCESS)
         return Error;
 
-    /* Every provider adds its own node with its own names */
-    for (;;)
-    {
-        Wnode->WnodeHeader.Flags |= WNODE_FLAG_ANSI_INSTANCENAMES;
-
-        Error = InstanceNamesToAnsi(Wnode);
-        if ((Error != ERROR_SUCCESS) || !Wnode->WnodeHeader.Linkage)
-            break;
-
-        Wnode = (PWNODE_ALL_DATA)((PUCHAR)Wnode + Wnode->WnodeHeader.Linkage);
-    }
-
+    Error = AllDataToAnsi(Buffer);
     SetLastError(Error);
     return Error;
 }
@@ -826,6 +836,415 @@ WmiExecuteMethodA(
                               OutputBuffer);
     RtlFreeUnicodeString(&Name);
     return ReturnWmiError(Error);
+}
+
+/**
+ * @brief Sends a request for several queries at once. Frees the request.
+ */
+static
+ULONG
+SendMultipleRequest(
+    _In_ ULONG IoControlCode,
+    _In_ PVOID Request,
+    _In_ ULONG InputSize,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_(*BufferSize) PVOID Buffer)
+{
+    ULONG Size = max(*BufferSize, InputSize);
+    ULONG ReturnSize, Error;
+    PWNODE_HEADER Wnode;
+
+    /* The answer replaces the request, and the kernel wants room for a too small node */
+    Size = max(Size, sizeof(WNODE_TOO_SMALL));
+    Wnode = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, Size);
+    if (!Wnode)
+    {
+        HeapFree(GetProcessHeap(), 0, Request);
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+
+    CopyMemory(Wnode, Request, InputSize);
+    HeapFree(GetProcessHeap(), 0, Request);
+
+    Error = SendWmiRequest(IoControlCode, Wnode, InputSize, Size, &ReturnSize);
+    if (Error == ERROR_SUCCESS)
+    {
+        if (Wnode->Flags & WNODE_FLAG_TOO_SMALL)
+        {
+            ReturnSize = ((PWNODE_TOO_SMALL)Wnode)->SizeNeeded;
+            Error = ERROR_INSUFFICIENT_BUFFER;
+        }
+        else if (ReturnSize > *BufferSize)
+        {
+            Error = ERROR_INSUFFICIENT_BUFFER;
+        }
+        else
+        {
+            CopyMemory(Buffer, Wnode, ReturnSize);
+        }
+
+        *BufferSize = ReturnSize;
+    }
+
+    HeapFree(GetProcessHeap(), 0, Wnode);
+    return Error;
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiQueryAllDataMultipleW(
+    _In_reads_(HandleCount) WMIHANDLE *HandleList,
+    _In_ ULONG HandleCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_(*BufferSize) PVOID Buffer)
+{
+    PWMI_DATA_BLOCK_LIST Request;
+    ULONG InputSize, i;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!HandleCount || (HandleCount > WMIP_MAX_MULTIPLE_QUERIES))
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    InputSize = FIELD_OFFSET(WMI_DATA_BLOCK_LIST, Blocks[HandleCount]);
+    Request = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, InputSize);
+    if (!Request)
+        return ReturnWmiError(ERROR_NOT_ENOUGH_MEMORY);
+
+    Request->HandleCount = HandleCount;
+    for (i = 0; i < HandleCount; i++)
+        Request->Blocks[i].Handle = HandleList[i];
+
+    return ReturnWmiError(SendMultipleRequest(IOCTL_WMI_READ_DATA_BLOCKS,
+                                              Request,
+                                              InputSize,
+                                              BufferSize,
+                                              Buffer));
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiQueryAllDataMultipleA(
+    _In_reads_(HandleCount) WMIHANDLE *HandleList,
+    _In_ ULONG HandleCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_(*BufferSize) PVOID Buffer)
+{
+    ULONG Error;
+
+    Error = WmiQueryAllDataMultipleW(HandleList, HandleCount, BufferSize, Buffer);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+
+    return ReturnWmiError(AllDataToAnsi(Buffer));
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiQuerySingleInstanceMultipleW(
+    _In_reads_(HandleCount) PWMIHANDLE HandleList,
+    _In_reads_(HandleCount) LPCWSTR *InstanceNames,
+    _In_ ULONG HandleCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer)
+{
+    PWMI_READ_INSTANCES_REQUEST Request;
+    ULONG InputSize, i;
+    SIZE_T NameLength;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!HandleCount || (HandleCount > WMIP_MAX_MULTIPLE_QUERIES))
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    InputSize = FIELD_OFFSET(WMI_READ_INSTANCES_REQUEST, Instances[HandleCount]);
+    Request = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, InputSize);
+    if (!Request)
+        return ReturnWmiError(ERROR_NOT_ENOUGH_MEMORY);
+
+    /* The kernel reads the names from here */
+    Request->InstanceCount = HandleCount;
+    for (i = 0; i < HandleCount; i++)
+    {
+        NameLength = wcslen(InstanceNames[i]) * sizeof(WCHAR);
+        if (NameLength > MAXUSHORT)
+        {
+            HeapFree(GetProcessHeap(), 0, Request);
+            return ReturnWmiError(ERROR_INVALID_PARAMETER);
+        }
+
+        Request->Instances[i].Block = HandleList[i];
+        Request->Instances[i].Name = (PWSTR)InstanceNames[i];
+        Request->Instances[i].NameLength = (USHORT)NameLength;
+        Request->Instances[i].MaximumNameLength = (USHORT)NameLength;
+    }
+
+    return ReturnWmiError(SendMultipleRequest(IOCTL_WMI_READ_INSTANCES,
+                                              Request,
+                                              InputSize,
+                                              BufferSize,
+                                              Buffer));
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiQuerySingleInstanceMultipleA(
+    _In_reads_(HandleCount) PWMIHANDLE HandleList,
+    _In_reads_(HandleCount) LPCSTR *InstanceNames,
+    _In_ ULONG HandleCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer)
+{
+    PWNODE_SINGLE_INSTANCE Instance = Buffer;
+    ULONG Error = ERROR_SUCCESS, i;
+    UNICODE_STRING Name;
+    PWSTR *Names;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    if (!HandleCount || (HandleCount > WMIP_MAX_MULTIPLE_QUERIES))
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    Names = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, HandleCount * sizeof(*Names));
+    if (!Names)
+        return ReturnWmiError(ERROR_NOT_ENOUGH_MEMORY);
+
+    for (i = 0; (i < HandleCount) && (Error == ERROR_SUCCESS); i++)
+    {
+        Error = NameToUnicode(InstanceNames[i], &Name);
+        if (Error == ERROR_SUCCESS)
+            Names[i] = Name.Buffer;
+    }
+
+    if (Error == ERROR_SUCCESS)
+    {
+        Error = WmiQuerySingleInstanceMultipleW(HandleList,
+                                                (LPCWSTR*)Names,
+                                                HandleCount,
+                                                BufferSize,
+                                                Buffer);
+    }
+
+    while (Error == ERROR_SUCCESS)
+    {
+        Error = CountedNameToAnsi((PUSHORT)((PUCHAR)Instance + Instance->OffsetInstanceName));
+        Instance->WnodeHeader.Flags |= WNODE_FLAG_ANSI_INSTANCENAMES;
+        if (!Instance->WnodeHeader.Linkage)
+            break;
+
+        Instance = (PWNODE_SINGLE_INSTANCE)((PUCHAR)Instance + Instance->WnodeHeader.Linkage);
+    }
+
+    for (i = 0; i < HandleCount; i++)
+    {
+        RtlInitUnicodeString(&Name, Names[i]);
+        RtlFreeUnicodeString(&Name);
+    }
+
+    HeapFree(GetProcessHeap(), 0, Names);
+    return ReturnWmiError(Error);
+}
+
+/**
+ * @brief Asks for the names that belong to the device behind a file. The caller frees them.
+ */
+static
+ULONG
+GetFileInstanceName(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ HANDLE FileHandle,
+    _Outptr_ PWMI_FILE_INSTANCE_NAME *InstanceName)
+{
+    const ULONG InputSize = RTL_SIZEOF_THROUGH_FIELD(WMI_FILE_INSTANCE_NAME, NameLength);
+    ULONG Size = InputSize + MAX_PATH * sizeof(WCHAR), ReturnSize, Error;
+    PWMI_FILE_INSTANCE_NAME Request;
+
+    for (;;)
+    {
+        Request = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, Size);
+        if (!Request)
+            return ERROR_NOT_ENOUGH_MEMORY;
+
+        Request->File = FileHandle;
+        Request->Block = DataBlockHandle;
+        Error = SendWmiRequest(IOCTL_WMI_FILE_TO_INSTANCE_NAME,
+                               Request,
+                               InputSize,
+                               Size,
+                               &ReturnSize);
+        if ((Error != ERROR_SUCCESS) || (ReturnSize != sizeof(Request->SizeNeeded)))
+            break;
+
+        Size = Request->SizeNeeded;
+        HeapFree(GetProcessHeap(), 0, Request);
+    }
+
+    if ((Error == ERROR_SUCCESS) &&
+        ((ReturnSize < InputSize) || (ReturnSize - InputSize < Request->NameLength)))
+    {
+        Error = ERROR_WMI_DP_FAILED;
+    }
+
+    if (Error != ERROR_SUCCESS)
+    {
+        HeapFree(GetProcessHeap(), 0, Request);
+        return Error;
+    }
+
+    *InstanceName = Request;
+    return ERROR_SUCCESS;
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiFileHandleToInstanceNameW(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ HANDLE FileHandle,
+    _Inout_ PULONG NumberCharacters,
+    _Out_writes_(*NumberCharacters) WCHAR *InstanceNames)
+{
+    PWMI_FILE_INSTANCE_NAME Request;
+    ULONG Error, Room, Length;
+    WCHAR Suffix[12];
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    Error = GetFileInstanceName(DataBlockHandle, FileHandle, &Request);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    _snwprintf(Suffix, RTL_NUMBER_OF(Suffix), L"_%lu", Request->BaseIndex);
+
+    /* If the buffer is short, only the number of characters tells that. This is not an error */
+    Room = *NumberCharacters;
+    Length = (ULONG)(wcslen(Request->Name) + wcslen(Suffix));
+    *NumberCharacters = Length + 3;
+    if (Room >= *NumberCharacters)
+    {
+        wcscpy(InstanceNames, Request->Name);
+        wcscat(InstanceNames, Suffix);
+        InstanceNames[Length + 1] = UNICODE_NULL;
+    }
+
+    HeapFree(GetProcessHeap(), 0, Request);
+    return ReturnWmiError(ERROR_SUCCESS);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiFileHandleToInstanceNameA(
+    _In_ WMIHANDLE DataBlockHandle,
+    _In_ HANDLE FileHandle,
+    _Inout_ PULONG NumberCharacters,
+    _Out_writes_(*NumberCharacters) CHAR *InstanceNames)
+{
+    PWMI_FILE_INSTANCE_NAME Request;
+    ULONG Error, Room, Length;
+    CHAR Suffix[12];
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    Error = GetFileInstanceName(DataBlockHandle, FileHandle, &Request);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    sprintf(Suffix, "_%lu", Request->BaseIndex);
+
+    Room = *NumberCharacters;
+    Length = WideCharToMultiByte(CP_ACP, 0, Request->Name, -1, NULL, 0, NULL, NULL) - 1;
+    *NumberCharacters = Length + (ULONG)strlen(Suffix) + 2;
+    if (Room < *NumberCharacters)
+    {
+        Error = ERROR_INSUFFICIENT_BUFFER;
+    }
+    else
+    {
+        WideCharToMultiByte(CP_ACP, 0, Request->Name, -1, InstanceNames, Room, NULL, NULL);
+        strcat(InstanceNames, Suffix);
+        InstanceNames[*NumberCharacters - 1] = ANSI_NULL;
+    }
+
+    HeapFree(GetProcessHeap(), 0, Request);
+    return ReturnWmiError(Error);
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiDevInstToInstanceNameW(
+    _Out_writes_opt_(InstanceNameLength) PWSTR InstanceName,
+    _In_ ULONG InstanceNameLength,
+    _In_ PWSTR DevInst,
+    _In_ ULONG InstanceIndex)
+{
+    WCHAR Suffix[13];
+    ULONG Length;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    _snwprintf(Suffix, RTL_NUMBER_OF(Suffix), L"_%ld", InstanceIndex);
+    Length = (ULONG)(wcslen(DevInst) + wcslen(Suffix)) + 1;
+    if (InstanceName && (InstanceNameLength >= Length))
+    {
+        wcscpy(InstanceName, DevInst);
+        wcscat(InstanceName, Suffix);
+    }
+
+    return Length;
+}
+
+/*
+ * @implemented
+ */
+ULONG
+WINAPI
+WmiDevInstToInstanceNameA(
+    _Out_writes_opt_(InstanceNameLength) PSTR InstanceName,
+    _In_ ULONG InstanceNameLength,
+    _In_ PSTR DevInst,
+    _In_ ULONG InstanceIndex)
+{
+    CHAR Suffix[13];
+    ULONG Length;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+
+    sprintf(Suffix, "_%ld", InstanceIndex);
+    Length = (ULONG)(strlen(DevInst) + strlen(Suffix)) + 1;
+    if (InstanceName && (InstanceNameLength >= Length))
+    {
+        strcpy(InstanceName, DevInst);
+        strcat(InstanceName, Suffix);
+    }
+
+    return Length;
 }
 
 /**
