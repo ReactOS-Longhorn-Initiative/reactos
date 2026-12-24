@@ -274,9 +274,9 @@ public:
     // TODO: default value
     DEFINE_PROPERTY(Font, 0x3a, ValueType::String, Value::GetStringNull, 6, 0x20001);
     DEFINE_PROPERTY(FontQuality, 0, ValueType::Int, Value::GetIntZero, 0x26, 0);
-    DEFINE_PROPERTY(FontSize, 0, ValueType::Int, Value::GetIntZero, 6, 0);
+    DEFINE_PROPERTY(FontSize, 0, ValueType::Int, DirectUI::svDefaultFontSize, 6, 0);
     DEFINE_PROPERTY(FontStyle, 0, ValueType::Int, Value::GetIntZero, 0x26, 0);
-    DEFINE_PROPERTY(FontWeight, 0, ValueType::Int, Value::GetIntZero, 0x26, 0);
+    DEFINE_PROPERTY(FontWeight, 0, ValueType::Int, DirectUI::svDefaultFontWeight, 0x26, 0);
     DEFINE_PROPERTY(KeyFocused, 0, ValueType::Bool, Value::GetBoolFalse, 0xA, 0);
     DEFINE_PROPERTY(KeyWithin, 0, ValueType::Bool, Value::GetBoolFalse, 0xA, 0);
     static const PropertyInfo* WINAPI LastDSConstProp();

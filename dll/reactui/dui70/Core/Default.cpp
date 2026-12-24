@@ -23,6 +23,22 @@ svDefaultSelection()
 
 Value*
 WINAPI
+svDefaultFontWeight()
+{
+    static RosuiStaticValue Weight(ValueType::Int, FW_NORMAL);
+    return &Weight;
+}
+
+Value*
+WINAPI
+svDefaultFontSize()
+{
+    static RosuiStaticValue Size(ValueType::Int, -MulDiv(9, RosuiGetSystemDPI(), 72));
+    return &Size;
+}
+
+Value*
+WINAPI
 svDefaultForeground()
 {
     static RosuiStaticValue val(ValueType::Int, ROSUI_SYSCOLOR_BASE + COLOR_WINDOWTEXT);
