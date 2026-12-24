@@ -15,7 +15,21 @@ ByteCode::~ByteCode()
 {
     for (ByteCodeData* Entry : m_Entries)
     {
-        delete Entry->Record;
+        ByteCodeBase* Record = Entry->Record;
+        if (Record->Type == ByteCodeType_CreateElement)
+        {
+            auto Create = reinterpret_cast<ByteCodeCreateElement*>(Record);
+            delete[] reinterpret_cast<wchar_t*>(Create->ElementType);
+        }
+        else if (Record->Type == ByteCodeType_SetValue)
+        {
+            auto Set = reinterpret_cast<ByteCodeSetValue*>(Record);
+            delete[] Set->AttributeName;
+            delete[] Set->AttributeValue;
+            if (Set->ResolvedValue)
+                Set->ResolvedValue->Release();
+        }
+        delete[] reinterpret_cast<BYTE*>(Record);
         delete Entry;
     }
 
