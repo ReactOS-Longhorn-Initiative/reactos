@@ -1,0 +1,18 @@
+<duixml>
+  <HWNDElement resid="DetailsPane" id="Atom(Details)" layout="BorderLayout()"
+               background="rgb(235,244,252)" foreground="rgb(26,55,85)"
+               padding="rect(16rp,10rp,16rp,10rp)" fontface="Segoe UI">
+    <element layoutpos="top" layout="BorderLayout()" height="30rp">
+      <element layoutpos="right" id="Atom(Selection)" contentalign="middleright"
+               foreground="rgb(51,95,138)" width="145rp" />
+      <element layoutpos="client" id="Atom(Title)" contentalign="middleleft | endellipsis"
+               fontsize="12pt" />
+    </element>
+    <element layoutpos="top" id="Atom(Type)" height="22rp" contentalign="middleleft" />
+    <element layoutpos="top" id="Atom(Location)" height="22rp" contentalign="middleleft | pathellipsis" />
+    <element layoutpos="top" layout="BorderLayout()" height="25rp">
+      <element layoutpos="left" id="Atom(Size)" width="165rp" contentalign="middleleft" />
+      <element layoutpos="client" id="Atom(Modified)" contentalign="middleleft | endellipsis" />
+    </element>
+  </HWNDElement>
+</duixml>
