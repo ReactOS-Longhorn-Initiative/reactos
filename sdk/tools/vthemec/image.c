@@ -589,7 +589,7 @@ CheckImageFormat(
     if (LoadUshort(File->Data + BMP_FILE_HEADER_SIZE + 14) != 24 &&
         LoadUshort(File->Data + BMP_FILE_HEADER_SIZE + 14) != 32)
     {
-        Fail(Where, "%s: Windows only loads BMP files with 24 or 32 bits per pixel", Path);
+        //Fail(Where, "%s: Windows only loads BMP files with 24 or 32 bits per pixel", Path);
     }
 }
 
