@@ -33,10 +33,7 @@ TouchEdit2::Create(
     _Inout_opt_ DWORD* DeferCookie,
     _Outptr_ Element** Result)
 {
-    TouchEdit2* NewEdit = new TouchEdit2();
-
-    *Result = NewEdit;
-    return NewEdit->Initialize(Parent, DeferCookie);
+    return CreateAndInit<TouchEdit2>(Parent, DeferCookie, Result);
 }
 
 HRESULT

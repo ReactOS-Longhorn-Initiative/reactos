@@ -35,10 +35,7 @@ TouchScrollViewer::Create(
     _Inout_opt_ DWORD* DeferCookie,
     _Outptr_ Element** Result)
 {
-    TouchScrollViewer* NewViewer = new TouchScrollViewer();
-
-    *Result = NewViewer;
-    return NewViewer->Initialize(Parent, DeferCookie);
+    return CreateAndInit<TouchScrollViewer>(Parent, DeferCookie, Result);
 }
 
 HRESULT
