@@ -425,11 +425,13 @@ RosuiSetExtent(
 
     OldExtent->Release();
     if (!IsSame)
-        Target->SetValue(Element::ExtentProp(), ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateSize(Width, Height));
+        RosuiSetLocalValue(Target, Element::ExtentProp, Value::CreateSize(Width, Height));
 }
 
 Element::~Element()
 {
+    for (const auto& Entry : m_PropertyValues)
+        Entry.second->Release();
     delete[] m_TypeName;
     RosuiGetListenerTable().Forget(this);
     RosuiGetLayoutStateTable().Forget(this);
@@ -601,9 +603,7 @@ RosuiGetSpecifiedFill(
     return ColorFill;
 }
 
-/* Stores a new local value; a value that could not be built reports out of memory */
-static
-long
+HRESULT
 RosuiSetLocalValue(
     _In_ Element* Target,
     _In_ const PropertyInfo* (WINAPI* PropertyGetter)(),
@@ -612,7 +612,9 @@ RosuiSetLocalValue(
     if (!NewValue)
         return E_OUTOFMEMORY;
 
-    return Target->SetValue(PropertyGetter, ROSUI_PROPERTY_VALUE_LOCAL, NewValue);
+    HRESULT hr = Target->SetValue(PropertyGetter, ROSUI_PROPERTY_VALUE_LOCAL, NewValue);
+    NewValue->Release();
+    return hr;
 }
 
 RECT const*
@@ -3529,14 +3531,14 @@ long
 Element::SetActive(
     _In_ int Active)
 {
-    return SetValue(ActiveProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Active));
+    return RosuiSetLocalValue(this, ActiveProp, Value::CreateInt(Active));
 }
 
 long
 Element::SetAlpha(
     _In_ int Alpha)
 {
-    return SetValue(AlphaProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Alpha));
+    return RosuiSetLocalValue(this, AlphaProp, Value::CreateInt(Alpha));
 }
 
 long
@@ -3692,7 +3694,7 @@ long
 Element::SetContentString(
     _In_opt_ const wchar_t* Text)
 {
-    return SetValue(ContentProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateString(Text, NULL));
+    return RosuiSetLocalValue(this, ContentProp, Value::CreateString(Text, NULL));
 }
 
 long
@@ -3713,7 +3715,7 @@ long
 Element::SetDirection(
     _In_ int Direction)
 {
-    return SetValue(DirectionProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Direction));
+    return RosuiSetLocalValue(this, DirectionProp, Value::CreateInt(Direction));
 }
 
 long
@@ -3811,7 +3813,7 @@ long
 Element::SetHeight(
     _In_ int Height)
 {
-    return SetValue(HeightProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Height));
+    return RosuiSetLocalValue(this, HeightProp, Value::CreateInt(Height));
 }
 
 long
@@ -3823,7 +3825,7 @@ Element::SetID(
     if (!IdValue)
         return _RemoveLocalValue(IDProp(), false);
 
-    return SetValue(IDProp, ROSUI_PROPERTY_VALUE_LOCAL, IdValue);
+    return RosuiSetLocalValue(this, IDProp, IdValue);
 }
 
 long
@@ -3838,7 +3840,7 @@ long
 Element::SetLayoutPos(
     _In_ int LayoutPos)
 {
-    return SetValue(LayoutPosProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(LayoutPos));
+    return RosuiSetLocalValue(this, LayoutPosProp, Value::CreateInt(LayoutPos));
 }
 
 long
@@ -3961,7 +3963,7 @@ long
 Element::SetWidth(
     _In_ int Width)
 {
-    return SetValue(WidthProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Width));
+    return RosuiSetLocalValue(this, WidthProp, Value::CreateInt(Width));
 }
 
 long
@@ -4023,14 +4025,14 @@ long
 Element::SetX(
     _In_ int X)
 {
-    return SetValue(XProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(X));
+    return RosuiSetLocalValue(this, XProp, Value::CreateInt(X));
 }
 
 long
 Element::SetY(
     _In_ int Y)
 {
-    return SetValue(YProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Y));
+    return RosuiSetLocalValue(this, YProp, Value::CreateInt(Y));
 }
 
 long
@@ -5325,7 +5327,15 @@ Element::_SetValue(
 
     HandleUiaPropertyChangingListener(Property);
     _PreSourceChange(Property, Store, OldValue, NewValue);
-    m_PropertyValues[Property] = NewValue;
+
+    {
+        Value*& Local = m_PropertyValues[Property];
+        Value* Previous = Local;
+        NewValue->AddRef();
+        Local = NewValue;
+        if (Previous)
+            Previous->Release();
+    }
     _PostSourceChange();
 
     RosuiOnValueStored(this, Property, NewValue);

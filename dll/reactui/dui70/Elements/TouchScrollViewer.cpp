@@ -73,7 +73,7 @@ HRESULT
 TouchScrollViewer::SetInteractionMode(
     _In_ int Mode)
 {
-    return SetValue(InteractionModeProp, ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt(Mode));
+    return RosuiSetLocalValue(this, InteractionModeProp, Value::CreateInt(Mode));
 }
 
 int
