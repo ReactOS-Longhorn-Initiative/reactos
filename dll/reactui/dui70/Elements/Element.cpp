@@ -2834,7 +2834,7 @@ Value*
 WINAPI
 RosuiDefaultShadowIntensity()
 {
-    static Value s_Intensity(ValueType::Int, ROSUI_DEFAULT_SHADOW_INTENSITY);
+    static RosuiStaticValue s_Intensity(ValueType::Int, ROSUI_DEFAULT_SHADOW_INTENSITY);
     return &s_Intensity;
 }
 

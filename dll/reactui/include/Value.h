@@ -198,6 +198,7 @@ public:
                       _In_ unsigned int BufferLength) const;
 
 private:
+    friend struct RosuiStaticValue;
     void _ZeroRelease();
     static long WINAPI StrDupW(_In_opt_ const wchar_t* Source, _Outptr_ wchar_t** Result);
 

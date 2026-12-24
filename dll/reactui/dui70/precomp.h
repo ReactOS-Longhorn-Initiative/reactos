@@ -17,6 +17,18 @@ extern HMODULE hModDui70;
 namespace DirectUI
 {
 
+static const int ROSUI_VALUE_STATIC_REFCOUNT = -1;
+
+struct RosuiStaticValue : Value
+{
+    RosuiStaticValue(
+        _In_ ValueType Type,
+        _In_ int Number = 0) : Value(Type, Number)
+    {
+        m_RefCount = ROSUI_VALUE_STATIC_REFCOUNT;
+    }
+};
+
 /* The calling thread's font cache, or NULL before InitThread */
 FontCache*
 WINAPI
