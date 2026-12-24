@@ -21,6 +21,17 @@ static const WCHAR TestBaseName[] = L"KmtWmi";
 #define TEST_REG_INFO_SIZE (ULONG)(TEST_NAME_OFFSET + sizeof(USHORT) + TEST_NAME_LENGTH)
 #define TEST_NODE_SIZE (ULONG)(sizeof(WNODE_ALL_DATA) + TEST_INSTANCES * sizeof(ULONG))
 
+/* The method doubles its input and returns it together with the instance index */
+#define TEST_ITEM_ID 3
+#define TEST_METHOD_ID 7
+#define TEST_RESULT_SIZE (2 * sizeof(ULONG))
+#define TEST_VERSION 5
+
+static UNICODE_STRING DynamicName = RTL_CONSTANT_STRING(L"KmtDynamic");
+static ULONG InstanceValues[TEST_INSTANCES];
+static ULONG InstanceRequests;
+static BOOLEAN IsDynamic;
+
 typedef struct _REG_REQUEST
 {
     KEVENT Event;
@@ -38,6 +49,130 @@ static REG_REQUEST Request;
 static DRIVER_DISPATCH TestSystemControl;
 
 static
+VOID
+SetTooSmall(
+    _Out_ PWNODE_TOO_SMALL TooSmall,
+    _In_ ULONG SizeNeeded,
+    _Out_ PULONG_PTR Information)
+{
+    TooSmall->WnodeHeader.BufferSize = sizeof(*TooSmall);
+    TooSmall->WnodeHeader.Flags |= WNODE_FLAG_TOO_SMALL;
+    TooSmall->SizeNeeded = SizeNeeded;
+    *Information = sizeof(*TooSmall);
+}
+
+static
+NTSTATUS
+AnswerInstanceRequest(
+    _In_ PIO_STACK_LOCATION IoStack,
+    _Out_ PULONG_PTR Information)
+{
+    PWNODE_SINGLE_INSTANCE Instance = IoStack->Parameters.WMI.Buffer;
+    ULONG BufferSize = IoStack->Parameters.WMI.BufferSize;
+    PWNODE_SINGLE_ITEM Item = (PWNODE_SINGLE_ITEM)Instance;
+    PWNODE_METHOD_ITEM Method = (PWNODE_METHOD_ITEM)Instance;
+    ULONG Index = Instance->InstanceIndex;
+    UNICODE_STRING Name;
+    PUSHORT Counted;
+    PULONG Values;
+
+    *Information = 0;
+    InstanceRequests++;
+
+    ok(IsEqualGUID(&Instance->WnodeHeader.Guid, &TestGuid), "Wrong GUID in the node\n");
+    ok_eq_ulong(Instance->WnodeHeader.ProviderId,
+                IoWMIDeviceObjectToProviderId(Request.DeviceObject));
+
+    Counted = (PUSHORT)((PUCHAR)Instance + Instance->OffsetInstanceName);
+    Name.Buffer = (PWCH)(Counted + 1);
+    Name.Length = Name.MaximumLength = *Counted;
+
+    if (IsDynamic)
+    {
+        ok(!(Instance->WnodeHeader.Flags & WNODE_FLAG_STATIC_INSTANCE_NAMES),
+           "WNODE_FLAG_STATIC_INSTANCE_NAMES is set\n");
+        if (!RtlEqualUnicodeString(&Name, &DynamicName, FALSE))
+            return STATUS_WMI_INSTANCE_NOT_FOUND;
+
+        Index = 0;
+    }
+    else
+    {
+        ok(!!(Instance->WnodeHeader.Flags & WNODE_FLAG_STATIC_INSTANCE_NAMES),
+           "WNODE_FLAG_STATIC_INSTANCE_NAMES is not set\n");
+    }
+
+    ok(Index < TEST_INSTANCES, "Index = %lu\n", Index);
+    if (Index >= TEST_INSTANCES)
+        return STATUS_WMI_INSTANCE_NOT_FOUND;
+
+    switch (IoStack->MinorFunction)
+    {
+        case IRP_MN_QUERY_SINGLE_INSTANCE:
+            ok(!!(Instance->WnodeHeader.Flags & WNODE_FLAG_SINGLE_INSTANCE), "Wrong flags\n");
+            ok_eq_ulong(Instance->DataBlockOffset % 8, 0UL);
+
+            if (BufferSize < Instance->DataBlockOffset + sizeof(ULONG))
+            {
+                SetTooSmall((PWNODE_TOO_SMALL)Instance,
+                            Instance->DataBlockOffset + sizeof(ULONG),
+                            Information);
+                return STATUS_SUCCESS;
+            }
+
+            Instance->SizeDataBlock = sizeof(ULONG);
+            *(PULONG)((PUCHAR)Instance + Instance->DataBlockOffset) = InstanceValues[Index];
+            Instance->WnodeHeader.BufferSize = Instance->DataBlockOffset + sizeof(ULONG);
+            *Information = Instance->WnodeHeader.BufferSize;
+            return STATUS_SUCCESS;
+
+        case IRP_MN_CHANGE_SINGLE_INSTANCE:
+            ok(!!(Instance->WnodeHeader.Flags & WNODE_FLAG_SINGLE_INSTANCE), "Wrong flags\n");
+            ok_eq_ulong(Instance->WnodeHeader.Version, (ULONG)TEST_VERSION);
+            ok_eq_ulong(Instance->DataBlockOffset % 8, 0UL);
+            if (Instance->SizeDataBlock != sizeof(ULONG))
+                return STATUS_WMI_SET_FAILURE;
+
+            InstanceValues[Index] = *(PULONG)((PUCHAR)Instance + Instance->DataBlockOffset);
+            return STATUS_SUCCESS;
+
+        case IRP_MN_CHANGE_SINGLE_ITEM:
+            ok(!!(Item->WnodeHeader.Flags & WNODE_FLAG_SINGLE_ITEM), "Wrong flags\n");
+            ok_eq_ulong(Item->WnodeHeader.Version, (ULONG)TEST_VERSION);
+            if (Item->ItemId != TEST_ITEM_ID)
+                return STATUS_WMI_ITEMID_NOT_FOUND;
+
+            ok_eq_ulong(Item->SizeDataItem, (ULONG)sizeof(ULONG));
+            InstanceValues[Index] = *(PULONG)((PUCHAR)Item + Item->DataBlockOffset);
+            return STATUS_SUCCESS;
+
+        case IRP_MN_EXECUTE_METHOD:
+            ok(!!(Method->WnodeHeader.Flags & WNODE_FLAG_METHOD_ITEM), "Wrong flags\n");
+            if (Method->MethodId != TEST_METHOD_ID)
+                return STATUS_WMI_ITEMID_NOT_FOUND;
+
+            ok_eq_ulong(Method->SizeDataBlock, (ULONG)sizeof(ULONG));
+            if (BufferSize < Method->DataBlockOffset + TEST_RESULT_SIZE)
+            {
+                SetTooSmall((PWNODE_TOO_SMALL)Method,
+                            Method->DataBlockOffset + TEST_RESULT_SIZE,
+                            Information);
+                return STATUS_SUCCESS;
+            }
+
+            Values = (PULONG)((PUCHAR)Method + Method->DataBlockOffset);
+            Values[0] *= 2;
+            Values[1] = Index;
+            Method->SizeDataBlock = TEST_RESULT_SIZE;
+            Method->WnodeHeader.BufferSize = Method->DataBlockOffset + TEST_RESULT_SIZE;
+            *Information = Method->WnodeHeader.BufferSize;
+            return STATUS_SUCCESS;
+    }
+
+    return STATUS_INVALID_DEVICE_REQUEST;
+}
+
+static
 NTSTATUS
 NTAPI
 TestSystemControl(
@@ -46,7 +181,6 @@ TestSystemControl(
 {
     PIO_STACK_LOCATION IoStack = IoGetCurrentIrpStackLocation(Irp);
     NTSTATUS Status = Irp->IoStatus.Status;
-    PWNODE_TOO_SMALL TooSmall;
     PWMIREGINFOW RegInfo;
     PWNODE_ALL_DATA Node;
     PUSHORT Name;
@@ -66,11 +200,7 @@ TestSystemControl(
 
         if (IoStack->Parameters.WMI.BufferSize < TEST_NODE_SIZE)
         {
-            TooSmall = IoStack->Parameters.WMI.Buffer;
-            TooSmall->WnodeHeader.BufferSize = sizeof(*TooSmall);
-            TooSmall->WnodeHeader.Flags |= WNODE_FLAG_TOO_SMALL;
-            TooSmall->SizeNeeded = TEST_NODE_SIZE;
-            Irp->IoStatus.Information = sizeof(*TooSmall);
+            SetTooSmall((PWNODE_TOO_SMALL)Node, TEST_NODE_SIZE, &Irp->IoStatus.Information);
         }
         else
         {
@@ -86,6 +216,17 @@ TestSystemControl(
         }
 
         Status = STATUS_SUCCESS;
+    }
+
+    if ((DeviceObject == Request.DeviceObject) &&
+        ((IoStack->MinorFunction == IRP_MN_QUERY_SINGLE_INSTANCE) ||
+         (IoStack->MinorFunction == IRP_MN_CHANGE_SINGLE_INSTANCE) ||
+         (IoStack->MinorFunction == IRP_MN_CHANGE_SINGLE_ITEM) ||
+         (IoStack->MinorFunction == IRP_MN_EXECUTE_METHOD)) &&
+        IsEqualGUID(IoStack->Parameters.WMI.DataPath, &TestGuid))
+    {
+        ok_eq_pointer((PVOID)IoStack->Parameters.WMI.ProviderId, DeviceObject);
+        Status = AnswerInstanceRequest(IoStack, &Irp->IoStatus.Information);
     }
 
     if ((DeviceObject == Request.DeviceObject) &&
@@ -107,7 +248,7 @@ TestSystemControl(
             RegInfo->BufferSize = TEST_REG_INFO_SIZE;
             RegInfo->GuidCount = 1;
             RegInfo->WmiRegGuid[0].Guid = TestGuid;
-            RegInfo->WmiRegGuid[0].Flags = WMIREG_FLAG_INSTANCE_BASENAME;
+            RegInfo->WmiRegGuid[0].Flags = IsDynamic ? 0 : WMIREG_FLAG_INSTANCE_BASENAME;
             RegInfo->WmiRegGuid[0].InstanceCount = TEST_INSTANCES;
             RegInfo->WmiRegGuid[0].BaseNameOffset = TEST_NAME_OFFSET;
             Name = (PUSHORT)((PUCHAR)RegInfo + TEST_NAME_OFFSET);
@@ -223,12 +364,224 @@ TestQuery(VOID)
 }
 
 static
+NTSTATUS
+QueryInstance(
+    _In_ PVOID DataBlock,
+    _In_ PUNICODE_STRING Name,
+    _Out_ PULONG Value)
+{
+    ULONG64 Buffer[32];
+    PWNODE_SINGLE_INSTANCE Instance = (PWNODE_SINGLE_INSTANCE)Buffer;
+    ULONG Size = sizeof(Buffer);
+    NTSTATUS Status;
+
+    *Value = MAXULONG;
+    Status = IoWMIQuerySingleInstance(DataBlock, Name, &Size, Buffer);
+    if (NT_SUCCESS(Status))
+    {
+        ok_eq_ulong(Instance->SizeDataBlock, (ULONG)sizeof(*Value));
+        ok_eq_ulong(Size, Instance->WnodeHeader.BufferSize);
+        ok(Instance->DataBlockOffset + sizeof(*Value) <= Size, "Bad offset\n");
+        if (Instance->DataBlockOffset + sizeof(*Value) <= Size)
+            *Value = *(PULONG)((PUCHAR)Buffer + Instance->DataBlockOffset);
+    }
+
+    return Status;
+}
+
+static
+VOID
+CheckNoInstance(
+    _In_ PVOID DataBlock,
+    _In_ PUNICODE_STRING Name,
+    _In_ NTSTATUS InstanceStatus,
+    _In_ NTSTATUS ItemStatus)
+{
+    ULONG Value = 1, Size = sizeof(Value);
+    NTSTATUS Status;
+
+    Status = QueryInstance(DataBlock, Name, &Value);
+    ok_eq_hex(Status, InstanceStatus);
+    Status = IoWMISetSingleInstance(DataBlock, Name, TEST_VERSION, sizeof(Value), &Value);
+    ok_eq_hex(Status, InstanceStatus);
+    Status = IoWMISetSingleItem(DataBlock, Name, TEST_ITEM_ID, TEST_VERSION, sizeof(Value), &Value);
+    ok_eq_hex(Status, ItemStatus);
+    Status = IoWMIExecuteMethod(DataBlock,
+                                Name,
+                                TEST_METHOD_ID,
+                                sizeof(Value),
+                                &Size,
+                                (PUCHAR)&Value);
+    ok_eq_hex(Status, ItemStatus);
+}
+
+static
+VOID
+TestInstance(
+    _In_ PVOID DataBlock,
+    _In_ PUNICODE_STRING Name,
+    _In_ ULONG Index)
+{
+    ULONG Values[4], Value, Size, Needed;
+    NTSTATUS Status;
+
+    /* Both without a buffer and with a short one we get the size */
+    Needed = 0;
+    Status = IoWMIQuerySingleInstance(DataBlock, Name, &Needed, NULL);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    ok(Needed > FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData) + Name->Length,
+       "Needed = %lu\n", Needed);
+    Size = sizeof(Values);
+    Status = IoWMIQuerySingleInstance(DataBlock, Name, &Size, Values);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    ok_eq_ulong(Size, Needed);
+
+    Value = 0x2000 + Index;
+    Status = IoWMISetSingleInstance(DataBlock, Name, TEST_VERSION, sizeof(Value), &Value);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = QueryInstance(DataBlock, Name, &Value);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(Value, 0x2000 + Index);
+
+    /* The status of the driver comes back unchanged */
+    Status = IoWMISetSingleInstance(DataBlock, Name, TEST_VERSION, 1, &Value);
+    ok_eq_hex(Status, STATUS_WMI_SET_FAILURE);
+
+    Value = 0x3000 + Index;
+    Status = IoWMISetSingleItem(DataBlock, Name, TEST_ITEM_ID, TEST_VERSION, sizeof(Value), &Value);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = QueryInstance(DataBlock, Name, &Value);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(Value, 0x3000 + Index);
+
+    Status = IoWMISetSingleItem(DataBlock,
+                                Name,
+                                TEST_ITEM_ID + 1,
+                                TEST_VERSION,
+                                sizeof(Value),
+                                &Value);
+    ok_eq_hex(Status, STATUS_WMI_ITEMID_NOT_FOUND);
+
+    Values[0] = 21;
+    Size = sizeof(Values);
+    Status = IoWMIExecuteMethod(DataBlock,
+                                Name,
+                                TEST_METHOD_ID,
+                                sizeof(Values[0]),
+                                &Size,
+                                (PUCHAR)Values);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(Size, (ULONG)TEST_RESULT_SIZE);
+    ok_eq_ulong(Values[0], 42UL);
+    ok_eq_ulong(Values[1], Index);
+
+    /* Not enough room for the result */
+    Values[0] = 21;
+    Size = sizeof(Values[0]);
+    Status = IoWMIExecuteMethod(DataBlock,
+                                Name,
+                                TEST_METHOD_ID,
+                                sizeof(Values[0]),
+                                &Size,
+                                (PUCHAR)Values);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    ok_eq_ulong(Size, (ULONG)TEST_RESULT_SIZE);
+    ok_eq_ulong(Values[0], 21UL);
+
+    Size = sizeof(Values);
+    Status = IoWMIExecuteMethod(DataBlock,
+                                Name,
+                                TEST_METHOD_ID + 1,
+                                sizeof(Values[0]),
+                                &Size,
+                                (PUCHAR)Values);
+    ok_eq_hex(Status, STATUS_WMI_ITEMID_NOT_FOUND);
+}
+
+static
+VOID
+TestStaticInstances(
+    _In_ PVOID DataBlock)
+{
+    static UNICODE_STRING Names[] =
+    {
+        RTL_CONSTANT_STRING(L"KmtWmi0"),
+        RTL_CONSTANT_STRING(L"KMTwmi1"),
+    };
+    static UNICODE_STRING BadNames[] =
+    {
+        RTL_CONSTANT_STRING(L""),
+        RTL_CONSTANT_STRING(L"KmtWmi"),
+        RTL_CONSTANT_STRING(L"KmtWmi2"),
+        RTL_CONSTANT_STRING(L"KmtWmi01"),
+        RTL_CONSTANT_STRING(L"KmtWmi0 "),
+        RTL_CONSTANT_STRING(L"KmtWmi-0"),
+        RTL_CONSTANT_STRING(L"mtWmi0"),
+    };
+    ULONG i;
+
+    for (i = 0; i < RTL_NUMBER_OF(Names); i++)
+        TestInstance(DataBlock, &Names[i], i);
+
+    /* The driver must not be bothered with names that it doesn't have */
+    InstanceRequests = 0;
+    for (i = 0; i < RTL_NUMBER_OF(BadNames); i++)
+    {
+        CheckNoInstance(DataBlock,
+                        &BadNames[i],
+                        STATUS_WMI_INSTANCE_NOT_FOUND,
+                        STATUS_WMI_ITEMID_NOT_FOUND);
+    }
+    ok_eq_ulong(InstanceRequests, 0UL);
+}
+
+static
+VOID
+TestDynamicInstances(
+    _In_ PVOID DataBlock)
+{
+    static UNICODE_STRING BadName = RTL_CONSTANT_STRING(L"KmtWmi0");
+    LARGE_INTEGER Delay;
+    NTSTATUS Status = STATUS_UNSUCCESSFUL;
+    ULONG Value, i;
+
+    /* From here on the driver makes up the names */
+    IsDynamic = TRUE;
+    Status = IoWMIRegistrationControl(Request.DeviceObject, WMIREG_ACTION_UPDATE_GUIDS);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CheckRequest(WMIUPDATE, FALSE);
+
+    Delay.QuadPart = -10 * 1000 * 50;
+    for (i = 0; i < 100; i++)
+    {
+        Status = QueryInstance(DataBlock, &DynamicName, &Value);
+        if (NT_SUCCESS(Status))
+            break;
+
+        KeDelayExecutionThread(KernelMode, FALSE, &Delay);
+    }
+    ok_eq_hex(Status, STATUS_SUCCESS);
+
+    TestInstance(DataBlock, &DynamicName, 0);
+
+    InstanceRequests = 0;
+    CheckNoInstance(DataBlock,
+                    &BadName,
+                    STATUS_WMI_INSTANCE_NOT_FOUND,
+                    STATUS_WMI_ITEMID_NOT_FOUND);
+    ok_eq_ulong(InstanceRequests, 4UL);
+}
+
+static
 VOID
 TestRequests(
     _In_ PDEVICE_OBJECT DeviceObject)
 {
     PDRIVER_DISPATCH OldDispatch = KmtDriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL];
+    PVOID DataBlock = NULL;
     NTSTATUS Status;
+
+    IsDynamic = FALSE;
 
     RtlZeroMemory(&Request, sizeof(Request));
     KeInitializeEvent(&Request.Event, SynchronizationEvent, FALSE);
@@ -246,8 +599,34 @@ TestRequests(
 
     TestQuery();
 
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_QUERY | WMIGUID_SET | WMIGUID_EXECUTE, &DataBlock);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (!skip(NT_SUCCESS(Status), "No data block\n"))
+    {
+        TestStaticInstances(DataBlock);
+        TestDynamicInstances(DataBlock);
+    }
+
     Status = IoWMIRegistrationControl(DeviceObject, WMIREG_ACTION_DEREGISTER);
     ok_eq_hex(Status, STATUS_SUCCESS);
+
+    if (DataBlock)
+    {
+        CheckNoInstance(DataBlock,
+                        &DynamicName,
+                        STATUS_WMI_GUID_DISCONNECTED,
+                        STATUS_WMI_GUID_DISCONNECTED);
+        ObDereferenceObject(DataBlock);
+    }
+
+    /* Queries need a provider, events don't */
+    DataBlock = NULL;
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_QUERY, &DataBlock);
+    ok_eq_hex(Status, STATUS_WMI_GUID_NOT_FOUND);
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_NOTIFICATION, &DataBlock);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+        ObDereferenceObject(DataBlock);
 
     KmtDriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = OldDispatch;
 }
