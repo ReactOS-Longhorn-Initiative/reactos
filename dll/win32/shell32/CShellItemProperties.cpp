@@ -240,6 +240,7 @@ class CItemPropertyStore :
     public IPropertyStoreCapabilities
 {
     CComPtr<IPropertyStore> m_Values;
+    CAtlArray<CComPtr<IPropertyStore>> m_Sources;
 
 public:
     BEGIN_COM_MAP(CItemPropertyStore)
@@ -253,6 +254,11 @@ public:
         _In_ GETPROPERTYSTOREFLAGS Flags,
         _In_reads_opt_(Count) const PROPERTYKEY *Keys,
         _In_ UINT Count);
+
+    HRESULT Initialize(
+        _In_ IShellItemArray *Items,
+        _In_ GETPROPERTYSTOREFLAGS Flags,
+        _In_ DWORD Count);
 
     STDMETHODIMP GetCount(_Out_ DWORD *Count) override
     {
@@ -326,6 +332,33 @@ CItemPropertyStore::Initialize(
     return S_OK;
 }
 
+HRESULT
+CItemPropertyStore::Initialize(
+    _In_ IShellItemArray *Items,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_ DWORD Count)
+{
+    if (!m_Sources.SetCount(Count))
+        return E_OUTOFMEMORY;
+
+    for (DWORD i = 0; i < Count; ++i)
+    {
+        CComPtr<IShellItem> Item;
+        HRESULT hr = Items->GetItemAt(i, &Item);
+        if (FAILED(hr))
+            return hr;
+        CComPtr<IShellItem2> Item2;
+        hr = Item->QueryInterface(IID_PPV_ARG(IShellItem2, &Item2));
+        if (FAILED(hr))
+            return hr;
+        hr = Item2->GetPropertyStore(Flags, IID_PPV_ARG(IPropertyStore, &m_Sources[i]));
+        if (FAILED(hr))
+            return hr;
+    }
+    m_Values = m_Sources[0];
+    return S_OK;
+}
+
 STDMETHODIMP
 CItemPropertyStore::GetValue(
     _In_ REFPROPERTYKEY Key,
@@ -335,7 +368,40 @@ CItemPropertyStore::GetValue(
         return E_POINTER;
 
     PropVariantInit(Value);
-    return m_Values->GetValue(Key, Value);
+    HRESULT hr = m_Values->GetValue(Key, Value);
+    if (FAILED(hr) || Value->vt == VT_EMPTY)
+        return hr;
+
+    for (SIZE_T i = 1; i < m_Sources.GetCount(); ++i)
+    {
+        PROPVARIANT Next = {};
+        hr = m_Sources[i]->GetValue(Key, &Next);
+        if (SUCCEEDED(hr))
+        {
+            if (Key == PKEY_Size && Next.vt == VT_UI8 && Value->vt == VT_UI8)
+            {
+                if (Next.uhVal.QuadPart > MAXULONGLONG - Value->uhVal.QuadPart)
+                    hr = HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW);
+                else
+                    Value->uhVal.QuadPart += Next.uhVal.QuadPart;
+            }
+            else if (Next.vt != Value->vt || PropVariantCompareEx(*Value, Next, PVCU_DEFAULT, PVCF_DEFAULT))
+            {
+                PropVariantClear(Value);
+                PropVariantClear(&Next);
+                Value->vt = VT_ERROR;
+                Value->scode = DISP_E_NOTACOLLECTION;
+                return S_OK;
+            }
+        }
+        PropVariantClear(&Next);
+        if (FAILED(hr))
+        {
+            PropVariantClear(Value);
+            return hr;
+        }
+    }
+    return S_OK;
 }
 
 HRESULT
@@ -370,4 +436,38 @@ SHELL_OpenItemStore(
     if (Flags & GPS_READWRITE)
         return STG_E_ACCESSDENIED;
     return ShellObjectCreatorInit<CItemPropertyStore>(Pidl, Folder.p, Flags, Keys, Count, riid, Result);
+}
+
+HRESULT
+SHELL_OpenArrayStore(
+    _In_ IShellItemArray *Items,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+    if (Flags & (GPS_TEMPORARY | ~GPS_MASK_VALID))
+        return E_INVALIDARG;
+
+    DWORD Count;
+    HRESULT hr = Items->GetCount(&Count);
+    if (FAILED(hr))
+        return hr;
+    if (!Count)
+        return E_FAIL;
+    if (Count == 1)
+    {
+        CComPtr<IShellItem> Item;
+        hr = Items->GetItemAt(0, &Item);
+        if (FAILED(hr))
+            return hr;
+        CComPtr<IShellItem2> Item2;
+        hr = Item->QueryInterface(IID_PPV_ARG(IShellItem2, &Item2));
+        return SUCCEEDED(hr) ? Item2->GetPropertyStore(Flags, riid, Result) : hr;
+    }
+    if (Flags & GPS_READWRITE)
+        return STG_E_ACCESSDENIED;
+    return ShellObjectCreatorInit<CItemPropertyStore>(Items, Flags, Count, riid, Result);
 }
