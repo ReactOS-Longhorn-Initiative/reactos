@@ -302,7 +302,7 @@ public:
     DEFINE_PROPERTY(TextGlowSize, 0, ValueType::Int, Value::GetIntZero, 0x26, 0);
     DEFINE_PROPERTY(TooltipMaxWidth, 0, ValueType::Int, Value::GetIntZero, 0x26, 0);
     DEFINE_PROPERTY(Tooltip, 0, ValueType::Bool, Value::GetBoolFalse, 0x26, 0);
-    DEFINE_PROPERTY(Visible, 0, ValueType::Bool, Value::GetBoolTrue, 0x26, 0);
+    DEFINE_PROPERTY(Visible, 0, ValueType::Bool, Value::GetBoolFalse, 0x26, 0);
     DEFINE_PROPERTY(Width, 0, ValueType::Int, DirectUI::svDefaultSelection, 6, 1);
     DEFINE_PROPERTY(WindowActive, ROSUI_PROPERTY_WINDOWACTIVE, ValueType::Bool,
                     Value::GetBoolFalse, 0x4a, 0x20000);

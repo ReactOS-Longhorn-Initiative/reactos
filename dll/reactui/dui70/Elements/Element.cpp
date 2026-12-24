@@ -420,6 +420,11 @@ RosuiMarkLayoutDirty(
 }
 
 static
+void
+RosuiRefreshSubtree(
+    _In_ Element* Target);
+
+static
 bool
 RosuiIsInherited(
     _In_ const PropertyInfo* Property)
@@ -515,6 +520,7 @@ Element::Initialize(
                            ROSUI_FILTER_PAINT | ROSUI_FILTER_STATE_CHANGE,
                            ROSUI_FILTER_ALL);
     SetGadgetStyle(m_Gadget, ROSUI_GADGET_STYLE, ROSUI_GADGET_STYLE_MASK);
+    SetGadgetVisible(m_Gadget, FALSE);
 
     if (DeferCookie)
         StartDefer(DeferCookie);
@@ -923,7 +929,7 @@ Element::OnGroupChanged(
     _In_ int Groups,
     _In_ bool IsLowPriority)
 {
-    SetGadgetStyle(m_Gadget, GS_VISIBLE, GS_VISIBLE);
+    SetGadgetVisible(m_Gadget, GetVisible() && GetLayoutPos() != ROSUI_LP_NONE);
 }
 
 /* Maps a navigation key to its direction; 0 when the key does not navigate */
@@ -2354,6 +2360,7 @@ Element::Insert(
             if (Anchor)
                 SetGadgetOrder(Child->m_Gadget, Anchor, GORDER_BEHIND);
         }
+        RosuiRefreshSubtree(Child);
     }
 
     RosuiMarkLayoutDirty(this);
@@ -3132,17 +3139,10 @@ Element::GetValue(
 bool
 Element::GetVisible()
 {
-    Value* VisibleValue = GetValue(VisibleProp, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
-    bool IsVisible = true;
-    if (VisibleValue->GetType() == (int)ValueType::Bool)
-        IsVisible = VisibleValue->GetBool();
-
-    VisibleValue->Release();
-
-    /* Computed visibility: hidden ancestors hide the whole subtree */
-    if (IsVisible && m_Parent)
-        IsVisible = m_Parent->GetVisible();
-    return IsVisible;
+    Value* Visible = GetValue(VisibleProp, ROSUI_PROPERTY_VALUE_COMPUTED, NULL);
+    bool Result = Visible->GetType() == (int)ValueType::Bool && Visible->GetBool();
+    Visible->Release();
+    return Result;
 }
 
 /* Reads a specified Int property, returning DefaultValue when it holds another type */
@@ -3514,6 +3514,8 @@ Element::Remove(
     if (Child->IsHosted())
         Child->OnUnHosted(Root);
 
+    if (!Child->m_IsDestroyed)
+        RosuiRefreshSubtree(Child);
     RosuiMarkLayoutDirty(this);
     return S_OK;
 }
@@ -5204,6 +5206,23 @@ RosuiSyncInputStyle(
     SetGadgetStyle(Target->m_Gadget, Style, GS_ENABLED | GS_MOUSEFOCUS | GS_KEYBOARDFOCUS);
 }
 
+static
+void
+RosuiRefreshSubtree(
+    _In_ Element* Target)
+{
+    RosuiGetLayoutState(Target)->HasDesiredSize = false;
+    if (Target->m_Gadget)
+    {
+        RosuiSyncInputStyle(Target);
+        SetGadgetVisible(Target->m_Gadget, Target->GetVisible() &&
+                         Target->GetLayoutPos() != ROSUI_LP_NONE);
+    }
+
+    for (Element* Child : Target->m_Children)
+        RosuiRefreshSubtree(Child);
+}
+
 /* Announces a stored change; visibility is computed, so descendants that follow it hear too */
 static
 void
@@ -5217,11 +5236,41 @@ RosuiNotifyPropertyChanged(
     if (Property == Element::LayoutProp())
         RosuiSwapLayoutObject(Target, OldValue, NewValue);
 
-    /* The parent's layout object keeps lists by position, such as the border client */
-    if (Property == Element::LayoutPosProp() && Target->GetParent())
+    bool Restyle = Property == Element::SheetProp() ||
+                   (Property != Element::ExtentProp() && Target->GetSheet());
+    bool Refresh = Restyle || Property == Element::LayoutPosProp() ||
+                   Property == Element::EnabledProp() || Property == Element::VisibleProp();
+    bool TextMetrics = Property == Element::ContentAlignProp() || Property == Element::FontProp() ||
+                       Property == Element::FontFaceProp() || Property == Element::FontSizeProp() ||
+                       Property == Element::FontStyleProp() || Property == Element::FontWeightProp() ||
+                       Property == Element::FontQualityProp() || Property == Element::DirectionProp();
+
+    if (Refresh)
+        RosuiRefreshSubtree(Target);
+    else if (TextMetrics)
+        RosuiInvalidateMeasurements(Target);
+    else if (Property == Element::ActiveProp())
+        RosuiSyncInputStyle(Target);
+
+    if (Refresh || TextMetrics || Property == Element::LayoutProp() ||
+        Property == Element::WidthProp() || Property == Element::HeightProp() ||
+        Property == Element::XProp() || Property == Element::YProp() ||
+        Property == Element::MinSizeProp() || Property == Element::MarginProp() ||
+        Property == Element::PaddingProp() || Property == Element::BorderThicknessProp() ||
+        Property == Element::ShortcutProp() || Property == Element::ContentProp())
+    {
+        RosuiMarkLayoutDirty(Target);
+    }
+    else if (Target->m_Gadget &&
+             (RosuiIsInherited(Property) || Property == Element::BorderColorProp() ||
+              Property == Element::BorderStyleProp() || Property == Element::AlphaProp()))
+    {
+        InvalidateGadget(Target->m_Gadget);
+    }
+
+    if ((Property == Element::LayoutPosProp() || Restyle) && Target->GetParent())
     {
         Layout* ParentLayout = Target->GetParent()->GetLayout(NULL);
-
         if (ParentLayout)
             RosuiSyncLayoutPos(Target->GetParent(), ParentLayout);
     }
@@ -5266,9 +5315,6 @@ Element::_RemoveLocalValue(
     OldValue = Found->second;
     m_PropertyValues.erase(Found);
 
-    if (Property == ActiveProp() || Property == EnabledProp())
-        RosuiSyncInputStyle(this);
-
     if (OldValue)
     {
         Store = ((Property->Flags & ROSUI_PROPERTY_STORAGE_MASK) == ROSUI_PROPERTY_STORAGE_LOCAL_ONLY) ?
@@ -5298,57 +5344,6 @@ Element::_SetValue(
     _In_ bool IsInternalCall)
 {
     return _SetValue(PropertyGetter(), Store, NewValue, IsInternalCall);
-}
-
-/* Keeps the gadget and the layout in step with a newly stored property value */
-static
-void
-RosuiOnValueStored(
-    _In_ Element* Target,
-    _In_ const PropertyInfo* Property,
-    _In_ Value* NewValue)
-{
-    if (Property == Element::ActiveProp() || Property == Element::EnabledProp())
-        RosuiSyncInputStyle(Target);
-
-    // Hidden subtrees neither paint nor hit-test
-    if (Property == Element::VisibleProp() && Target->m_Gadget &&
-        NewValue && NewValue->GetType() == (int)ValueType::Bool)
-    {
-        SetGadgetVisible(Target->m_Gadget, NewValue->GetBool());
-    }
-
-    if (Property == Element::WidthProp() || Property == Element::HeightProp() ||
-        Property == Element::XProp() || Property == Element::YProp() ||
-        Property == Element::LayoutPosProp() || Property == Element::MinSizeProp() ||
-        Property == Element::MarginProp() || Property == Element::PaddingProp() ||
-        Property == Element::VisibleProp() || Property == Element::ContentProp())
-    {
-        RosuiMarkLayoutDirty(Target);
-        return;
-    }
-
-    // Sheets, classes and fonts can change the size of anything they style
-    if (Property == Element::SheetProp() || Property == Element::ClassProp() ||
-        Property == Element::LayoutProp() || Property == Element::BorderThicknessProp() ||
-        Property == Element::FontProp() || Property == Element::FontFaceProp() ||
-        Property == Element::FontSizeProp() || Property == Element::FontWeightProp() ||
-        Property == Element::FontStyleProp())
-    {
-        RosuiMarkLayoutDirty(Target);
-        return;
-    }
-
-    /* Looks only: repaint the element, and with it its children */
-    if (Target->m_Gadget &&
-        (Property == Element::BackgroundProp() || Property == Element::ForegroundProp() ||
-         Property == Element::BorderColorProp() || Property == Element::BorderStyleProp() ||
-         Property == Element::ContentAlignProp() || Property == Element::AlphaProp() ||
-         Property == Element::SelectedProp() || Property == Element::EnabledProp() ||
-         Property == Element::FontQualityProp() || Property == Element::TextGlowSizeProp()))
-    {
-        InvalidateGadget(Target->m_Gadget);
-    }
 }
 
 long
@@ -5407,7 +5402,6 @@ Element::_SetValue(
     }
     _PostSourceChange();
 
-    RosuiOnValueStored(this, Property, NewValue);
     RosuiNotifyPropertyChanged(this, Property, Store, OldValue, NewValue);
 
     for (IElementListener* Listener : Listeners)
@@ -5571,8 +5565,14 @@ Element::_GetComputedValue(
     _In_opt_ const PropertyInfo* Property,
     _In_opt_ UpdateCache* Cache)
 {
-    // TODO: inheritance and animation; computed is the specified value for now
-    return _GetSpecifiedValue(Property, Cache);
+    if (Property != VisibleProp() || !m_Parent)
+        return _GetSpecifiedValue(Property, Cache);
+
+    if (!m_Parent->GetVisible())
+        return Value::GetBoolFalse();
+
+    Value* Visible = RosuiGetDeclaredValue(this, Property);
+    return Visible ? Visible : Value::GetBoolTrue();
 }
 
 long
