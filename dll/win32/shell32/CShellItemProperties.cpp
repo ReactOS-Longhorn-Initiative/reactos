@@ -1,0 +1,373 @@
+/*
+ * PROJECT:     ReactOS Shell
+ * LICENSE:     LGPL-2.1-or-later
+ * PURPOSE:     Shell item and selection properties
+ */
+
+#include "precomp.h"
+#include "prop.h"
+#include "CShellItemProperties.h"
+#include <propvarutil.h>
+
+static const PROPERTYKEY PKEY_DateCreated = { PSGUID_STORAGE, PID_STG_CREATETIME };
+static const PROPERTYKEY PKEY_DateAccessed = { PSGUID_STORAGE, PID_STG_ACCESSTIME };
+static const PROPERTYKEY PKEY_ItemFolderNameDisplay = { PSGUID_STORAGE, 2 };
+static const PROPERTYKEY PKEY_ItemNameDisplayWithoutExtension = { PSGUID_STORAGE, 24 };
+static const PROPERTYKEY PKEY_FileName =
+    { { 0x41cf5ae0, 0xf75a, 0x4806, { 0xbd, 0x87, 0x59, 0xc7, 0xd9, 0x24, 0x8e, 0xb9 } }, 100 };
+static const PROPERTYKEY PKEY_FileExtension =
+    { { 0xe4f10a3c, 0x49e6, 0x405d, { 0x82, 0x88, 0xa2, 0x3b, 0xd4, 0xee, 0xaa, 0x6c } }, 100 };
+static const GUID ItemFormat =
+    { 0x28636aa6, 0x953d, 0x11d2, { 0xb5, 0xd6, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0xd0 } };
+static const GUID PathFormat =
+    { 0xe3e0584c, 0xb788, 0x4a5a, { 0xbb, 0x20, 0x7f, 0x5a, 0x44, 0xc9, 0xac, 0xdd } };
+static const GUID VolumeFormat =
+    { 0x9b174b35, 0x40ff, 0x11d2, { 0xa2, 0x7e, 0x00, 0xc0, 0x4f, 0xc3, 0x08, 0x71 } };
+static const PROPERTYKEY PKEY_ItemType = { ItemFormat, 11 };
+static const PROPERTYKEY PKEY_PerceivedType = { ItemFormat, 9 };
+static const PROPERTYKEY PKEY_ParsingName = { ItemFormat, 24 };
+static const PROPERTYKEY PKEY_ParsingPath = { ItemFormat, 30 };
+static const PROPERTYKEY PKEY_ItemFolderPathDisplay = { PathFormat, 6 };
+static const PROPERTYKEY PKEY_ItemPathDisplay = { PathFormat, 7 };
+static const PROPERTYKEY PKEY_FreeSpace = { VolumeFormat, 2 };
+static const PROPERTYKEY PKEY_Capacity = { VolumeFormat, 3 };
+static const PROPERTYKEY PKEY_Volume_FileSystem = { VolumeFormat, 4 };
+static const PROPERTYKEY PKEY_PercentFull = { VolumeFormat, 5 };
+static const PROPERTYKEY PKEY_Volume_IsRoot = { VolumeFormat, 10 };
+
+class CItemProperties
+{
+    PCIDLIST_ABSOLUTE m_Pidl;
+    WCHAR m_Path[MAX_PATH];
+    CComPtr<IShellFolder2> m_Folder;
+    WIN32_FILE_ATTRIBUTE_DATA m_Data = {};
+    bool m_HaveData = false;
+    bool m_TriedData = false;
+    bool m_Fast;
+
+public:
+    CItemProperties(
+        _In_ PCIDLIST_ABSOLUTE Pidl,
+        _In_opt_ IShellFolder *Folder,
+        _In_ GETPROPERTYSTOREFLAGS Flags) :
+        m_Pidl(Pidl), m_Fast((Flags & GPS_FASTPROPERTIESONLY) != 0)
+    {
+        if (!SHGetPathFromIDListW(Pidl, m_Path))
+            m_Path[0] = UNICODE_NULL;
+        if (Folder)
+            Folder->QueryInterface(IID_PPV_ARG(IShellFolder2, &m_Folder));
+    }
+
+    HRESULT Read(
+        _In_ REFPROPERTYKEY Key,
+        _Out_ PROPVARIANT *Value);
+
+    HRESULT ReadColumn(
+        _In_ REFPROPERTYKEY Key,
+        _Out_ PROPVARIANT *Value);
+
+private:
+    HRESULT ReadVolume(
+        _In_ REFPROPERTYKEY Key,
+        _Out_ PROPVARIANT *Value);
+
+    bool GetFileData()
+    {
+        if (!m_TriedData)
+        {
+            m_TriedData = true;
+            m_HaveData = *m_Path && !m_Fast && GetFileAttributesExW(m_Path, GetFileExInfoStandard, &m_Data);
+        }
+        return m_HaveData;
+    }
+};
+
+HRESULT
+CItemProperties::ReadColumn(
+    _In_ REFPROPERTYKEY Key,
+    _Out_ PROPVARIANT *Value)
+{
+    if (!m_Folder)
+        return S_FALSE;
+
+    VARIANT Data;
+    VariantInit(&Data);
+    HRESULT hr = m_Folder->GetDetailsEx(ILFindLastID(m_Pidl), reinterpret_cast<const SHCOLUMNID *>(&Key), &Data);
+    if (SUCCEEDED(hr))
+    {
+        if (V_VT(&Data) == VT_BSTR && V_BSTR(&Data))
+            hr = InitPropVariantFromString(V_BSTR(&Data), Value);
+        else if (V_VT(&Data) == VT_DATE)
+        {
+            FILETIME Local;
+            if (VariantTimeToFileTime(V_DATE(&Data), &Local) && LocalFileTimeToFileTime(&Local, &Value->filetime))
+                Value->vt = VT_FILETIME;
+            else
+                hr = E_FAIL;
+        }
+        else if (Key == PKEY_Size && V_VT(&Data) == VT_UI4)
+            hr = InitPropVariantFromUInt64(V_UI4(&Data), Value);
+        else
+            hr = SHELL_VariantToPropVariant(&Data, Value);
+    }
+    VariantClear(&Data);
+    return hr;
+}
+
+HRESULT
+CItemProperties::ReadVolume(
+    _In_ REFPROPERTYKEY Key,
+    _Out_ PROPVARIANT *Value)
+{
+    if (!*m_Path || !PathIsRootW(m_Path))
+        return S_FALSE;
+    if (Key == PKEY_Volume_IsRoot)
+        return InitPropVariantFromBoolean(TRUE, Value);
+    if (m_Fast)
+        return S_FALSE;
+
+    if (Key == PKEY_Volume_FileSystem)
+    {
+        WCHAR Name[MAX_PATH];
+        if (!GetVolumeInformationW(m_Path, NULL, 0, NULL, NULL, NULL, Name, _countof(Name)))
+            return HRESULT_FROM_WIN32(GetLastError());
+        return InitPropVariantFromString(Name, Value);
+    }
+
+    ULARGE_INTEGER Capacity, Free;
+    if (!GetDiskFreeSpaceExW(m_Path, &Free, &Capacity, NULL))
+        return HRESULT_FROM_WIN32(GetLastError());
+    if (Key == PKEY_Capacity)
+        return InitPropVariantFromUInt64(Capacity.QuadPart, Value);
+    if (Key == PKEY_FreeSpace)
+        return InitPropVariantFromUInt64(Free.QuadPart, Value);
+    if (Key == PKEY_PercentFull && Capacity.QuadPart)
+        return InitPropVariantFromUInt32(100 - (ULONG)(100.0 * Free.QuadPart / Capacity.QuadPart), Value);
+    return S_FALSE;
+}
+
+HRESULT
+CItemProperties::Read(
+    _In_ REFPROPERTYKEY Key,
+    _Out_ PROPVARIANT *Value)
+{
+    PropVariantInit(Value);
+    if (Key.fmtid == VolumeFormat)
+        return ReadVolume(Key, Value);
+
+    if (Key == PKEYSHELL32_Name || Key == PKEY_ParsingName || Key == PKEY_ParsingPath ||
+        Key == PKEY_ItemPathDisplay)
+    {
+        SIGDN Kind = SIGDN_NORMALDISPLAY;
+        if (Key == PKEY_ParsingName)
+            Kind = SIGDN_PARENTRELATIVEPARSING;
+        else if (Key == PKEY_ParsingPath || Key == PKEY_ItemPathDisplay)
+            Kind = SIGDN_DESKTOPABSOLUTEPARSING;
+        HRESULT hr = SHGetNameFromIDList(m_Pidl, Kind, &Value->pwszVal);
+        if (SUCCEEDED(hr))
+            Value->vt = VT_LPWSTR;
+        return hr;
+    }
+
+    if (Key == PKEY_ItemFolderNameDisplay || Key == PKEY_ItemFolderPathDisplay)
+    {
+        CComHeapPtr<ITEMIDLIST> Parent(ILClone(m_Pidl));
+        if (!Parent)
+            return E_OUTOFMEMORY;
+        if (!ILRemoveLastID(Parent))
+            return S_FALSE;
+        SIGDN Kind = Key == PKEY_ItemFolderNameDisplay ? SIGDN_NORMALDISPLAY : SIGDN_DESKTOPABSOLUTEPARSING;
+        HRESULT hr = SHGetNameFromIDList(Parent, Kind, &Value->pwszVal);
+        if (SUCCEEDED(hr))
+            Value->vt = VT_LPWSTR;
+        return hr;
+    }
+
+    if (*m_Path)
+    {
+        PCWSTR Name = PathFindFileNameW(m_Path);
+        PCWSTR Extension = PathFindExtensionW(Name);
+        if (Key == PKEY_FileName)
+            return InitPropVariantFromString(Name, Value);
+        if (Key == PKEY_FileExtension)
+            return InitPropVariantFromString(Extension, Value);
+        if (Key == PKEY_ItemNameDisplayWithoutExtension)
+        {
+            HRESULT hr = InitPropVariantFromString(Name, Value);
+            if (SUCCEEDED(hr))
+                PathRemoveExtensionW(Value->pwszVal);
+            return hr;
+        }
+        if (Key == PKEY_PerceivedType)
+        {
+            PERCEIVED Type;
+            INT Flags;
+            if (SUCCEEDED(AssocGetPerceivedType(Extension, &Type, &Flags, NULL)))
+                return InitPropVariantFromInt32(Type, Value);
+            return S_FALSE;
+        }
+        if (GetFileData())
+        {
+            bool Folder = (m_Data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            if (Key == PKEY_ItemType)
+                return InitPropVariantFromString(Folder ? L"Directory" : Extension, Value);
+            if (Key == PKEY_FileAttributes)
+                return InitPropVariantFromUInt32(m_Data.dwFileAttributes, Value);
+            if (Key == PKEY_Size)
+            {
+                if (Folder)
+                    return S_FALSE;
+                ULARGE_INTEGER Size;
+                Size.LowPart = m_Data.nFileSizeLow;
+                Size.HighPart = m_Data.nFileSizeHigh;
+                return InitPropVariantFromUInt64(Size.QuadPart, Value);
+            }
+            if (Key == PKEY_DateCreated || Key == PKEY_DateAccessed || Key == PKEY_DateModified)
+            {
+                Value->vt = VT_FILETIME;
+                Value->filetime = Key == PKEY_DateCreated ? m_Data.ftCreationTime :
+                                  Key == PKEY_DateAccessed ? m_Data.ftLastAccessTime : m_Data.ftLastWriteTime;
+                return S_OK;
+            }
+        }
+    }
+    return ReadColumn(Key, Value);
+}
+
+class CItemPropertyStore :
+    public CComObjectRootEx<CComMultiThreadModelNoCS>,
+    public IPropertyStore,
+    public IPropertyStoreCapabilities
+{
+    CComPtr<IPropertyStore> m_Values;
+
+public:
+    BEGIN_COM_MAP(CItemPropertyStore)
+        COM_INTERFACE_ENTRY_IID(IID_IPropertyStore, IPropertyStore)
+        COM_INTERFACE_ENTRY_IID(IID_IPropertyStoreCapabilities, IPropertyStoreCapabilities)
+    END_COM_MAP()
+
+    HRESULT Initialize(
+        _In_ PCIDLIST_ABSOLUTE Pidl,
+        _In_opt_ IShellFolder *Folder,
+        _In_ GETPROPERTYSTOREFLAGS Flags,
+        _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+        _In_ UINT Count);
+
+    STDMETHODIMP GetCount(_Out_ DWORD *Count) override
+    {
+        return m_Values->GetCount(Count);
+    }
+
+    STDMETHODIMP GetAt(_In_ DWORD Index, _Out_ PROPERTYKEY *Key) override
+    {
+        return m_Values->GetAt(Index, Key);
+    }
+
+    STDMETHODIMP GetValue(_In_ REFPROPERTYKEY Key, _Out_ PROPVARIANT *Value) override;
+
+    STDMETHODIMP SetValue(_In_ REFPROPERTYKEY Key, _In_ REFPROPVARIANT Value) override
+    {
+        return STG_E_ACCESSDENIED;
+    }
+
+    STDMETHODIMP Commit() override
+    {
+        return S_OK;
+    }
+
+    STDMETHODIMP IsPropertyWritable(_In_ REFPROPERTYKEY Key) override
+    {
+        return S_FALSE;
+    }
+};
+
+HRESULT
+CItemPropertyStore::Initialize(
+    _In_ PCIDLIST_ABSOLUTE Pidl,
+    _In_opt_ IShellFolder *Folder,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+    _In_ UINT Count)
+{
+    static const PROPERTYKEY DefaultKeys[] =
+    {
+        PKEYSHELL32_Name, PKEY_ItemTypeText, PKEY_Size, PKEY_FileAttributes, PKEY_DateModified,
+        PKEY_DateCreated, PKEY_DateAccessed, PKEY_FileName, PKEY_FileExtension, PKEY_ItemType,
+        PKEY_ItemNameDisplayWithoutExtension, PKEY_ItemPathDisplay, PKEY_ItemFolderNameDisplay,
+        PKEY_ItemFolderPathDisplay, PKEY_ParsingName, PKEY_ParsingPath, PKEY_PerceivedType,
+        PKEY_Volume_IsRoot, PKEY_Capacity, PKEY_FreeSpace, PKEY_Volume_FileSystem, PKEY_PercentFull
+    };
+
+    HRESULT hr = PSCreateMemoryPropertyStore(IID_PPV_ARG(IPropertyStore, &m_Values));
+    if (FAILED(hr) || (Flags & GPS_HANDLERPROPERTIESONLY))
+        return hr;
+
+    CItemProperties Properties(Pidl, Folder, Flags);
+    if (!Keys)
+    {
+        Keys = DefaultKeys;
+        Count = _countof(DefaultKeys);
+    }
+    for (UINT i = 0; i < Count; ++i)
+    {
+        PROPVARIANT Value;
+        hr = Properties.Read(Keys[i], &Value);
+        if (SUCCEEDED(hr) && Value.vt != VT_EMPTY)
+        {
+            hr = m_Values->SetValue(Keys[i], Value);
+            PropVariantClear(&Value);
+            if (FAILED(hr))
+                return hr;
+        }
+        else if (hr == E_OUTOFMEMORY)
+            return hr;
+    }
+    return S_OK;
+}
+
+STDMETHODIMP
+CItemPropertyStore::GetValue(
+    _In_ REFPROPERTYKEY Key,
+    _Out_ PROPVARIANT *Value)
+{
+    if (!Value)
+        return E_POINTER;
+
+    PropVariantInit(Value);
+    return m_Values->GetValue(Key, Value);
+}
+
+HRESULT
+SHELL_OpenItemStore(
+    _In_ PCIDLIST_ABSOLUTE Pidl,
+    _In_opt_ IShellFolder *Parent,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_opt_ IUnknown *CreateObject,
+    _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+    _In_ UINT Count,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    CComPtr<IShellFolder> Folder = Parent;
+    PCUITEMID_CHILD Child = ILFindLastID(Pidl);
+    if (!Folder)
+        SHBindToParent(Pidl, IID_PPV_ARG(IShellFolder, &Folder), &Child);
+    if (Folder && Child && Child->mkid.cb)
+    {
+        CComPtr<IPropertyStoreFactory> Factory;
+        HRESULT hr = Folder->GetUIObjectOf(NULL, 1, &Child, IID_IPropertyStoreFactory, NULL, (void **)&Factory);
+        if (SUCCEEDED(hr) && Factory)
+        {
+            if (Keys)
+                hr = Factory->GetPropertyStoreForKeys(Keys, Count, Flags, riid, Result);
+            else
+                hr = Factory->GetPropertyStore(Flags, CreateObject, riid, Result);
+            if (SUCCEEDED(hr) || !(Flags & GPS_BESTEFFORT))
+                return hr;
+        }
+    }
+    if (Flags & GPS_READWRITE)
+        return STG_E_ACCESSDENIED;
+    return ShellObjectCreatorInit<CItemPropertyStore>(Pidl, Folder.p, Flags, Keys, Count, riid, Result);
+}

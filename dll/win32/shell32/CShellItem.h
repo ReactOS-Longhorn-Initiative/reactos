@@ -35,6 +35,15 @@ private:
     LPITEMIDLIST        m_pidl;
 #ifdef __REACTOS__
     CComPtr<IShellFolder> m_Parent;
+    CComPtr<IPropertyStore> m_TemporaryStore;
+
+    HRESULT OpenStore(
+        _In_ GETPROPERTYSTOREFLAGS Flags,
+        _In_opt_ IUnknown *CreateObject,
+        _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+        _In_ UINT Count,
+        _In_ REFIID riid,
+        _COM_Outptr_ void **Result);
 #endif
 
 public:
@@ -43,7 +52,9 @@ public:
     HRESULT get_parent_pidl(LPITEMIDLIST *parent_pidl);
     HRESULT get_parent_shellfolder(IShellFolder **ppsf);
     HRESULT get_shellfolder(IBindCtx *pbc, REFIID riid, void **ppvOut);
+#ifndef __REACTOS__
     HRESULT get_property_from_folder(REFPROPERTYKEY key, VARIANT *pvar);
+#endif
     HRESULT get_converted_property(REFPROPERTYKEY key, PROPVARIANT *ppropvar, VARTYPE vt);
 
     // IShellItem
