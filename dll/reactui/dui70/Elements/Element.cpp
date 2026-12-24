@@ -419,6 +419,44 @@ RosuiMarkLayoutDirty(
         InvalidateGadget(Root->m_Gadget);
 }
 
+static
+bool
+RosuiIsInherited(
+    _In_ const PropertyInfo* Property)
+{
+    return Property == Element::VisibleProp() || Property == Element::EnabledProp() ||
+           Property == Element::SelectedProp() || Property == Element::WindowActiveProp() ||
+           Property == Element::ContentAlignProp() || Property == Element::DirectionProp() ||
+           Property == Element::FontSizeProp() || Property == Element::FontWeightProp() ||
+           Property == Element::FontStyleProp() || Property == Element::FontFaceProp() ||
+           Property == Element::FontQualityProp() || Property == Element::CompositedTextProp() ||
+           Property == Element::TextGlowSizeProp() || Property == Element::ForegroundProp() ||
+           Property == Element::BackgroundProp() || Property == Element::CursorProp();
+}
+
+static
+Value*
+RosuiGetDeclaredValue(
+    _In_ Element* Target,
+    _In_ const PropertyInfo* Property)
+{
+    auto Found = Target->m_PropertyValues.find(Property);
+    if (Found != Target->m_PropertyValues.end() && Found->second)
+    {
+        Found->second->AddRef();
+        return Found->second;
+    }
+
+    /* Class and Sheet are themselves inputs to rule matching. */
+    if (Property != Element::ClassProp() && Property != Element::SheetProp())
+    {
+        StyleSheet* Sheet = Target->GetSheet();
+        if (Sheet)
+            return Sheet->GetSheetValue(Target, Property, NULL, NULL, NULL);
+    }
+    return NULL;
+}
+
 /* Layout passes running on this process, used to keep UpdateLayout from nesting one */
 static volatile LONG s_LayoutPassDepth = 0;
 
@@ -1937,20 +1975,16 @@ Element::Paint(
         }
     }
 
-    /* Background: an image fill, or a solid fill for an explicit (local or sheet) color */
-    Value* BackgroundValue = GetValue(BackgroundProp, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
-    if (BackgroundValue->GetType() == (int)ValueType::Graphic)
-        RosuiDrawBitmapValue(Dc, BackgroundValue, Area);
-
-    BackgroundValue->Release();
-
-    /* Only a background set on the element or by a sheet is painted, never the default */
-    const PropertyInfo* Background = BackgroundProp();
-    BackgroundValue = GetValue(BackgroundProp, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
-    if (!Background->Data || BackgroundValue != Background->Data->DefaultValue)
-        RosuiPaintFill(Dc, BackgroundValue, Area, RosuiGetThemeWindow(this));
-
-    BackgroundValue->Release();
+    /* Inherited backgrounds are already painted by the ancestor. */
+    Value* Background = RosuiGetDeclaredValue(this, BackgroundProp());
+    if (Background)
+    {
+        if (Background->GetType() == (int)ValueType::Graphic)
+            RosuiDrawBitmapValue(Dc, Background, Area);
+        else
+            RosuiPaintFill(Dc, Background, Area, RosuiGetThemeWindow(this));
+        Background->Release();
+    }
 
     /* Border: drawn when both a color and a nonzero thickness are specified */
     COLORREF BorderColor;
@@ -2354,23 +2388,11 @@ Element::Remove(
     return S_OK;
 }
 
-/* Enabled is inherited, so the nearest local value up the tree decides */
 bool
 RosuiIsEnabledInTree(
     _In_ Element* Target)
 {
-    for (Element* Item = Target; Item; Item = Item->m_Parent)
-    {
-        auto Found = Item->m_PropertyValues.find(Element::EnabledProp());
-
-        if (Found != Item->m_PropertyValues.end() && Found->second &&
-            Found->second->GetType() == (int)ValueType::Bool)
-        {
-            return Found->second->GetBool();
-        }
-    }
-
-    return true;
+    return Target->GetEnabled();
 }
 
 /*
@@ -2979,7 +3001,7 @@ Element::GetRootRelativeBounds(
 bool
 Element::GetSelected()
 {
-    return RosuiGetLocalBool(this, SelectedProp(), false);
+    return RosuiGetSpecifiedBool(this, SelectedProp, false);
 }
 
 int
@@ -3251,7 +3273,7 @@ Element::InvokeAnimation(
 bool
 Element::IsCompositedText()
 {
-    return false;
+    return RosuiGetSpecifiedBool(this, CompositedTextProp, false);
 }
 
 bool
@@ -3720,6 +3742,8 @@ long
 Element::SetClass(
     _In_opt_ const wchar_t* ClassName)
 {
+    if (!ClassName)
+        return RemoveLocalValue(ClassProp());
     return RosuiSetLocalValue(this, ClassProp, Value::CreateString(ClassName, NULL));
 }
 
@@ -4846,7 +4870,7 @@ Element::GetEncodedContentString(
 bool
 Element::GetEnabled()
 {
-    return RosuiGetLocalBool(this, EnabledProp(), true);
+    return RosuiGetSpecifiedBool(this, EnabledProp, true);
 }
 
 int
@@ -5615,30 +5639,16 @@ Element::_GetSpecifiedValue(
     _In_opt_ const PropertyInfo* Property,
     _In_opt_ UpdateCache* Cache)
 {
-    // A local value wins, then a matching stylesheet rule, then the default
-    auto Found = m_PropertyValues.find(Property);
-    if (Found != m_PropertyValues.end() && Found->second)
-    {
-        Found->second->AddRef();
-        return Found->second;
-    }
-
     if (!Property)
         return Value::GetUnset();
     if (Property == ChildrenProp())
-        return RosuiCreateChildList(this);
+        return _GetLocalValue(Property);
 
-    // Class and Sheet are what sheet matching reads, so asking the sheet for them would recurse
-    if (Property != ClassProp() && Property != SheetProp())
-    {
-        StyleSheet* Sheet = GetSheet();
-        if (Sheet)
-        {
-            Value* SheetValue = Sheet->GetSheetValue(this, Property, NULL, NULL, NULL);
-            if (SheetValue)
-                return SheetValue;
-        }
-    }
+    Value* Declared = RosuiGetDeclaredValue(this, Property);
+    if (Declared)
+        return Declared;
+    if (m_Parent && RosuiIsInherited(Property))
+        return m_Parent->_GetSpecifiedValue(Property, Cache);
 
     if (Property->Data && Property->Data->DefaultValue)
     {
