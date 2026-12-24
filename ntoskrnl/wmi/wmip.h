@@ -138,6 +138,15 @@ NTAPI
 WmipUpdateProvider(
     _In_ PDEVICE_OBJECT DeviceObject);
 
+NTSTATUS
+NTAPI
+WmipSendInstanceRequest(
+    _In_ LPCGUID Guid,
+    _In_ UCHAR MinorFunction,
+    _Inout_updates_bytes_(BufferSize) PVOID Request,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG ReturnSize);
+
 BOOLEAN
 NTAPI
 WmipIsDataBlockProvided(
