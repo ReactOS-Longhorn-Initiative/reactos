@@ -166,14 +166,14 @@ IoWMIWriteEvent(_Inout_ PVOID WnodeEventItem)
 }
 
 /**
- * @brief Tells if anything answers queries for a data block, so far only the SMBIOS tables.
+ * @brief Tells if anything answers queries for a data block, the kernel itself or a driver.
  */
 BOOLEAN
 NTAPI
 WmipIsDataBlockServed(
     _In_ LPCGUID Guid)
 {
-    return IsEqualGUID(Guid, &MSSmBios_RawSMBiosTables_GUID);
+    return IsEqualGUID(Guid, &MSSmBios_RawSMBiosTables_GUID) || WmipIsDataBlockProvided(Guid);
 }
 
 /*
