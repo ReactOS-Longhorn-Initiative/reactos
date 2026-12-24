@@ -394,7 +394,7 @@ WmipOpenDataBlock(
         return Status;
 
     /* Events can be waited for before a provider shows up, queries need one */
-    if ((IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_QUERY) && !WmipIsDataBlockServed(&Guid))
+    if ((IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_QUERY) && !WmipIsDataBlockProvided(&Guid))
         return STATUS_WMI_GUID_NOT_FOUND;
 
     Status = WmipOpenGuid(&Guid,
@@ -592,11 +592,17 @@ WmipSystemControlDispatch(
     _In_ PDEVICE_OBJECT DeviceObject,
     _Inout_ PIRP Irp)
 {
-    /* The data blocks of the kernel are not served through its device */
-    Irp->IoStatus.Status = STATUS_NOT_SUPPORTED;
-    Irp->IoStatus.Information = 0;
+    PIO_STACK_LOCATION IoStack = IoGetCurrentIrpStackLocation(Irp);
+    ULONG_PTR Information = 0;
+    NTSTATUS Status = STATUS_INVALID_DEVICE_REQUEST;
+
+    if (IoStack->Parameters.WMI.ProviderId == (ULONG_PTR)DeviceObject)
+        Status = WmipHandleSMBiosRequest(IoStack, &Information);
+
+    Irp->IoStatus.Status = Status;
+    Irp->IoStatus.Information = Information;
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
-    return STATUS_NOT_SUPPORTED;
+    return Status;
 }
 
 NTSTATUS
@@ -693,8 +699,9 @@ WmipDriverEntry(
     DriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = WmipSystemControlDispatch;
     DriverObject->MajorFunction[IRP_MJ_SHUTDOWN] = WmipShutdownDispatch;
 
-    /* Register the WMI service device */
+    /* Boot drivers read the SMBIOS tables, so make sure that the data block is there */
     IoWMIRegistrationControl(WmipDataDevice, WMIREG_ACTION_REGISTER);
+    WmipWaitForProviders();
 
     /* Register a shutdown notification */
     IoRegisterShutdownNotification(WmipDataDevice);

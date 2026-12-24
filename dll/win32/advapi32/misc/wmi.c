@@ -300,7 +300,7 @@ InstanceNamesToAnsi(
     PULONG NameOffsets;
     ULONG i;
 
-    /* Our SMBIOS node has no names yet */
+    /* Not every driver names its instances */
     if (!Wnode->OffsetInstanceNameOffsets)
         return ERROR_SUCCESS;
 

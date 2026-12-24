@@ -49,6 +49,8 @@ WmiInitialize(
         return FALSE;
     }
 
+    WmipInitializeProviders();
+
     /* Create the WMI driver */
     Status = IoCreateDriver(&DriverName, WmipDriverEntry);
     if (!NT_SUCCESS(Status))
@@ -165,17 +167,6 @@ IoWMIWriteEvent(_Inout_ PVOID WnodeEventItem)
     return STATUS_SUCCESS;
 }
 
-/**
- * @brief Tells if anything answers queries for a data block, the kernel itself or a driver.
- */
-BOOLEAN
-NTAPI
-WmipIsDataBlockServed(
-    _In_ LPCGUID Guid)
-{
-    return IsEqualGUID(Guid, &MSSmBios_RawSMBiosTables_GUID) || WmipIsDataBlockProvided(Guid);
-}
-
 /*
  * @unimplemented
  */
@@ -229,16 +220,7 @@ IoWMIQueryAllData(
     }
 
     GuidObject = DataBlockObject;
-
-    /* The kernel answers for the SMBIOS tables, drivers for everything else */
-    if (IsEqualGUID(&GuidObject->Guid, &MSSmBios_RawSMBiosTables_GUID))
-    {
-        Status = WmipQueryRawSMBiosTables(InOutBufferSize, OutBuffer);
-    }
-    else
-    {
-        Status = WmipQueryProviders(&GuidObject->Guid, InOutBufferSize, OutBuffer);
-    }
+    Status = WmipQueryProviders(&GuidObject->Guid, InOutBufferSize, OutBuffer);
 
     ObDereferenceObject(DataBlockObject);
 
