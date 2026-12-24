@@ -221,9 +221,13 @@ void
 StyleSheetImpl::Destroy()
 {
     for (SheetRule* Rule : m_Rules)
+    {
+        for (const SheetDecl& Declaration : Rule->m_Declarations)
+            Declaration.m_Value->Release();
         delete Rule;
+    }
 
-    m_Rules.clear();
+    delete[] m_ResourceId;
     delete this;
 }
 
@@ -267,18 +271,18 @@ StyleSheetImpl::RuleMatches(
         bool IsUnless = (Condition.m_ConditionType == ConditionType::Unless);
         bool IsMet;
 
-        if (_wcsicmp(Condition.m_Name, L"class") == 0)
+        if (_wcsicmp(Condition.m_Name.c_str(), L"class") == 0)
         {
-            IsMet = ElementHasClass(Target, Condition.m_Value);
+            IsMet = ElementHasClass(Target, Condition.m_Value.c_str());
         }
-        else if (IsStateCondition(Condition.m_Name))
+        else if (IsStateCondition(Condition.m_Name.c_str()))
         {
-            bool WantsTrue = (Condition.m_Value && _wcsicmp(Condition.m_Value, L"true") == 0);
-            IsMet = (GetElementState(Target, Condition.m_Name) == WantsTrue);
+            bool WantsTrue = _wcsicmp(Condition.m_Value.c_str(), L"true") == 0;
+            IsMet = (GetElementState(Target, Condition.m_Name.c_str()) == WantsTrue);
         }
         else
         {
-            IsMet = PropertyConditionMet(Target, Condition.m_Name, Condition.m_Value);
+            IsMet = PropertyConditionMet(Target, Condition.m_Name.c_str(), Condition.m_Value.c_str());
         }
 
         /* An unless condition holds when the test fails */
@@ -354,7 +358,7 @@ StyleSheetImpl::SetSheetResid(
     _In_ const wchar_t* ResourceId)
 {
     if (m_ResourceId)
-        delete m_ResourceId;
+        delete[] m_ResourceId;
 
     return HStrDup(ResourceId, &m_ResourceId);
 }

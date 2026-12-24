@@ -1230,8 +1230,7 @@ DUIXmlParser::~DUIXmlParser()
     _DestroyTables();
     for (DUIParsePlayer* Player : m_ParsePlayers)
         delete Player;
-    for (ParsedSheet& Entry : m_StyleSheets)
-        delete[] Entry.ResId;
+    ClearStyleSheets();
     delete m_ValueParser;
     delete m_Recorder;
     if (m_XmlLiteModule)
@@ -1421,19 +1420,25 @@ DUIXmlParser::LookupElement(
     return hr;
 }
 
+/* Result when the markup resource is missing or cannot be loaded */
+static const HRESULT s_MarkupResourceMissing = (HRESULT)0x8004005A;
+
 long
 DUIXmlParser::GetSheet(
     _In_ const wchar_t* SheetResId,
     _Outptr_ Value** Result)
 {
-    StyleSheet* Sheet = FindStyleSheet(SheetResId);
-
     *Result = NULL;
-    if (!Sheet)
-        return E_FAIL;
-
-    *Result = Value::CreateStyleSheet(Sheet);
-    return *Result ? S_OK : E_OUTOFMEMORY;
+    for (const ParsedSheet& Entry : m_StyleSheets)
+    {
+        if (SheetResId && !_wcsicmp(Entry.ResId, SheetResId))
+        {
+            Entry.Sheet->AddRef();
+            *Result = Entry.Sheet;
+            return S_OK;
+        }
+    }
+    return s_MarkupResourceMissing;
 }
 
 long
@@ -1503,8 +1508,6 @@ DUIXmlParser::SetXML(
     if (Buffer)
     {
         hr = SetPreprocessedXML(static_cast<const wchar_t*>(Buffer), Module, ResourceModule);
-        if (hr == S_FALSE)
-            hr = S_OK;
         delete[] static_cast<char*>(Buffer);
     }
     else
@@ -1525,9 +1528,6 @@ DUIXmlParser::SetXMLFromResource(
     return SetXMLFromResource(reinterpret_cast<const wchar_t*>(static_cast<UINT_PTR>(ResourceId)),
                               Module, ResourceModule);
 }
-
-/* Result when the markup resource is missing or cannot be loaded */
-static const HRESULT s_MarkupResourceMissing = (HRESULT)0x8004005A;
 
 long
 DUIXmlParser::SetXMLFromResource(
@@ -1636,25 +1636,22 @@ DUIXmlParser::UpdateSheets(
 
         if (ResId)
         {
-            StyleSheet* NewSheet = FindStyleSheet(ResId);
-            Value* Supplied = NULL;
+            Value* Replacement = NULL;
+            if (FAILED(GetSheet(ResId, &Replacement)) && m_GetSheetCallback)
+                Replacement = m_GetSheetCallback(ResId, m_GetSheetContext);
 
-            if (!NewSheet && m_GetSheetCallback)
+            if (!Replacement || Replacement->GetType() != (int)ValueType::Sheet ||
+                !Replacement->GetStyleSheet())
             {
-                Supplied = m_GetSheetCallback(ResId, m_GetSheetContext);
-                if (Supplied && Supplied->GetType() == (int)ValueType::Sheet)
-                    NewSheet = Supplied->GetStyleSheet();
+                hr = E_FAIL;
+            }
+            else
+            {
+                hr = Root->SetValue(Element::SheetProp, ROSUI_PROPERTY_VALUE_LOCAL, Replacement);
             }
 
-            if (!NewSheet)
-                hr = E_FAIL;
-            else if (NewSheet == OldSheet)
-                hr = S_OK;
-            else
-                hr = Root->SetSheet(NewSheet);
-
-            if (Supplied)
-                Supplied->Release();
+            if (Replacement)
+                Replacement->Release();
         }
         OwnSheet->Release();
     }
@@ -1786,6 +1783,8 @@ DUIXmlParser::AddRulesToStyleSheet(
                 SheetDecl Declaration = { Property, PropertyValue };
                 Declarations.push_back(Declaration);
             }
+            else if (PropertyValue)
+                PropertyValue->Release();
         }
 
         SheetImpl->AddStyleRule(Class, *Conditions, Declarations);
@@ -1806,22 +1805,15 @@ DUIXmlParser::AddRulesToStyleSheet(
         if (FAILED(Reader->GetValue(&AttributeValue, NULL)))
             return hr;
 
-        const wchar_t* NameCopy = NULL;
-        const wchar_t* ValueCopy = NULL;
-        HStrDup(AttributeName, &NameCopy);
-        HStrDup(AttributeValue, &ValueCopy);
-
-        SheetCond NewCondition = { static_cast<int>(Condition), NameCopy, ValueCopy };
+        SheetCond NewCondition = { static_cast<int>(Condition), AttributeName, AttributeValue };
         Conditions->push_back(NewCondition);
     }
 
-    /* The walk stops on the read after the first end tag */
-    bool SawEndElement = false;
     for (;;)
     {
         XmlNodeType ChildType;
         hr = Reader->Read(&ChildType);
-        if (hr != S_OK || SawEndElement)
+        if (hr != S_OK || ChildType == XmlNodeType_EndElement)
             break;
 
         if (ChildType == XmlNodeType_Element)
@@ -1829,10 +1821,6 @@ DUIXmlParser::AddRulesToStyleSheet(
             hr = AddRulesToStyleSheet(Reader, Sheet, ResId, ConditionStack);
             if (FAILED(hr))
                 break;
-        }
-        else if (ChildType == XmlNodeType_EndElement)
-        {
-            SawEndElement = true;
         }
     }
 
@@ -1860,13 +1848,11 @@ DUIXmlParser::CreateStyleSheet(
     if (FAILED(hr))
         return hr;
 
-    /* The walk stops on the read after the first end tag */
-    bool SawEndElement = false;
     for (;;)
     {
         XmlNodeType NodeType = XmlNodeType_None;
         hr = Reader->Read(&NodeType);
-        if (hr != S_OK || SawEndElement)
+        if (hr != S_OK || NodeType == XmlNodeType_EndElement)
             break;
 
         if (NodeType == XmlNodeType_Element)
@@ -1875,10 +1861,6 @@ DUIXmlParser::CreateStyleSheet(
             hr = AddRulesToStyleSheet(Reader, *Result, ResId, &Conditions);
             if (FAILED(hr))
                 break;
-        }
-        else if (NodeType == XmlNodeType_EndElement)
-        {
-            SawEndElement = true;
         }
     }
 
@@ -1964,6 +1946,17 @@ DUIXmlParser::GetParserCommon(
     return S_OK;
 }
 
+void
+DUIXmlParser::ClearStyleSheets()
+{
+    for (ParsedSheet& Entry : m_StyleSheets)
+    {
+        Entry.Sheet->Release();
+        delete[] Entry.ResId;
+    }
+    m_StyleSheets.clear();
+}
+
 StyleSheet*
 DUIXmlParser::FindStyleSheet(
     _In_opt_ const wchar_t* ResId)
@@ -1974,7 +1967,7 @@ DUIXmlParser::FindStyleSheet(
     for (ParsedSheet& Entry : m_StyleSheets)
     {
         if (Entry.ResId && !_wcsicmp(Entry.ResId, ResId))
-            return Entry.Sheet;
+            return Entry.Sheet->GetStyleSheet();
     }
 
     return NULL;
@@ -2052,14 +2045,8 @@ DUIXmlParser::GetPropValPairInfo(
     if (RosuiEquals(PropertyName, L"sheet"))
     {
         /* sheet="<resid>" names a sheet in this markup, or one the owner supplies */
-        StyleSheet* Sheet = FindStyleSheet(PropertyValue);
-
-        if (Sheet)
-            *ResultValue = Value::CreateStyleSheet(Sheet);
-        else if (m_GetSheetCallback)
+        if (FAILED(GetSheet(PropertyValue, ResultValue)) && m_GetSheetCallback)
             *ResultValue = m_GetSheetCallback(PropertyValue, m_GetSheetContext);
-        else
-            *ResultValue = NULL;
     }
     else if (RosuiEquals(PropertyName, L"content") && RosuiHasPrefix(PropertyValue, L"resstr("))
     {
@@ -2130,6 +2117,7 @@ DUIXmlParser::InitializeParserFromXmlLiteReader(
 {
     if (m_Recorder)
         m_Recorder->Reset();
+    ClearStyleSheets();
 
     m_XmlReader = Reader;
 
@@ -2324,20 +2312,26 @@ DUIXmlParser::ParseStyleSheets(
 
         StyleSheet* Sheet = NULL;
         hr = CreateStyleSheet(Reader, ResId, &Sheet);
-        if (FAILED(hr))
-            return hr;
+        if (SUCCEEDED(hr))
+            hr = Sheet->SetSheetResid(ResId);
 
-        /* Kept so sheet="<resid>" attributes can resolve to it */
-        if (Sheet)
+        Value* Owner = NULL;
+        if (SUCCEEDED(hr))
         {
-            Sheet->SetSheetResid(ResId);
-            ParsedSheet Entry = { ResId, Sheet };
-            m_StyleSheets.push_back(Entry);
+            Owner = Value::CreateStyleSheet(Sheet);
+            if (!Owner)
+                hr = E_OUTOFMEMORY;
         }
-        else
+        if (FAILED(hr))
         {
+            if (Sheet)
+                Sheet->Destroy();
             delete[] ResId;
+            return hr;
         }
+
+        ParsedSheet Entry = { ResId, Owner };
+        m_StyleSheets.push_back(Entry);
     }
 
     return S_OK;
