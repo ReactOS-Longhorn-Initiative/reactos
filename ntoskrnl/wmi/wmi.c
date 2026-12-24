@@ -250,18 +250,134 @@ IoWMIQueryAllDataMultiple(IN PVOID *DataBlockObjectList,
     return STATUS_NOT_IMPLEMENTED;
 }
 
+/**
+ * @brief Allocates a request for one instance, with the instance name after the header.
+ *
+ * All of these requests begin like a WNODE_SINGLE_INSTANCE. DataSize is the room for the data,
+ * which starts at DataOffset.
+ */
+static
+PWNODE_SINGLE_INSTANCE
+WmipAllocateInstanceRequest(
+    _In_ ULONG NodeFlag,
+    _In_ ULONG HeaderSize,
+    _In_ PCUNICODE_STRING InstanceName,
+    _In_ ULONG DataSize,
+    _Out_ PULONG DataOffset)
+{
+    PWNODE_SINGLE_INSTANCE Request;
+    PUSHORT Counted;
+
+    *DataOffset = ALIGN_UP_BY(HeaderSize + sizeof(USHORT) + InstanceName->Length, sizeof(ULONG64));
+    if (DataSize > MAXULONG - *DataOffset)
+        return NULL;
+
+    Request = ExAllocatePoolWithTag(NonPagedPool, *DataOffset + DataSize, TAG_WMI_PROVIDER);
+    if (!Request)
+        return NULL;
+
+    RtlZeroMemory(Request, *DataOffset + DataSize);
+    Request->WnodeHeader.BufferSize = *DataOffset + DataSize;
+    Request->WnodeHeader.Flags = NodeFlag;
+    Request->OffsetInstanceName = HeaderSize;
+
+    Counted = (PUSHORT)((PUCHAR)Request + HeaderSize);
+    *Counted = InstanceName->Length;
+    RtlCopyMemory(Counted + 1, InstanceName->Buffer, InstanceName->Length);
+
+    return Request;
+}
+
+/**
+ * @brief Checks the access to a data block object, and sends the request to the right driver.
+ */
+static
+NTSTATUS
+WmipRequestInstance(
+    _In_ PVOID DataBlockObject,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ UCHAR MinorFunction,
+    _Inout_ PWNODE_SINGLE_INSTANCE Request,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG ReturnSize)
+{
+    PWMIP_GUID_OBJECT GuidObject = DataBlockObject;
+    NTSTATUS Status;
+
+    *ReturnSize = 0;
+
+    Status = ObReferenceObjectByPointer(GuidObject, DesiredAccess, WmipGuidObjectType, KernelMode);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    Status = WmipSendInstanceRequest(&GuidObject->Guid,
+                                     MinorFunction,
+                                     Request,
+                                     BufferSize,
+                                     ReturnSize);
+    ObDereferenceObject(GuidObject);
+    return Status;
+}
+
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIQuerySingleInstance(IN PVOID DataBlockObject,
-                         IN PUNICODE_STRING InstanceName,
-                         IN OUT ULONG *InOutBufferSize,
-                         OUT PVOID OutBuffer)
+IoWMIQuerySingleInstance(
+    _In_ PVOID DataBlockObject,
+    _In_ PUNICODE_STRING InstanceName,
+    _Inout_ ULONG *InOutBufferSize,
+    _Out_writes_bytes_opt_(*InOutBufferSize) PVOID OutBuffer)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    const ULONG HeaderSize = FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData);
+    ULONG BufferSize = OutBuffer ? *InOutBufferSize : 0;
+    ULONG DataOffset, DataSize = 0, ReturnSize;
+    PWNODE_SINGLE_INSTANCE Request;
+    NTSTATUS Status;
+
+    /* The buffer has to hold the request before it gets the answer */
+    if (BufferSize > HeaderSize + sizeof(USHORT) + InstanceName->Length)
+        DataSize = BufferSize - HeaderSize - sizeof(USHORT) - InstanceName->Length;
+
+    Request = WmipAllocateInstanceRequest(WNODE_FLAG_SINGLE_INSTANCE,
+                                          HeaderSize,
+                                          InstanceName,
+                                          DataSize,
+                                          &DataOffset);
+    if (!Request)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Request->WnodeHeader.BufferSize = DataOffset;
+    Request->DataBlockOffset = DataOffset;
+
+    Status = WmipRequestInstance(DataBlockObject,
+                                 WMIGUID_QUERY,
+                                 IRP_MN_QUERY_SINGLE_INSTANCE,
+                                 Request,
+                                 max(BufferSize, DataOffset),
+                                 &ReturnSize);
+    if (NT_SUCCESS(Status))
+    {
+        if (Request->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL)
+        {
+            ReturnSize = ((PWNODE_TOO_SMALL)Request)->SizeNeeded;
+            Status = STATUS_BUFFER_TOO_SMALL;
+        }
+        else if (ReturnSize > BufferSize)
+        {
+            Status = STATUS_BUFFER_TOO_SMALL;
+        }
+        else
+        {
+            RtlCopyMemory(OutBuffer, Request, ReturnSize);
+        }
+
+        *InOutBufferSize = ReturnSize;
+    }
+
+    ExFreePoolWithTag(Request, TAG_WMI_PROVIDER);
+    return Status;
 }
 
 /*
@@ -280,50 +396,151 @@ IoWMIQuerySingleInstanceMultiple(IN PVOID *DataBlockObjectList,
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMISetSingleInstance(IN PVOID DataBlockObject,
-                       IN PUNICODE_STRING InstanceName,
-                       IN ULONG Version,
-                       IN ULONG ValueBufferSize,
-                       IN PVOID ValueBuffer)
+IoWMISetSingleInstance(
+    _In_ PVOID DataBlockObject,
+    _In_ PUNICODE_STRING InstanceName,
+    _In_ ULONG Version,
+    _In_ ULONG ValueBufferSize,
+    _In_reads_bytes_(ValueBufferSize) PVOID ValueBuffer)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    PWNODE_SINGLE_INSTANCE Request;
+    ULONG DataOffset, ReturnSize;
+    NTSTATUS Status;
+
+    Request = WmipAllocateInstanceRequest(WNODE_FLAG_SINGLE_INSTANCE,
+                                          FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData),
+                                          InstanceName,
+                                          ValueBufferSize,
+                                          &DataOffset);
+    if (!Request)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Request->WnodeHeader.Version = Version;
+    Request->DataBlockOffset = DataOffset;
+    Request->SizeDataBlock = ValueBufferSize;
+    RtlCopyMemory((PUCHAR)Request + DataOffset, ValueBuffer, ValueBufferSize);
+
+    Status = WmipRequestInstance(DataBlockObject,
+                                 WMIGUID_SET,
+                                 IRP_MN_CHANGE_SINGLE_INSTANCE,
+                                 Request,
+                                 Request->WnodeHeader.BufferSize,
+                                 &ReturnSize);
+
+    ExFreePoolWithTag(Request, TAG_WMI_PROVIDER);
+    return Status;
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMISetSingleItem(IN PVOID DataBlockObject,
-                   IN PUNICODE_STRING InstanceName,
-                   IN ULONG DataItemId,
-                   IN ULONG Version,
-                   IN ULONG ValueBufferSize,
-                   IN PVOID ValueBuffer)
+IoWMISetSingleItem(
+    _In_ PVOID DataBlockObject,
+    _In_ PUNICODE_STRING InstanceName,
+    _In_ ULONG DataItemId,
+    _In_ ULONG Version,
+    _In_ ULONG ValueBufferSize,
+    _In_reads_bytes_(ValueBufferSize) PVOID ValueBuffer)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    PWNODE_SINGLE_ITEM Request;
+    ULONG DataOffset, ReturnSize;
+    NTSTATUS Status;
+
+    Request = (PWNODE_SINGLE_ITEM)
+        WmipAllocateInstanceRequest(WNODE_FLAG_SINGLE_ITEM,
+                                    FIELD_OFFSET(WNODE_SINGLE_ITEM, VariableData),
+                                    InstanceName,
+                                    ValueBufferSize,
+                                    &DataOffset);
+    if (!Request)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Request->WnodeHeader.Version = Version;
+    Request->ItemId = DataItemId;
+    Request->DataBlockOffset = DataOffset;
+    Request->SizeDataItem = ValueBufferSize;
+    RtlCopyMemory((PUCHAR)Request + DataOffset, ValueBuffer, ValueBufferSize);
+
+    Status = WmipRequestInstance(DataBlockObject,
+                                 WMIGUID_SET,
+                                 IRP_MN_CHANGE_SINGLE_ITEM,
+                                 (PWNODE_SINGLE_INSTANCE)Request,
+                                 Request->WnodeHeader.BufferSize,
+                                 &ReturnSize);
+
+    ExFreePoolWithTag(Request, TAG_WMI_PROVIDER);
+    return Status;
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIExecuteMethod(IN PVOID DataBlockObject,
-                   IN PUNICODE_STRING InstanceName,
-                   IN ULONG MethodId,
-                   IN ULONG InBufferSize,
-                   IN OUT PULONG OutBufferSize,
-                   IN OUT PUCHAR InOutBuffer)
+IoWMIExecuteMethod(
+    _In_ PVOID DataBlockObject,
+    _In_ PUNICODE_STRING InstanceName,
+    _In_ ULONG MethodId,
+    _In_ ULONG InBufferSize,
+    _Inout_ PULONG OutBufferSize,
+    _Inout_updates_bytes_to_opt_(*OutBufferSize, InBufferSize) PUCHAR InOutBuffer)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    ULONG DataOffset, ReturnSize, SizeNeeded;
+    PWNODE_METHOD_ITEM Request;
+    NTSTATUS Status;
+
+    Request = (PWNODE_METHOD_ITEM)
+        WmipAllocateInstanceRequest(WNODE_FLAG_METHOD_ITEM,
+                                    FIELD_OFFSET(WNODE_METHOD_ITEM, VariableData),
+                                    InstanceName,
+                                    max(InBufferSize, *OutBufferSize),
+                                    &DataOffset);
+    if (!Request)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Request->MethodId = MethodId;
+    Request->DataBlockOffset = DataOffset;
+    Request->SizeDataBlock = InBufferSize;
+    RtlCopyMemory((PUCHAR)Request + DataOffset, InOutBuffer, InBufferSize);
+
+    Status = WmipRequestInstance(DataBlockObject,
+                                 WMIGUID_EXECUTE,
+                                 IRP_MN_EXECUTE_METHOD,
+                                 (PWNODE_SINGLE_INSTANCE)Request,
+                                 Request->WnodeHeader.BufferSize,
+                                 &ReturnSize);
+    if (NT_SUCCESS(Status))
+    {
+        SizeNeeded = Request->SizeDataBlock;
+        if (Request->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL)
+        {
+            SizeNeeded = ((PWNODE_TOO_SMALL)Request)->SizeNeeded - DataOffset;
+            Status = STATUS_BUFFER_TOO_SMALL;
+        }
+        else if (SizeNeeded > *OutBufferSize)
+        {
+            Status = STATUS_BUFFER_TOO_SMALL;
+        }
+
+        if (NT_SUCCESS(Status))
+        {
+            RtlCopyMemory(InOutBuffer, (PUCHAR)Request + Request->DataBlockOffset, SizeNeeded);
+            *OutBufferSize = SizeNeeded;
+        }
+        else
+        {
+            *OutBufferSize = ALIGN_UP_BY(SizeNeeded, sizeof(ULONG64));
+        }
+    }
+
+    ExFreePoolWithTag(Request, TAG_WMI_PROVIDER);
+    return Status;
 }
 
 /*

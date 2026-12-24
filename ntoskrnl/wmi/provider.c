@@ -986,6 +986,26 @@ Exit:
 }
 
 /**
+ * @brief Tells if a provider named the instances of a data block when it registered.
+ */
+static
+BOOLEAN
+WmipHasStaticNames(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    BOOLEAN HasNames;
+
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
+    DataBlock = WmipFindDataBlock(Provider, Guid);
+    HasNames = DataBlock && DataBlock->Names;
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
+
+    return HasNames;
+}
+
+/**
  * @brief Has one driver fill in a data block.
  *
  * @return The number of bytes the node takes or would take if there was room, 0 without data.
@@ -999,23 +1019,16 @@ WmipReadProvider(
     _Out_writes_bytes_(BufferSize) PWNODE_ALL_DATA Wnode,
     _In_ ULONG BufferSize)
 {
-    PWMIP_DATA_BLOCK DataBlock;
     ULONG_PTR Information;
-    BOOLEAN HasNames;
     ULONG SizeNeeded;
     NTSTATUS Status;
-
-    ExAcquireFastMutex(&Provider->DataBlocksLock);
-    DataBlock = WmipFindDataBlock(Provider, Guid);
-    HasNames = DataBlock && DataBlock->Names;
-    ExReleaseFastMutex(&Provider->DataBlocksLock);
 
     RtlZeroMemory(Wnode, BufferSize);
     Wnode->WnodeHeader.BufferSize = sizeof(Wnode->WnodeHeader);
     Wnode->WnodeHeader.ProviderId = Provider->ProviderId;
     Wnode->WnodeHeader.Guid = *Guid;
     Wnode->WnodeHeader.Flags = WNODE_FLAG_ALL_DATA;
-    if (HasNames)
+    if (WmipHasStaticNames(Provider, Guid))
         Wnode->WnodeHeader.Flags |= WNODE_FLAG_STATIC_INSTANCE_NAMES;
 
     Status = WmipCallProvider(Provider,
@@ -1126,6 +1139,136 @@ WmipQueryProviders(
 
     *BufferSize = TotalSize;
     return IsShort ? STATUS_BUFFER_TOO_SMALL : STATUS_SUCCESS;
+}
+
+/**
+ * @brief Finds the provider that uses a static name, upper and lower case are the same.
+ *
+ * @return The provider, the caller releases its rundown protection. NULL if there is none.
+ */
+static
+PWMIP_PROVIDER
+WmipFindNamedInstance(
+    _In_ LPCGUID Guid,
+    _In_ PCUNICODE_STRING Name,
+    _Out_ PULONG InstanceIndex)
+{
+    PWMIP_PROVIDER Provider = NULL;
+    PWMIP_DATA_BLOCK DataBlock;
+    UNICODE_STRING Candidate;
+    BOOLEAN IsFound = FALSE;
+    PUSHORT Counted;
+    ULONG i;
+
+    while (!IsFound && (Provider = WmipNextProvider(Guid, Provider)))
+    {
+        ExAcquireFastMutex(&Provider->DataBlocksLock);
+
+        DataBlock = WmipFindDataBlock(Provider, Guid);
+        Counted = DataBlock ? DataBlock->Names : NULL;
+        for (i = 0; Counted && !IsFound && (i < DataBlock->InstanceCount); i++)
+        {
+            Candidate.Buffer = (PWCH)(Counted + 1);
+            Candidate.MaximumLength = *Counted;
+            Candidate.Length = *Counted - sizeof(UNICODE_NULL);
+            IsFound = RtlEqualUnicodeString(&Candidate, Name, TRUE);
+            *InstanceIndex = i;
+            Counted += 1 + *Counted / sizeof(WCHAR);
+        }
+
+        ExReleaseFastMutex(&Provider->DataBlocksLock);
+    }
+
+    return Provider;
+}
+
+/**
+ * @brief Sends a request for a single instance, item or method to the driver that has it.
+ *
+ * All of them begin like a WNODE_SINGLE_INSTANCE, up to the instance index.
+ */
+NTSTATUS
+NTAPI
+WmipSendInstanceRequest(
+    _In_ LPCGUID Guid,
+    _In_ UCHAR MinorFunction,
+    _Inout_updates_bytes_(BufferSize) PVOID Request,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG ReturnSize)
+{
+    PWNODE_SINGLE_INSTANCE Wnode = Request;
+    UNICODE_STRING Name = { 0 };
+    PWMIP_PROVIDER Provider;
+    ULONG_PTR Information;
+    NTSTATUS Status, NotFoundStatus;
+    PUSHORT Counted;
+
+    *ReturnSize = 0;
+
+    if (!WmipIsDataBlockProvided(Guid))
+        return STATUS_WMI_GUID_DISCONNECTED;
+
+    if (Wnode->OffsetInstanceName)
+    {
+        Counted = (PUSHORT)((PUCHAR)Wnode + Wnode->OffsetInstanceName);
+        Name.Buffer = (PWCH)(Counted + 1);
+        Name.MaximumLength = *Counted;
+        Name.Length = (USHORT)(wcsnlen(Name.Buffer, *Counted / sizeof(WCHAR)) * sizeof(WCHAR));
+    }
+
+    Wnode->WnodeHeader.Guid = *Guid;
+
+    Provider = WmipFindNamedInstance(Guid, &Name, &Wnode->InstanceIndex);
+    if (Provider)
+    {
+        Wnode->WnodeHeader.Flags |= WNODE_FLAG_STATIC_INSTANCE_NAMES;
+        Wnode->WnodeHeader.ProviderId = Provider->ProviderId;
+        Status = WmipCallProvider(Provider,
+                                  MinorFunction,
+                                  &Wnode->WnodeHeader.Guid,
+                                  Wnode,
+                                  BufferSize,
+                                  &Information);
+        ExReleaseRundownProtection(&Provider->Rundown);
+        goto Exit;
+    }
+
+    NotFoundStatus = STATUS_WMI_INSTANCE_NOT_FOUND;
+    if ((MinorFunction == IRP_MN_CHANGE_SINGLE_ITEM) || (MinorFunction == IRP_MN_EXECUTE_METHOD))
+        NotFoundStatus = STATUS_WMI_ITEMID_NOT_FOUND;
+
+    /* Only the drivers themselves know their dynamic names, so try one after the other */
+    Status = NotFoundStatus;
+    while ((Provider = WmipNextProvider(Guid, Provider)))
+    {
+        if (WmipHasStaticNames(Provider, Guid))
+            continue;
+
+        Wnode->WnodeHeader.ProviderId = Provider->ProviderId;
+        Status = WmipCallProvider(Provider,
+                                  MinorFunction,
+                                  &Wnode->WnodeHeader.Guid,
+                                  Wnode,
+                                  BufferSize,
+                                  &Information);
+        if ((Status != STATUS_WMI_INSTANCE_NOT_FOUND) && (Status != STATUS_WMI_GUID_NOT_FOUND))
+        {
+            ExReleaseRundownProtection(&Provider->Rundown);
+            break;
+        }
+
+        Status = NotFoundStatus;
+    }
+
+Exit:
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    if (Information > BufferSize)
+        return STATUS_INVALID_PARAMETER;
+
+    *ReturnSize = (ULONG)Information;
+    return Status;
 }
 
 #ifdef _WIN64
