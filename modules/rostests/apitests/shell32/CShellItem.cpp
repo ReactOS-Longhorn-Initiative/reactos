@@ -178,3 +178,197 @@ START_TEST(CShellItem)
     TestGetAttributes();
     TestShellItemPropSys();
 }
+
+static void
+TestStore(
+    _In_ IShellItem2 *Item,
+    _In_ const WIN32_FILE_ATTRIBUTE_DATA *Data)
+{
+    const PROPERTYKEY Keys[] = { PKEY_Size, PKEY_DateModified };
+    CComPtr<IPropertyStore> Store;
+    HRESULT hr = Item->GetPropertyStoreForKeys(Keys, _countof(Keys), GPS_DEFAULT,
+                                               IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+
+    DWORD Count = 0;
+    ok_hr(Store->GetCount(&Count), S_OK);
+    ok(Count >= 2, "Only %lu keys\n", Count);
+    BOOL Found = FALSE;
+    for (DWORD i = 0; i < Count; ++i)
+    {
+        PROPERTYKEY Key;
+        ok_hr(Store->GetAt(i, &Key), S_OK);
+        if (IsEqualPropertyKey(Key, PKEY_Size))
+            Found = TRUE;
+    }
+    ok(Found, "Size missing from enumerated properties\n");
+
+    PROPVARIANT Value = {};
+    ok_hr(Store->GetValue(PKEY_Size, &Value), S_OK);
+    ok(Value.vt == VT_UI8 && Value.uhVal.LowPart == Data->nFileSizeLow &&
+       Value.uhVal.HighPart == Data->nFileSizeHigh, "File size type %u\n", Value.vt);
+    PropVariantClear(&Value);
+    ok_hr(Store->GetValue(PKEY_DateModified, &Value), S_OK);
+    ok(Value.vt == VT_FILETIME && !CompareFileTime(&Value.filetime, &Data->ftLastWriteTime),
+       "Modification time type %u\n", Value.vt);
+    PropVariantClear(&Value);
+
+    hr = Store->GetValue(PKEY_DoesNotExist, &Value);
+    ok_hr(hr, S_OK);
+    ok_int(Value.vt, VT_EMPTY);
+    PropVariantClear(&Value);
+    Store.Release();
+
+    hr = Item->BindToHandler(NULL, BHID_PropertyStore, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    Store.Release();
+
+    hr = Item->GetPropertyStoreForKeys(NULL, 0, GPS_DEFAULT, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    Store.Release();
+    hr = Item->GetPropertyStoreForKeys(Keys, 0, GPS_DEFAULT, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    Store.Release();
+    hr = Item->GetPropertyStoreWithCreateObject(GPS_FASTPROPERTIESONLY, NULL, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    if (Store)
+    {
+        ok_hr(Store->GetValue(PKEY_Size, &Value), S_OK);
+        ok(Value.vt == VT_UI8 && Value.uhVal.LowPart == Data->nFileSizeLow, "Fast size type %u\n", Value.vt);
+        PropVariantClear(&Value);
+        Store.Release();
+    }
+
+    hr = Item->GetPropertyStoreForKeys(Keys, 1, GPS_TEMPORARY, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, E_INVALIDARG);
+    ok(!Store, "Unexpected keyed temporary store\n");
+    Store.Release();
+
+    hr = Item->GetPropertyStore(GPS_TEMPORARY, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    Value.vt = VT_UI4;
+    Value.ulVal = 123;
+    ok_hr(Store->SetValue(PKEY_DoesNotExist, Value), S_OK);
+    Store.Release();
+    PropVariantClear(&Value);
+    hr = Item->GetPropertyStore(GPS_TEMPORARY, IID_PPV_ARG(IPropertyStore, &Store));
+    ok_hr(hr, S_OK);
+    if (SUCCEEDED(hr))
+    {
+        ok_hr(Store->GetValue(PKEY_DoesNotExist, &Value), S_OK);
+        ok(Value.vt == VT_UI4 && Value.ulVal == 123, "Temporary value lost\n");
+        PropVariantClear(&Value);
+    }
+}
+
+static void
+TestItemParent(
+    _In_ IShellItem2 *Item,
+    _In_ PCIDLIST_ABSOLUTE Pidl,
+    _In_ PCWSTR Path)
+{
+    HMODULE Shell = GetModuleHandleW(L"shell32.dll");
+    typedef HRESULT (WINAPI *CREATE_RELATIVE)(IShellItem *, PCWSTR, IBindCtx *, REFIID, void **);
+    auto Relative = (CREATE_RELATIVE)GetProcAddress(Shell, "SHCreateItemFromRelativeName");
+    auto WithParent = (decltype(&SHCreateItemWithParent))GetProcAddress(Shell, "SHCreateItemWithParent");
+    if (!WithParent || !Relative)
+    {
+        skip("Shell item creation exports unavailable\n");
+        return;
+    }
+
+    CComPtr<IParentAndItem> Pair;
+    HRESULT hr = Item->QueryInterface(IID_PPV_ARG(IParentAndItem, &Pair));
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+
+    CComPtr<IShellFolder> Folder;
+    CComHeapPtr<ITEMIDLIST> Parent, Child;
+    hr = Pair->GetParentAndItem(&Parent, &Folder, &Child);
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    ok(ILIsParent(Parent, Pidl, TRUE), "Incorrect parent\n");
+    ok(ILIsEqual(ILFindLastID(Pidl), Child), "Incorrect child\n");
+
+    CComPtr<IShellItem> ParentItem;
+    hr = Item->GetParent(&ParentItem);
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    for (UINT i = 0; i < 3; ++i)
+    {
+        CComPtr<IShellItem2> Created;
+        if (i == 0)
+            hr = WithParent(Parent, NULL, Child, IID_PPV_ARG(IShellItem2, &Created));
+        else if (i == 1)
+            hr = WithParent(NULL, Folder, Child, IID_PPV_ARG(IShellItem2, &Created));
+        else
+            hr = Relative(ParentItem, PathFindFileNameW(Path), NULL, IID_PPV_ARG(IShellItem2, &Created));
+        ok_hr(hr, S_OK);
+        if (FAILED(hr))
+            continue;
+
+        CComHeapPtr<WCHAR> Name;
+        hr = Created->GetDisplayName(SIGDN_FILESYSPATH, &Name);
+        ok_hr(hr, S_OK);
+        if (SUCCEEDED(hr))
+            ok(!lstrcmpiW(Name, Path), "Case %u returned %ls\n", i, static_cast<PCWSTR>(Name));
+        ULONGLONG Size = 0;
+        ok_hr(Created->GetUInt64(PKEY_Size, &Size), S_OK);
+        ok(Size != 0, "Missing file size in case %u\n", i);
+    }
+}
+
+START_TEST(ShellItemPropertyStore)
+{
+    CCoInit ComInit;
+    WCHAR Path[MAX_PATH];
+    GetSystemDirectoryW(Path, _countof(Path));
+    PathAppendW(Path, L"kernel32.dll");
+    WIN32_FILE_ATTRIBUTE_DATA Data;
+    if (!GetFileAttributesExW(Path, GetFileExInfoStandard, &Data))
+    {
+        skip("Cannot read kernel32 attributes\n");
+        return;
+    }
+
+    CComPtr<IShellItem2> Item;
+    Item.Attach(CreateItem2(Path));
+    if (!Item)
+    {
+        skip("IShellItem2 unavailable\n");
+        return;
+    }
+    TestStore(Item, &Data);
+
+    CComPtr<IPersistIDList> Persist;
+    HRESULT hr = Item->QueryInterface(IID_PPV_ARG(IPersistIDList, &Persist));
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    CComHeapPtr<ITEMIDLIST> Pidl;
+    hr = Persist->GetIDList(&Pidl);
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+
+    HMODULE Shell = GetModuleHandleW(L"shell32.dll");
+    TestItemParent(Item, Pidl, Path);
+    auto FromPath = (decltype(&SHGetPropertyStoreFromParsingName))GetProcAddress(Shell, "SHGetPropertyStoreFromParsingName");
+    auto FromPidl = (decltype(&SHGetPropertyStoreFromIDList))GetProcAddress(Shell, "SHGetPropertyStoreFromIDList");
+    if (!FromPath || !FromPidl)
+    {
+        skip("Property store exports unavailable\n");
+        return;
+    }
+    CComPtr<IPropertyStore> Store;
+    ok_hr(FromPath(Path, NULL, GPS_DEFAULT, IID_PPV_ARG(IPropertyStore, &Store)), S_OK);
+    Store.Release();
+    ok_hr(FromPidl(Pidl, GPS_DEFAULT, IID_PPV_ARG(IPropertyStore, &Store)), S_OK);
+}
