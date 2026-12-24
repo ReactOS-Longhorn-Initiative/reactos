@@ -87,14 +87,7 @@ NTAPI
 WmipGuidObjectDelete(
     _In_ PVOID Object)
 {
-    PWMIP_GUID_OBJECT GuidObject = Object;
-
-    /* Check if the object is attached to an IRP */
-    if (GuidObject->Irp != NULL)
-    {
-        /* This is not supported yet */
-        ASSERT(FALSE);
-    }
+    WmipDetachListener(Object);
 }
 
 VOID

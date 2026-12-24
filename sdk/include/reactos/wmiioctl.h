@@ -48,6 +48,17 @@ typedef struct _WMI_OPEN_DATA_BLOCK_REQUEST
     };
 } WMI_OPEN_DATA_BLOCK_REQUEST, *PWMI_OPEN_DATA_BLOCK_REQUEST;
 
+/* Returns the queued events of these data blocks, or waits for the first one */
+typedef struct _WMI_DATA_BLOCK_LIST
+{
+    ULONG HandleCount;
+    union
+    {
+        HANDLE Handle;
+        ULONG64 Handle64;
+    } Blocks[1];
+} WMI_DATA_BLOCK_LIST, *PWMI_DATA_BLOCK_LIST;
+
 /* Windows wants room for one OFFSETINSTANCEDATAANDLENGTH, even for fixed size instances */
 #define WMIP_MIN_ALL_DATA_SIZE \
     (ULONG)ALIGN_UP(FIELD_OFFSET(WNODE_ALL_DATA, OffsetInstanceDataAndLength) + \

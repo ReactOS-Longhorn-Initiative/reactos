@@ -80,6 +80,70 @@ WmipCallProvider(
 }
 
 /**
+ * @brief Finds a data block of a provider, unless it has one of the ignored flags.
+ */
+static
+PWMIP_DATA_BLOCK
+WmipFindDataBlock(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid,
+    _In_ ULONG IgnoredFlags)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    ULONG i;
+
+    for (i = 0; i < Provider->DataBlockCount; i++)
+    {
+        DataBlock = &Provider->DataBlocks[i];
+        if (IsEqualGUID(&DataBlock->Guid, Guid) && !(DataBlock->Flags & IgnoredFlags))
+            return DataBlock;
+    }
+
+    return NULL;
+}
+
+/**
+ * @brief Has a driver turn its events for a data block on or off, if it hasn't done so yet.
+ *
+ * The caller holds the event control lock.
+ */
+static
+VOID
+WmipControlProviderEvents(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid,
+    _In_ BOOLEAN Enable)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    WNODE_HEADER Wnode = { 0 };
+    ULONG_PTR Information;
+    BOOLEAN HasChanged = FALSE;
+
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
+    DataBlock = WmipFindDataBlock(Provider, Guid, WMIP_FLAGS_WITHOUT_EVENTS);
+    if (DataBlock)
+    {
+        HasChanged = (DataBlock->HasEventsOn != Enable);
+        DataBlock->HasEventsOn = Enable;
+    }
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
+
+    if (!HasChanged)
+        return;
+
+    /* Drivers may still send events if they fail this, so nobody cares about the status */
+    Wnode.BufferSize = sizeof(Wnode);
+    Wnode.ProviderId = Provider->ProviderId;
+    Wnode.Guid = *Guid;
+    WmipCallProvider(Provider,
+                     Enable ? IRP_MN_ENABLE_EVENTS : IRP_MN_DISABLE_EVENTS,
+                     &Wnode.Guid,
+                     &Wnode,
+                     sizeof(Wnode),
+                     &Information);
+}
+
+/**
  * @brief Checks a counted string in the answer of a driver. No string at all is fine.
  */
 static
@@ -392,7 +456,8 @@ WmipNameInstances(
 /**
  * @brief Applies one checked answer to the data blocks of a provider.
  *
- * Only the refresh worker changes them, so the locks are just needed to swap the array.
+ * Only the refresh worker changes them, so the locks are just needed to swap the array. The caller
+ * holds the event control lock, because the array also remembers which events are turned on.
  */
 static
 NTSTATUS
@@ -458,6 +523,8 @@ WmipMergeDataBlocks(
         DataBlock.Guid = RegGuid->Guid;
         DataBlock.Flags = RegGuid->Flags;
         DataBlock.InstanceCount = RegGuid->InstanceCount;
+        if (j < Count)
+            DataBlock.HasEventsOn = NewBlocks[j].HasEventsOn;
 
         Status = WmipNameInstances(Provider, &DataBlock, RegInfo, RegInfoSize, RegGuid);
         if (!NT_SUCCESS(Status))
@@ -521,9 +588,20 @@ WmipParseRegInfo(
             break;
         }
 
+        WmipLockEventControl();
+
         Status = WmipMergeDataBlocks(Provider, RegInfo, Size);
         if (!NT_SUCCESS(Status))
             DPRINT1("Failed to store the WMI data blocks: 0x%lx\n", Status);
+
+        /* Somebody may have waited for this provider to show up */
+        for (i = 0; i < RegInfo->GuidCount; i++)
+        {
+            if (WmipHasListener(&RegInfo->WmiRegGuid[i].Guid))
+                WmipControlProviderEvents(Provider, &RegInfo->WmiRegGuid[i].Guid, TRUE);
+        }
+
+        WmipUnlockEventControl();
 
         for (i = 0; HasReferences && (i < RegInfo->GuidCount); i++)
         {
@@ -842,28 +920,6 @@ WmipUpdateProvider(
 }
 
 /**
- * @brief Finds a data block of a provider that can be queried.
- */
-static
-PWMIP_DATA_BLOCK
-WmipFindDataBlock(
-    _In_ PWMIP_PROVIDER Provider,
-    _In_ LPCGUID Guid)
-{
-    PWMIP_DATA_BLOCK DataBlock;
-    ULONG i;
-
-    for (i = 0; i < Provider->DataBlockCount; i++)
-    {
-        DataBlock = &Provider->DataBlocks[i];
-        if (IsEqualGUID(&DataBlock->Guid, Guid) && !(DataBlock->Flags & WMIP_FLAGS_WITHOUT_DATA))
-            return DataBlock;
-    }
-
-    return NULL;
-}
-
-/**
  * @brief Tells if a driver answers queries for a data block. Event GUIDs hold no data.
  */
 BOOLEAN
@@ -882,7 +938,8 @@ WmipIsDataBlockProvided(
          Entry = Entry->Flink)
     {
         Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
-        IsProvided = !Provider->IsDetached && WmipFindDataBlock(Provider, Guid);
+        IsProvided = !Provider->IsDetached &&
+                     WmipFindDataBlock(Provider, Guid, WMIP_FLAGS_WITHOUT_DATA);
     }
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
@@ -896,6 +953,7 @@ static
 PWMIP_PROVIDER
 WmipNextProvider(
     _In_ LPCGUID Guid,
+    _In_ ULONG IgnoredFlags,
     _In_opt_ PWMIP_PROVIDER Current)
 {
     PWMIP_PROVIDER Provider = NULL;
@@ -908,8 +966,11 @@ WmipNextProvider(
          Entry = Entry->Flink)
     {
         Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
-        if (WmipFindDataBlock(Provider, Guid) && ExAcquireRundownProtection(&Provider->Rundown))
+        if (WmipFindDataBlock(Provider, Guid, IgnoredFlags) &&
+            ExAcquireRundownProtection(&Provider->Rundown))
+        {
             break;
+        }
 
         Provider = NULL;
     }
@@ -919,6 +980,37 @@ WmipNextProvider(
         ExReleaseRundownProtection(&Current->Rundown);
 
     return Provider;
+}
+
+/**
+ * @brief Puts the static names of all instances behind a node, the caller checked the size.
+ */
+static
+VOID
+WmipInsertInstanceNames(
+    _In_ PWMIP_DATA_BLOCK DataBlock,
+    _Inout_ PWNODE_ALL_DATA Wnode,
+    _In_ ULONG NodeSize)
+{
+    ULONG OffsetsOffset = ALIGN_UP_BY(NodeSize, sizeof(ULONG));
+    PULONG NameOffsets = (PULONG)((PUCHAR)Wnode + OffsetsOffset);
+    ULONG NameOffset = OffsetsOffset + DataBlock->InstanceCount * sizeof(*NameOffsets);
+    ULONG i;
+
+    if (Wnode->InstanceCount > DataBlock->InstanceCount)
+        return;
+
+    RtlCopyMemory((PUCHAR)Wnode + NameOffset, DataBlock->Names, DataBlock->NamesSize);
+    Wnode->WnodeHeader.BufferSize = NameOffset + DataBlock->NamesSize;
+    Wnode->OffsetInstanceNameOffsets = OffsetsOffset;
+    if (DataBlock->Flags & WMIREG_FLAG_INSTANCE_PDO)
+        Wnode->WnodeHeader.Flags |= WNODE_FLAG_PDO_INSTANCE_NAMES;
+
+    for (i = 0; i < DataBlock->InstanceCount; i++)
+    {
+        NameOffsets[i] = NameOffset;
+        NameOffset += sizeof(USHORT) + *(PUSHORT)((PUCHAR)Wnode + NameOffset);
+    }
 }
 
 /**
@@ -935,22 +1027,19 @@ WmipAddInstanceNames(
     _In_ ULONG BufferSize,
     _In_ ULONG NodeSize)
 {
-    ULONG NameOffset, OffsetsOffset;
     PWMIP_DATA_BLOCK DataBlock;
-    PULONG NameOffsets;
     ULONG SizeNeeded;
-    ULONG i;
 
     ExAcquireFastMutex(&Provider->DataBlocksLock);
 
     SizeNeeded = NodeSize;
-    DataBlock = WmipFindDataBlock(Provider, Guid);
+    DataBlock = WmipFindDataBlock(Provider, Guid, 0);
     if (!DataBlock || !DataBlock->Names)
         goto Exit;
 
-    OffsetsOffset = ALIGN_UP_BY(NodeSize, sizeof(ULONG));
-    NameOffset = OffsetsOffset + DataBlock->InstanceCount * sizeof(*NameOffsets);
-    SizeNeeded = NameOffset + DataBlock->NamesSize;
+    SizeNeeded = ALIGN_UP_BY(NodeSize, sizeof(ULONG)) +
+                 DataBlock->InstanceCount * sizeof(ULONG) +
+                 DataBlock->NamesSize;
     if (SizeNeeded < NodeSize)
     {
         SizeNeeded = 0;
@@ -960,25 +1049,8 @@ WmipAddInstanceNames(
     if (SizeNeeded > BufferSize)
         Wnode->WnodeHeader.Flags |= WNODE_FLAG_TOO_SMALL;
 
-    if ((Wnode->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL) ||
-        (Wnode->InstanceCount > DataBlock->InstanceCount))
-    {
-        goto Exit;
-    }
-
-    RtlCopyMemory((PUCHAR)Wnode + NameOffset, DataBlock->Names, DataBlock->NamesSize);
-
-    NameOffsets = (PULONG)((PUCHAR)Wnode + OffsetsOffset);
-    for (i = 0; i < DataBlock->InstanceCount; i++)
-    {
-        NameOffsets[i] = NameOffset;
-        NameOffset += sizeof(USHORT) + *(PUSHORT)((PUCHAR)Wnode + NameOffset);
-    }
-
-    Wnode->OffsetInstanceNameOffsets = OffsetsOffset;
-    Wnode->WnodeHeader.BufferSize = SizeNeeded;
-    if (DataBlock->Flags & WMIREG_FLAG_INSTANCE_PDO)
-        Wnode->WnodeHeader.Flags |= WNODE_FLAG_PDO_INSTANCE_NAMES;
+    if (!(Wnode->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL))
+        WmipInsertInstanceNames(DataBlock, Wnode, NodeSize);
 
 Exit:
     ExReleaseFastMutex(&Provider->DataBlocksLock);
@@ -998,7 +1070,7 @@ WmipHasStaticNames(
     BOOLEAN HasNames;
 
     ExAcquireFastMutex(&Provider->DataBlocksLock);
-    DataBlock = WmipFindDataBlock(Provider, Guid);
+    DataBlock = WmipFindDataBlock(Provider, Guid, WMIP_FLAGS_WITHOUT_DATA);
     HasNames = DataBlock && DataBlock->Names;
     ExReleaseFastMutex(&Provider->DataBlocksLock);
 
@@ -1084,7 +1156,7 @@ WmipQueryProviders(
     PWMIP_PROVIDER Provider = NULL;
     NTSTATUS Status = STATUS_WMI_GUID_DISCONNECTED;
 
-    while ((Provider = WmipNextProvider(Guid, Provider)))
+    while ((Provider = WmipNextProvider(Guid, WMIP_FLAGS_WITHOUT_DATA, Provider)))
     {
         /* This is what remains if none of them has data */
         Status = STATUS_WMI_GUID_NOT_FOUND;
@@ -1160,11 +1232,11 @@ WmipFindNamedInstance(
     PUSHORT Counted;
     ULONG i;
 
-    while (!IsFound && (Provider = WmipNextProvider(Guid, Provider)))
+    while (!IsFound && (Provider = WmipNextProvider(Guid, WMIP_FLAGS_WITHOUT_DATA, Provider)))
     {
         ExAcquireFastMutex(&Provider->DataBlocksLock);
 
-        DataBlock = WmipFindDataBlock(Provider, Guid);
+        DataBlock = WmipFindDataBlock(Provider, Guid, WMIP_FLAGS_WITHOUT_DATA);
         Counted = DataBlock ? DataBlock->Names : NULL;
         for (i = 0; Counted && !IsFound && (i < DataBlock->InstanceCount); i++)
         {
@@ -1239,7 +1311,7 @@ WmipSendInstanceRequest(
 
     /* Only the drivers themselves know their dynamic names, so try one after the other */
     Status = NotFoundStatus;
-    while ((Provider = WmipNextProvider(Guid, Provider)))
+    while ((Provider = WmipNextProvider(Guid, WMIP_FLAGS_WITHOUT_DATA, Provider)))
     {
         if (WmipHasStaticNames(Provider, Guid))
             continue;
@@ -1269,6 +1341,223 @@ Exit:
 
     *ReturnSize = (ULONG)Information;
     return Status;
+}
+
+/**
+ * @brief Has all providers of a data block turn their events on or off.
+ *
+ * The caller holds the event control lock.
+ */
+VOID
+NTAPI
+WmipControlEvents(
+    _In_ LPCGUID Guid,
+    _In_ BOOLEAN Enable)
+{
+    PWMIP_PROVIDER Provider = NULL;
+
+    while ((Provider = WmipNextProvider(Guid, WMIP_FLAGS_WITHOUT_EVENTS, Provider)))
+        WmipControlProviderEvents(Provider, Guid, Enable);
+}
+
+/**
+ * @brief Finds a provider by its ID, the caller releases its rundown protection.
+ */
+static
+PWMIP_PROVIDER
+WmipFindProviderById(
+    _In_ ULONG ProviderId)
+{
+    PWMIP_PROVIDER Provider = NULL;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink; Entry != &ProviderList; Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if ((Provider->ProviderId == ProviderId) &&
+            ExAcquireRundownProtection(&Provider->Rundown))
+        {
+            break;
+        }
+
+        Provider = NULL;
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return Provider;
+}
+
+/**
+ * @brief Queries the data for an event that only tells where its data is.
+ *
+ * @return The complete event from the pool, NULL if the driver doesn't have the data.
+ */
+PWNODE_HEADER
+NTAPI
+WmipQueryReferencedEvent(
+    _In_ PWNODE_EVENT_REFERENCE Reference)
+{
+    ULONG Flags = Reference->WnodeHeader.Flags & WNODE_FLAG_STATIC_INSTANCE_NAMES;
+    ULONG DataOffset = FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData);
+    ULONG Size, SizeNeeded, NameSize = 0, i;
+    PWNODE_SINGLE_INSTANCE Event = NULL;
+    PWMIP_PROVIDER Provider;
+    ULONG_PTR Information;
+    NTSTATUS Status;
+
+    Provider = WmipFindProviderById(Reference->WnodeHeader.ProviderId);
+    if (!Provider)
+        return NULL;
+
+    /* The name is a counted string */
+    if (!Flags)
+        NameSize = sizeof(USHORT) + *(PUSHORT)Reference->TargetInstanceName;
+
+    DataOffset = ALIGN_UP_BY(DataOffset + NameSize, sizeof(ULONG64));
+    if (Reference->TargetDataBlockSize > MAXLONG - DataOffset)
+        goto Exit;
+
+    /* If the driver was wrong about the size, there is a second try */
+    Size = DataOffset + Reference->TargetDataBlockSize;
+    for (i = 0; i < 2; i++)
+    {
+        Event = ExAllocatePoolWithTag(NonPagedPool, Size, TAG_WMI_PROVIDER);
+        if (!Event)
+            break;
+
+        RtlZeroMemory(Event, Size);
+        Event->WnodeHeader.BufferSize = Size;
+        Event->WnodeHeader.ProviderId = Reference->WnodeHeader.ProviderId;
+        Event->WnodeHeader.Version = Reference->WnodeHeader.Version;
+        Event->WnodeHeader.Guid = Reference->TargetGuid;
+        Event->WnodeHeader.Flags = WNODE_FLAG_SINGLE_INSTANCE | Flags;
+        Event->DataBlockOffset = DataOffset;
+        if (NameSize)
+        {
+            Event->OffsetInstanceName = FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData);
+            RtlCopyMemory(Event->VariableData, Reference->TargetInstanceName, NameSize);
+        }
+        else
+        {
+            Event->InstanceIndex = Reference->TargetInstanceIndex;
+        }
+
+        Status = WmipCallProvider(Provider,
+                                  IRP_MN_QUERY_SINGLE_INSTANCE,
+                                  &Event->WnodeHeader.Guid,
+                                  Event,
+                                  Size,
+                                  &Information);
+        if (NT_SUCCESS(Status) &&
+            !(Event->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL) &&
+            (Event->WnodeHeader.BufferSize <= Size))
+        {
+            Event->WnodeHeader.Linkage = 0;
+            Event->WnodeHeader.Flags |= WNODE_FLAG_EVENT_ITEM |
+                (Reference->WnodeHeader.Flags & WNODE_FLAG_SEVERITY_MASK);
+            break;
+        }
+
+        SizeNeeded = 0;
+        if (NT_SUCCESS(Status) && (Event->WnodeHeader.Flags & WNODE_FLAG_TOO_SMALL))
+            SizeNeeded = ((PWNODE_TOO_SMALL)Event)->SizeNeeded;
+
+        ExFreePoolWithTag(Event, TAG_WMI_PROVIDER);
+        Event = NULL;
+
+        if (SizeNeeded <= Size)
+            break;
+
+        Size = SizeNeeded;
+    }
+
+Exit:
+    ExReleaseRundownProtection(&Provider->Rundown);
+    return (PWNODE_HEADER)Event;
+}
+
+/**
+ * @brief Adds the static names to an event, the driver only knows the instance indexes.
+ *
+ * @return A copy from the pool, or the event itself if there is nothing to add.
+ */
+PWNODE_HEADER
+NTAPI
+WmipAddEventNames(
+    _Inout_ PWNODE_HEADER Event)
+{
+    static const ULONG NodeFlags =
+        WNODE_FLAG_ALL_DATA | WNODE_FLAG_SINGLE_INSTANCE | WNODE_FLAG_SINGLE_ITEM;
+    PWNODE_ALL_DATA AllData = (PWNODE_ALL_DATA)Event;
+    PWNODE_SINGLE_INSTANCE Instance = (PWNODE_SINGLE_INSTANCE)Event;
+    PWNODE_HEADER NamedEvent = NULL;
+    ULONG Size, NamesSize, NameOffset, i;
+    PWMIP_DATA_BLOCK DataBlock;
+    PWMIP_PROVIDER Provider;
+    PUSHORT Counted;
+
+    if (!(Event->Flags & WNODE_FLAG_STATIC_INSTANCE_NAMES) ||
+        !(Event->Flags & NodeFlags) ||
+        (Event->BufferSize < sizeof(*AllData)))
+    {
+        return Event;
+    }
+
+    /* The offset stays 0 if the names can't be found */
+    if (Event->Flags & WNODE_FLAG_ALL_DATA)
+        AllData->OffsetInstanceNameOffsets = 0;
+    else
+        Instance->OffsetInstanceName = 0;
+
+    Provider = WmipFindProviderById(Event->ProviderId);
+    if (!Provider)
+        return Event;
+
+    /* Only this worker and the refresh worker need the names, so holding the lock is fine */
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
+    DataBlock = WmipFindDataBlock(Provider, &Event->Guid, 0);
+    if (!DataBlock || !DataBlock->Names)
+        goto Exit;
+
+    /* Offsets for all instances, or only one of the names */
+    NamesSize = DataBlock->NamesSize + (DataBlock->InstanceCount + 1) * sizeof(ULONG);
+    if (Event->BufferSize > MAXLONG - NamesSize)
+        goto Exit;
+
+    Size = Event->BufferSize + NamesSize;
+    NamedEvent = ExAllocatePoolWithTag(PagedPool, Size, TAG_WMI_PROVIDER);
+    if (!NamedEvent)
+        goto Exit;
+
+    RtlZeroMemory(NamedEvent, Size);
+    RtlCopyMemory(NamedEvent, Event, Event->BufferSize);
+
+    if (Event->Flags & WNODE_FLAG_ALL_DATA)
+    {
+        WmipInsertInstanceNames(DataBlock, (PWNODE_ALL_DATA)NamedEvent, Event->BufferSize);
+        goto Exit;
+    }
+
+    if (Instance->InstanceIndex >= DataBlock->InstanceCount)
+        goto Exit;
+
+    Counted = DataBlock->Names;
+    for (i = 0; i < Instance->InstanceIndex; i++)
+        Counted += 1 + *Counted / sizeof(WCHAR);
+
+    NameOffset = ALIGN_UP_BY(Event->BufferSize, sizeof(WCHAR));
+    RtlCopyMemory((PUCHAR)NamedEvent + NameOffset, Counted, sizeof(USHORT) + *Counted);
+    ((PWNODE_SINGLE_INSTANCE)NamedEvent)->OffsetInstanceName = NameOffset;
+    NamedEvent->BufferSize = NameOffset + sizeof(USHORT) + *Counted;
+    if (DataBlock->Flags & WMIREG_FLAG_INSTANCE_PDO)
+        NamedEvent->Flags |= WNODE_FLAG_PDO_INSTANCE_NAMES;
+
+Exit:
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
+    ExReleaseRundownProtection(&Provider->Rundown);
+    return NamedEvent ? NamedEvent : Event;
 }
 
 #ifdef _WIN64

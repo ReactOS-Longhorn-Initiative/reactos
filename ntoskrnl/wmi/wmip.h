@@ -15,6 +15,9 @@ extern PDEVICE_OBJECT WmipDataDevice;
 /* A data block registered with one of these can't be queried */
 #define WMIP_FLAGS_WITHOUT_DATA (WMIREG_FLAG_EVENT_ONLY_GUID | WMIREG_FLAG_TRACED_GUID)
 
+/* These belong to event tracing and have no events of their own */
+#define WMIP_FLAGS_WITHOUT_EVENTS (WMIREG_FLAG_TRACE_CONTROL_GUID | WMIREG_FLAG_TRACED_GUID)
+
 /* Set in the action when a kernel component registers a callback instead of a device */
 #define WMIP_ACTION_CALLBACK 0x80000000
 
@@ -28,12 +31,29 @@ typedef struct _WMIP_IRP_CONTEXT
     LIST_ENTRY GuidObjectListHead;
 } WMIP_IRP_CONTEXT, *PWMIP_IRP_CONTEXT;
 
+/* The events that wait for user mode, each one is aligned to 8 bytes */
+typedef struct _WMIP_EVENT_QUEUE
+{
+    PUCHAR Buffer;
+    ULONG Size;
+    ULONG Used;
+    ULONG ReadOffset;
+    ULONG LostCount;
+} WMIP_EVENT_QUEUE, *PWMIP_EVENT_QUEUE;
+
 typedef struct _WMIP_GUID_OBJECT
 {
     KEVENT Event;
     GUID Guid;
     PIRP Irp;
     LIST_ENTRY IrpLink;
+
+    /* Only used if the object was opened for events */
+    LIST_ENTRY ListenerLink;
+    BOOLEAN IsKernelObject;
+    WMI_NOTIFICATION_CALLBACK Callback;
+    PVOID CallbackContext;
+    WMIP_EVENT_QUEUE Events;
 } WMIP_GUID_OBJECT, *PWMIP_GUID_OBJECT;
 
 typedef struct _WMIP_DATA_BLOCK
@@ -41,6 +61,7 @@ typedef struct _WMIP_DATA_BLOCK
     GUID Guid;
     ULONG Flags;
     ULONG InstanceCount;
+    BOOLEAN HasEventsOn;
 
     /* One counted string for each instance. BaseNameLength is 0 if the driver made them up */
     PVOID Names;
@@ -146,6 +167,71 @@ WmipSendInstanceRequest(
     _Inout_updates_bytes_(BufferSize) PVOID Request,
     _In_ ULONG BufferSize,
     _Out_ PULONG ReturnSize);
+
+VOID
+NTAPI
+WmipControlEvents(
+    _In_ LPCGUID Guid,
+    _In_ BOOLEAN Enable);
+
+PWNODE_HEADER
+NTAPI
+WmipQueryReferencedEvent(
+    _In_ PWNODE_EVENT_REFERENCE Reference);
+
+PWNODE_HEADER
+NTAPI
+WmipAddEventNames(
+    _Inout_ PWNODE_HEADER Event);
+
+VOID
+NTAPI
+WmipInitializeEvents(VOID);
+
+VOID
+NTAPI
+WmipLockEventControl(VOID);
+
+VOID
+NTAPI
+WmipUnlockEventControl(VOID);
+
+BOOLEAN
+NTAPI
+WmipHasListener(
+    _In_ LPCGUID Guid);
+
+VOID
+NTAPI
+WmipAttachListener(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject,
+    _In_ BOOLEAN IsKernelObject);
+
+VOID
+NTAPI
+WmipDetachListener(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject);
+
+VOID
+NTAPI
+WmipSetEventCallback(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject,
+    _In_ WMI_NOTIFICATION_CALLBACK Callback,
+    _In_opt_ PVOID Context);
+
+NTSTATUS
+NTAPI
+WmipWaitForEvents(
+    _Inout_ PIRP Irp,
+    _Inout_ PVOID Buffer,
+    _In_ ULONG InputLength,
+    _Inout_ PULONG OutputLength);
+
+_IRQL_requires_max_(DISPATCH_LEVEL)
+NTSTATUS
+NTAPI
+WmipAddPendingEvent(
+    _In_ PWNODE_HEADER Wnode);
 
 BOOLEAN
 NTAPI
