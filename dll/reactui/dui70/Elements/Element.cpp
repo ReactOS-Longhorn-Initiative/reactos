@@ -892,7 +892,6 @@ Element::OnPropertyChanging(
     _In_ Value* OldValue,
     _In_ Value* NewValue)
 {
-    // TODO: tell the children
     return true;
 }
 
@@ -5223,7 +5222,41 @@ RosuiRefreshSubtree(
         RosuiRefreshSubtree(Child);
 }
 
-/* Announces a stored change; visibility is computed, so descendants that follow it hear too */
+static
+void
+RosuiReportChange(
+    _In_ Element* Target,
+    _In_ const PropertyInfo* Property,
+    _In_ int Store,
+    _In_ Value* OldValue,
+    _In_ Value* NewValue)
+{
+    RosuiListenerList Listeners = RosuiGetListenerTable().Snapshot(Target);
+    Target->OnPropertyChanged(Property, Store, OldValue, NewValue);
+    for (IElementListener* Listener : Listeners)
+        Listener->OnListenedPropertyChanged(Target, Property, Store, OldValue, NewValue);
+
+    if (Store == ROSUI_PROPERTY_VALUE_LOCAL || !RosuiIsInherited(Property))
+        return;
+
+    std::vector<Element*> Children(Target->m_Children.begin(), Target->m_Children.end());
+    for (Element* Child : Children)
+    {
+        Value* Declared = RosuiGetDeclaredValue(Child, Property);
+        if (Declared)
+        {
+            /* A visible child still follows the computed visibility of its parent. */
+            bool Follow = Property == Element::VisibleProp() &&
+                          Store == ROSUI_PROPERTY_VALUE_COMPUTED && Declared->GetBool();
+            Declared->Release();
+            if (!Follow)
+                continue;
+        }
+
+        RosuiReportChange(Child, Property, Store, OldValue, NewValue);
+    }
+}
+
 static
 void
 RosuiNotifyPropertyChanged(
@@ -5275,19 +5308,14 @@ RosuiNotifyPropertyChanged(
             RosuiSyncLayoutPos(Target->GetParent(), ParentLayout);
     }
 
-    Target->OnPropertyChanged(Property, Store, OldValue, NewValue);
-
-    if (Property != Element::VisibleProp())
+    if (OldValue->IsEqual(NewValue))
         return;
 
-    for (Element* Item : Target->m_Children)
+    RosuiReportChange(Target, Property, Store, OldValue, NewValue);
+    if (Property == Element::VisibleProp() && Store == ROSUI_PROPERTY_VALUE_SPECIFIED &&
+        (!Target->GetParent() || Target->GetParent()->GetVisible()))
     {
-        Value* ItemValue = Item->GetValue(Element::VisibleProp, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
-
-        /* An element hidden on its own stays hidden whatever its ancestors do */
-        if (ItemValue->GetType() != (int)ValueType::Bool || ItemValue->GetBool())
-            RosuiNotifyPropertyChanged(Item, Property, Store, OldValue, NewValue);
-        ItemValue->Release();
+        RosuiReportChange(Target, Property, ROSUI_PROPERTY_VALUE_COMPUTED, OldValue, NewValue);
     }
 }
 
@@ -5320,19 +5348,12 @@ Element::_RemoveLocalValue(
         Store = ((Property->Flags & ROSUI_PROPERTY_STORAGE_MASK) == ROSUI_PROPERTY_STORAGE_LOCAL_ONLY) ?
                 ROSUI_PROPERTY_VALUE_LOCAL : ROSUI_PROPERTY_VALUE_SPECIFIED;
         NewValue = GetValue(Property, Store, NULL);
-        if (!OldValue->IsEqual(NewValue))
-        {
-            RosuiListenerList Listeners = RosuiGetListenerTable().Snapshot(this);
-
-            RosuiNotifyPropertyChanged(this, Property, Store, OldValue, NewValue);
-            for (IElementListener* Listener : Listeners)
-                Listener->OnListenedPropertyChanged(this, Property, Store, OldValue, NewValue);
-        }
+        if (Store != ROSUI_PROPERTY_VALUE_LOCAL)
+            RosuiReportChange(this, Property, ROSUI_PROPERTY_VALUE_LOCAL, OldValue, Value::GetUnset());
+        RosuiNotifyPropertyChanged(this, Property, Store, OldValue, NewValue);
         NewValue->Release();
-    }
-
-    if (OldValue)
         OldValue->Release();
+    }
     return S_OK;
 }
 
@@ -5403,9 +5424,6 @@ Element::_SetValue(
     _PostSourceChange();
 
     RosuiNotifyPropertyChanged(this, Property, Store, OldValue, NewValue);
-
-    for (IElementListener* Listener : Listeners)
-        Listener->OnListenedPropertyChanged(this, Property, Store, OldValue, NewValue);
 
 Cleanup:
     OldValue->Release();
