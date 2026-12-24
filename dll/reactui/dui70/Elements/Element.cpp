@@ -2206,8 +2206,21 @@ Element::Add(
     _In_ Element* Child,
     _In_opt_ int(__cdecl* Compare)(const void*, const void*))
 {
-    // TODO: insert sorted by Compare like the reference; appended for now
-    return Add(&Child, 1);
+    if (!Child)
+        return E_INVALIDARG;
+    if (!Compare)
+        return Add(Child);
+
+    unsigned int Index = 0;
+    for (Element* Sibling : m_Children)
+    {
+        if (Sibling == Child)
+            continue;
+        if (Compare(&Child, &Sibling) < 0)
+            break;
+        Index++;
+    }
+    return Insert(Child, Index);
 }
 
 long
@@ -2260,12 +2273,72 @@ Element::Insert(
     _In_ unsigned int Count,
     _In_ unsigned int Index)
 {
-    if (!Children)
+    if (Index > m_Children.size() || (!Children && Count))
         return E_INVALIDARG;
+    if (!Count)
+        return S_OK;
 
-    for (unsigned int i = 0; i < Count; i++)
-        Insert(Children[i], Index + i);
+    /* Detaching a child can release the caller's child list. */
+    std::vector<Element*> Pending(Children, Children + Count);
+    for (auto Item = Pending.begin(); Item != Pending.end(); Item++)
+    {
+        if (!*Item || std::find(Pending.begin(), Item, *Item) != Item)
+            return E_INVALIDARG;
 
+        for (Element* Ancestor = this; Ancestor; Ancestor = Ancestor->GetParent())
+        {
+            if (*Item == Ancestor)
+                return E_INVALIDARG;
+        }
+    }
+
+    for (Element* Child : Pending)
+    {
+        if (Child->m_Parent)
+            Child->m_Parent->Remove(Child);
+    }
+
+    auto Position = m_Children.end();
+    if (Index < m_Children.size())
+    {
+        Position = m_Children.begin();
+        std::advance(Position, Index);
+    }
+
+    HGADGET Anchor = NULL;
+    for (auto Next = Position; Next != m_Children.end() && !Anchor; Next++)
+        Anchor = (*Next)->m_Gadget;
+
+    m_Children.insert(Position, Pending.begin(), Pending.end());
+    RosuiInvalidateChildren(this);
+    for (Element* Child : Pending)
+        Child->m_Parent = this;
+
+    for (Element* Child : Pending)
+    {
+        if (Child->m_Gadget && m_Gadget)
+        {
+            SetGadgetParent(Child->m_Gadget, m_Gadget, NULL, 0);
+            if (Anchor)
+                SetGadgetOrder(Child->m_Gadget, Anchor, GORDER_BEHIND);
+        }
+    }
+
+    RosuiMarkLayoutDirty(this);
+    Layout* ContainerLayout = GetLayout(NULL);
+    if (ContainerLayout)
+    {
+        for (Element* Child : Pending)
+            RosuiNoteLayoutPos(Child);
+        ContainerLayout->OnAdd(this, Pending.data(), Count);
+    }
+
+    if (IsHosted())
+    {
+        Element* Root = GetRoot();
+        for (Element* Child : Pending)
+            Child->OnHosted(Root);
+    }
     return S_OK;
 }
 
@@ -3157,34 +3230,7 @@ Element::Insert(
     _In_opt_ Element* Child,
     _In_ unsigned int Index)
 {
-    Layout* ContainerLayout;
-
-    if (!Child)
-        return E_INVALIDARG;
-
-    /* An element has one parent, so moving it takes it out of the old one first */
-    if (Child->m_Parent)
-        Child->m_Parent->Remove(Child);
-
-    // Appends in document order (Index is not honored yet) and joins the gadget tree
-    m_Children.push_back(Child);
-    RosuiInvalidateChildren(this);
-    Child->m_Parent = this;
-    if (Child->m_Gadget && m_Gadget)
-        SetGadgetParent(Child->m_Gadget, m_Gadget, 0, 0);
-
-    if (IsHosted())
-        Child->OnHosted(GetRoot());
-
-    ContainerLayout = GetLayout(NULL);
-    if (ContainerLayout)
-    {
-        RosuiNoteLayoutPos(Child);
-        ContainerLayout->OnAdd(this, &Child, 1);
-    }
-
-    RosuiMarkLayoutDirty(this);
-    return S_OK;
+    return Insert(&Child, 1, Index);
 }
 
 void
