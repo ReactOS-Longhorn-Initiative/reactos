@@ -50,6 +50,7 @@ WmiInitialize(
     }
 
     WmipInitializeProviders();
+    WmipInitializeEvents();
 
     /* Create the WMI driver */
     Status = IoCreateDriver(&DriverName, WmipDriverEntry);
@@ -137,34 +138,23 @@ IoWMISuggestInstanceName(IN PDEVICE_OBJECT PhysicalDeviceObject OPTIONAL,
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIWriteEvent(_Inout_ PVOID WnodeEventItem)
+IoWMIWriteEvent(
+    _Inout_ PVOID WnodeEventItem)
 {
-    PWNODE_HEADER Header = WnodeEventItem;
+    PWNODE_HEADER Wnode = WnodeEventItem;
 
-    if(!Header)
-    {
-        DPRINT1("Got NULL Item!\n");
-        return STATUS_INVALID_PARAMETER;
-    }
+    if (!WmipDataDevice)
+        return STATUS_UNSUCCESSFUL;
 
-    DPRINT1("IoWMIWriteEvent() called for WnodeEventItem %p (Flags = 0x%08lx), returning success\n",
-            WnodeEventItem, Header->Flags);
-
-    if (Header->Flags & WNODE_FLAG_TRACED_GUID)
-    {
-        // Never free WnodeEventItem in this case.
-        DPRINT("IoWMIWriteEvent(): Flags has WNODE_FLAG_TRACED_GUID\n");
+    /* FIXME: These go to the event log, the caller keeps the buffer */
+    if (Wnode->Flags & WNODE_FLAG_TRACED_GUID)
         return STATUS_SUCCESS;
-    }
 
-    /* Free the buffer if we are returning success */
-    ExFreePool(WnodeEventItem);
-
-    return STATUS_SUCCESS;
+    return WmipAddPendingEvent(Wnode);
 }
 
 /*
@@ -198,6 +188,9 @@ IoWMIOpenBlock(
         DPRINT1("WmipOpenGuid failed: 0x%lx\n", Status);
         return Status;
     }
+
+    if (DesiredAccess & WMIGUID_NOTIFICATION)
+        WmipAttachListener(*DataBlockObject, TRUE);
 
     /* The caller only gets the reference to the object */
     ZwClose(GuidObjectHandle);
@@ -544,16 +537,17 @@ IoWMIExecuteMethod(
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMISetNotificationCallback(IN PVOID Object,
-                             IN WMI_NOTIFICATION_CALLBACK Callback,
-                             IN PVOID Context)
+IoWMISetNotificationCallback(
+    _Inout_ PVOID Object,
+    _In_ WMI_NOTIFICATION_CALLBACK Callback,
+    _In_opt_ PVOID Context)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    WmipSetEventCallback(Object, Callback, Context);
+    return STATUS_SUCCESS;
 }
 
 /*

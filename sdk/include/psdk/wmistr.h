@@ -120,6 +120,23 @@ typedef struct tagWNODE_ALL_DATA
     };
 } WNODE_ALL_DATA, *PWNODE_ALL_DATA;
 
+typedef struct tagWNODE_EVENT_ITEM
+{
+    struct _WNODE_HEADER WnodeHeader;
+} WNODE_EVENT_ITEM, *PWNODE_EVENT_ITEM;
+
+typedef struct tagWNODE_EVENT_REFERENCE
+{
+    struct _WNODE_HEADER WnodeHeader;
+    GUID TargetGuid;
+    ULONG TargetDataBlockSize;
+    union
+    {
+        ULONG TargetInstanceIndex;
+        WCHAR TargetInstanceName[1];
+    };
+} WNODE_EVENT_REFERENCE, *PWNODE_EVENT_REFERENCE;
+
 typedef struct tagWNODE_SINGLE_ITEM
 {
     struct _WNODE_HEADER WnodeHeader;
