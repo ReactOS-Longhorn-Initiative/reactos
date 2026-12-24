@@ -281,6 +281,8 @@ WmipOpenDataBlock(
 
     if (IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_EVENTS)
         WmipAttachListener(GuidObject, FALSE);
+    else if (IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_QUERY)
+        WmipAttachReader(GuidObject);
 
     ObDereferenceObject(GuidObject);
 
