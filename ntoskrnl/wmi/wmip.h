@@ -2,6 +2,12 @@
 #pragma once
 
 extern POBJECT_TYPE WmipGuidObjectType;
+extern PDEVICE_OBJECT WmipDataDevice;
+
+#define TAG_WMI_PROVIDER 'PimW'
+
+/* Set in the action when a kernel component registers a callback instead of a device */
+#define WMIP_ACTION_CALLBACK 0x80000000
 
 #define GUID_STRING_LENGTH 36
 
@@ -20,6 +26,15 @@ typedef struct _WMIP_GUID_OBJECT
     PIRP Irp;
     LIST_ENTRY IrpLink;
 } WMIP_GUID_OBJECT, *PWMIP_GUID_OBJECT;
+
+typedef struct _WMIP_PROVIDER
+{
+    LIST_ENTRY ListEntry;
+    PDEVICE_OBJECT DeviceObject;
+    ULONG ProviderId;
+    BOOLEAN IsCallback;
+    BOOLEAN IsBlocked;
+} WMIP_PROVIDER, *PWMIP_PROVIDER;
 
 
 _Function_class_(DRIVER_INITIALIZE)
@@ -58,6 +73,27 @@ WmipOpenGuidByName(
     _In_ KPROCESSOR_MODE AccessMode,
     _Out_ PHANDLE OutGuidObjectHandle,
     _Outptr_ PVOID *OutGuidObject);
+
+NTSTATUS
+NTAPI
+WmipAttachProvider(
+    _In_ PDEVICE_OBJECT DeviceObject,
+    _In_ BOOLEAN IsCallback);
+
+NTSTATUS
+NTAPI
+WmipDetachProvider(
+    _In_ PDEVICE_OBJECT DeviceObject);
+
+NTSTATUS
+NTAPI
+WmipBlockProvider(
+    _In_ PDEVICE_OBJECT DeviceObject);
+
+NTSTATUS
+NTAPI
+WmipUpdateProvider(
+    _In_ PDEVICE_OBJECT DeviceObject);
 
 BOOLEAN
 NTAPI
