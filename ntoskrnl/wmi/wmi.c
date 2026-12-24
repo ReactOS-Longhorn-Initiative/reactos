@@ -230,14 +230,14 @@ IoWMIQueryAllData(
 
     GuidObject = DataBlockObject;
 
-    /* Huge HACK! */
+    /* The kernel answers for the SMBIOS tables, drivers for everything else */
     if (IsEqualGUID(&GuidObject->Guid, &MSSmBios_RawSMBiosTables_GUID))
     {
         Status = WmipQueryRawSMBiosTables(InOutBufferSize, OutBuffer);
     }
     else
     {
-        Status = STATUS_WMI_GUID_DISCONNECTED;
+        Status = WmipQueryProviders(&GuidObject->Guid, InOutBufferSize, OutBuffer);
     }
 
     ObDereferenceObject(DataBlockObject);
