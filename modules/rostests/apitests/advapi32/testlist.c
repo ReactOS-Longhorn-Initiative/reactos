@@ -22,6 +22,8 @@ extern void func_ServiceArgs(void);
 extern void func_ServiceEnv(void);
 extern void func_ServiceNetwork(void);
 extern void func_WmiDataBlock(void);
+extern void func_WmiDevice(void);
+extern void func_WmiInstance(void);
 
 const struct test winetest_testlist[] =
 {
@@ -45,6 +47,8 @@ const struct test winetest_testlist[] =
     { "ServiceEnv", func_ServiceEnv },
     { "ServiceNetwork", func_ServiceNetwork },
     { "WmiDataBlock", func_WmiDataBlock },
+    { "WmiDevice", func_WmiDevice },
+    { "WmiInstance", func_WmiInstance },
     { 0, 0 }
 };
 

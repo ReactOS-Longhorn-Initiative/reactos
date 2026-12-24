@@ -20,7 +20,9 @@ list(APPEND SOURCE
     ServiceEnv.c
     ServiceNetwork.c
     svchlp.c
-    WmiDataBlock.c)
+    WmiDataBlock.c
+    WmiDevice.c
+    WmiInstance.c)
 
 list(APPEND PCH_SKIP_SOURCE
     testlist.c)
