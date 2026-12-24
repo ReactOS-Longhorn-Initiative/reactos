@@ -25,6 +25,7 @@ typedef HRESULT (WINAPI *PFNCLOSETHEMEFILE)(void*);
 typedef HTHEME_ (WINAPI *PFNOPENTHEMEDATAFROMFILE)(void*, HWND, LPCWSTR, DWORD);
 typedef HRESULT (WINAPI *PFNCLOSETHEMEDATA)(HTHEME_);
 typedef HRESULT (WINAPI *PFNGETTHEMEINT)(HTHEME_, int, int, int, int*);
+typedef int     (WINAPI *PFNGETTHEMESYSSIZE)(HTHEME_, int);
 typedef HRESULT (WINAPI *PFNGETTHEMECOLOR)(HTHEME_, int, int, int, COLORREF*);
 typedef HRESULT (WINAPI *PFNGETTHEMERECT)(HTHEME_, int, int, int, RECT*);
 typedef HRESULT (WINAPI *PFNGETTHEMEMARGINS)(HTHEME_, HDC, int, int, int, RECT*, MARGINS*);
@@ -65,6 +66,62 @@ static void Check(bool ok, const char* what, const char* got)
 {
     if (ok) { g_cPass++; printf("  ok    %-52s %s\n", what, got); }
     else    { g_cFail++; printf("  FAIL  %-52s %s\n", what, got); }
+}
+
+static VOID
+TestSystemSizes(
+    _In_ HMODULE Module,
+    _In_ HTHEME_ Theme,
+    _In_ PCWSTR Style)
+{
+    static const struct
+    {
+        int Metric;
+        int Size;
+    } OrbitSizes[] =
+    {
+        { SM_CXFRAME,        1 },
+        { SM_CYFRAME,        1 },
+        { SM_CXVSCROLL,     17 },
+        { SM_CYHSCROLL,     17 },
+        { SM_CXSIZE,        42 },
+        { SM_CYSIZE,        23 },
+        { SM_CXSMSIZE,      26 },
+        { SM_CYSMSIZE,      20 },
+        { SM_CXMENUSIZE,    19 },
+        { SM_CYMENUSIZE,    19 },
+        { SM_CXPADDEDBORDER, 3 }
+    };
+    PFNGETTHEMESYSSIZE GetSize = (PFNGETTHEMESYSSIZE)GetProcAddress(Module, "GetThemeSysSize");
+    PCWSTR Name = wcsrchr(Style, L'\\');
+    char Details[96];
+
+    if (!GetSize)
+    {
+        Check(false, "GetThemeSysSize", "missing");
+        return;
+    }
+
+    Check(GetSize(NULL, SM_CXFRAME) == GetSystemMetrics(SM_CXFRAME),
+          "A null theme returns the full system frame width", "");
+    SetLastError(0);
+    Check(GetSize(Theme, SM_CXSCREEN) == 0 && GetLastError() == (DWORD)E_INVALIDARG,
+          "Reject a metric without a theme size property", "");
+
+    if (_wcsicmp(Name ? Name + 1 : Style, L"Orbit.msstyles"))
+        return;
+
+    HDC Dc = GetDC(NULL);
+    int Dpi = GetDeviceCaps(Dc, LOGPIXELSX);
+    ReleaseDC(NULL, Dc);
+    for (const auto& Entry : OrbitSizes)
+    {
+        int Expected = MulDiv(Entry.Size, Dpi, 96);
+        int Actual = GetSize(Theme, Entry.Metric);
+        StringCchPrintfA(Details, ARRAYSIZE(Details), "metric %d: got %d, expected %d",
+                         Entry.Metric, Actual, Expected);
+        Check(Actual == Expected, "Orbit system size", Details);
+    }
 }
 
 #define TMT_TEXTGLOWSIZE   2425
@@ -155,6 +212,8 @@ int wmain(int argc, wchar_t** argv)
         return 1;
 
     printf("\n[properties through the real ABI]\n");
+
+    TestSystemSizes(hMod, hTheme, pszStyle);
 
     hr = pfnGetThemeInt(hTheme, 57, 0, TMT_TEXTGLOWSIZE, &n);
     sprintf(szGot, "hr=%08lx n=%d (want 10)", (unsigned long)hr, n);
