@@ -319,12 +319,7 @@ long
 HWNDHost::SetBackgroundOwnerID(
     _In_opt_z_ const wchar_t* OwnerId)
 {
-    Value* OwnerValue = Value::CreateAtom(OwnerId);
-
-    if (!OwnerValue)
-        return E_OUTOFMEMORY;
-
-    return SetValue(BackgroundOwnerIDProp, ROSUI_PROPERTY_VALUE_LOCAL, OwnerValue);
+    return RosuiSetLocalValue(this, BackgroundOwnerIDProp, Value::CreateAtom(OwnerId));
 }
 
 long
@@ -944,12 +939,7 @@ long
 HWNDHost::SetThemeChanged(
     _In_ int ThemeChanged)
 {
-    Value* ThemeValue = Value::CreateInt(ThemeChanged);
-
-    if (!ThemeValue)
-        return E_OUTOFMEMORY;
-
-    return SetValue(ThemeChangedProp, ROSUI_PROPERTY_VALUE_LOCAL, ThemeValue);
+    return RosuiSetLocalValue(this, ThemeChangedProp, Value::CreateInt(ThemeChanged));
 }
 
 void

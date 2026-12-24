@@ -7144,7 +7144,7 @@ HRESULT
 TouchCheckBox::SetCheckedState(
     _In_ CheckedStateFlags State)
 {
-    return SetValue(CheckedStateProp(), ROSUI_PROPERTY_VALUE_LOCAL, Value::CreateInt((int)State));
+    return RosuiSetLocalValue(this, CheckedStateProp, Value::CreateInt((int)State));
 }
 
 bool
