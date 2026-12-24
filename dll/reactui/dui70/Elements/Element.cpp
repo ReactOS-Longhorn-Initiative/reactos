@@ -73,8 +73,7 @@ static const int ROSUI_SHORTCUT_STRIP = -1;
 static const int ROSUI_DEFAULT_SHADOW_INTENSITY = 100;
 
 static const int ROSUI_DEFAULT_DPI = 96;
-static const int ROSUI_POINTS_PER_INCH = 72;
-static const int ROSUI_DEFAULT_FONT_POINT_SIZE = 9;
+
 static const int ROSUI_UNBOUNDED_TEXT_WIDTH = 0x7FFF;
 
 /* Tree dump diagnostics, enabled with DUI_DUMPTREE=1 */
@@ -1125,24 +1124,21 @@ RosuiGetSystemDPI()
     return s_SystemDpi;
 }
 
-/* Creates the element font from its FontSize (points), Segoe UI 9pt by default. Caller frees it. */
 static
 HFONT
 RosuiCreateElementFont(
     _In_ Element* Target)
 {
-    int PointSize = ROSUI_DEFAULT_FONT_POINT_SIZE;
-    Value* SizeValue = Target->GetValue(Element::FontSizeProp, ROSUI_PROPERTY_VALUE_SPECIFIED,
-                                        NULL);
-    if (SizeValue->GetType() == (int)ValueType::Int && SizeValue->GetInt() > 0)
-        PointSize = SizeValue->GetInt();
-
-    SizeValue->Release();
-
-    int PixelHeight = MulDiv(PointSize, RosuiGetSystemDPI(), ROSUI_POINTS_PER_INCH);
-    return CreateFontW(-PixelHeight, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                       CLEARTYPE_QUALITY, VARIABLE_PITCH | FF_DONTCARE, L"Segoe UI");
+    Value* FaceValue = NULL;
+    const WCHAR* Face = (const WCHAR*)Target->GetFontFace(&FaceValue);
+    int Style = Target->GetFontStyle();
+    HFONT Font = CreateFontW(Target->GetFontSize(), 0, 0, 0, Target->GetFontWeight(),
+                             (Style & 1) != 0, (Style & 2) != 0, (Style & 4) != 0,
+                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                             Target->GetFontQuality(), VARIABLE_PITCH | FF_DONTCARE, Face);
+    if (FaceValue)
+        FaceValue->Release();
+    return Font;
 }
 
 /* The solid color of a system or standard color index or a solid fill, with its alpha */
@@ -4786,15 +4782,10 @@ Element::GetFontStyle()
     return RosuiGetSpecifiedInt(this, FontStyleProp, 0);
 }
 
-/* Font height for a LOGFONT: FontSize is in points, as for the element text */
 int
 Element::GetFontSize()
 {
-    int PointSize = RosuiGetSpecifiedInt(this, FontSizeProp, ROSUI_DEFAULT_FONT_POINT_SIZE);
-
-    if (PointSize <= 0)
-        PointSize = ROSUI_DEFAULT_FONT_POINT_SIZE;
-    return -MulDiv(PointSize, RosuiGetSystemDPI(), ROSUI_POINTS_PER_INCH);
+    return RosuiGetSpecifiedInt(this, FontSizeProp, 0);
 }
 
 int
@@ -4807,22 +4798,8 @@ unsigned short const*
 Element::GetFontFace(
     _Outptr_opt_ Value** Result)
 {
-    Value* FaceValue = GetValue(FontFaceProp, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
-
-    if (FaceValue->GetType() == (int)ValueType::String && FaceValue->GetString())
-    {
-        if (Result)
-        {
-            *Result = FaceValue;
-            return (unsigned short const*)FaceValue->GetString();
-        }
-    }
-    FaceValue->Release();
-    if (Result)
-        *Result = NULL;
-
-    /* Same face the element text is drawn with */
-    return (unsigned short const*)L"Segoe UI";
+    const wchar_t* Face = RosuiGetSpecifiedString(this, FontFaceProp, Result);
+    return (unsigned short const*)(Face && *Face ? Face : L"Segoe UI");
 }
 
 unsigned short const*

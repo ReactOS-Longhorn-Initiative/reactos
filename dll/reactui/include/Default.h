@@ -18,6 +18,14 @@ svDefaultSelection();
 
 Value*
 WINAPI
+svDefaultFontWeight();
+
+Value*
+WINAPI
+svDefaultFontSize();
+
+Value*
+WINAPI
 svDefaultForeground();
 
 Value*

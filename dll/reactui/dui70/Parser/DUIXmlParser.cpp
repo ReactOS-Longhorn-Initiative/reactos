@@ -153,15 +153,13 @@ RosuiIsLetter(
     return (Char >= L'a' && Char <= L'z') || (Char >= L'A' && Char <= L'Z');
 }
 
-/*
- * Reads the next integer after any separators. Accepts decimal or 0x hex with an optional
- * unit suffix; "rp" scales by the system DPI and every other suffix is ignored.
- */
+/* Relative pixels and font points are converted to logical pixels at the system DPI. */
 static
 bool
 RosuiParseIntToken(
     _Inout_ const wchar_t** Cursor,
-    _Out_ int* Result)
+    _Out_ int* Result,
+    _In_ bool IsFontSize = false)
 {
     const wchar_t* Text = *Cursor;
     while (RosuiIsSeparator(*Text))
@@ -196,13 +194,17 @@ RosuiParseIntToken(
             Number = Number * 10 + (*Text - L'0');
     }
 
-    /* "pt" stays in points; font creation converts those by DPI */
     const wchar_t* Suffix = Text;
     while (RosuiIsLetter(*Text))
         Text++;
 
-    if (Text - Suffix == 2 && (Suffix[0] | 0x20) == L'r' && (Suffix[1] | 0x20) == L'p')
-        Number = MulDiv(static_cast<int>(Number), RosuiGetSystemDPI(), s_ReferenceDpi);
+    if (Text - Suffix == 2)
+    {
+        if (!_wcsnicmp(Suffix, L"rp", 2))
+            Number = MulDiv(static_cast<int>(Number), RosuiGetSystemDPI(), s_ReferenceDpi);
+        else if (IsFontSize && !_wcsnicmp(Suffix, L"pt", 2))
+            Number = -MulDiv(static_cast<int>(Number), RosuiGetSystemDPI(), 72);
+    }
 
     *Cursor = Text;
     *Result = IsNegative ? -static_cast<int>(Number) : static_cast<int>(Number);
@@ -726,7 +728,7 @@ RosuiConvertAttribute(
         const wchar_t* Cursor = Text;
         int Number = 0;
 
-        if (RosuiParseIntToken(&Cursor, &Number))
+        if (RosuiParseIntToken(&Cursor, &Number, RosuiEquals(Name, L"fontsize")))
             return Value::CreateInt(Number);
 
         return NULL;
