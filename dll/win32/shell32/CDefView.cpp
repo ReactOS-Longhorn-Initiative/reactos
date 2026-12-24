@@ -223,7 +223,11 @@ class CDefView :
     public CWindowImpl<CDefView, CWindow, CControlWinTraits>,
     public CComObjectRootEx<CComMultiThreadModelNoCS>,
     public IShellView3,
+#ifdef __REACTOS__
+    public IFolderView2,
+#else
     public IFolderView,
+#endif
     public IShellFolderView,
     public IOleCommandTarget,
     public IDropTarget,
@@ -286,8 +290,40 @@ private:
 
     HICON                     m_hMyComputerIcon;
 
+#ifdef __REACTOS__
+    struct ITEMPROPERTIES
+    {
+        PCUITEMID_CHILD Child;
+        CComPtr<IPropertyStore> Store;
+    };
+    struct SORTKEY
+    {
+        int FolderColumn;
+        SORTDIRECTION Direction;
+    };
+    CComHeapPtr<SORTKEY> m_SecondarySort;
+    int m_SecondaryCount = 0;
+    CAtlList<ITEMPROPERTIES> m_ViewProperties;
+    CStringW m_EmptyText;
+    PROPERTYKEY m_GroupKey = {};
+    BOOL m_GroupAscending = TRUE;
+    UINT m_GroupRows = 0;
+    HIMAGELIST m_ScaledIcons = NULL;
+    CAtlArray<int> m_IconIndices;
+
+    HRESULT FindColumn(_In_ REFPROPERTYKEY Key, _Out_ int *Column);
+    void ReleaseViewProperties(_In_ PCUITEMID_CHILD Child);
+    HRESULT ViewProperties(_In_ PCUITEMID_CHILD Child, _In_ bool Create, _COM_Outptr_ IPropertyStore **Store);
+    HRESULT SetTileProperties(_In_ PCUITEMID_CHILD Child, _In_ DWORD Id, _In_ PCWSTR List);
+    int ViewImage(_In_ PCUITEMID_CHILD Child);
+
+#endif
     HRESULT _MergeToolbar();
+#ifdef __REACTOS__
+    BOOL _Sort(int Col = -1, int Direction = 0);
+#else
     BOOL _Sort(int Col = -1);
+#endif
     HRESULT _DoFolderViewCB(UINT uMsg, WPARAM wParam, LPARAM lParam);
     HRESULT _GetSnapToGrid();
     void _MoveSelectionOnAutoArrange(POINT pt);
@@ -430,6 +466,33 @@ public:
     STDMETHOD(SelectItem)(int iItem, DWORD dwFlags) override;
     STDMETHOD(SelectAndPositionItems)(UINT cidl, PCUITEMID_CHILD_ARRAY apidl, POINT *apt, DWORD dwFlags) override;
 
+#ifdef __REACTOS__
+    // IFolderView2
+    STDMETHOD(SetGroupBy)(_In_ REFPROPERTYKEY Key, _In_ BOOL Ascending) override;
+    STDMETHOD(GetGroupBy)(_Out_ PROPERTYKEY *Key, _Out_ BOOL *Ascending) override;
+    STDMETHOD(SetViewProperty)(_In_ PCUITEMID_CHILD Child, _In_ REFPROPERTYKEY Key, _In_ REFPROPVARIANT Value) override;
+    STDMETHOD(GetViewProperty)(_In_ PCUITEMID_CHILD Child, _In_ REFPROPERTYKEY Key, _Out_ PROPVARIANT *Value) override;
+    STDMETHOD(SetTileViewProperties)(_In_ PCUITEMID_CHILD Child, _In_ PCWSTR List) override;
+    STDMETHOD(SetExtendedTileViewProperties)(_In_ PCUITEMID_CHILD Child, _In_ PCWSTR List) override;
+    STDMETHOD(SetText)(_In_ FVTEXTTYPE Type, _In_opt_ PCWSTR Text) override;
+    STDMETHOD(SetCurrentFolderFlags)(_In_ DWORD Mask, _In_ DWORD Flags) override;
+    STDMETHOD(GetCurrentFolderFlags)(_Out_ DWORD *Flags) override;
+    STDMETHOD(GetSortColumnCount)(_Out_ int *Count) override;
+    STDMETHOD(SetSortColumns)(_In_reads_(Count) const SORTCOLUMN *Columns, _In_ int Count) override;
+    STDMETHOD(GetSortColumns)(_Out_writes_(Count) SORTCOLUMN *Columns, _In_ int Count) override;
+    STDMETHOD(GetItem)(_In_ int Index, _In_ REFIID riid, _COM_Outptr_ void **Result) override;
+    STDMETHOD(GetVisibleItem)(_In_ int Start, _In_ BOOL Previous, _Out_ int *Index) override;
+    STDMETHOD(GetSelectedItem)(_In_ int Start, _Out_ int *Index) override;
+    STDMETHOD(GetSelection)(_In_ BOOL IncludeFolder, _COM_Outptr_ IShellItemArray **Items) override;
+    STDMETHOD(GetSelectionState)(_In_ PCUITEMID_CHILD Child, _Out_ DWORD *Flags) override;
+    STDMETHOD(InvokeVerbOnSelection)(_In_opt_ PCSTR Verb) override;
+    STDMETHOD(SetViewModeAndIconSize)(_In_ FOLDERVIEWMODE Mode, _In_ int Size) override;
+    STDMETHOD(GetViewModeAndIconSize)(_Out_ FOLDERVIEWMODE *Mode, _Out_ int *Size) override;
+    STDMETHOD(SetGroupSubsetCount)(_In_ UINT Rows) override;
+    STDMETHOD(GetGroupSubsetCount)(_Out_ UINT *Rows) override;
+    STDMETHOD(IsMoveInSameFolder)() override;
+    STDMETHOD(DoRename)() override;
+#endif
     // *** IShellFolderView methods ***
     STDMETHOD(Rearrange)(LPARAM sort) override;
     STDMETHOD(GetArrangeParam)(LPARAM *sort) override;
@@ -579,6 +642,9 @@ public:
     COM_INTERFACE_ENTRY_IID(IID_CDefView, IShellView)
     COM_INTERFACE_ENTRY_IID(IID_IShellView2, IShellView2)
     COM_INTERFACE_ENTRY_IID(IID_IShellView3, IShellView3)
+#ifdef __REACTOS__
+    COM_INTERFACE_ENTRY_IID(IID_IFolderView2, IFolderView2)
+#endif
     COM_INTERFACE_ENTRY_IID(IID_IFolderView, IFolderView)
     COM_INTERFACE_ENTRY_IID(IID_IShellFolderView, IShellFolderView)
     COM_INTERFACE_ENTRY_IID(IID_IOleCommandTarget, IOleCommandTarget)
@@ -1261,10 +1327,26 @@ INT CALLBACK CDefView::ListViewCompareItems(LPARAM lParam1, LPARAM lParam2, LPAR
         return 0;
 
     SHORT nDiff = HRESULT_CODE(hres);
+#ifdef __REACTOS__
+    for (int i = 0; !nDiff && i < pThis->m_SecondaryCount; ++i)
+    {
+        const SORTKEY &Key = pThis->m_SecondarySort[i];
+        HRESULT hr = pThis->m_pSFParent->CompareIDs(Key.FolderColumn, pidl1, pidl2);
+        if (SUCCEEDED(hr) && HRESULT_CODE(hr))
+            return static_cast<SHORT>(HRESULT_CODE(hr)) * Key.Direction;
+    }
+#endif
     return nDiff * pThis->m_sortInfo.Direction;
 }
 
+#ifdef __REACTOS__
+BOOL
+CDefView::_Sort(
+    _In_ int Col,
+    _In_ int Direction)
+#else
 BOOL CDefView::_Sort(int Col)
+#endif
 {
     HWND hHeader;
     HDITEM hColumn;
@@ -1286,10 +1368,19 @@ BOOL CDefView::_Sort(int Col)
             return FALSE;
         }
 
+#ifdef __REACTOS__
+        if (!Direction)
+        {
+            m_SecondarySort.Free();
+            m_SecondaryCount = 0;
+        }
+        m_sortInfo.Direction = Direction ? Direction : (prevCol == Col ? -m_sortInfo.Direction : 1);
+#else
         if (prevCol == Col)
             m_sortInfo.Direction *= -1;
         else
             m_sortInfo.Direction = 0;
+#endif
         m_sortInfo.ListColumn = Col;
     }
     if (!m_sortInfo.Direction)
@@ -1443,11 +1534,25 @@ BOOLEAN CDefView::LV_RenameItem(PCUITEMID_CHILD pidlOld, PCUITEMID_CHILD pidlNew
         lvItem.iSubItem = 0;
         lvItem.lParam = reinterpret_cast<LPARAM>(ILClone(pidlNew)); // set item's data
         lvItem.pszText = LPSTR_TEXTCALLBACKW;
+#ifdef __REACTOS__
+        if (!lvItem.lParam)
+            return FALSE;
+        lvItem.iImage = ViewImage(pidlNew);
+        if (!m_ListView.SetItem(&lvItem))
+        {
+            ILFree(reinterpret_cast<PITEMID_CHILD>(lvItem.lParam));
+            return FALSE;
+        }
+#else
         lvItem.iImage = SHMapPIDLToSystemImageListIndex(m_pSFParent, pidlNew, 0);
         m_ListView.SetItem(&lvItem);
+#endif
         m_ListView.Update(nItem);
 
         // Now that the new item is in place, we can safely release the old pidl
+#ifdef __REACTOS__
+        ReleaseViewProperties(static_cast<PCUITEMID_CHILD>(oldPidl));
+#endif
         SHFree(oldPidl);
 
         return TRUE; // FIXME: better handling
@@ -1467,7 +1572,11 @@ BOOL CDefView::LV_UpdateItem(INT nItem, PCUITEMID_CHILD pidl)
         lvItem.mask = LVIF_IMAGE;
         lvItem.iItem = nItem;
         lvItem.iSubItem = 0;
+#ifdef __REACTOS__
+        lvItem.iImage = ViewImage(pidl);
+#else
         lvItem.iImage = SHMapPIDLToSystemImageListIndex(m_pSFParent, pidl, 0);
+#endif
         lvItem.stateMask = LVIS_CUT;
         if (m_HasCutItems)
         {
@@ -1478,8 +1587,21 @@ BOOL CDefView::LV_UpdateItem(INT nItem, PCUITEMID_CHILD pidl)
         if (pidlOld && (lvItem.lParam = reinterpret_cast<LPARAM>(ILClone(pidl))) != NULL)
             lvItem.mask |= LVIF_PARAM;
         bResult = m_ListView.SetItem(&lvItem);
+#ifdef __REACTOS__
+        if (lvItem.mask & LVIF_PARAM)
+        {
+            if (bResult)
+            {
+                ReleaseViewProperties(pidlOld);
+                ILFree(const_cast<PUITEMID_CHILD>(pidlOld));
+            }
+            else
+                ILFree(reinterpret_cast<PITEMID_CHILD>(lvItem.lParam));
+        }
+#else
         if (bResult && lvItem.lParam && pidlOld)
             ILFree(const_cast<PUITEMID_CHILD>(pidlOld));
+#endif
         for (UINT i = 0; m_ListView.SetItemText(nItem, i, LPSTR_TEXTCALLBACK); ++i) {} // Update all columns
     }
     return bResult;
@@ -1608,6 +1730,10 @@ HRESULT CDefView::FillList(BOOL IsRefreshCommand)
         }
     }
     _Sort(sortCol);
+#ifdef __REACTOS__
+    if (m_GroupKey.fmtid != GUID_NULL)
+        SetGroupBy(m_GroupKey, m_GroupAscending);
+#endif
 
     if (m_viewinfo_data.hbmBack)
     {
@@ -1670,6 +1796,17 @@ LRESULT CDefView::OnDestroy(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHand
             DestroyMenu(m_hMenu);
             m_hMenu = NULL;
         }
+#ifdef __REACTOS__
+        m_ViewProperties.RemoveAll();
+        if (m_ScaledIcons)
+        {
+            if (m_ListView.IsWindow())
+                m_ListView.SetImageList(NULL, LVSIL_NORMAL);
+            ImageList_Destroy(m_ScaledIcons);
+            m_ScaledIcons = NULL;
+            m_IconIndices.SetCount(0);
+        }
+#endif
         SHFree(m_pidlParent);
         m_pidlParent = NULL;
     }
@@ -2668,6 +2805,21 @@ LRESULT CDefView::OnNotify(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandl
             OnStateChange(CDBOSC_KILLFOCUS);
             break;
         case NM_CUSTOMDRAW:
+#ifdef __REACTOS__
+            if (lpnmh->hwndFrom == m_ListView && !m_EmptyText.IsEmpty() && !m_ListView.GetItemCount())
+            {
+                NMCUSTOMDRAW *Draw = reinterpret_cast<NMCUSTOMDRAW *>(lParam);
+                if (Draw->dwDrawStage == CDDS_PREPAINT)
+                    return CDRF_NOTIFYPOSTPAINT;
+                if (Draw->dwDrawStage == CDDS_POSTPAINT)
+                {
+                    RECT Bounds;
+                    m_ListView.GetClientRect(&Bounds);
+                    ::DrawTextW(Draw->hdc, m_EmptyText, -1, &Bounds,
+                                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+                }
+            }
+#endif
             TRACE("-- NM_CUSTOMDRAW %p\n", this);
             return CDRF_DODEFAULT;
         case NM_RELEASEDCAPTURE:
@@ -2692,6 +2844,9 @@ LRESULT CDefView::OnNotify(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandl
             break;
         case LVN_DELETEITEM:
             TRACE("-- LVN_DELETEITEM %p\n", this);
+#ifdef __REACTOS__
+            ReleaseViewProperties(reinterpret_cast<PCUITEMID_CHILD>(lpnmlv->lParam));
+#endif
             /*delete the pidl because we made a copy of it*/
             SHFree(reinterpret_cast<LPVOID>(lpnmlv->lParam));
             break;
@@ -2743,7 +2898,11 @@ LRESULT CDefView::OnNotify(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandl
             }
             if (lpdi->item.mask & LVIF_IMAGE)
             {
+#ifdef __REACTOS__
+                lpdi->item.iImage = ViewImage(pidl);
+#else
                 lpdi->item.iImage = SHMapPIDLToSystemImageListIndex(m_pSFParent, pidl, 0);
+#endif
             }
             if (lpdi->item.mask & LVIF_STATE)
             {
@@ -3604,6 +3763,10 @@ HRESULT STDMETHODCALLTYPE CDefView::GetCurrentViewMode(UINT *pViewMode)
 
 HRESULT STDMETHODCALLTYPE CDefView::SetCurrentViewMode(UINT ViewMode)
 {
+#ifdef __REACTOS__
+    if (m_ScaledIcons && ViewMode != FVM_ICON)
+        return SetViewModeAndIconSize(static_cast<FOLDERVIEWMODE>(ViewMode), -1);
+#endif
     DWORD dwStyle;
     TRACE("(%p)->(%u), stub\n", this, ViewMode);
 
@@ -3943,6 +4106,635 @@ HRESULT STDMETHODCALLTYPE CDefView::SelectAndPositionItems(UINT cidl, PCUITEMID_
 }
 
 
+#ifdef __REACTOS__
+STDMETHODIMP
+CDefView::GetItem(
+    _In_ int Index,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+    if (!m_ListView || Index < 0 || Index >= m_ListView.GetItemCount())
+        return E_INVALIDARG;
+    PCUITEMID_CHILD Child = _PidlByItem(Index);
+    if (!Child)
+        return E_FAIL;
+
+    CComPtr<IShellItem> Item;
+    HRESULT hr = SHCreateShellItem(m_pidlParent, m_pSFParent, Child, &Item);
+    if (FAILED(hr))
+        return hr;
+    return Item->QueryInterface(riid, Result);
+}
+
+STDMETHODIMP
+CDefView::GetVisibleItem(
+    _In_ int Start,
+    _In_ BOOL Previous,
+    _Out_ int *Index)
+{
+    if (!Index)
+        return E_POINTER;
+    *Index = -1;
+    if (!m_ListView)
+        return E_FAIL;
+
+    int Count = m_ListView.GetItemCount();
+    if (Start < -1 || Start > Count)
+        return E_INVALIDARG;
+    if (Previous && Start == -1)
+        Start = Count;
+
+    RECT Bounds, Item, Intersection;
+    m_ListView.GetClientRect(&Bounds);
+    HWND Header = ListView_GetHeader(m_ListView.m_hWnd);
+    if (Header && ::IsWindowVisible(Header))
+    {
+        ::GetWindowRect(Header, &Item);
+        ::MapWindowPoints(NULL, m_ListView, (POINT *)&Item, 2);
+        Bounds.top = max(Bounds.top, Item.bottom);
+    }
+    const int Step = Previous ? -1 : 1;
+    for (int i = Start + Step; i >= 0 && i < Count; i += Step)
+    {
+        if (ListView_GetItemRect(m_ListView.m_hWnd, i, &Item, LVIR_BOUNDS) &&
+            IntersectRect(&Intersection, &Bounds, &Item))
+        {
+            *Index = i;
+            return S_OK;
+        }
+    }
+    return S_FALSE;
+}
+
+STDMETHODIMP
+CDefView::GetSelectedItem(
+    _In_ int Start,
+    _Out_ int *Index)
+{
+    if (!Index)
+        return E_POINTER;
+    *Index = -1;
+    if (!m_ListView)
+        return E_FAIL;
+    *Index = m_ListView.GetNextItem(Start, LVNI_SELECTED);
+    return *Index == -1 ? S_FALSE : S_OK;
+}
+
+STDMETHODIMP
+CDefView::GetSelection(
+    _In_ BOOL IncludeFolder,
+    _COM_Outptr_ IShellItemArray **Items)
+{
+    if (!Items)
+        return E_POINTER;
+    *Items = NULL;
+    if (!m_ListView)
+        return E_FAIL;
+    if (IncludeFolder && !m_ListView.GetSelectedCount())
+        return GetFolder(IID_PPV_ARG(IShellItemArray, Items));
+    return this->Items(SVGIO_SELECTION, IID_PPV_ARG(IShellItemArray, Items));
+}
+
+STDMETHODIMP
+CDefView::GetSelectionState(
+    _In_ PCUITEMID_CHILD Child,
+    _Out_ DWORD *Flags)
+{
+    if (!Flags)
+        return E_POINTER;
+    *Flags = 0;
+    if (!Child || !m_ListView)
+        return E_INVALIDARG;
+    int Index = LV_FindItemByPidl(Child);
+    if (Index < 0)
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+
+    UINT State = m_ListView.GetItemState(Index, LVIS_SELECTED | LVIS_FOCUSED | LVIS_STATEIMAGEMASK);
+    if (State & LVIS_SELECTED)
+        *Flags |= SVSI_SELECT;
+    if (State & LVIS_FOCUSED)
+        *Flags |= SVSI_FOCUSED;
+    if ((State & LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2))
+        *Flags |= SVSI_CHECK;
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::InvokeVerbOnSelection(
+    _In_opt_ PCSTR Verb)
+{
+    if (!m_ListView || !m_ListView.GetSelectedCount())
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    if (!Verb || !*Verb)
+        return OpenSelectedItems();
+
+    CComPtr<IContextMenu> Menu;
+    HRESULT hr = GetItemObject(SVGIO_SELECTION, IID_PPV_ARG(IContextMenu, &Menu));
+    if (FAILED(hr))
+        return hr;
+    return InvokeContextMenuCommand(Menu, Verb);
+}
+
+STDMETHODIMP
+CDefView::DoRename()
+{
+    if (!m_ListView || !m_ListView.GetSelectedCount())
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    return HandleRename(NULL);
+}
+
+STDMETHODIMP
+CDefView::IsMoveInSameFolder()
+{
+    return IsDropOnSource(NULL);
+}
+
+STDMETHODIMP
+CDefView::SetCurrentFolderFlags(
+    _In_ DWORD Mask,
+    _In_ DWORD Flags)
+{
+    if (!m_ListView)
+        return E_FAIL;
+
+    Mask &= ~(FWF_OWNERDATA | FWF_DESKTOP);
+    DWORD Current = (m_FolderSettings.fFlags & ~Mask) | (Flags & Mask);
+    static const struct
+    {
+        DWORD Flag;
+        DWORD Style;
+    } Styles[] =
+    {
+        { FWF_AUTOARRANGE, LVS_AUTOARRANGE },
+        { FWF_SINGLESEL, LVS_SINGLESEL },
+        { FWF_NOCOLUMNHEADER, LVS_NOCOLUMNHEADER },
+        { FWF_NOSCROLL, LVS_NOSCROLL },
+        { FWF_ALIGNLEFT, LVS_ALIGNLEFT }
+    };
+    DWORD Remove = 0, Add = 0;
+    for (const auto& Entry : Styles)
+    {
+        if (!(Mask & Entry.Flag))
+            continue;
+        Remove |= Entry.Style;
+        if (Current & Entry.Flag)
+            Add |= Entry.Style;
+    }
+    if (Remove)
+        m_ListView.ModifyStyle(Remove, Add, SWP_FRAMECHANGED);
+    if (Mask & FWF_NOCLIENTEDGE)
+        m_ListView.ModifyStyleEx(WS_EX_CLIENTEDGE, Current & FWF_NOCLIENTEDGE ? 0 : WS_EX_CLIENTEDGE, SWP_FRAMECHANGED);
+    if (Mask & FWF_FULLROWSELECT)
+        m_ListView.SetExtendedListViewStyle(Current & FWF_FULLROWSELECT ? LVS_EX_FULLROWSELECT : 0, LVS_EX_FULLROWSELECT);
+    if (Mask & FWF_SNAPTOGRID)
+        m_ListView.SetExtendedListViewStyle(Current & FWF_SNAPTOGRID ? LVS_EX_SNAPTOGRID : 0, LVS_EX_SNAPTOGRID);
+    if (Mask & (FWF_CHECKSELECT | FWF_AUTOCHECKSELECT))
+    {
+        BOOL Check = Current & (FWF_CHECKSELECT | FWF_AUTOCHECKSELECT);
+        m_ListView.SetExtendedListViewStyle(Check ? LVS_EX_CHECKBOXES : 0, LVS_EX_CHECKBOXES);
+    }
+    m_FolderSettings.fFlags = Current;
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::GetCurrentFolderFlags(
+    _Out_ DWORD *Flags)
+{
+    if (!Flags)
+        return E_POINTER;
+    if (m_ListView)
+        UpdateFolderViewFlags();
+    *Flags = m_FolderSettings.fFlags;
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::GetSortColumnCount(
+    _Out_ int *Count)
+{
+    if (!Count)
+        return E_POINTER;
+    *Count = m_ListView && m_pSF2Parent ? 1 + m_SecondaryCount : 0;
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::GetSortColumns(
+    _Out_writes_(Count) SORTCOLUMN *Columns,
+    _In_ int Count)
+{
+    if (!Columns)
+        return E_POINTER;
+    if (Count < 0 || Count > m_SecondaryCount + 1)
+        return E_INVALIDARG;
+    if (!m_ListView || !m_pSF2Parent)
+        return E_FAIL;
+    for (int i = 0; i < Count; ++i)
+    {
+        int Column = i ? m_SecondarySort[i - 1].FolderColumn : m_sortInfo.FolderColumn;
+        SHCOLUMNID Id;
+        HRESULT hr = m_pSF2Parent->MapColumnToSCID(Column, &Id);
+        if (FAILED(hr))
+            return hr;
+        Columns[i].propkey.fmtid = Id.fmtid;
+        Columns[i].propkey.pid = Id.pid;
+        int Direction = i ? m_SecondarySort[i - 1].Direction : m_sortInfo.Direction;
+        Columns[i].direction = Direction < 0 ? SORT_DESCENDING : SORT_ASCENDING;
+    }
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::SetSortColumns(
+    _In_reads_(Count) const SORTCOLUMN *Columns,
+    _In_ int Count)
+{
+    if (!Columns || Count < 1)
+        return E_INVALIDARG;
+    if (!m_ListView || !m_pSF2Parent)
+        return E_FAIL;
+    if (Count > Header_GetItemCount(ListView_GetHeader(m_ListView.m_hWnd)))
+        return E_INVALIDARG;
+
+    int Primary = 0;
+    CComHeapPtr<SORTKEY> Secondary;
+    if (Count > 1 && !Secondary.Allocate(Count - 1))
+        return E_OUTOFMEMORY;
+    for (int i = 0; i < Count; ++i)
+    {
+        if (Columns[i].direction != SORT_ASCENDING && Columns[i].direction != SORT_DESCENDING)
+            return E_INVALIDARG;
+        int Column;
+        HRESULT hr = FindColumn(Columns[i].propkey, &Column);
+        if (FAILED(hr))
+            return hr;
+        if (!i)
+            Primary = Column;
+        else
+        {
+            Secondary[i - 1].FolderColumn = MapListColumnToFolderColumn(Column);
+            Secondary[i - 1].Direction = Columns[i].direction;
+        }
+    }
+
+    m_SecondarySort.Free();
+    m_SecondarySort.Attach(Secondary.Detach());
+    m_SecondaryCount = Count - 1;
+    return _Sort(Primary, Columns[0].direction) ? S_OK : E_FAIL;
+}
+
+HRESULT
+CDefView::FindColumn(
+    _In_ REFPROPERTYKEY Key,
+    _Out_ int *Column)
+{
+    if (!m_ListView || !m_pSF2Parent)
+        return E_FAIL;
+    int Total = Header_GetItemCount(ListView_GetHeader(m_ListView.m_hWnd));
+    for (int i = 0; i < Total; ++i)
+    {
+        SHCOLUMNID Id;
+        HRESULT FolderColumn = MapListColumnToFolderColumn(i);
+        if (SUCCEEDED(FolderColumn) && SUCCEEDED(m_pSF2Parent->MapColumnToSCID(FolderColumn, &Id)) &&
+            IsEqualPropertyKey(Id, Key))
+        {
+            *Column = i;
+            return S_OK;
+        }
+    }
+    return E_INVALIDARG;
+}
+
+STDMETHODIMP
+CDefView::SetGroupBy(
+    _In_ REFPROPERTYKEY Key,
+    _In_ BOOL Ascending)
+{
+    if (!m_ListView)
+        return E_FAIL;
+    int Column = 0;
+    bool Enable = Key.fmtid != GUID_NULL || Key.pid;
+    if (Enable)
+    {
+        HRESULT hr = FindColumn(Key, &Column);
+        if (FAILED(hr))
+            return hr;
+        ListView_EnableGroupView(m_ListView.m_hWnd, TRUE);
+        if (!ListView_IsGroupViewEnabled(m_ListView.m_hWnd))
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    }
+
+    ListView_RemoveAllGroups(m_ListView.m_hWnd);
+    m_GroupKey = Key;
+    m_GroupAscending = Ascending;
+    if (!Enable)
+    {
+        ListView_EnableGroupView(m_ListView.m_hWnd, FALSE);
+        return S_OK;
+    }
+
+    CAtlArray<CStringW> Groups;
+    int Count = m_ListView.GetItemCount();
+    for (int i = 0; i < Count; ++i)
+    {
+        WCHAR Text[MAX_PATH];
+        ListView_GetItemText(m_ListView.m_hWnd, i, Column, Text, _countof(Text));
+        int Group = 0, Position = 0;
+        for (; Group < (int)Groups.GetCount(); ++Group)
+        {
+            int Order = StrCmpLogicalW(Groups[Group], Text);
+            if (!Order)
+                break;
+            if (Ascending ? Order < 0 : Order > 0)
+                ++Position;
+        }
+        if (Group == (int)Groups.GetCount())
+        {
+            LVGROUP Entry = { sizeof(Entry) };
+            Entry.mask = LVGF_HEADER | LVGF_GROUPID;
+            Entry.pszHeader = Text;
+            Entry.iGroupId = Group;
+            if (ListView_InsertGroup(m_ListView.m_hWnd, Position, &Entry) == -1)
+            {
+                ListView_RemoveAllGroups(m_ListView.m_hWnd);
+                ListView_EnableGroupView(m_ListView.m_hWnd, FALSE);
+                m_GroupKey = {};
+                return E_FAIL;
+            }
+            Groups.Add(Text);
+        }
+        LVITEMW Item = {};
+        Item.mask = LVIF_GROUPID;
+        Item.iItem = i;
+        Item.iGroupId = Group;
+        m_ListView.SetItem(&Item);
+    }
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::GetGroupBy(
+    _Out_ PROPERTYKEY *Key,
+    _Out_ BOOL *Ascending)
+{
+    if (!Key || !Ascending)
+        return E_POINTER;
+    *Key = m_GroupKey;
+    *Ascending = m_GroupAscending;
+    return Key->fmtid == GUID_NULL ? S_FALSE : S_OK;
+}
+
+STDMETHODIMP
+CDefView::SetGroupSubsetCount(
+    _In_ UINT Rows)
+{
+    m_GroupRows = Rows;
+    m_FolderSettings.fFlags |= FWF_SUBSETGROUPS;
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::GetGroupSubsetCount(
+    _Out_ UINT *Rows)
+{
+    if (!Rows)
+        return E_POINTER;
+    *Rows = m_GroupRows;
+    return S_OK;
+}
+
+void
+CDefView::ReleaseViewProperties(
+    _In_ PCUITEMID_CHILD Child)
+{
+    POSITION Pos = m_ViewProperties.GetHeadPosition();
+    while (Pos)
+    {
+        POSITION Current = Pos;
+        if (m_ViewProperties.GetNext(Pos).Child == Child)
+        {
+            m_ViewProperties.RemoveAt(Current);
+            break;
+        }
+    }
+}
+
+HRESULT
+CDefView::ViewProperties(
+    _In_ PCUITEMID_CHILD Child,
+    _In_ bool Create,
+    _COM_Outptr_ IPropertyStore **Store)
+{
+    *Store = NULL;
+    if (!m_ListView || !Child)
+        return E_INVALIDARG;
+    int Index = LV_FindItemByPidl(Child);
+    if (Index < 0)
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+
+    PCUITEMID_CHILD Stored = _PidlByItem(Index);
+    POSITION Pos = m_ViewProperties.GetHeadPosition();
+    while (Pos)
+    {
+        const ITEMPROPERTIES &Entry = m_ViewProperties.GetNext(Pos);
+        if (Stored == Entry.Child)
+            return Entry.Store->QueryInterface(IID_PPV_ARG(IPropertyStore, Store));
+    }
+    if (!Create)
+        return S_FALSE;
+
+    ITEMPROPERTIES Entry;
+    Entry.Child = Stored;
+    HRESULT hr = PSCreateMemoryPropertyStore(IID_PPV_ARG(IPropertyStore, &Entry.Store));
+    if (FAILED(hr))
+        return hr;
+    m_ViewProperties.AddTail(Entry);
+    *Store = Entry.Store.Detach();
+    return S_OK;
+}
+
+STDMETHODIMP
+CDefView::SetViewProperty(
+    _In_ PCUITEMID_CHILD Child,
+    _In_ REFPROPERTYKEY Key,
+    _In_ REFPROPVARIANT Value)
+{
+    CComPtr<IPropertyStore> Store;
+    HRESULT hr = ViewProperties(Child, true, &Store);
+    if (FAILED(hr))
+        return hr;
+    return Store->SetValue(Key, Value);
+}
+
+STDMETHODIMP
+CDefView::GetViewProperty(
+    _In_ PCUITEMID_CHILD Child,
+    _In_ REFPROPERTYKEY Key,
+    _Out_ PROPVARIANT *Value)
+{
+    if (!Value)
+        return E_POINTER;
+    PropVariantInit(Value);
+    CComPtr<IPropertyStore> Store;
+    HRESULT hr = ViewProperties(Child, false, &Store);
+    if (hr == S_FALSE)
+        return S_OK;
+    if (FAILED(hr))
+        return hr;
+    return Store->GetValue(Key, Value);
+}
+
+static const GUID PropListFormat =
+    { 0xc9944a21, 0xa406, 0x48fe, { 0x82, 0x25, 0xae, 0xc7, 0xe2, 0x4c, 0x21, 0x1b } };
+
+HRESULT
+CDefView::SetTileProperties(
+    _In_ PCUITEMID_CHILD Child,
+    _In_ DWORD Id,
+    _In_ PCWSTR List)
+{
+    PROPERTYKEY Key = { PropListFormat, Id };
+    PROPVARIANT Value = {};
+    if (List)
+    {
+        Value.vt = VT_LPWSTR;
+        Value.pwszVal = const_cast<PWSTR>(List);
+    }
+    return SetViewProperty(Child, Key, Value);
+}
+
+STDMETHODIMP
+CDefView::SetTileViewProperties(
+    _In_ PCUITEMID_CHILD Child,
+    _In_ PCWSTR List)
+{
+    return SetTileProperties(Child, 3, List);
+}
+
+STDMETHODIMP
+CDefView::SetExtendedTileViewProperties(
+    _In_ PCUITEMID_CHILD Child,
+    _In_ PCWSTR List)
+{
+    return SetTileProperties(Child, 9, List);
+}
+
+STDMETHODIMP
+CDefView::SetText(
+    _In_ FVTEXTTYPE Type,
+    _In_opt_ PCWSTR Text)
+{
+    if (Type != FVST_EMPTYTEXT)
+        return E_INVALIDARG;
+    m_EmptyText = Text ? Text : L"";
+    if (m_ListView)
+        m_ListView.Invalidate();
+    return S_OK;
+}
+
+int
+CDefView::ViewImage(
+    _In_ PCUITEMID_CHILD Child)
+{
+    int Image = SHMapPIDLToSystemImageListIndex(m_pSFParent, Child, 0);
+    if (!m_ScaledIcons || Image < 0)
+        return Image;
+
+    for (SIZE_T i = 0; i < m_IconIndices.GetCount(); ++i)
+    {
+        if (m_IconIndices[i] == Image)
+            return i;
+    }
+
+    HIMAGELIST Large, Small;
+    Shell_GetImageLists(&Large, &Small);
+    HICON Icon = ImageList_GetIcon(Large, Image, ILD_TRANSPARENT);
+    if (!Icon)
+        return -1;
+    int Index = ImageList_AddIcon(m_ScaledIcons, Icon);
+    ::DestroyIcon(Icon);
+    if (Index >= 0)
+        m_IconIndices.Add(Image);
+    return Index;
+}
+
+STDMETHODIMP
+CDefView::SetViewModeAndIconSize(
+    _In_ FOLDERVIEWMODE Mode,
+    _In_ int Size)
+{
+    if ((Mode != FVM_AUTO && (Mode < FVM_FIRST || Mode > FVM_LAST)) ||
+        (Size != -1 && (Size < 16 || Size > 256)))
+        return E_INVALIDARG;
+    if (!m_ListView)
+        return E_FAIL;
+
+    if (Mode == FVM_AUTO)
+        Mode = GetDefaultViewMode();
+    FOLDERVIEWMODE Display = Mode;
+    if (Mode == FVM_THUMBNAIL || Mode == FVM_THUMBSTRIP || Mode == FVM_TILE)
+        Display = FVM_ICON;
+    else if (Mode == FVM_CONTENT)
+        Display = FVM_DETAILS;
+
+    HIMAGELIST Large, Small;
+    Shell_GetImageLists(&Large, &Small);
+    int Width, Height;
+    ImageList_GetIconSize(Display == FVM_ICON ? Large : Small, &Width, &Height);
+    HIMAGELIST Scaled = NULL;
+    if (Display == FVM_ICON && Size != -1 && Size != Width)
+    {
+        Scaled = ImageList_Create(Size, Size, ILC_COLOR32 | ILC_MASK, 4, 4);
+        if (!Scaled)
+            return E_OUTOFMEMORY;
+    }
+
+    HIMAGELIST Old = m_ScaledIcons;
+    m_ScaledIcons = Scaled;
+    m_IconIndices.SetCount(0);
+    m_ListView.SetImageList(Scaled ? Scaled : Large, LVSIL_NORMAL);
+    if (Old)
+        ImageList_Destroy(Old);
+    if (Scaled || Old)
+    {
+        LVITEMW Item = {};
+        Item.mask = LVIF_IMAGE;
+        Item.iImage = I_IMAGECALLBACK;
+        for (int i = 0; i < m_ListView.GetItemCount(); ++i)
+        {
+            Item.iItem = i;
+            m_ListView.SetItem(&Item);
+        }
+        int X = GetSystemMetrics(SM_CXICONSPACING) + Size - Width;
+        int Y = GetSystemMetrics(SM_CYICONSPACING) + Size - Height;
+        m_ListView.SendMessage(LVM_SETICONSPACING, 0, Scaled ? MAKELPARAM(X, Y) : -1);
+    }
+    HRESULT hr = SetCurrentViewMode(Display);
+    if (SUCCEEDED(hr))
+        m_FolderSettings.ViewMode = Mode;
+    return hr;
+}
+
+STDMETHODIMP
+CDefView::GetViewModeAndIconSize(
+    _Out_ FOLDERVIEWMODE *Mode,
+    _Out_ int *Size)
+{
+    if (!Mode || !Size)
+        return E_POINTER;
+    if (!m_ListView)
+        return E_FAIL;
+    *Mode = static_cast<FOLDERVIEWMODE>(m_FolderSettings.ViewMode);
+    int List = (m_ListView.GetStyle() & LVS_TYPEMASK) == LVS_ICON ? LVSIL_NORMAL : LVSIL_SMALL;
+    int Height;
+    return ImageList_GetIconSize(ListView_GetImageList(m_ListView.m_hWnd, List), Size, &Height) ? S_OK : E_FAIL;
+}
+
+#endif
 // IShellView2 implementation
 
 HRESULT STDMETHODCALLTYPE CDefView::GetView(SHELLVIEWID *pVid, ULONG view_type)
@@ -4911,6 +5703,10 @@ HRESULT WINAPI CDefView::GetAdvise(DWORD *pAspects, DWORD *pAdvf, IAdviseSink **
 
 HRESULT STDMETHODCALLTYPE CDefView::QueryService(REFGUID guidService, REFIID riid, void **ppvObject)
 {
+#ifdef __REACTOS__
+    if (guidService == IID_IFolderView || guidService == IID_IFolderView2)
+        return QueryInterface(riid, ppvObject);
+#endif
     if (IsEqualIID(guidService, SID_SFolderView))
         return QueryInterface(riid, ppvObject);
     return m_pShellBrowser ? IUnknown_QueryService(m_pShellBrowser, guidService, riid, ppvObject) : E_NOINTERFACE;
