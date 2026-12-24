@@ -181,6 +181,26 @@ CheckEventsOn(
 }
 
 static
+VOID
+CheckCollectionsOn(
+    _In_ LONG Expected)
+{
+    TEST_COUNTS Counts;
+    ULONG i;
+
+    for (i = 0; i < 100; i++)
+    {
+        GetCounts(&Counts);
+        if (Counts.CollectionsOn == Expected)
+            break;
+
+        Sleep(50);
+    }
+
+    ok_eq_long(Counts.CollectionsOn, Expected);
+}
+
+static
 WMIHANDLE
 OpenBlock(
     _In_ const GUID *Guid,
@@ -383,6 +403,58 @@ Test_Method(
     ok_eq_ulong(Error, (ULONG)ERROR_BUSY);
     Error = WmiExecuteMethodW(Handle, TEST_BASE_NAME L"0", 77, 0, NULL, NULL, NULL);
     ok_eq_ulong(Error, (ULONG)ERROR_WMI_ITEMID_NOT_FOUND);
+}
+
+/* Drivers only collect expensive data as long as somebody has the data block open */
+static
+VOID
+Test_Collection(VOID)
+{
+    WMIHANDLE Handles[3];
+    HANDLE Duplicate = NULL;
+    ULONG Error;
+
+    CheckCollectionsOn(0);
+
+    Handles[0] = OpenBlock(&TestDataGuid, WMIGUID_QUERY);
+    CheckCollectionsOn(1);
+    Handles[1] = OpenBlock(&TestDataGuid, WMIGUID_SET);
+    CheckCollectionsOn(1);
+    ok(DuplicateHandle(GetCurrentProcess(),
+                       Handles[1],
+                       GetCurrentProcess(),
+                       &Duplicate,
+                       0,
+                       FALSE,
+                       DUPLICATE_SAME_ACCESS),
+       "DuplicateHandle failed: %lu\n", GetLastError());
+
+    WmiCloseBlock(Handles[0]);
+    CheckCollectionsOn(1);
+    WmiCloseBlock(Handles[1]);
+    CheckCollectionsOn(1);
+    CloseHandle(Duplicate);
+    CheckCollectionsOn(0);
+
+    /* Waiting for events or checking the access doesn't collect */
+    Handles[2] = OpenBlock(&TestDataGuid, WMIGUID_NOTIFICATION);
+    CheckEventsOn(1);
+    CheckCollectionsOn(0);
+    WmiCloseBlock(Handles[2]);
+    CheckEventsOn(0);
+    Error = WmiNotificationRegistrationW((LPGUID)&TestDataGuid,
+                                         TRUE,
+                                         NULL,
+                                         0,
+                                         NOTIFICATION_CHECK_ACCESS);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    CheckCollectionsOn(0);
+
+    /* And it can be turned on again */
+    Handles[0] = OpenBlock(&TestDataGuid, WMIGUID_EXECUTE);
+    CheckCollectionsOn(1);
+    WmiCloseBlock(Handles[0]);
+    CheckCollectionsOn(0);
 }
 
 static
@@ -598,6 +670,7 @@ START_TEST(IoWmiUser)
         Test_Method(Handle);
         WmiCloseBlock(Handle);
 
+        Test_Collection();
         Test_Registration();
         Test_Receive();
     }

@@ -109,6 +109,7 @@ FillRegInfo(
     RegInfo->BufferSize = Size;
     RegInfo->GuidCount = 2;
     RegInfo->WmiRegGuid[0].Guid = TestDataGuid;
+    RegInfo->WmiRegGuid[0].Flags = WMIREG_FLAG_EXPENSIVE;
     RegInfo->WmiRegGuid[1].Guid = TestEventGuid;
     RegInfo->WmiRegGuid[1].Flags = WMIREG_FLAG_EVENT_ONLY_GUID;
     for (i = 0; i < 2; i++)
@@ -245,6 +246,7 @@ TestSystemControl(
 
             case IRP_MN_QUERY_ALL_DATA:
                 ok(IsData, "Query for the wrong data block\n");
+                ok_eq_long(Counts.CollectionsOn, 1L);
                 Status = QueryAllData(Buffer, BufferSize, &Information);
                 break;
 
@@ -284,6 +286,18 @@ TestSystemControl(
             case IRP_MN_EXECUTE_METHOD:
                 ok(IsData, "Method of the wrong data block\n");
                 Status = RunMethod(Buffer, BufferSize, &Information);
+                break;
+
+            case IRP_MN_ENABLE_COLLECTION:
+                ok(IsData, "Collection for the wrong data block\n");
+                InterlockedIncrement(&Counts.CollectionsOn);
+                Status = STATUS_SUCCESS;
+                break;
+
+            case IRP_MN_DISABLE_COLLECTION:
+                ok(IsData, "Collection for the wrong data block\n");
+                InterlockedDecrement(&Counts.CollectionsOn);
+                Status = STATUS_SUCCESS;
                 break;
 
             case IRP_MN_ENABLE_EVENTS:
