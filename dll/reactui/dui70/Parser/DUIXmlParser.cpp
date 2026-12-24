@@ -1002,6 +1002,25 @@ Cleanup:
     return Bitmap;
 }
 
+static
+HMODULE
+RosuiLoadImageModule(
+    _In_z_ const wchar_t* Text)
+{
+    const wchar_t* Library = RosuiFindNoCase(Text, L"library(");
+    if (!Library)
+        return NULL;
+
+    Library += wcslen(L"library(");
+    RosuiSkipBlanks(&Library);
+    const wchar_t* End = wcschr(Library, L')');
+    if (!End || End == Library)
+        return NULL;
+
+    std::wstring Name(Library, End - Library);
+    return LoadLibraryExW(Name.c_str(), NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+}
+
 /*
  * graphic(<resid>, ...) or sgraphic(<resid>, <scale steps>, ...). sgraphic picks the
  * variant for the current DPI from consecutive resource ids, one per scale step.
@@ -1038,35 +1057,17 @@ RosuiLoadGraphic(
         }
     }
 
-    /* library(<dll>) names the module holding the resource */
-    const wchar_t* Library = RosuiFindNoCase(Text, L"library(");
-    if (Library)
-    {
-        wchar_t ModuleName[MAX_PATH];
-        size_t Length = 0;
-
-        Library += wcslen(L"library(");
-        while (*Library == L' ')
-            Library++;
-        while (Library[Length] && Library[Length] != L')' && Length + 1 < _countof(ModuleName))
-        {
-            ModuleName[Length] = Library[Length];
-            Length++;
-        }
-        ModuleName[Length] = L'\0';
-
-        HMODULE Named = GetModuleHandleW(ModuleName);
-        if (!Named)
-            Named = LoadLibraryExW(ModuleName, NULL, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-        if (Named)
-            Module = Named;
-    }
+    HMODULE Images = RosuiLoadImageModule(Text);
+    if (Images)
+        Module = Images;
 
     /* Classic bitmap resources first, then "PNG" resources */
     HBITMAP Bitmap = static_cast<HBITMAP>(LoadImageW(Module, MAKEINTRESOURCEW(ResourceId),
                                                      IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION));
     if (!Bitmap)
         Bitmap = RosuiLoadPngResource(Module, ResourceId);
+    if (Images)
+        FreeLibrary(Images);
 
     if (!Bitmap)
         return NULL;
@@ -1117,23 +1118,12 @@ RosuiLoadIconContent(
         }
     }
 
-    wchar_t LibraryName[128] = { 0 };
-    const int MaxLength = static_cast<int>(_countof(LibraryName)) - 1;
-    const wchar_t* Library = wcsstr(Text, L"library(");
-    if (Library)
-    {
-        Library += wcslen(L"library(");
-
-        int i = 0;
-        for (; Library[i] && Library[i] != L')' && i < MaxLength; i++)
-            LibraryName[i] = Library[i];
-
-        LibraryName[i] = L'\0';
-    }
-
-    HINSTANCE Module = LibraryName[0] ? LoadLibraryW(LibraryName) : GetModuleHandleW(NULL);
+    HMODULE Images = RosuiLoadImageModule(Text);
+    HINSTANCE Module = Images ? Images : GetModuleHandleW(NULL);
     HICON Icon = static_cast<HICON>(LoadImageW(Module, MAKEINTRESOURCEW(IconId), IMAGE_ICON,
-                                               Width, Height, LR_DEFAULTCOLOR | LR_SHARED));
+                                               Width, Height, LR_DEFAULTCOLOR));
+    if (Images)
+        FreeLibrary(Images);
     if (!Icon)
         return NULL;
 
