@@ -2242,16 +2242,18 @@ DUIXmlParser::_RecordElementTrees(
         if (FAILED(hr))
             continue;
 
-        if (m_Recorder->RecordResId(ResId) == S_OK)
+        hr = m_Recorder->RecordResId(ResId);
+        if (hr == S_OK)
         {
-            hr = _RecordElementWithChildren(Reader, IsEmpty != FALSE,
-                                            reinterpret_cast<wchar_t**>(
-                                                const_cast<LPWSTR>(NodeNameCopy)));
+            Reader->MoveToElement();
+            return _RecordElementWithChildren(Reader, IsEmpty != FALSE,
+                                             reinterpret_cast<wchar_t**>(
+                                                 const_cast<LPWSTR>(NodeNameCopy)));
         }
-
         break;
     }
 
+    delete[] NodeNameCopy;
     return hr;
 }
 
@@ -2944,7 +2946,6 @@ DUIXmlParser::_RecordSetElementProperties(
         if (FAILED(Reader->GetLocalName(&AttributeName, NULL)))
             break;
 
-        /* _RecordElementTrees already consumed resid */
         if (!_wcsicmp(AttributeName, L"resid"))
             continue;
 
