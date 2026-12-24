@@ -229,19 +229,6 @@ RosuiGetTreeRoot(
     return Root;
 }
 
-/* Flags the tree root for relayout on its next paint, for trees changed after hosting */
-static
-void
-RosuiMarkLayoutDirty(
-    _In_ Element* Target)
-{
-    Element* Root = RosuiGetTreeRoot(Target);
-
-    Root->m_IsLayoutDirty = true;
-    if (Root->m_Gadget)
-        InvalidateGadget(Root->m_Gadget);
-}
-
 /* Listeners are kept beside the elements, so the exported class layout stays as it is */
 typedef std::vector<IElementListener*> RosuiListenerList;
 
@@ -330,7 +317,7 @@ struct RosuiLayoutState
 {
     SIZE Desired;
     SIZE LastConstraint;
-    LONG Generation;
+    bool HasDesiredSize;
 
     POINT Position;
     SIZE Size;
@@ -415,8 +402,22 @@ RosuiGetLayoutState(
     return RosuiGetLayoutStateTable().Get(Target);
 }
 
-/* Bumped by every full layout pass; desired sizes from an older pass are measured again */
-static volatile LONG s_LayoutGeneration = 1;
+static
+void
+RosuiMarkLayoutDirty(
+    _In_ Element* Target)
+{
+    Element* Root = Target;
+    for (Element* Item = Target; Item; Item = Item->GetParent())
+    {
+        RosuiGetLayoutState(Item)->HasDesiredSize = false;
+        Root = Item;
+    }
+
+    Root->m_IsLayoutDirty = true;
+    if (Root->m_Gadget)
+        InvalidateGadget(Root->m_Gadget);
+}
 
 /* Layout passes running on this process, used to keep UpdateLayout from nesting one */
 static volatile LONG s_LayoutPassDepth = 0;
@@ -1519,8 +1520,9 @@ Element::PerformLayout(
 {
     RosuiLayoutState* State = RosuiGetLayoutState(this);
 
-    InterlockedIncrement(&s_LayoutGeneration);
+    m_IsLayoutDirty = false;
     InterlockedIncrement(&s_LayoutPassDepth);
+    _InvalidateCachedDSConstraints(this);
 
     State->Size.cx = Width;
     State->Size.cy = Height;
@@ -4154,7 +4156,6 @@ Element::UpdateLayout()
         return;
 
     Root->PerformLayout(RootState->Size.cx, RootState->Size.cy);
-    Root->m_IsLayoutDirty = false;
 }
 
 void
@@ -4192,8 +4193,6 @@ RosuiOnPaintMessage(
             Target->PerformLayout(LayoutWidth, LayoutHeight);
             WasRelaidOut = true;
         }
-
-        Target->m_IsLayoutDirty = false;
     }
 
     /* A tree root is dumped after each of its first few relayouts */
@@ -4556,7 +4555,7 @@ Element::_UpdateDesiredSize(
     if (ConstraintHeight < 0)
         ConstraintHeight = 0;
 
-    if (State->Generation == s_LayoutGeneration &&
+    if (State->HasDesiredSize &&
         State->LastConstraint.cx == ConstraintWidth &&
         State->LastConstraint.cy == ConstraintHeight)
     {
@@ -4625,7 +4624,7 @@ Element::_UpdateDesiredSize(
     State->Desired = Desired;
     State->LastConstraint.cx = ConstraintWidth;
     State->LastConstraint.cy = ConstraintHeight;
-    State->Generation = s_LayoutGeneration;
+    State->HasDesiredSize = true;
     return Desired;
 }
 
@@ -5095,11 +5094,22 @@ Element::_FlushLayout(
     }
 }
 
+static
+void
+RosuiInvalidateMeasurements(
+    _In_ Element* Target)
+{
+    RosuiGetLayoutState(Target)->HasDesiredSize = false;
+    for (Element* Child : Target->m_Children)
+        RosuiInvalidateMeasurements(Child);
+}
+
 void
 WINAPI
 Element::_InvalidateCachedDSConstraints(
     _In_ Element* Target)
 {
+    RosuiInvalidateMeasurements(Target);
 }
 
 void
