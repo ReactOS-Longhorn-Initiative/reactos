@@ -16,6 +16,9 @@
 static KSPIN_LOCK ProviderListLock;
 static LIST_ENTRY ProviderList = { &ProviderList, &ProviderList };
 
+static WORK_QUEUE_ITEM RefreshWorkItem;
+static BOOLEAN IsRefreshQueued;
+
 #ifdef _WIN64
 static ULONG LastProviderId;
 #endif
@@ -43,6 +46,327 @@ WmipLookupProvider(
 }
 
 /**
+ * @brief Sends a WMI request to the device stack of a provider and waits for the answer.
+ */
+static
+NTSTATUS
+WmipCallProvider(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ UCHAR MinorFunction,
+    _In_opt_ PVOID DataPath,
+    _Inout_updates_bytes_(BufferSize) PVOID Buffer,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG_PTR Information)
+{
+    IO_STACK_LOCATION Stack;
+
+    *Information = 0;
+
+    /* FIXME: Call the callback */
+    if (Provider->IsCallback || Provider->IsBlocked)
+        return STATUS_NOT_SUPPORTED;
+
+    RtlZeroMemory(&Stack, sizeof(Stack));
+    Stack.MajorFunction = IRP_MJ_SYSTEM_CONTROL;
+    Stack.MinorFunction = MinorFunction;
+    Stack.Parameters.WMI.ProviderId = (ULONG_PTR)Provider->DeviceObject;
+    Stack.Parameters.WMI.DataPath = DataPath;
+    Stack.Parameters.WMI.BufferSize = BufferSize;
+    Stack.Parameters.WMI.Buffer = Buffer;
+
+    return IopSynchronousCall(Provider->DeviceObject, &Stack, (PVOID*)Information);
+}
+
+/**
+ * @brief Checks a counted string in the answer of a driver. No string at all is fine.
+ */
+static
+BOOLEAN
+WmipIsRegStringValid(
+    _In_reads_bytes_(Size) PWMIREGINFOW RegInfo,
+    _In_ ULONG Size,
+    _In_ ULONG Offset)
+{
+    if (!Offset)
+        return TRUE;
+
+    if ((Offset % sizeof(WCHAR)) || (Offset > Size - sizeof(USHORT)))
+        return FALSE;
+
+    return *(PUSHORT)((PUCHAR)RegInfo + Offset) <= Size - sizeof(USHORT) - Offset;
+}
+
+/**
+ * @brief Applies one checked answer to the data blocks of a provider.
+ *
+ * Only the refresh worker changes them, so the lock is just needed to swap the array.
+ */
+static
+NTSTATUS
+WmipMergeDataBlocks(
+    _Inout_ PWMIP_PROVIDER Provider,
+    _In_ PWMIREGINFOW RegInfo)
+{
+    PWMIP_DATA_BLOCK OldBlocks = Provider->DataBlocks;
+    ULONG Count = Provider->DataBlockCount;
+    PWMIP_DATA_BLOCK NewBlocks;
+    PWMIREGGUIDW RegGuid;
+    KIRQL OldIrql;
+    ULONG i, j;
+
+    if (!RegInfo->GuidCount)
+        return STATUS_SUCCESS;
+
+    NewBlocks = ExAllocatePoolWithTag(NonPagedPool,
+                                      (Count + RegInfo->GuidCount) * sizeof(*NewBlocks),
+                                      TAG_WMI_PROVIDER);
+    if (!NewBlocks)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    if (Count)
+        RtlCopyMemory(NewBlocks, OldBlocks, Count * sizeof(*NewBlocks));
+
+    for (i = 0; i < RegInfo->GuidCount; i++)
+    {
+        RegGuid = &RegInfo->WmiRegGuid[i];
+
+        for (j = 0; j < Count; j++)
+        {
+            if (IsEqualGUID(&NewBlocks[j].Guid, &RegGuid->Guid))
+                break;
+        }
+
+        if (RegGuid->Flags & WMIREG_FLAG_REMOVE_GUID)
+        {
+            if (j < Count)
+                NewBlocks[j] = NewBlocks[--Count];
+            continue;
+        }
+
+        /* Trace GUIDs hold no data, only their control GUID matters */
+        if ((RegGuid->Flags & WMIREG_FLAG_TRACED_GUID) &&
+            !(RegGuid->Flags & WMIREG_FLAG_TRACE_CONTROL_GUID))
+        {
+            continue;
+        }
+
+        NewBlocks[j].Guid = RegGuid->Guid;
+        NewBlocks[j].Flags = RegGuid->Flags;
+        NewBlocks[j].InstanceCount = RegGuid->InstanceCount;
+        if (j == Count)
+            Count++;
+    }
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    Provider->DataBlocks = NewBlocks;
+    Provider->DataBlockCount = Count;
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    if (OldBlocks)
+        ExFreePoolWithTag(OldBlocks, TAG_WMI_PROVIDER);
+
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Walks the chain of WMIREGINFO structures that a driver returned.
+ *
+ * With IRP_MN_REGINFO_EX the driver references each device it names, so drop that here.
+ */
+static
+VOID
+WmipParseRegInfo(
+    _Inout_ PWMIP_PROVIDER Provider,
+    _In_reads_bytes_(Size) PWMIREGINFOW RegInfo,
+    _In_ ULONG Size,
+    _In_ BOOLEAN HasReferences)
+{
+    PWMIREGGUIDW RegGuid;
+    NTSTATUS Status;
+    ULONG Next, i;
+
+    while (Size >= sizeof(*RegInfo))
+    {
+        if ((RegInfo->BufferSize > Size) ||
+            !WmipIsRegStringValid(RegInfo, Size, RegInfo->RegistryPath) ||
+            !WmipIsRegStringValid(RegInfo, Size, RegInfo->MofResourceName) ||
+            (RegInfo->GuidCount > (Size - sizeof(*RegInfo)) / sizeof(RegInfo->WmiRegGuid[0])))
+        {
+            DPRINT1("Device %p returned bad WMI data blocks\n", Provider->DeviceObject);
+            break;
+        }
+
+        Status = WmipMergeDataBlocks(Provider, RegInfo);
+        if (!NT_SUCCESS(Status))
+            DPRINT1("Failed to store the WMI data blocks: 0x%lx\n", Status);
+
+        for (i = 0; HasReferences && (i < RegInfo->GuidCount); i++)
+        {
+            RegGuid = &RegInfo->WmiRegGuid[i];
+            if ((RegGuid->Flags & WMIREG_FLAG_INSTANCE_PDO) && RegGuid->Pdo)
+                ObDereferenceObject((PVOID)RegGuid->Pdo);
+        }
+
+        Next = RegInfo->NextWmiRegInfo;
+        if (!Next || (Next > Size) || (Next % sizeof(PVOID)))
+            break;
+
+        RegInfo = (PWMIREGINFOW)((PUCHAR)RegInfo + Next);
+        Size -= Next;
+    }
+}
+
+/**
+ * @brief Asks a driver which data blocks it provides.
+ */
+static
+VOID
+WmipRefreshProvider(
+    _Inout_ PWMIP_PROVIDER Provider,
+    _In_ BOOLEAN IsUpdate)
+{
+    PVOID DataPath = UlongToPtr(IsUpdate ? WMIUPDATE : WMIREGISTER);
+    ULONG BufferSize = WMIP_REG_INFO_SIZE;
+    ULONG_PTR Information;
+    PWMIREGINFOW RegInfo;
+    UCHAR MinorFunction;
+    ULONG SizeNeeded;
+    NTSTATUS Status;
+
+    for (;;)
+    {
+        RegInfo = ExAllocatePoolWithTag(NonPagedPool, BufferSize, TAG_WMI_PROVIDER);
+        if (!RegInfo)
+            return;
+
+        /* Drivers for Windows 2000 only know the older request */
+        MinorFunction = IRP_MN_REGINFO_EX;
+        RtlZeroMemory(RegInfo, BufferSize);
+        Status = WmipCallProvider(Provider,
+                                  MinorFunction,
+                                  DataPath,
+                                  RegInfo,
+                                  BufferSize,
+                                  &Information);
+        if (!NT_SUCCESS(Status) && (Status != STATUS_BUFFER_TOO_SMALL))
+        {
+            MinorFunction = IRP_MN_REGINFO;
+            RtlZeroMemory(RegInfo, BufferSize);
+            Status = WmipCallProvider(Provider,
+                                      MinorFunction,
+                                      DataPath,
+                                      RegInfo,
+                                      BufferSize,
+                                      &Information);
+        }
+
+        if ((Status != STATUS_BUFFER_TOO_SMALL) &&
+            (!NT_SUCCESS(Status) || (Information != sizeof(RegInfo->BufferSize))))
+        {
+            break;
+        }
+
+        /* The driver only returned how much room it needs */
+        SizeNeeded = RegInfo->BufferSize;
+        ExFreePoolWithTag(RegInfo, TAG_WMI_PROVIDER);
+        if (SizeNeeded <= BufferSize)
+            return;
+
+        BufferSize = SizeNeeded;
+    }
+
+    if (NT_SUCCESS(Status))
+    {
+        WmipParseRegInfo(Provider,
+                         RegInfo,
+                         (ULONG)min(Information, BufferSize),
+                         MinorFunction == IRP_MN_REGINFO_EX);
+    }
+    else
+    {
+        DPRINT("Device %p has no WMI data blocks: 0x%lx\n", Provider->DeviceObject, Status);
+    }
+
+    ExFreePoolWithTag(RegInfo, TAG_WMI_PROVIDER);
+}
+
+/**
+ * @brief Picks a provider for the refresh worker, the caller releases its rundown protection.
+ */
+static
+PWMIP_PROVIDER
+WmipTakeStaleProvider(
+    _Out_ PBOOLEAN IsUpdate)
+{
+    PWMIP_PROVIDER Provider = NULL;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+
+    *IsUpdate = FALSE;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink; Entry != &ProviderList; Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if (Provider->IsStale && ExAcquireRundownProtection(&Provider->Rundown))
+        {
+            *IsUpdate = Provider->IsUpdate;
+            Provider->IsStale = FALSE;
+            Provider->IsUpdate = TRUE;
+            break;
+        }
+
+        Provider = NULL;
+    }
+
+    if (!Provider)
+        IsRefreshQueued = FALSE;
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return Provider;
+}
+
+static WORKER_THREAD_ROUTINE WmipRefreshWorker;
+
+static
+VOID
+NTAPI
+WmipRefreshWorker(
+    _In_ PVOID Parameter)
+{
+    PWMIP_PROVIDER Provider;
+    BOOLEAN IsUpdate;
+
+    UNREFERENCED_PARAMETER(Parameter);
+
+    while ((Provider = WmipTakeStaleProvider(&IsUpdate)))
+    {
+        WmipRefreshProvider(Provider, IsUpdate);
+        ExReleaseRundownProtection(&Provider->Rundown);
+    }
+}
+
+/**
+ * @brief Has the worker ask a driver for its data blocks. The caller must hold ProviderListLock.
+ *
+ * This can't happen right away, drivers register before they are ready to answer.
+ */
+_Requires_lock_held_(ProviderListLock)
+static
+VOID
+WmipQueueRefresh(
+    _Inout_ PWMIP_PROVIDER Provider)
+{
+    Provider->IsStale = TRUE;
+    if (IsRefreshQueued)
+        return;
+
+    IsRefreshQueued = TRUE;
+    ExInitializeWorkItem(&RefreshWorkItem, WmipRefreshWorker, NULL);
+    ExQueueWorkItem(&RefreshWorkItem, DelayedWorkQueue);
+}
+
+/**
  * @brief Adds a device to the list and references it until WmipDetachProvider.
  *
  * Callback providers pass a function instead of a device, so there is nothing to reference.
@@ -64,6 +388,7 @@ WmipAttachProvider(
     RtlZeroMemory(Provider, sizeof(*Provider));
     Provider->DeviceObject = DeviceObject;
     Provider->IsCallback = IsCallback;
+    ExInitializeRundownProtection(&Provider->Rundown);
 
     if (!IsCallback)
         ObReferenceObject(DeviceObject);
@@ -79,6 +404,7 @@ WmipAttachProvider(
         Provider->ProviderId = (ULONG)DeviceObject;
 #endif
         InsertTailList(&ProviderList, &Provider->ListEntry);
+        WmipQueueRefresh(Provider);
     }
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
@@ -92,6 +418,9 @@ WmipAttachProvider(
     return STATUS_OBJECT_NAME_EXISTS;
 }
 
+/**
+ * @brief Removes a device from the list, after waiting for the requests it still works on.
+ */
 NTSTATUS
 NTAPI
 WmipDetachProvider(
@@ -109,8 +438,13 @@ WmipDetachProvider(
     if (!Provider)
         return STATUS_INVALID_PARAMETER;
 
+    ExWaitForRundownProtectionRelease(&Provider->Rundown);
+
     if (!Provider->IsCallback)
         ObDereferenceObject(DeviceObject);
+
+    if (Provider->DataBlocks)
+        ExFreePoolWithTag(Provider->DataBlocks, TAG_WMI_PROVIDER);
 
     ExFreePoolWithTag(Provider, TAG_WMI_PROVIDER);
     return STATUS_SUCCESS;
@@ -147,12 +481,46 @@ WmipUpdateProvider(
     PWMIP_PROVIDER Provider;
     KIRQL OldIrql;
 
-    /* FIXME: Ask the driver for its new data blocks */
     KeAcquireSpinLock(&ProviderListLock, &OldIrql);
     Provider = WmipLookupProvider(DeviceObject);
+    if (Provider)
+        WmipQueueRefresh(Provider);
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
     return Provider ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER;
+}
+
+/**
+ * @brief Tells if a driver answers queries for a data block. Event GUIDs hold no data.
+ */
+BOOLEAN
+NTAPI
+WmipIsDataBlockProvided(
+    _In_ LPCGUID Guid)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    PWMIP_PROVIDER Provider;
+    BOOLEAN IsProvided = FALSE;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+    ULONG i;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink;
+         !IsProvided && (Entry != &ProviderList);
+         Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        for (i = 0; !IsProvided && (i < Provider->DataBlockCount); i++)
+        {
+            DataBlock = &Provider->DataBlocks[i];
+            IsProvided = IsEqualGUID(&DataBlock->Guid, Guid) &&
+                         !(DataBlock->Flags & WMIP_FLAGS_WITHOUT_DATA);
+        }
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return IsProvided;
 }
 
 #ifdef _WIN64

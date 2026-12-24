@@ -6,6 +6,12 @@ extern PDEVICE_OBJECT WmipDataDevice;
 
 #define TAG_WMI_PROVIDER 'PimW'
 
+/* Room for the answer when a driver is asked for its data blocks */
+#define WMIP_REG_INFO_SIZE 0x2000
+
+/* A data block registered with one of these can't be queried */
+#define WMIP_FLAGS_WITHOUT_DATA (WMIREG_FLAG_EVENT_ONLY_GUID | WMIREG_FLAG_TRACED_GUID)
+
 /* Set in the action when a kernel component registers a callback instead of a device */
 #define WMIP_ACTION_CALLBACK 0x80000000
 
@@ -27,6 +33,13 @@ typedef struct _WMIP_GUID_OBJECT
     LIST_ENTRY IrpLink;
 } WMIP_GUID_OBJECT, *PWMIP_GUID_OBJECT;
 
+typedef struct _WMIP_DATA_BLOCK
+{
+    GUID Guid;
+    ULONG Flags;
+    ULONG InstanceCount;
+} WMIP_DATA_BLOCK, *PWMIP_DATA_BLOCK;
+
 typedef struct _WMIP_PROVIDER
 {
     LIST_ENTRY ListEntry;
@@ -34,6 +47,16 @@ typedef struct _WMIP_PROVIDER
     ULONG ProviderId;
     BOOLEAN IsCallback;
     BOOLEAN IsBlocked;
+
+    /* The driver has to be asked for its data blocks, for the first time or again */
+    BOOLEAN IsStale;
+    BOOLEAN IsUpdate;
+
+    /* Held while the driver works on a request */
+    EX_RUNDOWN_REF Rundown;
+
+    PWMIP_DATA_BLOCK DataBlocks;
+    ULONG DataBlockCount;
 } WMIP_PROVIDER, *PWMIP_PROVIDER;
 
 
@@ -94,6 +117,11 @@ NTSTATUS
 NTAPI
 WmipUpdateProvider(
     _In_ PDEVICE_OBJECT DeviceObject);
+
+BOOLEAN
+NTAPI
+WmipIsDataBlockProvided(
+    _In_ LPCGUID Guid);
 
 BOOLEAN
 NTAPI
