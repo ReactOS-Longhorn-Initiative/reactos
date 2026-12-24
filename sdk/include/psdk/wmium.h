@@ -19,6 +19,15 @@ extern "C" {
 
 typedef PVOID WMIHANDLE, *PWMIHANDLE;
 
+typedef void
+(WINAPI *NOTIFICATIONCALLBACK)(
+    PWNODE_HEADER Wnode,
+    UINT_PTR NotificationContext);
+
+#define NOTIFICATION_CALLBACK_DIRECT 0x00000004
+#define NOTIFICATION_CHECK_ACCESS    0x00000008
+#define NOTIFICATION_TRACE_FLAG      0x00010000
+
 ULONG
 WMIAPI
 WmiOpenBlock(
@@ -121,18 +130,56 @@ WmiExecuteMethodW(
     _Inout_opt_ ULONG *OutputSize,
     _Out_writes_bytes_opt_(*OutputSize) PVOID OutputBuffer);
 
+ULONG
+WMIAPI
+WmiNotificationRegistrationA(
+    _In_ LPGUID Guid,
+    _In_ BOOLEAN Enable,
+    _In_opt_ PVOID DeliveryInfo,
+    _In_ ULONG_PTR DeliveryContext,
+    _In_ ULONG Flags);
+
+ULONG
+WMIAPI
+WmiNotificationRegistrationW(
+    _In_ LPGUID Guid,
+    _In_ BOOLEAN Enable,
+    _In_opt_ PVOID DeliveryInfo,
+    _In_ ULONG_PTR DeliveryContext,
+    _In_ ULONG Flags);
+
+ULONG
+WMIAPI
+WmiReceiveNotificationsA(
+    _In_ ULONG HandleCount,
+    _In_reads_(HandleCount) HANDLE *HandleList,
+    _In_ NOTIFICATIONCALLBACK Callback,
+    _In_ ULONG_PTR DeliveryContext);
+
+ULONG
+WMIAPI
+WmiReceiveNotificationsW(
+    _In_ ULONG HandleCount,
+    _In_reads_(HandleCount) HANDLE *HandleList,
+    _In_ NOTIFICATIONCALLBACK Callback,
+    _In_ ULONG_PTR DeliveryContext);
+
 #ifdef UNICODE
 #define WmiQueryAllData WmiQueryAllDataW
 #define WmiQuerySingleInstance WmiQuerySingleInstanceW
 #define WmiSetSingleInstance WmiSetSingleInstanceW
 #define WmiSetSingleItem WmiSetSingleItemW
 #define WmiExecuteMethod WmiExecuteMethodW
+#define WmiNotificationRegistration WmiNotificationRegistrationW
+#define WmiReceiveNotifications WmiReceiveNotificationsW
 #else
 #define WmiQueryAllData WmiQueryAllDataA
 #define WmiQuerySingleInstance WmiQuerySingleInstanceA
 #define WmiSetSingleInstance WmiSetSingleInstanceA
 #define WmiSetSingleItem WmiSetSingleItemA
 #define WmiExecuteMethod WmiExecuteMethodA
+#define WmiNotificationRegistration WmiNotificationRegistrationA
+#define WmiReceiveNotifications WmiReceiveNotificationsA
 #endif
 
 #ifdef __cplusplus
