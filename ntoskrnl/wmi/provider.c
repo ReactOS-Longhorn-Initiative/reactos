@@ -154,3 +154,26 @@ WmipUpdateProvider(
 
     return Provider ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER;
 }
+
+#ifdef _WIN64
+/*
+ * @implemented
+ */
+ULONG
+NTAPI
+IoWMIDeviceObjectToProviderId(
+    _In_ PDEVICE_OBJECT DeviceObject)
+{
+    PWMIP_PROVIDER Provider;
+    ULONG ProviderId = 0;
+    KIRQL OldIrql;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    Provider = WmipLookupProvider(DeviceObject);
+    if (Provider)
+        ProviderId = Provider->ProviderId;
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return ProviderId;
+}
+#endif
