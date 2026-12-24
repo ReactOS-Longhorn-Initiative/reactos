@@ -505,6 +505,219 @@ WmipHandleInstanceRequest(
     return Status;
 }
 
+/**
+ * @brief Copies an instance name from user mode, the caller frees it.
+ */
+static
+NTSTATUS
+WmipCaptureInstanceName(
+    _In_ const VOID *Buffer,
+    _In_ USHORT Length,
+    _Out_ PUNICODE_STRING Name)
+{
+    NTSTATUS Status = STATUS_SUCCESS;
+
+    RtlZeroMemory(Name, sizeof(*Name));
+    if (Length % sizeof(WCHAR))
+        return STATUS_INVALID_PARAMETER;
+    if (!Length)
+        return STATUS_SUCCESS;
+
+    Name->Buffer = ExAllocatePoolWithTag(PagedPool, Length, TAG_WMI_PROVIDER);
+    if (!Name->Buffer)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    _SEH2_TRY
+    {
+        if (ExGetPreviousMode() != KernelMode)
+            ProbeForRead(Buffer, Length, sizeof(WCHAR));
+        RtlCopyMemory(Name->Buffer, Buffer, Length);
+    }
+    _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+    {
+        Status = _SEH2_GetExceptionCode();
+    }
+    _SEH2_END;
+
+    if (!NT_SUCCESS(Status))
+    {
+        ExFreePoolWithTag(Name->Buffer, TAG_WMI_PROVIDER);
+        Name->Buffer = NULL;
+        return Status;
+    }
+
+    Name->Length = Name->MaximumLength = Length;
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Runs several queries at once, for whole data blocks or for single instances.
+ *
+ * Bad handles only take their own query out of the answer.
+ */
+static
+NTSTATUS
+WmipReadMultiple(
+    _In_ ULONG IoControlCode,
+    _Inout_ PVOID Buffer,
+    _In_ ULONG InputLength,
+    _Inout_ PULONG OutputLength)
+{
+    PWMI_READ_INSTANCES_REQUEST Instances = Buffer;
+    PWMI_DATA_BLOCK_LIST Blocks = Buffer;
+    PWNODE_TOO_SMALL TooSmall = Buffer;
+    PUNICODE_STRING Names = NULL;
+    PVOID *Objects;
+    NTSTATUS Status;
+    ULONG Count, Size, i;
+    HANDLE Handle;
+
+    if ((InputLength < sizeof(Count)) || (*OutputLength < sizeof(*TooSmall)))
+        return STATUS_INVALID_PARAMETER;
+
+    /* Both requests begin with the count */
+    Count = Blocks->HandleCount;
+    if (!Count || (Count > WMIP_MAX_MULTIPLE_QUERIES))
+        return STATUS_INVALID_PARAMETER;
+
+    if (IoControlCode == IOCTL_WMI_READ_INSTANCES)
+        Size = FIELD_OFFSET(WMI_READ_INSTANCES_REQUEST, Instances[Count]);
+    else
+        Size = FIELD_OFFSET(WMI_DATA_BLOCK_LIST, Blocks[Count]);
+    if (InputLength < Size)
+        return STATUS_INVALID_PARAMETER;
+
+    /* The answer overwrites the request */
+    Objects = ExAllocatePoolWithTag(PagedPool, Count * sizeof(*Objects), TAG_WMI_PROVIDER);
+    if (!Objects)
+        return STATUS_INSUFFICIENT_RESOURCES;
+    RtlZeroMemory(Objects, Count * sizeof(*Objects));
+
+    if (IoControlCode == IOCTL_WMI_READ_INSTANCES)
+    {
+        Names = ExAllocatePoolWithTag(PagedPool, Count * sizeof(*Names), TAG_WMI_PROVIDER);
+        if (!Names)
+        {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            goto Exit;
+        }
+        RtlZeroMemory(Names, Count * sizeof(*Names));
+    }
+
+    for (i = 0; i < Count; i++)
+    {
+        Handle = Names ? Instances->Instances[i].Block : Blocks->Blocks[i].Handle;
+        Status = ObReferenceObjectByHandle(Handle,
+                                           WMIGUID_QUERY,
+                                           WmipGuidObjectType,
+                                           ExGetPreviousMode(),
+                                           &Objects[i],
+                                           NULL);
+        if (!NT_SUCCESS(Status))
+            Objects[i] = NULL;
+
+        if (!Names)
+            continue;
+
+        Status = WmipCaptureInstanceName(Instances->Instances[i].Name,
+                                         Instances->Instances[i].NameLength,
+                                         &Names[i]);
+        if (!NT_SUCCESS(Status))
+            goto Exit;
+    }
+
+    Size = *OutputLength;
+    Status = WmipQueryMultiple(Objects, Names, Count, &Size, Buffer);
+    if (Status == STATUS_BUFFER_TOO_SMALL)
+    {
+        RtlZeroMemory(TooSmall, sizeof(*TooSmall));
+        TooSmall->WnodeHeader.BufferSize = sizeof(*TooSmall);
+        TooSmall->WnodeHeader.Flags = WNODE_FLAG_TOO_SMALL;
+        TooSmall->SizeNeeded = Size;
+        Size = sizeof(*TooSmall);
+        Status = STATUS_SUCCESS;
+    }
+
+    *OutputLength = Size;
+
+Exit:
+    for (i = 0; i < Count; i++)
+    {
+        if (Objects[i])
+            ObDereferenceObject(Objects[i]);
+        if (Names && Names[i].Buffer)
+            ExFreePoolWithTag(Names[i].Buffer, TAG_WMI_PROVIDER);
+    }
+
+    if (Names)
+        ExFreePoolWithTag(Names, TAG_WMI_PROVIDER);
+    ExFreePoolWithTag(Objects, TAG_WMI_PROVIDER);
+    return Status;
+}
+
+/**
+ * @brief Finds the instance names that belong to the device behind an open file.
+ */
+static
+NTSTATUS
+WmipTranslateFile(
+    _Inout_ PWMI_FILE_INSTANCE_NAME Request,
+    _In_ ULONG InputLength,
+    _Inout_ PULONG OutputLength)
+{
+    ULONG SizeNeeded, BaseIndex;
+    PWMIP_GUID_OBJECT GuidObject;
+    PDEVICE_OBJECT DeviceObject;
+    PUNICODE_STRING DevicePath;
+    NTSTATUS Status;
+
+    if (InputLength != RTL_SIZEOF_THROUGH_FIELD(WMI_FILE_INSTANCE_NAME, NameLength))
+        return STATUS_UNSUCCESSFUL;
+
+    Status = WmipGetFileDevice(Request->File, ExGetPreviousMode(), &DeviceObject);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    Status = ObReferenceObjectByHandle(Request->Block,
+                                       WMIGUID_QUERY,
+                                       WmipGuidObjectType,
+                                       ExGetPreviousMode(),
+                                       (PVOID*)&GuidObject,
+                                       NULL);
+    if (!NT_SUCCESS(Status))
+        goto Exit;
+
+    Status = WmipFindDeviceInstance(&GuidObject->Guid, DeviceObject, &DevicePath, &BaseIndex);
+    ObDereferenceObject(GuidObject);
+    if (!NT_SUCCESS(Status))
+        goto Exit;
+
+    /* Two terminators follow the name */
+    SizeNeeded = FIELD_OFFSET(WMI_FILE_INSTANCE_NAME, Name) +
+                 DevicePath->Length + 2 * sizeof(UNICODE_NULL);
+    if (*OutputLength >= SizeNeeded)
+    {
+        Request->BaseIndex = BaseIndex;
+        Request->NameLength = DevicePath->Length + 2 * sizeof(UNICODE_NULL);
+        RtlCopyMemory(Request->Name, DevicePath->Buffer, DevicePath->Length);
+        RtlZeroMemory((PUCHAR)Request->Name + DevicePath->Length, 2 * sizeof(UNICODE_NULL));
+        *OutputLength = SizeNeeded;
+    }
+    else if (*OutputLength >= sizeof(Request->SizeNeeded))
+    {
+        Request->SizeNeeded = SizeNeeded;
+        *OutputLength = sizeof(Request->SizeNeeded);
+    }
+    else
+    {
+        Status = STATUS_UNSUCCESSFUL;
+    }
+
+Exit:
+    ObDereferenceObject(DeviceObject);
+    return Status;
+}
+
 static
 NTSTATUS
 WmiSetMark(
@@ -593,6 +806,19 @@ WmipDeviceControlDispatch(
         case IOCTL_WMI_RUN_METHOD:
         {
             Status = WmipHandleInstanceRequest(IoControlCode, Buffer, InputLength, &OutputLength);
+            break;
+        }
+
+        case IOCTL_WMI_READ_DATA_BLOCKS:
+        case IOCTL_WMI_READ_INSTANCES:
+        {
+            Status = WmipReadMultiple(IoControlCode, Buffer, InputLength, &OutputLength);
+            break;
+        }
+
+        case IOCTL_WMI_FILE_TO_INSTANCE_NAME:
+        {
+            Status = WmipTranslateFile(Buffer, InputLength, &OutputLength);
             break;
         }
 

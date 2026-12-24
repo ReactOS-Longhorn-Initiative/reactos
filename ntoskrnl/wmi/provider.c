@@ -1601,3 +1601,87 @@ IoWMIDeviceObjectToProviderId(
     return ProviderId;
 }
 #endif
+
+/**
+ * @brief Finds the instances that a driver named after a device.
+ *
+ * DevicePath belongs to the device, so the caller needs a reference to it.
+ */
+NTSTATUS
+NTAPI
+WmipFindDeviceInstance(
+    _In_ LPCGUID Guid,
+    _In_ PDEVICE_OBJECT PhysicalDeviceObject,
+    _Outptr_ PUNICODE_STRING *DevicePath,
+    _Out_ PULONG BaseIndex)
+{
+    PDEVICE_NODE DeviceNode = IopGetDeviceNode(PhysicalDeviceObject);
+    PWMIP_PROVIDER Provider = NULL;
+    PWMIP_DATA_BLOCK DataBlock;
+    BOOLEAN IsFound = FALSE;
+    UNICODE_STRING BaseName;
+
+    *DevicePath = NULL;
+    *BaseIndex = 0;
+
+    if (!DeviceNode || !DeviceNode->InstancePath.Length)
+        return STATUS_INVALID_DEVICE_REQUEST;
+
+    while (!IsFound && (Provider = WmipNextProvider(Guid, 0, Provider)))
+    {
+        ExAcquireFastMutex(&Provider->DataBlocksLock);
+
+        /* The base name ends with an underscore */
+        DataBlock = WmipFindDataBlock(Provider, Guid, 0);
+        if (DataBlock && DataBlock->Names &&
+            (DataBlock->BaseNameLength == DeviceNode->InstancePath.Length + sizeof(WCHAR)))
+        {
+            BaseName.Buffer = (PWCH)((PUSHORT)DataBlock->Names + 1);
+            BaseName.Length = BaseName.MaximumLength = DeviceNode->InstancePath.Length;
+            IsFound = RtlEqualUnicodeString(&BaseName, &DeviceNode->InstancePath, TRUE) &&
+                      (BaseName.Buffer[BaseName.Length / sizeof(WCHAR)] == L'_');
+            *BaseIndex = DataBlock->BaseIndex;
+        }
+
+        ExReleaseFastMutex(&Provider->DataBlocksLock);
+    }
+
+    if (!IsFound)
+        return STATUS_WMI_INSTANCE_NOT_FOUND;
+
+    ExReleaseRundownProtection(&Provider->Rundown);
+    *DevicePath = &DeviceNode->InstancePath;
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Finds the physical device behind an open file, the caller dereferences it.
+ */
+NTSTATUS
+NTAPI
+WmipGetFileDevice(
+    _In_ HANDLE FileHandle,
+    _In_ KPROCESSOR_MODE AccessMode,
+    _Outptr_ PDEVICE_OBJECT *PhysicalDeviceObject)
+{
+    PDEVICE_NODE DeviceNode;
+    PFILE_OBJECT FileObject;
+    NTSTATUS Status;
+
+    Status = ObReferenceObjectByHandle(FileHandle,
+                                       0,
+                                       IoFileObjectType,
+                                       AccessMode,
+                                       (PVOID*)&FileObject,
+                                       NULL);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    /* The driver already referenced the device for us */
+    Status = IopGetRelatedTargetDevice(FileObject, &DeviceNode);
+    if (NT_SUCCESS(Status))
+        *PhysicalDeviceObject = DeviceNode->PhysicalDeviceObject;
+
+    ObDereferenceObject(FileObject);
+    return Status;
+}

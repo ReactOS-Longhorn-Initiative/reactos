@@ -13,6 +13,7 @@
 #include <wmiguid.h>
 #include <wmidata.h>
 #include <wmistr.h>
+#include <ntstrsafe.h>
 
 #include "wmip.h"
 
@@ -30,6 +31,17 @@ typedef enum _WMI_CLOCK_TYPE
     WMICT_THREAD,
     WMICT_CPUCYCLE
 } WMI_CLOCK_TYPE;
+
+/* Drivers with the same data block use this to number their instances */
+typedef struct _WMIP_INSTANCE_COUNTER
+{
+    LIST_ENTRY ListEntry;
+    GUID Guid;
+    ULONG NextId;
+} WMIP_INSTANCE_COUNTER, *PWMIP_INSTANCE_COUNTER;
+
+static FAST_MUTEX InstanceCounterLock;
+static LIST_ENTRY InstanceCounterList = { &InstanceCounterList, &InstanceCounterList };
 
 /* FUNCTIONS *****************************************************************/
 
@@ -49,6 +61,7 @@ WmiInitialize(
         return FALSE;
     }
 
+    ExInitializeFastMutex(&InstanceCounterLock);
     WmipInitializeProviders();
     WmipInitializeEvents();
 
@@ -111,30 +124,242 @@ IoWMIRegistrationControl(
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIAllocateInstanceIds(IN GUID *Guid,
-                         IN ULONG InstanceCount,
-                         OUT ULONG *FirstInstanceId)
+IoWMIAllocateInstanceIds(
+    _In_ GUID *Guid,
+    _In_ ULONG InstanceCount,
+    _Out_ ULONG *FirstInstanceId)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    PWMIP_INSTANCE_COUNTER Counter = NULL;
+    NTSTATUS Status = STATUS_SUCCESS;
+    PLIST_ENTRY Entry;
+    PAGED_CODE();
+
+    if (!WmipDataDevice)
+        return STATUS_UNSUCCESSFUL;
+
+    ExAcquireFastMutex(&InstanceCounterLock);
+
+    for (Entry = InstanceCounterList.Flink; Entry != &InstanceCounterList; Entry = Entry->Flink)
+    {
+        Counter = CONTAINING_RECORD(Entry, WMIP_INSTANCE_COUNTER, ListEntry);
+        if (IsEqualGUID(&Counter->Guid, Guid))
+            break;
+
+        Counter = NULL;
+    }
+
+    /* The IDs are never given back, so the counters stay forever */
+    if (!Counter)
+    {
+        Counter = ExAllocatePoolWithTag(PagedPool, sizeof(*Counter), TAG_WMI_PROVIDER);
+        if (Counter)
+        {
+            Counter->Guid = *Guid;
+            Counter->NextId = 0;
+            InsertTailList(&InstanceCounterList, &Counter->ListEntry);
+        }
+    }
+
+    if (Counter)
+    {
+        *FirstInstanceId = Counter->NextId;
+        Counter->NextId += InstanceCount;
+    }
+    else
+    {
+        Status = STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    ExReleaseFastMutex(&InstanceCounterLock);
+    return Status;
+}
+
+/**
+ * @brief Reads the description of a device. The caller frees the string.
+ */
+static
+NTSTATUS
+WmipReadDeviceDescription(
+    _In_ PDEVICE_OBJECT PhysicalDeviceObject,
+    _Out_ PUNICODE_STRING Description)
+{
+    ULONG Size = 0;
+    NTSTATUS Status;
+
+    Status = IoGetDeviceProperty(PhysicalDeviceObject,
+                                 DevicePropertyDeviceDescription,
+                                 0,
+                                 NULL,
+                                 &Size);
+    if (Status != STATUS_BUFFER_TOO_SMALL)
+        return NT_SUCCESS(Status) ? STATUS_OBJECT_NAME_NOT_FOUND : Status;
+
+    if (Size > MAXUSHORT)
+        return STATUS_NAME_TOO_LONG;
+
+    Description->Buffer = ExAllocatePoolWithTag(PagedPool, Size, TAG_WMI_PROVIDER);
+    if (!Description->Buffer)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Status = IoGetDeviceProperty(PhysicalDeviceObject,
+                                 DevicePropertyDeviceDescription,
+                                 Size,
+                                 Description->Buffer,
+                                 &Size);
+    if (!NT_SUCCESS(Status))
+    {
+        ExFreePoolWithTag(Description->Buffer, TAG_WMI_PROVIDER);
+        Description->Buffer = NULL;
+        return Status;
+    }
+
+    Description->MaximumLength = (USHORT)Size;
+    Description->Length = (USHORT)(wcsnlen(Description->Buffer, Size / sizeof(WCHAR)) *
+                                   sizeof(WCHAR));
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Reads the default value of a device interface key. The caller frees the information.
+ */
+static
+NTSTATUS
+WmipReadInterfaceName(
+    _In_ PUNICODE_STRING SymbolicLinkName,
+    _Outptr_ PKEY_VALUE_PARTIAL_INFORMATION *Information,
+    _Out_ PUNICODE_STRING Name)
+{
+    static UNICODE_STRING DefaultValue = { 0, 0, NULL };
+    HANDLE InterfaceKey;
+    ULONG Size = 0;
+    NTSTATUS Status;
+
+    *Information = NULL;
+
+    Status = IoOpenDeviceInterfaceRegistryKey(SymbolicLinkName, KEY_READ, &InterfaceKey);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    Status = ZwQueryValueKey(InterfaceKey,
+                             &DefaultValue,
+                             KeyValuePartialInformation,
+                             NULL,
+                             0,
+                             &Size);
+    if ((Status == STATUS_BUFFER_TOO_SMALL) || (Status == STATUS_BUFFER_OVERFLOW))
+    {
+        *Information = ExAllocatePoolWithTag(PagedPool, Size, TAG_WMI_PROVIDER);
+        Status = STATUS_INSUFFICIENT_RESOURCES;
+        if (*Information)
+        {
+            Status = ZwQueryValueKey(InterfaceKey,
+                                     &DefaultValue,
+                                     KeyValuePartialInformation,
+                                     *Information,
+                                     Size,
+                                     &Size);
+        }
+    }
+
+    if (NT_SUCCESS(Status))
+    {
+        if ((*Information)->DataLength > MAXUSHORT)
+        {
+            Status = STATUS_NAME_TOO_LONG;
+        }
+        else
+        {
+            Name->Buffer = (PWCH)(*Information)->Data;
+            Name->MaximumLength = (USHORT)(*Information)->DataLength;
+            Name->Length = (USHORT)(wcsnlen(Name->Buffer, Name->MaximumLength / sizeof(WCHAR)) *
+                                    sizeof(WCHAR));
+        }
+    }
+
+    if (!NT_SUCCESS(Status) && *Information)
+    {
+        ExFreePoolWithTag(*Information, TAG_WMI_PROVIDER);
+        *Information = NULL;
+    }
+
+    ZwClose(InterfaceKey);
+    return Status;
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMISuggestInstanceName(IN PDEVICE_OBJECT PhysicalDeviceObject OPTIONAL,
-                         IN PUNICODE_STRING SymbolicLinkName OPTIONAL,
-                         IN BOOLEAN CombineNames,
-                         OUT PUNICODE_STRING SuggestedInstanceName)
+IoWMISuggestInstanceName(
+    _In_opt_ PDEVICE_OBJECT PhysicalDeviceObject,
+    _In_opt_ PUNICODE_STRING SymbolicLinkName,
+    _In_ BOOLEAN CombineNames,
+    _Out_ PUNICODE_STRING SuggestedInstanceName)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    static const UNICODE_STRING Separator = RTL_CONSTANT_STRING(L"_");
+    PKEY_VALUE_PARTIAL_INFORMATION Information;
+    UNICODE_STRING Description = { 0 }, InterfaceName;
+    NTSTATUS Status = STATUS_INVALID_PARAMETER_MIX;
+    ULONG Length;
+    PAGED_CODE();
+
+    if (!WmipDataDevice)
+        return STATUS_UNSUCCESSFUL;
+
+    if (PhysicalDeviceObject)
+    {
+        Status = WmipReadDeviceDescription(PhysicalDeviceObject, &Description);
+        if (!NT_SUCCESS(Status))
+            return Status;
+    }
+
+    /* The caller frees the name, whichever one it is */
+    if (!SymbolicLinkName)
+    {
+        *SuggestedInstanceName = Description;
+        return Status;
+    }
+
+    Status = WmipReadInterfaceName(SymbolicLinkName, &Information, &InterfaceName);
+    if (!NT_SUCCESS(Status))
+        goto Exit;
+
+    Length = InterfaceName.Length + sizeof(UNICODE_NULL);
+    if (CombineNames)
+        Length += Description.Length + Separator.Length;
+
+    Status = STATUS_NAME_TOO_LONG;
+    if (Length <= MAXUSHORT)
+    {
+        Status = STATUS_INSUFFICIENT_RESOURCES;
+        SuggestedInstanceName->Buffer = ExAllocatePoolWithTag(PagedPool, Length, TAG_WMI_PROVIDER);
+    }
+
+    if ((Length <= MAXUSHORT) && SuggestedInstanceName->Buffer)
+    {
+        SuggestedInstanceName->Length = 0;
+        SuggestedInstanceName->MaximumLength = (USHORT)Length;
+        if (CombineNames)
+        {
+            RtlAppendUnicodeStringToString(SuggestedInstanceName, &Description);
+            RtlAppendUnicodeStringToString(SuggestedInstanceName, &Separator);
+        }
+        RtlAppendUnicodeStringToString(SuggestedInstanceName, &InterfaceName);
+        Status = STATUS_SUCCESS;
+    }
+
+    ExFreePoolWithTag(Information, TAG_WMI_PROVIDER);
+
+Exit:
+    if (Description.Buffer)
+        ExFreePoolWithTag(Description.Buffer, TAG_WMI_PROVIDER);
+
+    return Status;
 }
 
 /*
@@ -229,20 +454,6 @@ IoWMIQueryAllData(
     ObDereferenceObject(DataBlockObject);
 
     return Status;
-}
-
-/*
- * @unimplemented
- */
-NTSTATUS
-NTAPI
-IoWMIQueryAllDataMultiple(IN PVOID *DataBlockObjectList,
-                          IN ULONG ObjectCount,
-                          IN OUT ULONG *InOutBufferSize,
-                          OUT PVOID OutBuffer)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
 }
 
 /**
@@ -375,19 +586,113 @@ IoWMIQuerySingleInstance(
     return Status;
 }
 
-/*
- * @unimplemented
+/**
+ * @brief Runs one query for each object and links the answers.
+ *
+ * Queries all data without InstanceNames. Objects that have no data are left out.
  */
 NTSTATUS
 NTAPI
-IoWMIQuerySingleInstanceMultiple(IN PVOID *DataBlockObjectList,
-                                 IN PUNICODE_STRING InstanceNames,
-                                 IN ULONG ObjectCount,
-                                 IN OUT ULONG *InOutBufferSize,
-                                 OUT PVOID OutBuffer)
+WmipQueryMultiple(
+    _In_reads_(ObjectCount) PVOID *Objects,
+    _In_reads_opt_(ObjectCount) PUNICODE_STRING InstanceNames,
+    _In_ ULONG ObjectCount,
+    _Inout_ PULONG BufferSize,
+    _Out_writes_bytes_opt_(*BufferSize) PVOID Buffer)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    ULONG Room = Buffer ? *BufferSize : 0;
+    ULONG TotalSize = 0, NodeSize, AlignedSize, i;
+    PWNODE_HEADER Wnode, LastWnode = NULL;
+    BOOLEAN IsShort = FALSE;
+    NTSTATUS Status;
+
+    for (i = 0; i < ObjectCount; i++)
+    {
+        if (!Objects[i])
+            continue;
+
+        /* Once there is no room, the others only have to tell their size */
+        Wnode = NULL;
+        NodeSize = 0;
+        if (!IsShort && (TotalSize < Room))
+        {
+            Wnode = (PWNODE_HEADER)((PUCHAR)Buffer + TotalSize);
+            NodeSize = Room - TotalSize;
+        }
+
+        if (InstanceNames)
+            Status = IoWMIQuerySingleInstance(Objects[i], &InstanceNames[i], &NodeSize, Wnode);
+        else
+            Status = IoWMIQueryAllData(Objects[i], &NodeSize, Wnode);
+
+        if (!NT_SUCCESS(Status) && (Status != STATUS_BUFFER_TOO_SMALL))
+            continue;
+
+        AlignedSize = ALIGN_UP_BY(NodeSize, sizeof(ULONG64));
+        if ((AlignedSize < NodeSize) || (TotalSize + AlignedSize < TotalSize))
+            return STATUS_INTEGER_OVERFLOW;
+
+        if (!NT_SUCCESS(Status) || (AlignedSize > Room - TotalSize))
+        {
+            IsShort = TRUE;
+            TotalSize += AlignedSize;
+            continue;
+        }
+
+        RtlZeroMemory((PUCHAR)Wnode + NodeSize, AlignedSize - NodeSize);
+        TotalSize += AlignedSize;
+
+        /* An answer can be a chain itself, the next one goes to its end */
+        if (LastWnode)
+            LastWnode->Linkage = (ULONG)((PUCHAR)Wnode - (PUCHAR)LastWnode);
+        for (LastWnode = Wnode; LastWnode->Linkage; )
+            LastWnode = (PWNODE_HEADER)((PUCHAR)LastWnode + LastWnode->Linkage);
+    }
+
+    if (!TotalSize)
+        return STATUS_WMI_GUID_NOT_FOUND;
+
+    *BufferSize = TotalSize;
+    return IsShort ? STATUS_BUFFER_TOO_SMALL : STATUS_SUCCESS;
+}
+
+/*
+ * @implemented
+ */
+NTSTATUS
+NTAPI
+IoWMIQueryAllDataMultiple(
+    _In_reads_(ObjectCount) PVOID *DataBlockObjectList,
+    _In_ ULONG ObjectCount,
+    _Inout_ ULONG *InOutBufferSize,
+    _Out_writes_bytes_opt_(*InOutBufferSize) PVOID OutBuffer)
+{
+    if (!DataBlockObjectList || !ObjectCount || !InOutBufferSize)
+        return STATUS_INVALID_PARAMETER;
+
+    return WmipQueryMultiple(DataBlockObjectList, NULL, ObjectCount, InOutBufferSize, OutBuffer);
+}
+
+/*
+ * @implemented
+ */
+NTSTATUS
+NTAPI
+IoWMIQuerySingleInstanceMultiple(
+    _In_reads_(ObjectCount) PVOID *DataBlockObjectList,
+    _In_reads_(ObjectCount) PUNICODE_STRING InstanceNames,
+    _In_ ULONG ObjectCount,
+    _Inout_ ULONG *InOutBufferSize,
+    _Out_writes_bytes_opt_(*InOutBufferSize) PVOID OutBuffer)
+{
+    if (!DataBlockObjectList || !InstanceNames || !ObjectCount || !InOutBufferSize)
+        return STATUS_INVALID_PARAMETER;
+
+    return WmipQueryMultiple(DataBlockObjectList,
+                             InstanceNames,
+                             ObjectCount,
+                             InOutBufferSize,
+                             OutBuffer);
 }
 
 /*
@@ -553,29 +858,69 @@ IoWMISetNotificationCallback(
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIHandleToInstanceName(IN PVOID DataBlockObject,
-                          IN HANDLE FileHandle,
-                          OUT PUNICODE_STRING InstanceName)
+IoWMIHandleToInstanceName(
+    _In_ PVOID DataBlockObject,
+    _In_ HANDLE FileHandle,
+    _Out_ PUNICODE_STRING InstanceName)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    PDEVICE_OBJECT DeviceObject;
+    NTSTATUS Status;
+
+    Status = WmipGetFileDevice(FileHandle, KernelMode, &DeviceObject);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    Status = IoWMIDeviceObjectToInstanceName(DataBlockObject, DeviceObject, InstanceName);
+    ObDereferenceObject(DeviceObject);
+    return Status;
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
-IoWMIDeviceObjectToInstanceName(IN PVOID DataBlockObject,
-                                IN PDEVICE_OBJECT DeviceObject,
-                                OUT PUNICODE_STRING InstanceName)
+IoWMIDeviceObjectToInstanceName(
+    _In_ PVOID DataBlockObject,
+    _In_ PDEVICE_OBJECT DeviceObject,
+    _Out_ PUNICODE_STRING InstanceName)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    PWMIP_GUID_OBJECT GuidObject = DataBlockObject;
+    PDEVICE_OBJECT PhysicalDeviceObject;
+    PUNICODE_STRING DevicePath;
+    ULONG BaseIndex, Length;
+    NTSTATUS Status;
+
+    PhysicalDeviceObject = IoGetDeviceAttachmentBaseRef(DeviceObject);
+    Status = WmipFindDeviceInstance(&GuidObject->Guid,
+                                    PhysicalDeviceObject,
+                                    &DevicePath,
+                                    &BaseIndex);
+    if (NT_SUCCESS(Status))
+    {
+        Length = DevicePath->Length + (1 + WMIP_NAME_SUFFIX_LENGTH) * sizeof(WCHAR);
+        InstanceName->Buffer = NULL;
+        if (Length <= MAXUSHORT)
+            InstanceName->Buffer = ExAllocatePoolWithTag(PagedPool, Length, TAG_WMI_PROVIDER);
+
+        if (InstanceName->Buffer)
+        {
+            InstanceName->MaximumLength = (USHORT)Length;
+            RtlStringCbPrintfW(InstanceName->Buffer, Length, L"%wZ_%lu", DevicePath, BaseIndex);
+            InstanceName->Length = (USHORT)(wcslen(InstanceName->Buffer) * sizeof(WCHAR));
+        }
+        else
+        {
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+        }
+    }
+
+    ObDereferenceObject(PhysicalDeviceObject);
+    return Status;
 }
 
 /*
