@@ -25,6 +25,7 @@ extern void func_ILIsEqual(void);
 extern void func_Int64ToString(void);
 extern void func_IQueryAssociations(void);
 extern void func_IShellFolderViewCB(void);
+extern void func_IFolderView2(void);
 extern void func_LockServer(void);
 extern void func_menu(void);
 extern void func_OpenAs_RunDLL(void);
@@ -95,6 +96,7 @@ const struct test winetest_testlist[] =
     { "Int64ToString", func_Int64ToString },
     { "IQueryAssociations", func_IQueryAssociations },
     { "IShellFolderViewCB", func_IShellFolderViewCB },
+    { "IFolderView2", func_IFolderView2 },
     { "LockServer", func_LockServer },
     { "menu", func_menu },
     //{ "OpenAs_RunDLL", func_OpenAs_RunDLL }, // Test hangs on Win 2003

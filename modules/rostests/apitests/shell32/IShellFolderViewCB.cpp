@@ -9,6 +9,7 @@
 #include <atlsimpcoll.h>
 #include <stdio.h>
 #include <shellutils.h>
+#include <ntquery.h>
 //#include <msgtrace.h>
 
 static DWORD g_WinVersion;
@@ -668,4 +669,308 @@ START_TEST(IShellFolderViewCB)
     {
         compare_list(release_list);
     }
+}
+
+static void PumpViewMessages()
+{
+    MSG Msg;
+    while (PeekMessageW(&Msg, NULL, 0, 0, PM_REMOVE))
+    {
+        TranslateMessage(&Msg);
+        DispatchMessageW(&Msg);
+    }
+}
+
+static void
+TestFolderItems(
+    _In_ IFolderView2 *View)
+{
+    int Count = 0;
+    DWORD Start = GetTickCount();
+    do
+    {
+        PumpViewMessages();
+        if (SUCCEEDED(View->ItemCount(SVGIO_ALLVIEW, &Count)) && Count == 2)
+            break;
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    } while (GetTickCount() - Start < 5000);
+    ok_int(Count, 2);
+    if (Count != 2)
+        return;
+
+    CComPtr<IShellItem> Folder;
+    ok_hr(View->GetFolder(IID_PPV_ARG(IShellItem, &Folder)), S_OK);
+    CComPtr<IEnumIDList> Enum;
+    HRESULT EnumResult = View->Items(SVGIO_ALLVIEW, IID_PPV_ARG(IEnumIDList, &Enum));
+    ok_hr(EnumResult, S_OK);
+    if (Enum)
+    {
+        for (int i = 0; i < Count; ++i)
+        {
+            CComHeapPtr<ITEMIDLIST> Next;
+            ok_hr(Enum->Next(1, &Next, NULL), S_OK);
+            ok(Next != NULL, "No child at index %d\n", i);
+        }
+        CComHeapPtr<ITEMIDLIST> End;
+        ok_hr(Enum->Next(1, &End, NULL), S_FALSE);
+    }
+
+    DWORD Num = 0;
+    CComPtr<IShellItemArray> Items;
+    HRESULT hr = View->Items(SVGIO_ALLVIEW | SVGIO_FLAG_VIEWORDER, IID_PPV_ARG(IShellItemArray, &Items));
+    ok_hr(hr, S_OK);
+    if (Items)
+    {
+        ok_hr(Items->GetCount(&Num), S_OK);
+        ok_int(Num, 2);
+        Items.Release();
+    }
+
+    hr = View->GetSelection(FALSE, &Items);
+    ok_hr(hr, HRESULT_FROM_WIN32(ERROR_NOT_FOUND));
+    ok(!Items, "Unexpected selection array\n");
+    Items.Release();
+    hr = View->GetSelection(TRUE, &Items);
+    ok_hr(hr, S_OK);
+    if (Items)
+    {
+        ok_hr(Items->GetCount(&Num), S_OK);
+        ok_int(Num, 1);
+        Items.Release();
+    }
+
+    CComPtr<IShellItem2> Item;
+    ok_hr(View->GetItem(0, IID_PPV_ARG(IShellItem2, &Item)), S_OK);
+    CComHeapPtr<ITEMIDLIST> Child;
+    hr = View->Item(0, &Child);
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    const PROPERTYKEY Key = { PSGUID_STORAGE, PID_STG_SIZE };
+    PROPVARIANT Property = {};
+    Property.vt = VT_UI8;
+    Property.uhVal.QuadPart = 42;
+    ok_hr(View->SetViewProperty(Child, Key, Property), S_OK);
+    PropVariantClear(&Property);
+    ok_hr(View->GetViewProperty(Child, Key, &Property), S_OK);
+    ok(Property.vt == VT_UI8 && Property.uhVal.QuadPart == 42, "View value %u, %lu\n",
+       Property.vt, Property.uhVal.LowPart);
+    PropVariantClear(&Property);
+    ok_hr(View->SetViewProperty(Child, Key, Property), S_OK);
+
+    ok_hr(View->SelectItem(0, SVSI_SELECT | SVSI_FOCUSED | SVSI_DESELECTOTHERS), S_OK);
+    CComPtr<IDataObject> Data;
+    ok_hr(View->Items(SVGIO_SELECTION, IID_PPV_ARG(IDataObject, &Data)), S_OK);
+    DWORD State;
+    ok_hr(View->GetSelectionState(Child, &State), S_OK);
+    ok((State & (SVSI_SELECT | SVSI_FOCUSED)) == (SVSI_SELECT | SVSI_FOCUSED), "State %#lx\n", State);
+    int Index = -1;
+    ok_hr(View->GetSelectedItem(-1, &Index), S_OK);
+    ok_int(Index, 0);
+    hr = View->GetSelectedItem(0, &Index);
+    ok_hr(hr, S_FALSE);
+    ok_int(Index, -1);
+
+    ok_hr(View->GetSelection(FALSE, &Items), S_OK);
+    ok_hr(View->SelectItem(1, SVSI_SELECT), S_OK);
+    if (Items)
+    {
+        ok_hr(Items->GetCount(&Num), S_OK);
+        ok_int(Num, 1);
+        Items.Release();
+    }
+    ok_hr(View->GetSelection(FALSE, &Items), S_OK);
+    if (Items)
+    {
+        ok_hr(Items->GetCount(&Num), S_OK);
+        ok_int(Num, 2);
+        CComPtr<IPropertyStore> Store;
+        hr = Items->GetPropertyStore(GPS_TEMPORARY, IID_PPV_ARG(IPropertyStore, &Store));
+        ok_hr(hr, E_INVALIDARG);
+        Store.Release();
+        hr = Items->GetPropertyStore(GPS_DEFAULT, IID_PPV_ARG(IPropertyStore, &Store));
+        ok_hr(hr, S_OK);
+        if (Store)
+        {
+            const PROPERTYKEY Size = { PSGUID_STORAGE, PID_STG_SIZE };
+            PROPVARIANT Value = {};
+            ok_hr(Store->GetValue(Size, &Value), S_OK);
+            ok(Value.vt == VT_UI8 && Value.uhVal.QuadPart == 5, "Selection size %u, %lu\n",
+               Value.vt, Value.uhVal.LowPart);
+            PropVariantClear(&Value);
+            const PROPERTYKEY Name = { PSGUID_STORAGE, PID_STG_NAME };
+            ok_hr(Store->GetValue(Name, &Value), S_OK);
+            ok_int(Value.vt, VT_ERROR);
+            ok_hr(Value.scode, DISP_E_NOTACOLLECTION);
+            PropVariantClear(&Value);
+        }
+    }
+}
+
+static void
+CheckFirstSize(
+    _In_ IFolderView2 *View,
+    _In_ REFPROPERTYKEY Key,
+    _In_ UINT Expected)
+{
+    ULONGLONG Bytes = 0;
+    DWORD Start = GetTickCount();
+    HRESULT hr;
+    do
+    {
+        PumpViewMessages();
+        CComPtr<IShellItem2> First;
+        hr = View->GetItem(0, IID_PPV_ARG(IShellItem2, &First));
+        if (SUCCEEDED(hr))
+            hr = First->GetUInt64(Key, &Bytes);
+        if (FAILED(hr) || Bytes == Expected)
+            break;
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    } while (GetTickCount() - Start < 5000);
+    ok_hr(hr, S_OK);
+    ok_int(Bytes, Expected);
+}
+
+static void
+TestViewSettings(
+    _In_ IFolderView2 *View)
+{
+    DWORD Flags, Current;
+    ok_hr(View->GetCurrentFolderFlags(&Flags), S_OK);
+    ok_hr(View->SetCurrentFolderFlags(FWF_SINGLESEL, Flags ^ FWF_SINGLESEL), S_OK);
+    ok_hr(View->GetCurrentFolderFlags(&Current), S_OK);
+    ok_hex(Current & FWF_SINGLESEL, (Flags ^ FWF_SINGLESEL) & FWF_SINGLESEL);
+    ok_hr(View->SetCurrentFolderFlags(FWF_SINGLESEL, Flags), S_OK);
+
+    int Count = 0;
+    ok_hr(View->GetSortColumnCount(&Count), S_OK);
+    ok(Count > 0, "No sort columns\n");
+    SORTCOLUMN Sort = { { PSGUID_STORAGE, PID_STG_SIZE }, SORT_ASCENDING }, Actual = {};
+    ok_hr(View->SetSortColumns(&Sort, 1), S_OK);
+    ok_hr(View->GetSortColumns(&Actual, 1), S_OK);
+    ok(IsEqualPropertyKey(Sort.propkey, Actual.propkey), "Sort key changed\n");
+    ok_int(Actual.direction, SORT_ASCENDING);
+    SORTCOLUMN Extra[2] = {};
+    ok_hr(View->GetSortColumns(Extra, 2), E_INVALIDARG);
+    ok_hr(View->GetSortColumns(Extra, 0), S_OK);
+    CheckFirstSize(View, Sort.propkey, 2);
+    Sort.direction = SORT_DESCENDING;
+    SORTCOLUMN Order[] =
+    {
+        { { PSGUID_STORAGE, PID_STG_STORAGETYPE }, SORT_ASCENDING },
+        Sort
+    };
+    SORTCOLUMN ReadBack[_countof(Order)] = {};
+    ok_hr(View->SetSortColumns(Order, _countof(Order)), S_OK);
+    ok_hr(View->GetSortColumnCount(&Count), S_OK);
+    ok_int(Count, 2);
+    ok_hr(View->GetSortColumns(ReadBack, _countof(ReadBack)), S_OK);
+    for (UINT i = 0; i < _countof(Order); ++i)
+    {
+        ok(IsEqualPropertyKey(ReadBack[i].propkey, Order[i].propkey), "Wrong sort column %u\n", i);
+        ok_int(ReadBack[i].direction, Order[i].direction);
+    }
+
+    CheckFirstSize(View, Sort.propkey, 3);
+
+    FOLDERVIEWMODE Mode;
+    int Size;
+    ok_hr(View->SetViewModeAndIconSize(FVM_ICON, 15), E_INVALIDARG);
+    ok_hr(View->SetViewModeAndIconSize(FVM_ICON, 257), E_INVALIDARG);
+    ok_hr(View->SetViewModeAndIconSize(FVM_ICON, 48), S_OK);
+    ok_hr(View->GetViewModeAndIconSize(&Mode, &Size), S_OK);
+    ok_int(Size, 48);
+    ok_hr(View->SetViewModeAndIconSize(FVM_DETAILS, -1), S_OK);
+    ok_hr(View->GetViewModeAndIconSize(&Mode, &Size), S_OK);
+    ok_int(Mode, FVM_DETAILS);
+    ok(Size > 0, "Icon size %d\n", Size);
+}
+
+static void
+TestFolderView(
+    _In_ PCWSTR Path)
+{
+    CComPtr<IShellFolder> Desktop, Folder;
+    CComPtr<IShellView> ShellView;
+    CComPtr<IFolderView2> View;
+    CComHeapPtr<ITEMIDLIST> Pidl;
+    HRESULT hr = SHParseDisplayName(Path, NULL, &Pidl, 0, NULL);
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    hr = SHGetDesktopFolder(&Desktop);
+    if (SUCCEEDED(hr))
+        hr = Desktop->BindToObject(Pidl, NULL, IID_PPV_ARG(IShellFolder, &Folder));
+    if (SUCCEEDED(hr))
+        hr = Folder->CreateViewObject(NULL, IID_PPV_ARG(IShellView, &ShellView));
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+    hr = ShellView->QueryInterface(IID_PPV_ARG(IFolderView2, &View));
+    if (hr == E_NOINTERFACE && LOBYTE(GetVersion()) < 6 && !is_reactos())
+    {
+        skip("IFolderView2 unavailable\n");
+        return;
+    }
+    ok_hr(hr, S_OK);
+    if (FAILED(hr))
+        return;
+
+    CDummyShellBrowser Browser;
+    FOLDERSETTINGS Settings = { FVM_DETAILS, FWF_NOBROWSERVIEWSTATE };
+    RECT Bounds = { 0, 0, 640, 480 };
+    HWND Window;
+    hr = ShellView->CreateViewWindow(NULL, &Settings, &Browser, &Bounds, &Window);
+    ok_hr(hr, S_OK);
+    if (SUCCEEDED(hr))
+    {
+        TestFolderItems(View);
+        TestViewSettings(View);
+        ok_hr(ShellView->DestroyViewWindow(), S_OK);
+    }
+    DestroyWindow(Browser.m_hwnd);
+}
+
+START_TEST(IFolderView2)
+{
+    CCoInit ComInit;
+    WCHAR Temp[MAX_PATH], Path[MAX_PATH], First[MAX_PATH], Second[MAX_PATH];
+    if (!GetTempPathW(_countof(Temp), Temp) || !GetTempFileNameW(Temp, L"fv2", 0, Path))
+    {
+        skip("Cannot get temporary folder name\n");
+        return;
+    }
+    if (!DeleteFileW(Path) || !CreateDirectoryW(Path, NULL))
+    {
+        skip("Cannot create temporary folder\n");
+        return;
+    }
+
+    PCWSTR Names[] = { L"a.txt", L"b.txt" };
+    PWSTR Files[] = { First, Second };
+    UINT Created = 0;
+    for (UINT i = 0; i < _countof(Files); ++i)
+    {
+        if (!PathCombineW(Files[i], Path, Names[i]))
+            break;
+        HANDLE File = CreateFileW(Files[i], GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (File == INVALID_HANDLE_VALUE)
+            break;
+        DWORD Written;
+        BOOL Success = WriteFile(File, "abc", 2 + i, &Written, NULL);
+        CloseHandle(File);
+        if (!Success || Written != 2 + i)
+        {
+            DeleteFileW(Files[i]);
+            break;
+        }
+        ++Created;
+    }
+    if (Created == 2)
+        TestFolderView(Path);
+    else
+        skip("Cannot create test files\n");
+    for (UINT i = 0; i < Created; ++i)
+        DeleteFileW(Files[i]);
+    RemoveDirectoryW(Path);
 }
