@@ -26,10 +26,16 @@ class CShellItem :
     public CComCoClass<CShellItem, &CLSID_ShellItem>,
     public CComObjectRootEx<CComMultiThreadModelNoCS>,
     public IShellItem2,
+#ifdef __REACTOS__
+    public IParentAndItem,
+#endif
     public IPersistIDList
 {
 private:
     LPITEMIDLIST        m_pidl;
+#ifdef __REACTOS__
+    CComPtr<IShellFolder> m_Parent;
+#endif
 
 public:
     CShellItem();
@@ -62,6 +68,13 @@ public:
     STDMETHOD(GetUInt64)(_In_ REFPROPERTYKEY key, _Out_ ULONGLONG *pull) override;
     STDMETHOD(GetBool)(_In_ REFPROPERTYKEY key, _Out_ BOOL *pf) override;
 
+#ifdef __REACTOS__
+    STDMETHOD(SetParentAndItem)(_In_opt_ PCIDLIST_ABSOLUTE Parent, _In_opt_ IShellFolder *Folder,
+                                _In_ PCUITEMID_CHILD Child) override;
+    STDMETHOD(GetParentAndItem)(_Out_opt_ PIDLIST_ABSOLUTE *Parent, _COM_Outptr_opt_ IShellFolder **Folder,
+                                _Out_opt_ PITEMID_CHILD *Child) override;
+#endif
+
     // IPersistIDList
     STDMETHOD(GetClassID)(CLSID *pClassID) override;
     STDMETHOD(SetIDList)(PCIDLIST_ABSOLUTE pidl) override;
@@ -75,6 +88,9 @@ DECLARE_PROTECT_FINAL_CONSTRUCT()
 BEGIN_COM_MAP(CShellItem)
     COM_INTERFACE_ENTRY_IID(IID_IShellItem, IShellItem)
     COM_INTERFACE_ENTRY_IID(IID_IShellItem2, IShellItem2)
+#ifdef __REACTOS__
+    COM_INTERFACE_ENTRY_IID(IID_IParentAndItem, IParentAndItem)
+#endif
     COM_INTERFACE_ENTRY_IID(IID_IPersistIDList, IPersistIDList)
 END_COM_MAP()
 };

@@ -62,6 +62,10 @@ HRESULT CShellItem::get_parent_shellfolder(IShellFolder **ppsf)
     LPITEMIDLIST parent_pidl;
     CComPtr<IShellFolder>        desktop;
 
+#ifdef __REACTOS__
+    if (m_Parent)
+        return m_Parent->QueryInterface(IID_PPV_ARG(IShellFolder, ppsf));
+#endif
     hr = get_parent_pidl(&parent_pidl);
     if (SUCCEEDED(hr))
     {
@@ -394,6 +398,76 @@ HRESULT WINAPI CShellItem::GetBool(_In_ REFPROPERTYKEY key, _Out_ BOOL *pf)
     return hr;
 }
 
+#ifdef __REACTOS__
+STDMETHODIMP
+CShellItem::SetParentAndItem(
+    _In_opt_ PCIDLIST_ABSOLUTE Parent,
+    _In_opt_ IShellFolder *Folder,
+    _In_ PCUITEMID_CHILD Child)
+{
+    if (!Child || (!Parent && !Folder))
+        return E_INVALIDARG;
+
+    CComHeapPtr<ITEMIDLIST> Absolute;
+    if (!Parent)
+    {
+        HRESULT hr = SHGetIDListFromObject(Folder, &Absolute);
+        if (FAILED(hr))
+            return hr;
+        Parent = Absolute;
+    }
+
+    PIDLIST_ABSOLUTE Combined = ILCombine(Parent, Child);
+    if (!Combined)
+        return E_OUTOFMEMORY;
+    ILFree(m_pidl);
+    m_pidl = Combined;
+    m_Parent = Folder;
+    return S_OK;
+}
+
+STDMETHODIMP
+CShellItem::GetParentAndItem(
+    _Out_opt_ PIDLIST_ABSOLUTE *Parent,
+    _COM_Outptr_opt_ IShellFolder **Folder,
+    _Out_opt_ PITEMID_CHILD *Child)
+{
+    if (Parent)
+        *Parent = NULL;
+    if (Folder)
+        *Folder = NULL;
+    if (Child)
+        *Child = NULL;
+    if (!m_pidl)
+        return E_UNEXPECTED;
+
+    CComHeapPtr<ITEMIDLIST> ParentCopy, ChildCopy;
+    if (Parent && !_ILIsDesktop(m_pidl))
+    {
+        HRESULT hr = get_parent_pidl(&ParentCopy);
+        if (FAILED(hr))
+            return hr;
+    }
+    if (Child)
+    {
+        ChildCopy.Attach(ILClone(ILFindLastID(m_pidl)));
+        if (!ChildCopy)
+            return E_OUTOFMEMORY;
+    }
+    if (Folder)
+    {
+        HRESULT hr = _ILIsDesktop(m_pidl) ? SHGetDesktopFolder(Folder) : get_parent_shellfolder(Folder);
+        if (FAILED(hr))
+            return hr;
+    }
+    if (Parent)
+        *Parent = ParentCopy.Detach();
+    if (Child)
+        *Child = ChildCopy.Detach();
+    return S_OK;
+}
+#endif
+
 HRESULT WINAPI CShellItem::GetClassID(CLSID *pClassID)
 {
     TRACE("(%p,%p)\n", this, pClassID);
@@ -413,6 +487,9 @@ HRESULT WINAPI CShellItem::SetIDList(PCIDLIST_ABSOLUTE pidlx)
     {
         ILFree(m_pidl);
         m_pidl = new_pidl;
+#ifdef __REACTOS__
+        m_Parent.Release();
+#endif
         return S_OK;
     }
     else
@@ -446,6 +523,9 @@ HRESULT WINAPI SHCreateShellItem(PCIDLIST_ABSOLUTE pidlParent,
         return E_INVALIDARG;
 
     if (pidlParent || psfParent)
+#if defined(__REACTOS__) && DLL_EXPORT_VERSION >= _WIN32_WINNT_VISTA
+        return SHCreateItemWithParent(pidlParent, psfParent, pidl, IID_PPV_ARG(IShellItem, ppsi));
+#else
     {
         LPITEMIDLIST temp_parent = NULL;
         if (!pidlParent)
@@ -474,6 +554,7 @@ HRESULT WINAPI SHCreateShellItem(PCIDLIST_ABSOLUTE pidlParent,
             return E_OUTOFMEMORY;
     }
     else
+#endif
     {
         new_pidl = ILClone(pidl);
         if (!new_pidl)
@@ -712,7 +793,14 @@ SHCreateItemFromRelativeName(
     if (FAILED_UNEXPECTEDLY(hr))
         return hr;
 
+#ifdef __REACTOS__
+    if (ILFindLastID(pidlChild) == pidlChild)
+        return SHCreateItemWithParent(pidlFolder, folder ? folder.p : desktop.p, pidlChild, riid, ppv);
+    CComHeapPtr<ITEMIDLIST> Absolute(ILCombine(pidlFolder, pidlChild));
+    return Absolute ? SHCreateItemFromIDList(Absolute, riid, ppv) : E_OUTOFMEMORY;
+#else
     return SHCreateItemFromIDList(pidlChild, riid, ppv);
+#endif
 }
 
 /***********************************************************************
@@ -802,5 +890,31 @@ SHGetPropertyStoreFromParsingName(
 
     return hr;
 }
+
+#ifdef __REACTOS__
+EXTERN_C HRESULT
+WINAPI
+SHCreateItemWithParent(
+    _In_opt_ PCIDLIST_ABSOLUTE Parent,
+    _In_opt_ IShellFolder *Folder,
+    _In_ PCUITEMID_CHILD Child,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    if (!Result)
+        return E_POINTER;
+    *Result = NULL;
+    if (!Child || (!Parent && !Folder))
+        return E_INVALIDARG;
+
+    CComPtr<IParentAndItem> Item;
+    HRESULT hr = CShellItem::_CreatorClass::CreateInstance(NULL, IID_PPV_ARG(IParentAndItem, &Item));
+    if (SUCCEEDED(hr))
+        hr = Item->SetParentAndItem(Parent, Folder, Child);
+    if (FAILED(hr))
+        return hr;
+    return Item->QueryInterface(riid, Result);
+}
+#endif
 
 #endif /* DLL_EXPORT_VERSION >= _WIN32_WINNT_VISTA */
