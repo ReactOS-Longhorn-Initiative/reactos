@@ -986,6 +986,19 @@ Element::OnMouseFocusMoved(
 {
 }
 
+static
+void
+RosuiInvalidateChildren(
+    _In_ Element* Parent)
+{
+    auto Found = Parent->m_PropertyValues.find(Element::ChildrenProp());
+    if (Found != Parent->m_PropertyValues.end())
+    {
+        Found->second->Release();
+        Parent->m_PropertyValues.erase(Found);
+    }
+}
+
 /*
  * Takes a dying element out of its parent's child list. The gadget is left alone, duser is
  * already tearing it down, and key focus held anywhere in the subtree is dropped.
@@ -1013,6 +1026,7 @@ RosuiDetachDestroyed(
         return;
 
     Parent->m_Children.remove(Target);
+    RosuiInvalidateChildren(Parent);
     Target->m_Parent = NULL;
 
     ParentLayout = Parent->GetLayout(NULL);
@@ -2742,7 +2756,11 @@ Element::AbsorbsShortcutProp()
 const PropertyInfo*
 Element::ChildrenProp()
 {
-    return NULL;
+    static PropertyInfoData Data = {};
+    static PropCapability Type = { ValueType::Ellist, 0, UINT_MAX };
+    static PropertyInfo Property = { L"Children", ROSUI_PROPERTY_STORAGE_LOCAL_ONLY, 0,
+                                     &Type, NULL, Value::GetElListNull, &Data };
+    return &Property;
 }
 
 const PropertyInfo*
@@ -3137,6 +3155,7 @@ Element::Insert(
 
     // Appends in document order (Index is not honored yet) and joins the gadget tree
     m_Children.push_back(Child);
+    RosuiInvalidateChildren(this);
     Child->m_Parent = this;
     if (Child->m_Gadget && m_Gadget)
         SetGadgetParent(Child->m_Gadget, m_Gadget, 0, 0);
@@ -3397,6 +3416,7 @@ Element::Remove(
     }
 
     m_Children.remove(Child);
+    RosuiInvalidateChildren(this);
     Child->m_Parent = NULL;
 
     /* A gadget duser is already deleting stays where it is */
@@ -4876,35 +4896,12 @@ DynamicArray<Element*, 0>*
 Element::GetChildren(
     _Outptr_opt_ Value** Result)
 {
-    DynamicArray<Element*, 0>* List = NULL;
-    Value* ListValue = NULL;
-
-    /* A snapshot in document order; the value owns it and the caller releases the value */
-    HRESULT hr = E_FAIL;
-    if (!m_Children.empty())
-        hr = DynamicArray<Element*, 0>::Create((UINT)m_Children.size(), false, &List);
-
-    if (SUCCEEDED(hr))
-    {
-        for (Element* Child : m_Children)
-            List->Add(Child);
-
-        ListValue = Value::CreateElementList(List);
-    }
-
-    if (!ListValue)
-    {
-        if (List)
-            List->Destroy();
-        List = NULL;
-        ListValue = Value::GetElListNull();
-    }
-
+    Value* Snapshot = GetValue(ChildrenProp(), ROSUI_PROPERTY_VALUE_LOCAL, NULL);
+    DynamicArray<Element*, 0>* List = Snapshot->GetElementList();
     if (Result)
-        *Result = ListValue;
+        *Result = Snapshot;
     else
-        ListValue->Release();
-
+        Snapshot->Release();
     return List;
 }
 
@@ -5518,13 +5515,41 @@ Element::_GetDependencies(
     return S_OK;
 }
 
+static
+Value*
+RosuiCreateChildList(
+    _In_ Element* Parent)
+{
+    DynamicArray<Element*, 0>* List = NULL;
+    if (Parent->m_Children.empty())
+        return Value::GetElListNull();
+
+    UINT Count = (UINT)Parent->m_Children.size();
+    HRESULT hr = DynamicArray<Element*, 0>::Create(Count, false, &List);
+    if (FAILED(hr))
+        return Value::GetElListNull();
+
+    for (Element* Child : Parent->m_Children)
+        List->Add(Child);
+
+    Value* Snapshot = Value::CreateElementList(List);
+    if (!Snapshot)
+    {
+        List->Destroy();
+        return Value::GetElListNull();
+    }
+    Parent->m_PropertyValues[Element::ChildrenProp()] = Snapshot;
+    Snapshot->AddRef();
+    return Snapshot;
+}
+
 Value*
 Element::_GetLocalValue(
     _In_opt_ const PropertyInfo* Property)
 {
     auto Found = m_PropertyValues.find(Property);
     if (Found == m_PropertyValues.end() || !Found->second)
-        return Value::GetUnset();
+        return Property == ChildrenProp() ? RosuiCreateChildList(this) : Value::GetUnset();
 
     Found->second->AddRef();
     return Found->second;
@@ -5552,6 +5577,8 @@ Element::_GetSpecifiedValue(
 
     if (!Property)
         return Value::GetUnset();
+    if (Property == ChildrenProp())
+        return RosuiCreateChildList(this);
 
     // Class and Sheet are what sheet matching reads, so asking the sheet for them would recurse
     if (Property != ClassProp() && Property != SheetProp())
