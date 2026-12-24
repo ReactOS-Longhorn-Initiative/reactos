@@ -610,6 +610,203 @@ TestDynamicInstances(
     ok_eq_ulong(InstanceRequests, 4UL);
 }
 
+/* Counts the nodes of an answer and checks that they stay inside of it */
+static
+ULONG
+CountNodes(
+    _In_ PWNODE_HEADER Wnode,
+    _In_ ULONG Size)
+{
+    ULONG Count = 1, Offset = 0;
+
+    for (;;)
+    {
+        ok(Offset + Wnode->BufferSize <= Size, "Node %lu ends after the answer\n", Count);
+        ok(IsEqualGUID(&Wnode->Guid, &TestGuid), "Node %lu has the wrong GUID\n", Count);
+        ok_eq_ulong(Wnode->Linkage % 8, 0UL);
+        if (!Wnode->Linkage || (Wnode->Linkage > Size - Offset - sizeof(*Wnode)))
+            return Count;
+
+        Offset += Wnode->Linkage;
+        Wnode = (PWNODE_HEADER)((PUCHAR)Wnode + Wnode->Linkage);
+        Count++;
+    }
+}
+
+static
+VOID
+TestMultiple(
+    _In_ PVOID DataBlock)
+{
+    UNICODE_STRING Names[] =
+    {
+        RTL_CONSTANT_STRING(L"KmtWmi1"),
+        RTL_CONSTANT_STRING(L"KmtWmi7"),
+        RTL_CONSTANT_STRING(L"KmtWmi0"),
+    };
+    PVOID Objects[3] = { DataBlock, DataBlock, DataBlock };
+    ULONG Single = 0, Size, Needed;
+    PWNODE_SINGLE_INSTANCE Instance;
+    NTSTATUS Status;
+    PVOID Buffer;
+
+    /* The parameters */
+    Size = 0;
+    Status = IoWMIQueryAllDataMultiple(NULL, 1, &Size, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+    Status = IoWMIQueryAllDataMultiple(Objects, 0, &Size, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+    Status = IoWMIQueryAllDataMultiple(Objects, 1, NULL, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+    Status = IoWMIQuerySingleInstanceMultiple(NULL, Names, 1, &Size, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+    Status = IoWMIQuerySingleInstanceMultiple(Objects, NULL, 1, &Size, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+    Status = IoWMIQuerySingleInstanceMultiple(Objects, Names, 0, &Size, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+    Status = IoWMIQuerySingleInstanceMultiple(Objects, Names, 1, NULL, NULL);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+
+    /* All data */
+    Status = IoWMIQueryAllData(DataBlock, &Single, NULL);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    Needed = 0;
+    Status = IoWMIQueryAllDataMultiple(Objects, 3, &Needed, NULL);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    ok(Needed >= 3 * Single, "Needed = %lu, Single = %lu\n", Needed, Single);
+
+    Buffer = ExAllocatePoolWithTag(NonPagedPool, Needed, 'WtmK');
+    if (skip(Buffer != NULL, "Out of memory\n"))
+        return;
+
+    Size = Needed;
+    Status = IoWMIQueryAllDataMultiple(Objects, 3, &Size, Buffer);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok(Size <= Needed, "Size = %lu\n", Size);
+    if (NT_SUCCESS(Status))
+        ok_eq_ulong(CountNodes(Buffer, Size), 3UL);
+
+    /* Enough for the first ones is not enough */
+    Size = Needed - 8;
+    Status = IoWMIQueryAllDataMultiple(Objects, 3, &Size, Buffer);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    ok(Size > Needed - 8, "Size = %lu\n", Size);
+
+    /* Single instances, the one that doesn't exist is left out */
+    InstanceValues[0] = 0x5000;
+    InstanceValues[1] = 0x5001;
+    Size = Needed;
+    Status = IoWMIQuerySingleInstanceMultiple(Objects, Names, 3, &Size, Buffer);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status) && (CountNodes(Buffer, Size) == 2))
+    {
+        Instance = Buffer;
+        ok_eq_ulong(*(PULONG)((PUCHAR)Instance + Instance->DataBlockOffset), 0x5001UL);
+        Instance = (PWNODE_SINGLE_INSTANCE)((PUCHAR)Instance + Instance->WnodeHeader.Linkage);
+        ok_eq_ulong(*(PULONG)((PUCHAR)Instance + Instance->DataBlockOffset), 0x5000UL);
+    }
+    else
+    {
+        ok(0, "Expected two instances\n");
+    }
+
+    Size = 0;
+    Status = IoWMIQuerySingleInstanceMultiple(Objects, Names, 3, &Size, NULL);
+    ok_eq_hex(Status, STATUS_BUFFER_TOO_SMALL);
+    ok(Size > 2 * FIELD_OFFSET(WNODE_SINGLE_INSTANCE, VariableData), "Size = %lu\n", Size);
+
+    Size = Needed;
+    Status = IoWMIQuerySingleInstanceMultiple(Objects, &Names[1], 1, &Size, Buffer);
+    ok_eq_hex(Status, STATUS_WMI_GUID_NOT_FOUND);
+
+    ExFreePoolWithTag(Buffer, 'WtmK');
+}
+
+/* The first disk stands in for any device that Plug and Play knows */
+static
+VOID
+TestDeviceNames(
+    _In_ PVOID DataBlock)
+{
+    UNICODE_STRING DiskName = RTL_CONSTANT_STRING(L"\\Device\\Harddisk0\\DR0");
+    UNICODE_STRING BadLink = RTL_CONSTANT_STRING(L"\\??\\KmtWmi#NoSuchInterface");
+    PDEVICE_OBJECT DiskDevice, PhysicalDevice;
+    PFILE_OBJECT FileObject;
+    UNICODE_STRING Name;
+    NTSTATUS Status;
+
+    Status = IoGetDeviceObjectPointer(&DiskName, FILE_READ_ATTRIBUTES, &FileObject, &DiskDevice);
+    if (skip(NT_SUCCESS(Status), "No disk: 0x%lx\n", Status))
+        return;
+
+    PhysicalDevice = IoGetDeviceAttachmentBaseRef(DiskDevice);
+
+    RtlZeroMemory(&Name, sizeof(Name));
+    Status = IoWMISuggestInstanceName(PhysicalDevice, NULL, FALSE, &Name);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        ok(Name.Length != 0, "The name is empty\n");
+        ok_eq_uint(Name.Length % sizeof(WCHAR), 0);
+        ok(Name.MaximumLength > Name.Length, "The name has no terminator\n");
+        ok_eq_uint(Name.Buffer[Name.Length / sizeof(WCHAR)], UNICODE_NULL);
+        ExFreePool(Name.Buffer);
+    }
+
+    Status = IoWMISuggestInstanceName(PhysicalDevice, &BadLink, TRUE, &Name);
+    ok(!NT_SUCCESS(Status), "Status = 0x%lx\n", Status);
+
+    /* The disk has nothing to do with our data block */
+    Status = IoWMIDeviceObjectToInstanceName(DataBlock, DiskDevice, &Name);
+    ok_eq_hex(Status, STATUS_WMI_INSTANCE_NOT_FOUND);
+
+    ObDereferenceObject(PhysicalDevice);
+    ObDereferenceObject(FileObject);
+}
+
+static
+VOID
+TestInstanceNames(
+    _In_ PVOID DataBlock)
+{
+    UNICODE_STRING BadLink = RTL_CONSTANT_STRING(L"\\??\\KmtWmi#NoSuchInterface");
+    GUID Guid = TestGuid;
+    ULONG FirstId, NextId;
+    UNICODE_STRING Name;
+    NTSTATUS Status;
+
+    /* The IDs go on where the last driver stopped, and every GUID has its own */
+    FirstId = NextId = MAXULONG;
+    Status = IoWMIAllocateInstanceIds(&Guid, 3, &FirstId);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = IoWMIAllocateInstanceIds(&Guid, 1, &NextId);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(NextId, FirstId + 3);
+    Status = IoWMIAllocateInstanceIds(&Guid, 0, &NextId);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(NextId, FirstId + 4);
+    Guid.Data1 ^= (ULONG)(ULONG_PTR)&Guid ^ KeQueryTimeIncrement() ^ 0x55555555;
+    Status = IoWMIAllocateInstanceIds(&Guid, 5, &NextId);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = IoWMIAllocateInstanceIds(&Guid, 1, &FirstId);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(FirstId, NextId + 5);
+
+    /* There is nothing to take a name from */
+    RtlFillMemory(&Name, sizeof(Name), 0x55);
+    Status = IoWMISuggestInstanceName(NULL, NULL, FALSE, &Name);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER_MIX);
+    ok_eq_pointer(Name.Buffer, NULL);
+    ok_eq_uint(Name.Length, 0);
+    Status = IoWMISuggestInstanceName(NULL, &BadLink, FALSE, &Name);
+    ok(!NT_SUCCESS(Status), "Status = 0x%lx\n", Status);
+
+    Status = IoWMIHandleToInstanceName(DataBlock, NULL, &Name);
+    ok_eq_hex(Status, STATUS_INVALID_HANDLE);
+    Status = IoWMIHandleToInstanceName(DataBlock, NtCurrentProcess(), &Name);
+    ok_eq_hex(Status, STATUS_OBJECT_TYPE_MISMATCH);
+}
+
 /* The kernel may turn events on or off from a worker thread */
 static
 VOID
@@ -1012,6 +1209,9 @@ TestRequests(
     {
         CheckCollectionsOn(1);
         TestStaticInstances(DataBlock);
+        TestMultiple(DataBlock);
+        TestInstanceNames(DataBlock);
+        TestDeviceNames(DataBlock);
         TestEvents();
         TestDynamicInstances(DataBlock);
 

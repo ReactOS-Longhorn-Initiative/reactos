@@ -405,6 +405,82 @@ Test_Method(
     ok_eq_ulong(Error, (ULONG)ERROR_WMI_ITEMID_NOT_FOUND);
 }
 
+static
+VOID
+Test_Multiple(
+    _In_ WMIHANDLE Handle)
+{
+    LPCWSTR Names[] = { TEST_BASE_NAME L"2", TEST_BASE_NAME L"9", TEST_BASE_NAME L"0" };
+    LPCSTR AnsiNames[] = { "KmtWmiUser2", "KmtWmiUser9", "KmtWmiUser0" };
+    ULONG64 Buffer[128];
+    PWNODE_SINGLE_INSTANCE Instance;
+    PWNODE_ALL_DATA AllData;
+    ULONG Size, Needed, Error, i;
+    WMIHANDLE Handles[3], EventHandle;
+    WCHAR Name[32];
+    BOOL IsAnsi;
+
+    EventHandle = OpenBlock(&TestEventGuid, WMIGUID_NOTIFICATION);
+    Handles[0] = Handle;
+    Handles[2] = Handle;
+
+    for (IsAnsi = FALSE; IsAnsi <= TRUE; IsAnsi++)
+    {
+        /* This one can't be queried, so it has no part in the answer */
+        Handles[1] = EventHandle;
+        Needed = 0;
+        Error = IsAnsi ? WmiQueryAllDataMultipleA(Handles, 3, &Needed, NULL) :
+                         WmiQueryAllDataMultipleW(Handles, 3, &Needed, NULL);
+        ok_eq_ulong(Error, (ULONG)ERROR_INSUFFICIENT_BUFFER);
+        ok(Needed <= sizeof(Buffer), "Needed = %lu\n", Needed);
+
+        Size = sizeof(Buffer);
+        Error = IsAnsi ? WmiQueryAllDataMultipleA(Handles, 3, &Size, Buffer) :
+                         WmiQueryAllDataMultipleW(Handles, 3, &Size, Buffer);
+        ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+        ok(Size <= Needed, "Size = %lu, Needed = %lu\n", Size, Needed);
+        AllData = (PWNODE_ALL_DATA)Buffer;
+        for (i = 0; (i < 2) && (Error == ERROR_SUCCESS); i++)
+        {
+            ok_eq_ulong(AllData->InstanceCount, (ULONG)TEST_INSTANCES);
+            ok(!!(AllData->WnodeHeader.Flags & WNODE_FLAG_ANSI_INSTANCENAMES) == IsAnsi,
+               "Wrong format\n");
+            ReadName(&AllData->WnodeHeader,
+                     *(PULONG)((PUCHAR)AllData + AllData->OffsetInstanceNameOffsets),
+                     Name);
+            ok_eq_wstr(Name, TEST_BASE_NAME L"0");
+            ok(!!AllData->WnodeHeader.Linkage == !i, "Linkage = %lu\n",
+               AllData->WnodeHeader.Linkage);
+            AllData = (PWNODE_ALL_DATA)((PUCHAR)AllData + AllData->WnodeHeader.Linkage);
+        }
+
+        Handles[1] = Handle;
+        Size = sizeof(Buffer);
+        Error = IsAnsi ? WmiQuerySingleInstanceMultipleA(Handles, AnsiNames, 3, &Size, Buffer) :
+                         WmiQuerySingleInstanceMultipleW(Handles, Names, 3, &Size, Buffer);
+        ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+        Instance = (PWNODE_SINGLE_INSTANCE)Buffer;
+        for (i = 0; (i < 2) && (Error == ERROR_SUCCESS); i++)
+        {
+            ok_eq_ulong(*(PULONG)((PUCHAR)Instance + Instance->DataBlockOffset),
+                        (ULONG)TEST_VALUE(i ? 0 : 2));
+            ReadName(&Instance->WnodeHeader, Instance->OffsetInstanceName, Name);
+            ok_eq_wstr(Name, i ? TEST_BASE_NAME L"0" : TEST_BASE_NAME L"2");
+            ok(!!Instance->WnodeHeader.Linkage == !i, "Linkage = %lu\n",
+               Instance->WnodeHeader.Linkage);
+            Instance = (PWNODE_SINGLE_INSTANCE)((PUCHAR)Instance + Instance->WnodeHeader.Linkage);
+        }
+
+        /* None of them exists */
+        Size = sizeof(Buffer);
+        Error = IsAnsi ? WmiQuerySingleInstanceMultipleA(Handles, &AnsiNames[1], 1, &Size, Buffer) :
+                         WmiQuerySingleInstanceMultipleW(Handles, &Names[1], 1, &Size, Buffer);
+        ok_eq_ulong(Error, (ULONG)ERROR_WMI_GUID_NOT_FOUND);
+    }
+
+    WmiCloseBlock(EventHandle);
+}
+
 /* Drivers only collect expensive data as long as somebody has the data block open */
 static
 VOID
@@ -668,6 +744,7 @@ START_TEST(IoWmiUser)
         Test_AllData(Handle);
         Test_Changes(Handle);
         Test_Method(Handle);
+        Test_Multiple(Handle);
         WmiCloseBlock(Handle);
 
         Test_Collection();
