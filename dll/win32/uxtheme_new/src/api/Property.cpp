@@ -395,23 +395,71 @@ HBRUSH WINAPI GetThemeSysColorBrush(HTHEME hTheme, int iColorId)
     return CreateSolidBrush(GetThemeSysColor(hTheme, iColorId));
 }
 
-int WINAPI GetThemeSysSize(HTHEME hTheme, int iSizeId)
+int
+WINAPI
+GetThemeSysSize(
+    _In_opt_ HTHEME hTheme,
+    _In_ int iSizeId)
 {
-    const CThemeProperty* p;
-    THEMEHANDLE* ph = ValidateThemeHandle(hTheme);
-
-    if (ph && ph->pFile)
+    static const struct
     {
-        int iSys = ph->pFile->FindClass(L"sysmetrics");
-        if (iSys >= 0)
-        {
-            /* Themes give their sizes for 96 DPI */
-            p = ph->pFile->ResolveProperty(iSys, 0, 0, iSizeId);
-            if (p)
-                return MulDiv(p->value.GetInt(), ph->pFile->dpi, 96);
-        }
+        int Metric;
+        int Property;
+    } Sizes[] =
+    {
+        { SM_CXFRAME,        TMT_SIZINGBORDERWIDTH },
+        { SM_CYFRAME,        TMT_SIZINGBORDERWIDTH },
+        { SM_CXVSCROLL,      TMT_SCROLLBARWIDTH },
+        { SM_CYHSCROLL,      TMT_SCROLLBARHEIGHT },
+        { SM_CXSIZE,         TMT_CAPTIONBARWIDTH },
+        { SM_CYSIZE,         TMT_CAPTIONBARHEIGHT },
+        { SM_CXSMSIZE,       TMT_SMCAPTIONBARWIDTH },
+        { SM_CYSMSIZE,       TMT_SMCAPTIONBARHEIGHT },
+        { SM_CXMENUSIZE,     TMT_MENUBARWIDTH },
+        { SM_CYMENUSIZE,     TMT_MENUBARHEIGHT },
+        { SM_CXPADDEDBORDER, TMT_PADDEDBORDERWIDTH }
+    };
+    THEMEHANDLE* ph;
+    int iProperty = 0;
+
+    SetLastError(ERROR_SUCCESS);
+    if (!hTheme)
+        return GetSystemMetrics(iSizeId);
+
+    ph = ValidateThemeHandle(hTheme);
+    if (!ph || !ph->pFile)
+    {
+        SetLastError(E_HANDLE);
+        return 0;
     }
 
+    for (const auto& Entry : Sizes)
+    {
+        if (Entry.Metric == iSizeId)
+        {
+            iProperty = Entry.Property;
+            break;
+        }
+    }
+    if (!iProperty)
+    {
+        SetLastError(E_INVALIDARG);
+        return 0;
+    }
+
+    int iSys = ph->pFile->FindClass(L"sysmetrics");
+    if (iSys >= 0)
+    {
+        const CThemeProperty* p = ph->pFile->ResolveProperty(iSys, 0, 0, iProperty);
+        if (p)
+            return MulDiv(p->value.GetInt(), ph->pFile->dpi, 96);
+    }
+
+    /* The sizing border excludes the fixed part of the window frame. */
+    if (iSizeId == SM_CXFRAME)
+        return GetSystemMetrics(SM_CXFRAME) - GetSystemMetrics(SM_CXDLGFRAME);
+    if (iSizeId == SM_CYFRAME)
+        return GetSystemMetrics(SM_CYFRAME) - GetSystemMetrics(SM_CYDLGFRAME);
     return GetSystemMetrics(iSizeId);
 }
 
