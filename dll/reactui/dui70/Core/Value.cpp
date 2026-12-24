@@ -59,7 +59,10 @@ Value::CreateAtom(
     _In_ unsigned short Atom)
 {
     Value* NewValue = new Value(ValueType::Atom);
+    if (!NewValue)
+        return NULL;
     NewValue->m_Atom = Atom;
+    NewValue->m_WeakRef = -1;
     return NewValue;
 }
 
@@ -76,7 +79,12 @@ Value::CreateAtom(
     if (!Atom)
         return NULL;
 
-    return CreateAtom((unsigned short)Atom);
+    Value* Result = CreateAtom(Atom);
+    if (Result)
+        Result->m_WeakRef = 0;
+    else
+        DeleteAtom(Atom);
+    return Result;
 }
 
 Value*
@@ -419,6 +427,7 @@ Value::CreateGraphic(
     Value* NewValue = new Value(ValueType::Graphic);
     NewValue->m_Icon = Icon;
     NewValue->m_GraphicKind = ROSUI_GRAPHIC_KIND_ICON;
+    NewValue->m_WeakRef = IsShared ? -1 : 0;
     return NewValue;
 }
 
@@ -611,7 +620,8 @@ Value::CreateString(
     _In_opt_ const wchar_t* String,
     _In_opt_ HINSTANCE Module)
 {
-    Value* NewValue = new Value(ValueType::String);
+    if (!String && !Module)
+        return NULL;
     const wchar_t* Source = String;
     int Length = 0;
 
@@ -630,17 +640,19 @@ Value::CreateString(
         Length = lstrlenW(Source);
     }
 
-    /* No text and no module stores a NULL string */
-    if (!Source)
-        return NewValue;
+    Value* NewValue = new Value(ValueType::String);
+    if (!NewValue)
+        return NULL;
 
-    wchar_t* Copy = (wchar_t*)malloc(((SIZE_T)Length + 1) * sizeof(*Copy));
-    if (Copy)
+    wchar_t* Copy = new (std::nothrow) wchar_t[(SIZE_T)Length + 1];
+    if (!Copy)
     {
-        memcpy(Copy, Source, (SIZE_T)Length * sizeof(*Copy));
-        Copy[Length] = L'\0';
+        delete NewValue;
+        return NULL;
     }
 
+    memcpy(Copy, Source, (SIZE_T)Length * sizeof(*Copy));
+    Copy[Length] = L'\0';
     NewValue->m_String = Copy;
     return NewValue;
 }
@@ -1028,12 +1040,15 @@ Value::IsEqual(
     }
 }
 
-/* TODO: Free the value when the last reference goes away */
 void
 Value::Release()
 {
-    if (m_RefCount != ROSUI_VALUE_STATIC_REFCOUNT)
-        m_RefCount--;
+    if (m_RefCount == ROSUI_VALUE_STATIC_REFCOUNT)
+        return;
+
+    m_RefCount -= 1;
+    if (m_RefCount == 0)
+        _ZeroRelease();
 }
 
 wchar_t*
@@ -1047,6 +1062,40 @@ Value::ToString(
 void
 Value::_ZeroRelease()
 {
+    switch ((ValueType)m_Type)
+    {
+        case ValueType::String:
+            delete[] m_String;
+            break;
+        case ValueType::EncodedString:
+            RosuiFreeEncodedBuffer(m_Encoded.Buffer, m_Encoded.Size);
+            break;
+        case ValueType::Color:
+            if (m_Fill.dType == ROSUI_FILL_DTB)
+                delete[] m_Fill.fillDTB.pszClassName;
+            break;
+        case ValueType::Atom:
+            if (!m_WeakRef && m_Atom)
+                DeleteAtom(m_Atom);
+            break;
+        case ValueType::Graphic:
+            if (m_GraphicKind == ROSUI_GRAPHIC_KIND_BITMAP)
+                DeleteObject(m_Bitmap);
+            else if (!m_WeakRef && m_Icon)
+                DestroyIcon(m_Icon);
+            break;
+        case ValueType::Layout:
+            if (m_Layout)
+                m_Layout->Destroy();
+            break;
+        case ValueType::Ellist:
+            if (m_ElementList)
+                m_ElementList->Destroy();
+            break;
+        default:
+            break;
+    }
+    delete this;
 }
 
 long

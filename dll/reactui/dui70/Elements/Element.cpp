@@ -345,6 +345,9 @@ struct RosuiLayoutState
     bool IsLayoutPosAnnounced;
 
     bool IsSelfLayout;
+
+    Value* DisplayedContent;
+    Value* DisplayedName;
 };
 
 /* Kept beside the elements, like the listeners, so the exported class layout stays as it is */
@@ -380,7 +383,15 @@ public:
         _In_ const Element* Target)
     {
         EnterCriticalSection(&m_Lock);
-        m_States.erase(Target);
+        auto Found = m_States.find(Target);
+        if (Found != m_States.end())
+        {
+            if (Found->second.DisplayedContent)
+                Found->second.DisplayedContent->Release();
+            if (Found->second.DisplayedName)
+                Found->second.DisplayedName->Release();
+            m_States.erase(Found);
+        }
         LeaveCriticalSection(&m_Lock);
     }
 
@@ -522,16 +533,13 @@ RosuiGetSpecifiedRect(
     _Outptr_opt_ Value** Result)
 {
     Value* RectValue = Target->GetValue(PropertyGetter, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
+    const RECT* Data = RectValue->GetType() == (int)ValueType::Rect ?
+                       RectValue->GetRect() : &s_ZeroRect;
     if (Result)
         *Result = RectValue;
-
-    if (RectValue->GetType() == (int)ValueType::Rect)
-        return RectValue->GetRect();
-
-    if (!Result)
+    else
         RectValue->Release();
-
-    return &s_ZeroRect;
+    return Data;
 }
 
 static
@@ -672,16 +680,13 @@ Element::GetMinSize(
     _Outptr_opt_ Value** Result)
 {
     Value* SizeValue = GetValue(MinSizeProp, ROSUI_PROPERTY_VALUE_SPECIFIED, NULL);
+    const SIZE* Data = SizeValue->GetType() == (int)ValueType::Size ?
+                       SizeValue->GetSize() : &s_ZeroSize;
     if (Result)
         *Result = SizeValue;
-
-    if (SizeValue->GetType() == (int)ValueType::Size)
-        return SizeValue->GetSize();
-
-    if (!Result)
+    else
         SizeValue->Release();
-
-    return &s_ZeroSize;
+    return Data;
 }
 
 RECT const*
@@ -767,6 +772,8 @@ Element::GetKeyWithin()
 static
 const wchar_t*
 RosuiReturnDisplayedName(
+    _In_ Element* Target,
+    _In_ bool IsContent,
     _In_opt_ unsigned short* Name,
     _Outptr_opt_ Value** Result)
 {
@@ -784,7 +791,13 @@ RosuiReturnDisplayedName(
     if (Result)
         *Result = NameValue;
     else
-        NameValue->Release();
+    {
+        RosuiLayoutState* State = RosuiGetLayoutState(Target);
+        Value*& Saved = IsContent ? State->DisplayedContent : State->DisplayedName;
+        if (Saved)
+            Saved->Release();
+        Saved = NameValue;
+    }
 
     return Text;
 }
@@ -799,7 +812,7 @@ Element::GetContentStringAsDisplayed(
         Name = RemoveShortcutFromName(ContentValue->GetString());
 
     ContentValue->Release();
-    return RosuiReturnDisplayedName(Name, Result);
+    return RosuiReturnDisplayedName(this, true, Name, Result);
 }
 
 Element*
@@ -2691,7 +2704,7 @@ Element::GetAccNameAsDisplayed(
     unsigned short* Name = AccName ? RemoveShortcutFromName(AccName) : NULL;
 
     NameValue->Release();
-    return RosuiReturnDisplayedName(Name, Result);
+    return RosuiReturnDisplayedName(this, false, Name, Result);
 }
 
 const wchar_t*
@@ -3852,7 +3865,9 @@ long
 Element::SetLayout(
     _In_opt_ Layout* NewLayout)
 {
-    /* The layout is attached once the value is stored */
+    if (NewLayout && GetLayout(NULL) == NewLayout)
+        return S_OK;
+
     return RosuiSetLocalValue(this, LayoutProp, Value::CreateLayout(NewLayout));
 }
 
