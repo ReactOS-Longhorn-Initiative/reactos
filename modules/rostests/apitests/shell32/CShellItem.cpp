@@ -35,7 +35,8 @@ static IShellItem* CreateItem(PCWSTR pszPath = NULL)
 static IShellItem2* CreateItem2(PCWSTR pszPath = NULL)
 {
     IShellItem2 *pSI2;
-    CComPtr<IShellItem> pSI(CreateItem(pszPath));
+    CComPtr<IShellItem> pSI;
+    pSI.Attach(CreateItem(pszPath));
     HRESULT hr = pSI ? pSI->QueryInterface(IID_IShellItem2, (void**)&pSI2) : E_FAIL;
     return SUCCEEDED(hr) ? pSI2 : NULL;
 }
@@ -43,7 +44,8 @@ static IShellItem2* CreateItem2(PCWSTR pszPath = NULL)
 static void TestInterfaces()
 {
     HRESULT hr;
-    CComPtr<IShellItem> pItem(CreateItem());
+    CComPtr<IShellItem> pItem;
+    pItem.Attach(CreateItem());
     if (!pItem)
     {
         skip("Unable to create IShellItem\n");
@@ -95,7 +97,8 @@ static void TestGetAttributes()
 {
     SFGAOF query, result;
     HRESULT hr;
-    CComPtr<IShellItem> pItem(CreateItem());
+    CComPtr<IShellItem> pItem;
+    pItem.Attach(CreateItem());
     if (!pItem)
     {
         skip("Unable to create IShellItem\n");
@@ -124,7 +127,8 @@ static void TestShellItemPropSys()
     WIN32_FIND_DATAW fd = {};
     FindClose(FindFirstFileW(szPath, &fd));
 
-    CComPtr<IShellItem2> pItem(CreateItem2(szPath));
+    CComPtr<IShellItem2> pItem;
+    pItem.Attach(CreateItem2(szPath));
     if (!pItem)
     {
         if (LOBYTE(GetVersion()) >= 6)
