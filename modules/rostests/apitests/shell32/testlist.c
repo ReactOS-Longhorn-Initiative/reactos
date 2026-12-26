@@ -1,3 +1,5 @@
+/* Copyright 2026 Justin Miller <justin.miller@reactos.org> */
+
 
 #define STANDALONE
 #include <wine/test.h>
@@ -60,6 +62,7 @@ extern void func_SHGetAttributesFromDataObject(void);
 extern void func_SHGetComputerDisplayNameW(void);
 extern void func_SHGetFileInfo(void);
 extern void func_SHGetNewLinkInfo(void);
+extern void func_SHGetPropertyStoreForWindow(void);
 extern void func_SHGetUnreadMailCountW(void);
 extern void func_SHGetUserDisplayName(void);
 extern void func_SHIsBadInterfacePtr(void);
@@ -131,6 +134,7 @@ const struct test winetest_testlist[] =
     { "SHGetComputerDisplayNameW", func_SHGetComputerDisplayNameW },
     { "SHGetFileInfo", func_SHGetFileInfo },
     { "SHGetNewLinkInfo", func_SHGetNewLinkInfo },
+    { "SHGetPropertyStoreForWindow", func_SHGetPropertyStoreForWindow },
     { "SHGetUnreadMailCountW", func_SHGetUnreadMailCountW },
     { "SHGetUserDisplayName", func_SHGetUserDisplayName },
     { "SHIsBadInterfacePtr", func_SHIsBadInterfacePtr },

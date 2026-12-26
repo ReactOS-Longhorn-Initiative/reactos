@@ -895,6 +895,15 @@ SHQueryUserNotificationState(
 
 #endif /* (NTDDI_VERSION >= NTDDI_VISTA) */
 
+#if (NTDDI_VERSION >= NTDDI_WIN7)
+HRESULT
+WINAPI
+SHGetPropertyStoreForWindow(
+  _In_ HWND hwnd,
+  _In_ REFIID riid,
+  _Outptr_ void **ppv);
+#endif
+
 #if !defined(_WIN64)
 #include <poppack.h>
 #endif
