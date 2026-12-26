@@ -2,6 +2,7 @@
  * ReactOS Explorer
  *
  * Copyright 2009 Andrew Hill <ash77 at domain reactos.org>
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -113,6 +114,7 @@
 #define IDR_USERASSIST           148
 #define IDR_SHELLTASKSCHEDULER   149
 #define IDR_ACLHISTORY           150
+#define IDR_SHAREDTASKSCHEDULER  151
 
 #define IDS_SMALLICONS           12301
 #define IDS_LARGEICONS           12302

@@ -7,6 +7,7 @@ list(APPEND SOURCE
     IACLCustomMRU.cpp
     IACLHistory.cpp
     IAutoComplete.cpp
+    IShellTaskScheduler.cpp
     SHEnumClassesOfCategories.cpp
     SHExplorerParseCmdLine.c
     testlist.c)
