@@ -10,6 +10,7 @@ add_subdirectory(np)
 add_subdirectory(ntdll)
 add_subdirectory(opengl)
 add_subdirectory(shellext)
+include(reactui/target.cmake)
 add_subdirectory(win32)
 
 if(DLL_EXPORT_VERSION GREATER_EQUAL 0x600)
