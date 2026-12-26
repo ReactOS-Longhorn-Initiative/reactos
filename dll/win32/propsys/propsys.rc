@@ -1,1 +1,10 @@
+/* Copyright 2026 Justin Miller <justin.miller@reactos.org> */
+
 1 WINE_REGISTRY "propsys_classes.rgs"
+
+#ifdef __REACTOS__
+#include <windef.h>
+#include <winnt.h>
+#include "resource.h"
+#include "lang/en-US.rc"
+#endif
