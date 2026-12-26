@@ -350,8 +350,8 @@
 820 stub -version=0x600+ -noname SHCreateAutoList
 821 stub -version=0x600+ -noname SHCreateSearchIDListFromAutoList
 822 stub -version=0x600+ -noname SHCreateSearchIDList
-823 stub -version=0x600+ -noname SHGetFolderTypeDescription
-824 stub -version=0x600+ -noname SHGetFolderTypeFromCanonicalName
+823 stdcall -version=0x600+ -noname SHGetFolderTypeDescription(ptr ptr ptr)
+824 stdcall -version=0x600+ -noname SHGetFolderTypeFromCanonicalName(wstr ptr)
 825 stub -version=0x600+ -noname SHCombineMultipleConditions
 826 stub -version=0x600+ -noname SHCreateAutoListWithID
 827 stub -version=0x600+ -noname SHCreateTransientVFolderIDList
@@ -378,6 +378,7 @@
 848 stub -version=0x600+ -noname SHGetNoAssocIconIndex
 849 stub -version=0x600+ -noname SHCreateConditionFactory
 850 stub -version=0x600+ -noname PathComparePaths
+851 stdcall -version=0x601+ -noname SHGetTopViewDescription(ptr ptr ptr)
 852 stub -version=0x600+ -noname SHInitializeControlPanelRegkeys
 854 stub -version=0x600+ -noname IsShellItemInSearchIndex
 856 stub -version=0x600+ -noname CPL_ExecuteTask

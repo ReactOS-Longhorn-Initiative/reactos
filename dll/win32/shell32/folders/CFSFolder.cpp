@@ -6,9 +6,11 @@
  *              Copyright 1998, 1999, 2002 Juergen Schmied
  *              Copyright 2019-2024 Katayama Hirofumi MZ
  *              Copyright 2020 Mark Jansen (mark.jansen@reactos.org)
+ *              Copyright 2026 Justin Miller <justin.miller@reactos.org>
  */
 
 #include <precomp.h>
+#include <thumbcache.h>
 
 WINE_DEFAULT_DEBUG_CHANNEL (shell);
 
@@ -58,34 +60,45 @@ static void GetItemDescription(PCUITEMID_CHILD pidl, LPWSTR Buf, UINT cchMax)
         Buf[0] = UNICODE_NULL;
 }
 
-static HKEY OpenKeyFromFileType(LPCWSTR pExtension, LPCWSTR KeyName)
+static HKEY
+OpenFileClassKey(
+    _In_ PCWSTR Class,
+    _In_ PCWSTR Name,
+    _In_ PCWSTR Prefix = L"")
 {
-    HKEY hkey;
-
-    WCHAR FullName[MAX_PATH];
-    DWORD dwSize = sizeof(FullName);
-    wsprintf(FullName, L"%s\\%s", pExtension, KeyName);
-
-    LONG res = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName, 0, KEY_READ, &hkey);
-    if (!res)
-        return hkey;
-
-    res = RegGetValueW(HKEY_CLASSES_ROOT, pExtension, NULL, RRF_RT_REG_SZ, NULL, FullName, &dwSize);
-    if (res)
-    {
-        WARN("Failed to get progid for extension %S (%x), error %d\n", pExtension, pExtension, res);
+    WCHAR Path[MAX_PATH * 2];
+    if (FAILED(StringCchPrintfW(Path, _countof(Path), L"%s%s\\%s", Prefix, Class, Name)))
         return NULL;
-    }
 
-    wcscat(FullName, L"\\");
-    wcscat(FullName, KeyName);
+    HKEY Key;
+    if (RegOpenKeyExW(HKEY_CLASSES_ROOT, Path, 0, KEY_READ, &Key))
+        return NULL;
+    return Key;
+}
 
-    hkey = NULL;
-    res = RegOpenKeyExW(HKEY_CLASSES_ROOT, FullName, 0, KEY_READ, &hkey);
-    if (res)
-        WARN("Could not open key %S for extension %S\n", KeyName, pExtension);
+static HKEY
+OpenKeyFromFileType(
+    _In_ PCWSTR Extension,
+    _In_ PCWSTR Name,
+    _In_ bool Thumbnail = false)
+{
+    HKEY Key = NULL;
+    if (!Thumbnail)
+        Key = OpenFileClassKey(Extension, Name);
+    if (Key)
+        return Key;
 
-    return hkey;
+    WCHAR ProgId[MAX_PATH];
+    DWORD Size = sizeof(ProgId);
+    if (!RegGetValueW(HKEY_CLASSES_ROOT, Extension, NULL, RRF_RT_REG_SZ, NULL, ProgId, &Size) && *ProgId)
+        Key = OpenFileClassKey(ProgId, Name);
+    if (Key || !Thumbnail)
+        return Key;
+
+    Key = OpenFileClassKey(Extension, Name);
+    if (!Key)
+        Key = OpenFileClassKey(Extension, Name, L"SystemFileAssociations\\");
+    return Key;
 }
 
 static LPCWSTR ExtensionFromPidl(PCUIDLIST_RELATIVE pidl, LPWSTR Buf, UINT cchMax, BOOL AllowFolder = FALSE)
@@ -106,9 +119,14 @@ static LPCWSTR ExtensionFromPidl(PCUIDLIST_RELATIVE pidl, LPWSTR Buf, UINT cchMa
     return pExtension;
 }
 
-static HRESULT GetCLSIDForFileTypeFromExtension(LPCWSTR pExtension, LPCWSTR KeyName, CLSID* pclsid)
+static HRESULT
+GetCLSIDForFileTypeFromExtension(
+    _In_ PCWSTR pExtension,
+    _In_ PCWSTR KeyName,
+    _Out_ CLSID *pclsid,
+    _In_ bool Thumbnail = false)
 {
-    HKEY hkeyProgId = OpenKeyFromFileType(pExtension, KeyName);
+    HKEY hkeyProgId = OpenKeyFromFileType(pExtension, KeyName, Thumbnail);
     if (!hkeyProgId)
     {
         WARN("OpenKeyFromFileType failed for key %S\n", KeyName);
@@ -161,14 +179,19 @@ static HRESULT GetCLSIDForFileTypeFromExtension(LPCWSTR pExtension, LPCWSTR KeyN
     return S_OK;
 }
 
-HRESULT GetCLSIDForFileType(PCUIDLIST_RELATIVE pidl, LPCWSTR KeyName, CLSID* pclsid)
+static HRESULT
+GetCLSIDForFileType(
+    _In_ PCUIDLIST_RELATIVE pidl,
+    _In_ PCWSTR KeyName,
+    _Out_ CLSID *pclsid,
+    _In_ bool Thumbnail = false)
 {
     WCHAR buf[256];
     LPCWSTR pExtension = ExtensionFromPidl(pidl, buf, _countof(buf));
     if (!pExtension)
         return S_FALSE;
 
-    return GetCLSIDForFileTypeFromExtension(pExtension, KeyName, pclsid);
+    return GetCLSIDForFileTypeFromExtension(pExtension, KeyName, pclsid, Thumbnail);
 }
 
 HRESULT GetItemCLSID(PCUIDLIST_RELATIVE pidl, CLSID *pclsid)
@@ -1894,19 +1917,100 @@ HRESULT WINAPI CFSFolder::GetFolderTargetInfo(PERSIST_FOLDER_TARGET_INFO * ppfti
     return E_NOTIMPL;
 }
 
+static bool
+IsThumbnailInterface(
+    _In_ REFIID Iid)
+{
+    return IsEqualIID(Iid, IID_IThumbnailProvider) || IsEqualIID(Iid, IID_IExtractImage) ||
+           IsEqualIID(Iid, IID_IExtractImage2);
+}
+
+static bool
+CanTryNextInitializer(
+    _In_ HRESULT Result)
+{
+    return Result == E_NOINTERFACE || Result == E_NOTIMPL;
+}
+
+static HRESULT
+InitializeThumbnailStream(
+    _In_ IUnknown *Handler,
+    _In_ PCWSTR Path,
+    _In_ bool Legacy)
+{
+    CComPtr<IInitializeWithStream> Init;
+    CComPtr<IPersistStream> Persist;
+    HRESULT hr = Handler->QueryInterface(IID_PPV_ARG(IInitializeWithStream, &Init));
+    if (Legacy && CanTryNextInitializer(hr))
+        hr = Handler->QueryInterface(IID_PPV_ARG(IPersistStream, &Persist));
+    if (FAILED(hr))
+        return hr;
+
+    CComPtr<IStream> Stream;
+    hr = SHCreateStreamOnFileEx(Path, STGM_READ | STGM_SHARE_DENY_NONE, 0, FALSE, NULL, &Stream);
+    if (FAILED(hr))
+        return hr;
+    return Init ? Init->Initialize(Stream, STGM_READ) : Persist->Load(Stream);
+}
+
+static HRESULT
+InitializeThumbnailHandler(
+    _In_ IUnknown *Handler,
+    _In_ IShellFolder *Folder,
+    _In_ PCUITEMID_CHILD Child,
+    _In_ PCWSTR Path,
+    _In_ bool Legacy)
+{
+    HRESULT hr = InitializeThumbnailStream(Handler, Path, Legacy);
+    if (!CanTryNextInitializer(hr))
+        return hr;
+
+    CComPtr<IInitializeWithItem> WithItem;
+    hr = Handler->QueryInterface(IID_PPV_ARG(IInitializeWithItem, &WithItem));
+    if (SUCCEEDED(hr))
+    {
+        CComPtr<IShellItem> Item;
+        hr = SHCreateShellItem(NULL, Folder, Child, &Item);
+        if (FAILED(hr))
+            return hr;
+        hr = WithItem->Initialize(Item, STGM_READ);
+    }
+    else if (CanTryNextInitializer(hr))
+    {
+        CComPtr<IParentAndItem> WithParent;
+        hr = Handler->QueryInterface(IID_PPV_ARG(IParentAndItem, &WithParent));
+        if (SUCCEEDED(hr))
+            hr = WithParent->SetParentAndItem(NULL, Folder, Child);
+    }
+    if (!CanTryNextInitializer(hr))
+        return hr;
+
+    CComPtr<IInitializeWithFile> WithFile;
+    hr = Handler->QueryInterface(IID_PPV_ARG(IInitializeWithFile, &WithFile));
+    if (SUCCEEDED(hr))
+        return WithFile->Initialize(Path, STGM_READ);
+    if (!Legacy || !CanTryNextInitializer(hr))
+        return hr;
+
+    CComPtr<IPersistFile> Persist;
+    hr = Handler->QueryInterface(IID_PPV_ARG(IPersistFile, &Persist));
+    return FAILED(hr) ? hr : Persist->Load(Path, STGM_READ);
+}
+
 HRESULT CFSFolder::_CreateExtensionUIObject(PCUIDLIST_RELATIVE pidl, REFIID riid, LPVOID *ppvOut)
 {
-    WCHAR buf[MAX_PATH];
-
-    sprintfW(buf, L"ShellEx\\{%08x-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x}",
-             riid.Data1, riid.Data2, riid.Data3,
-             riid.Data4[0], riid.Data4[1], riid.Data4[2], riid.Data4[3],
-             riid.Data4[4], riid.Data4[5], riid.Data4[6], riid.Data4[7]);
+    WCHAR buf[MAX_PATH] = L"ShellEx\\";
+    UINT Length = lstrlenW(buf);
+    if (!StringFromGUID2(riid, buf + Length, _countof(buf) - Length))
+        return E_FAIL;
 
     CLSID clsid;
     HRESULT hr;
 
-    hr = GetCLSIDForFileType(pidl, buf, &clsid);
+    bool Thumbnail = IsThumbnailInterface(riid);
+    hr = GetCLSIDForFileType(pidl, buf, &clsid, Thumbnail);
+    if (hr == S_FALSE && Thumbnail)
+        return E_NOTIMPL;
     if (hr != S_OK)
         return hr;
 
@@ -1973,7 +2077,20 @@ HRESULT CFSFolder::_CreateShellExtInstance(const CLSID *pclsid, LPCITEMIDLIST pi
         pdump_always(pidl);
         return E_INVALIDARG;
     }
-    PathCombineW(wszPath, m_sPathTarget, pszName);
+    if (!PathCombineW(wszPath, m_sPathTarget, pszName))
+        return E_INVALIDARG;
+
+    if (IsThumbnailInterface(riid))
+    {
+        CComPtr<IUnknown> Handler;
+        hr = SHExtCoCreateInstance(NULL, pclsid, NULL, IID_PPV_ARG(IUnknown, &Handler));
+        if (SUCCEEDED(hr))
+        {
+            bool Legacy = !IsEqualIID(riid, IID_IThumbnailProvider);
+            hr = InitializeThumbnailHandler(Handler, this, pidl, wszPath, Legacy);
+        }
+        return FAILED(hr) ? hr : Handler->QueryInterface(riid, ppvOut);
+    }
 
     CComPtr<IPersistFile> pp;
     hr = SHCoCreateInstance(NULL, pclsid, NULL, IID_PPV_ARG(IPersistFile, &pp));

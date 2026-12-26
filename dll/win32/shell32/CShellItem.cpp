@@ -125,12 +125,54 @@ HRESULT WINAPI CShellItem::BindToHandler(IBindCtx *pbc, REFGUID rbhid, REFIID ri
 #ifdef __REACTOS__
     if (IsEqualGUID(rbhid, BHID_PropertyStore))
         return GetPropertyStore(GPS_DEFAULT, riid, ppvOut);
+
+    if (IsEqualGUID(rbhid, BHID_Stream) || IsEqualGUID(rbhid, BHID_AssociationArray))
+    {
+        CComHeapPtr<WCHAR> Path;
+        ret = GetDisplayName(SIGDN_FILESYSPATH, &Path);
+        if (FAILED(ret))
+            return ret;
+
+        if (IsEqualGUID(rbhid, BHID_Stream))
+        {
+            BIND_OPTS Options = { sizeof(Options) };
+            if (pbc)
+            {
+                ret = pbc->GetBindOptions(&Options);
+                if (FAILED(ret))
+                    return ret;
+            }
+            if (!(Options.grfMode & (STGM_SHARE_DENY_NONE | STGM_SHARE_DENY_READ |
+                                     STGM_SHARE_DENY_WRITE | STGM_SHARE_EXCLUSIVE)))
+                Options.grfMode |= STGM_SHARE_DENY_NONE;
+
+            CComPtr<IStream> Stream;
+            ret = SHCreateStreamOnFileEx(Path, Options.grfMode, 0, FALSE, NULL, &Stream);
+            if (FAILED(ret))
+                return ret;
+            return Stream->QueryInterface(riid, ppvOut);
+        }
+
+        CComPtr<IQueryAssociations> Assoc;
+        ret = AssocCreate(CLSID_QueryAssociations, IID_PPV_ARG(IQueryAssociations, &Assoc));
+        if (FAILED(ret))
+            return ret;
+        PCWSTR Class = PathIsDirectoryW(Path) ? L"Folder" : PathFindExtensionW(Path);
+        ret = Assoc->Init(ASSOCF_NONE, *Class ? Class : L"*", NULL, NULL);
+        if (FAILED(ret))
+            return ret;
+        return Assoc->QueryInterface(riid, ppvOut);
+    }
 #endif
     if (IsEqualGUID(rbhid, BHID_SFObject))
     {
         return get_shellfolder(pbc, riid, ppvOut);
     }
+#ifdef __REACTOS__
+    else if (IsEqualGUID(rbhid, BHID_SFUIObject) || IsEqualGUID(rbhid, BHID_ThumbnailHandler))
+#else
     else if (IsEqualGUID(rbhid, BHID_SFUIObject))
+#endif
     {
         CComPtr<IShellFolder> psf_parent;
         if (_ILIsDesktop(m_pidl))
