@@ -2,6 +2,7 @@
 * Shell Menu Band
 *
 * Copyright 2014 David Quintana
+* Copyright 2026 Justin Miller <justin.miller@reactos.org>
 *
 * This library is free software; you can redistribute it and/or
 * modify it under the terms of the GNU Lesser General Public
@@ -72,7 +73,11 @@ public:
     HRESULT ChangePopupItem(CMenuToolbarBase * toolbar, INT item);
 
     HRESULT PopupSubMenu(UINT itemId, UINT index, IShellMenu* childShellMenu, BOOL keyInitiated);
-    HRESULT PopupSubMenu(UINT itemId, UINT index, HMENU menu);
+    HRESULT PopupSubMenu(
+        _In_ UINT Item,
+        _In_ UINT Index,
+        _In_ HMENU Menu,
+        _In_ BOOL KeyInitiated);
     HRESULT TrackContextMenu(IContextMenu* contextMenu, POINT pt);
 
     HRESULT KeyboardItemChange(DWORD changeType);

@@ -2,6 +2,7 @@
  * Shell Menu Band
  *
  * Copyright 2014 David Quintana
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -664,13 +665,46 @@ HRESULT STDMETHODCALLTYPE CMenuBand::GetClient(IUnknown **ppunkClient)
     return S_OK;
 }
 
-HRESULT STDMETHODCALLTYPE CMenuBand::IsMenuMessage(MSG *pmsg)
+HRESULT
+STDMETHODCALLTYPE
+CMenuBand::IsMenuMessage(
+    _In_ MSG *pmsg)
 {
-    return S_FALSE;
+    if (pmsg->message != WM_SYSCHAR || pmsg->wParam == VK_SPACE ||
+        !m_staticToolbar || (m_dwFlags & SMINIT_VERTICAL) || m_popupBar)
+        return S_FALSE;
+
+    HWND Toolbar = *m_staticToolbar;
+    UINT Command;
+    if (!IsWindowVisible(Toolbar) || !IsWindowEnabled(Toolbar) ||
+        !SendMessageW(Toolbar, TB_MAPACCELERATORW, pmsg->wParam, reinterpret_cast<LPARAM>(&Command)))
+        return S_FALSE;
+
+    INT Index = static_cast<INT>(SendMessageW(Toolbar, TB_COMMANDTOINDEX, Command, 0));
+    if (Index < 0 || !SendMessageW(Toolbar, TB_ISBUTTONENABLED, Command, 0))
+        return S_FALSE;
+
+    UINT State = GetMenuState(m_hmenu, Index, MF_BYPOSITION);
+    if (!(State & MF_POPUP) || (State & (MF_DISABLED | MF_GRAYED)))
+        return S_FALSE;
+
+    if (!PostMessageW(Toolbar, WM_USER_CHANGETRACKEDITEM, Index, MAKELPARAM(TRUE, FALSE)))
+        return S_FALSE;
+    return S_OK;
 }
 
-HRESULT STDMETHODCALLTYPE CMenuBand::TranslateMenuMessage(MSG *pmsg, LRESULT *plRet)
+HRESULT
+STDMETHODCALLTYPE
+CMenuBand::TranslateMenuMessage(
+    _Inout_ MSG *pmsg,
+    _Out_ LRESULT *plRet)
 {
+    if (pmsg->message == WM_SYSCHAR && IsMenuMessage(pmsg) == S_OK)
+    {
+        *plRet = 0;
+        return S_OK;
+    }
+
     if (pmsg->message == WM_ACTIVATE && _IsPopup() == S_FALSE)
     {
         if (m_staticToolbar)
@@ -1280,10 +1314,12 @@ HRESULT STDMETHODCALLTYPE CMenuBand::HasFocusIO()
     return S_FALSE;
 }
 
-HRESULT STDMETHODCALLTYPE CMenuBand::TranslateAcceleratorIO(LPMSG lpMsg)
+HRESULT
+STDMETHODCALLTYPE
+CMenuBand::TranslateAcceleratorIO(
+    _In_ LPMSG lpMsg)
 {
-    // TODO: Alt down -> toggle menu focus
-    return S_FALSE;
+    return IsMenuMessage(lpMsg);
 }
 
 HRESULT STDMETHODCALLTYPE CMenuBand::IsDirty()

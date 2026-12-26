@@ -2,6 +2,7 @@
  * Shell Menu Band
  *
  * Copyright 2014 David Quintana
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -703,7 +704,12 @@ LRESULT CMenuToolbarBase::IsTrackedItem(UINT uMsg, WPARAM wParam, LPARAM lParam,
     return S_FALSE;
 }
 
-LRESULT CMenuToolbarBase::ChangeTrackedItem(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
+LRESULT
+CMenuToolbarBase::ChangeTrackedItem(
+    _In_ UINT uMsg,
+    _In_ WPARAM wParam,
+    _In_ LPARAM lParam,
+    _Inout_ BOOL& bHandled)
 {
     TBBUTTON btn;
     BOOL wasTracking = LOWORD(lParam);
@@ -720,6 +726,13 @@ LRESULT CMenuToolbarBase::ChangeTrackedItem(UINT uMsg, WPARAM wParam, LPARAM lPa
         return E_FAIL;
 
     TRACE("ChangeTrackedItem %d, %d\n", idx, wasTracking);
+    if (wasTracking && !mouse)
+    {
+        if (m_popupBar || !(btn.fsState & TBSTATE_ENABLED) || (btn.fsState & TBSTATE_HIDDEN))
+            return S_FALSE;
+        return PopupItem(btn.idCommand, TRUE);
+    }
+
     m_isTrackingPopup = wasTracking;
     return m_menuBand->_ChangeHotItem(this, btn.idCommand, mouse ? HICF_MOUSE : 0);
 }
@@ -765,12 +778,17 @@ HRESULT CMenuToolbarBase::PopupSubMenu(UINT iItem, UINT index, IShellMenu* child
     return S_OK;
 }
 
-HRESULT CMenuToolbarBase::PopupSubMenu(UINT iItem, UINT index, HMENU menu)
+HRESULT
+CMenuToolbarBase::PopupSubMenu(
+    _In_ UINT Item,
+    _In_ UINT Index,
+    _In_ HMENU Menu,
+    _In_ BOOL KeyInitiated)
 {
     // Calculate the submenu position and exclude area
     RECT rc = { 0 };
 
-    if (!GetItemRect(index, &rc))
+    if (!GetItemRect(Index, &rc))
         return E_FAIL;
 
     POINT a = { rc.left, rc.top };
@@ -788,14 +806,24 @@ HRESULT CMenuToolbarBase::PopupSubMenu(UINT iItem, UINT index, HMENU menu)
         pt.y = a.y;
     }
 
-    HMENU popup = GetSubMenu(menu, index);
+    HMENU popup = GetSubMenu(Menu, Index);
+    if (!popup)
+        return E_FAIL;
 
-    // Display the submenu
     m_isTrackingPopup = TRUE;
-    m_menuBand->_ChangePopupItem(this, iItem);
+    m_menuBand->_ChangePopupItem(this, Item);
+    if (KeyInitiated)
+    {
+        // Let the popup menu loop select the first item.
+        WORD Flags = MapVirtualKeyW(VK_DOWN, MAPVK_VK_TO_VSC) | KF_EXTENDED | KF_MENUMODE;
+        PostMessageW(WM_KEYDOWN, VK_DOWN, MAKELPARAM(1, Flags));
+        PostMessageW(WM_KEYUP, VK_DOWN, MAKELPARAM(1, Flags | KF_REPEAT | KF_UP));
+    }
     m_menuBand->_TrackSubMenu(popup, pt.x, pt.y, rcl);
     m_menuBand->_ChangePopupItem(NULL, -1);
     m_isTrackingPopup = FALSE;
+    if (KeyInitiated)
+        m_menuBand->_ChangeHotItem(NULL, -1, 0);
 
     return S_OK;
 }
@@ -1297,7 +1325,7 @@ HRESULT CMenuStaticToolbar::InternalPopupItem(INT iItem, INT index, DWORD_PTR dw
 
     if (nfo->dwFlags&SMIF_TRACKPOPUP)
     {
-        return PopupSubMenu(iItem, index, m_hmenu);
+        return PopupSubMenu(iItem, index, m_hmenu, keyInitiated);
     }
     else
     {
