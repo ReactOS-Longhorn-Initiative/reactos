@@ -172,6 +172,7 @@ list(APPEND SOURCE
     structuredquerycondition.idl
     taskschd.idl
     textstor.idl
+    thumbcache.idl
     tlogstg.idl
     tom.idl
     transact.idl
