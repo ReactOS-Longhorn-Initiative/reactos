@@ -1,5 +1,13 @@
+/*
+ * PROJECT:     ReactOS Tests
+ * LICENSE:     MIT
+ * PURPOSE:     Resources for the DirectUI pane inspector
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
 #include <windef.h>
 #include <winuser.h>
+#include "../shresdef.h"
 
 LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 
@@ -10,3 +18,11 @@ LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "duiframe.manifest"
 101 UIFILE "duiframe.xml"
+
+#include "details.rc"
+
+STRINGTABLE
+BEGIN
+    IDS_OBJECTS "%d Objects"
+    IDS_OBJECTS_SELECTED "%d Objects Selected"
+END
