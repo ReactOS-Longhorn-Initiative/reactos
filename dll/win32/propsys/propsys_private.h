@@ -2,6 +2,7 @@
  * propsys private definitions
  *
  * Copyright 2012 Vincent Povirk for CodeWeavers
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -21,3 +22,13 @@
 #pragma once
 
 HRESULT PropertyStore_CreateInstance(IUnknown *outer, REFIID riid, void **ppv);
+
+#ifdef __REACTOS__
+HRESULT
+PropertyDescription_Create(
+    _In_ PCWSTR Name,
+    _In_ PROPDESC_VIEW_FLAGS SetFlags,
+    _In_ PROPDESC_VIEW_FLAGS ClearFlags,
+    _In_ UINT Width,
+    _Outptr_ IPropertyDescription **Description);
+#endif

@@ -4,6 +4,7 @@
  * Copyright 2006 Paul Vriens
  * Copyright 2010 Andrew Nguyen
  * Copyright 2012 Vincent Povirk
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -671,6 +672,35 @@ static void test_PropVariantToStringAlloc(void)
     ok(!wcscmp(str, dummy_guid_str), "Unexpected str %s.\n", debugstr_w(str));
     CoTaskMemFree(str);
 }
+
+#ifdef __REACTOS__
+static void
+TestPropertyTimes(void)
+{
+    SYSTEMTIME Time = { 2020, 6, 0, 12, 10, 15, 30, 0 };
+    PROPVARIANT First = {0}, Second = {0};
+    INT Result;
+
+    First.vt = Second.vt = VT_FILETIME;
+    SystemTimeToFileTime(&Time, &First.filetime);
+    Second.filetime = First.filetime;
+    Result = PropVariantCompareEx(&First, &Second, PVCU_DEFAULT, PVCF_DEFAULT);
+    ok(!Result, "Equal timestamps compared as %d\n", Result);
+
+    ++Second.filetime.dwLowDateTime;
+    Result = PropVariantCompareEx(&First, &Second, PVCU_DEFAULT, PVCF_DEFAULT);
+    ok(Result < 0, "Expected an earlier timestamp, got %d\n", Result);
+    Result = PropVariantCompareEx(&First, &Second, PVCU_SECOND, PVCF_DEFAULT);
+    ok(!Result, "Same second compared as %d\n", Result);
+
+    Time.wSecond += 5;
+    SystemTimeToFileTime(&Time, &Second.filetime);
+    Result = PropVariantCompareEx(&Second, &First, PVCU_SECOND, PVCF_DEFAULT);
+    ok(Result > 0, "Expected a later second, got %d\n", Result);
+    Result = PropVariantCompareEx(&Second, &First, PVCU_MINUTE, PVCF_DEFAULT);
+    ok(!Result, "Same minute compared as %d\n", Result);
+}
+#endif
 
 static void test_PropVariantCompareEx(void)
 {
@@ -2640,6 +2670,9 @@ START_TEST(propsys)
     test_PropVariantToGUID();
     test_PropVariantToStringAlloc();
     test_PropVariantCompareEx();
+#ifdef __REACTOS__
+    TestPropertyTimes();
+#endif
     test_intconversions();
     test_PropVariantChangeType_LPWSTR();
     test_PropVariantToBoolean();

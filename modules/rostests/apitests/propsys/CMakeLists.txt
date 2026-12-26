@@ -1,0 +1,5 @@
+add_executable(propsys_apitest propdesc.c proplist.c testlist.c)
+set_module_type(propsys_apitest win32cui)
+target_link_libraries(propsys_apitest uuid)
+add_importlibs(propsys_apitest propsys ole32 msvcrt kernel32 ntdll)
+add_rostests_file(TARGET propsys_apitest)

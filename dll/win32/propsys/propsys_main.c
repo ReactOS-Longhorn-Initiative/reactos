@@ -3,6 +3,7 @@
  *
  * Copyright 1997, 2002 Alexandre Julliard
  * Copyright 2008 James Hawkins
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -136,8 +137,12 @@ static HRESULT WINAPI propsys_GetPropertyDescription(IPropertySystem *iface,
 static HRESULT WINAPI propsys_GetPropertyDescriptionByName(IPropertySystem *iface,
     LPCWSTR canonical_name, REFIID riid, void **ppv)
 {
+#ifdef __REACTOS__
+    return PSGetPropertyDescriptionByName(canonical_name, riid, ppv);
+#else
     FIXME("%s %s %p: stub\n", debugstr_w(canonical_name), debugstr_guid(riid), ppv);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI propsys_GetPropertyDescriptionListFromString(IPropertySystem *iface,
@@ -157,16 +162,24 @@ static HRESULT WINAPI propsys_FormatForDisplay(IPropertySystem *iface,
     REFPROPERTYKEY key, REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags,
     LPWSTR dest, DWORD destlen)
 {
+#ifdef __REACTOS__
+    return PSFormatForDisplay(key, propvar, flags, dest, destlen);
+#else
     FIXME("%p %p %x %p %ld: stub\n", key, propvar, flags, dest, destlen);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI propsys_FormatForDisplayAlloc(IPropertySystem *iface,
     REFPROPERTYKEY key, REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags,
     LPWSTR *text)
 {
+#ifdef __REACTOS__
+    return PSFormatForDisplayAlloc(key, propvar, flags, text);
+#else
     FIXME("%p %p %x %p: stub\n", key, propvar, flags, text);
     return E_NOTIMPL;
+#endif
 }
 
 static HRESULT WINAPI propsys_RegisterPropertySchema(IPropertySystem *iface, LPCWSTR path)
@@ -220,6 +233,7 @@ HRESULT WINAPI PSUnregisterPropertySchema(PCWSTR path)
     return E_NOTIMPL;
 }
 
+#ifndef __REACTOS__
 HRESULT WINAPI PSGetPropertyDescription(REFPROPERTYKEY propkey, REFIID riid, void **ppv)
 {
     FIXME("%p, %p, %p\n", propkey, riid, ppv);
@@ -237,6 +251,7 @@ HRESULT WINAPI PSGetPropertyKeyFromName(PCWSTR name, PROPERTYKEY *key)
     FIXME("%s, %p\n", debugstr_w(name), key);
     return E_NOTIMPL;
 }
+#endif
 
 HRESULT WINAPI PSRefreshPropertySchema(void)
 {

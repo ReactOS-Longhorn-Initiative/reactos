@@ -2,6 +2,7 @@
  * PropVariant implementation
  *
  * Copyright 2008 James Hawkins for CodeWeavers
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -958,6 +959,35 @@ static BOOL isemptyornull(const PROPVARIANT *propvar)
     return FALSE;
 }
 
+#ifdef __REACTOS__
+static INT
+ComparePropertyTimes(
+    _In_ const FILETIME *First,
+    _In_ const FILETIME *Second,
+    _In_ PROPVAR_COMPARE_UNIT Unit)
+{
+    FILETIME Local;
+    SYSTEMTIME Left, Right;
+
+    if (Unit < PVCU_SECOND || Unit > PVCU_YEAR ||
+        !FileTimeToLocalFileTime(First, &Local) || !FileTimeToSystemTime(&Local, &Left) ||
+        !FileTimeToLocalFileTime(Second, &Local) || !FileTimeToSystemTime(&Local, &Right))
+        return CompareFileTime(First, Second);
+
+    if (Left.wYear != Right.wYear || Unit == PVCU_YEAR)
+        return Left.wYear - Right.wYear;
+    if (Left.wMonth != Right.wMonth || Unit == PVCU_MONTH)
+        return Left.wMonth - Right.wMonth;
+    if (Left.wDay != Right.wDay || Unit == PVCU_DAY)
+        return Left.wDay - Right.wDay;
+    if (Left.wHour != Right.wHour || Unit == PVCU_HOUR)
+        return Left.wHour - Right.wHour;
+    if (Left.wMinute != Right.wMinute || Unit == PVCU_MINUTE)
+        return Left.wMinute - Right.wMinute;
+    return Left.wSecond - Right.wSecond;
+}
+#endif
+
 INT WINAPI PropVariantCompareEx(REFPROPVARIANT propvar1, REFPROPVARIANT propvar2,
     PROPVAR_COMPARE_UNIT unit, PROPVAR_COMPARE_FLAGS flags)
 {
@@ -1002,6 +1032,11 @@ INT WINAPI PropVariantCompareEx(REFPROPVARIANT propvar1, REFPROPVARIANT propvar2
 
     switch (propvar1->vt)
     {
+#ifdef __REACTOS__
+    case VT_FILETIME:
+        res = ComparePropertyTimes(&propvar1->filetime, &propvar2_converted->filetime, unit);
+        break;
+#endif
     case VT_I1:
         CMP_NUM_VALUE(cVal);
         break;
