@@ -6,33 +6,12 @@
  */
 
 #include "CUxImage.hpp"
+#include "Png.hpp"
 
 #include <zlib.h>
 
 namespace
 {
-
-const BYTE PngSignature[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
-
-enum
-{
-    PngGray = 0,
-    PngRgb = 2,
-    PngPalette = 3,
-    PngGrayAlpha = 4,
-    PngRgba = 6,
-};
-
-/* What the chunks before the image data say */
-struct PNG_HEADER
-{
-    ULONG Width;
-    ULONG Height;
-    BYTE ColorType;
-    BYTE Channels;
-    BYTE Palette[256][4];       /* RGBA */
-    ULONG PaletteCount;
-};
 
 ULONG
 ReadBigEndian(
@@ -102,64 +81,6 @@ Premultiply(
     _In_ BYTE Alpha)
 {
     return (BYTE)((Value * Alpha + 127) / 255);
-}
-
-/* Turns the unfiltered rows into premultiplied BGRA, as the GDI+ path gives */
-void
-StorePixels(
-    _In_ const PNG_HEADER* Header,
-    _In_ const BYTE* pb,
-    _In_ ULONG RowBytes,
-    _Out_ CUxImage* pOut)
-{
-    ULONG y, x;
-
-    for (y = 0; y < Header->Height; y++)
-    {
-        const BYTE* Row = pb + y * (1 + RowBytes) + 1;
-        BYTE* Dst = pOut->Bits() + (SIZE_T)y * pOut->Stride();
-
-        for (x = 0; x < Header->Width; x++, Dst += 4)
-        {
-            BYTE r, g, b, a = 255;
-
-            switch (Header->ColorType)
-            {
-                case PngGray:
-                    r = g = b = Row[x];
-                    break;
-                case PngGrayAlpha:
-                    r = g = b = Row[x * 2];
-                    a = Row[x * 2 + 1];
-                    break;
-                case PngRgb:
-                    r = Row[x * 3];
-                    g = Row[x * 3 + 1];
-                    b = Row[x * 3 + 2];
-                    break;
-                case PngPalette:
-                {
-                    const BYTE* Entry = (Row[x] < Header->PaletteCount) ? Header->Palette[Row[x]] : Header->Palette[0];
-                    r = Entry[0];
-                    g = Entry[1];
-                    b = Entry[2];
-                    a = Entry[3];
-                    break;
-                }
-                default:
-                    r = Row[x * 4];
-                    g = Row[x * 4 + 1];
-                    b = Row[x * 4 + 2];
-                    a = Row[x * 4 + 3];
-                    break;
-            }
-
-            Dst[0] = Premultiply(b, a);
-            Dst[1] = Premultiply(g, a);
-            Dst[2] = Premultiply(r, a);
-            Dst[3] = a;
-        }
-    }
 }
 
 /* Reads IHDR, PLTE and tRNS and gathers the IDAT chunks into one buffer */
@@ -269,12 +190,73 @@ ReadChunks(
 
 }
 
+/* Turns the unfiltered rows into premultiplied BGRA, as the GDI+ path gives */
+void
+CUxImage::StorePngPixels(
+    _In_ const PNG_HEADER* Header,
+    _In_ const BYTE* pb,
+    _In_ ULONG RowBytes)
+{
+    ULONG y, x;
+
+    for (y = 0; y < Header->Height; y++)
+    {
+        const BYTE* Row = pb + y * (1 + RowBytes) + 1;
+        BYTE* Dst = m_pb + (SIZE_T)y * Stride();
+
+        for (x = 0; x < Header->Width; x++, Dst += 4)
+        {
+            BYTE r, g, b, a = 255;
+
+            switch (Header->ColorType)
+            {
+                case PngGray:
+                    r = g = b = Row[x];
+                    break;
+                case PngGrayAlpha:
+                    r = g = b = Row[x * 2];
+                    a = Row[x * 2 + 1];
+                    break;
+                case PngRgb:
+                    r = Row[x * 3];
+                    g = Row[x * 3 + 1];
+                    b = Row[x * 3 + 2];
+                    break;
+                case PngPalette:
+                {
+                    const BYTE* Entry = (Row[x] < Header->PaletteCount) ? Header->Palette[Row[x]] : Header->Palette[0];
+                    r = Entry[0];
+                    g = Entry[1];
+                    b = Entry[2];
+                    a = Entry[3];
+                    break;
+                }
+                default:
+                    r = Row[x * 4];
+                    g = Row[x * 4 + 1];
+                    b = Row[x * 4 + 2];
+                    a = Row[x * 4 + 3];
+                    break;
+            }
+
+            Dst[0] = Premultiply(b, a);
+            Dst[1] = Premultiply(g, a);
+            Dst[2] = Premultiply(r, a);
+            Dst[3] = a;
+
+            if (a <= 0x00)
+                m_hasInvisiblePixels = true;
+            else if (a < 0xFF)
+                m_hasTranslucentPixels = true;
+        }
+    }
+}
+
 /* Decodes the PNGs themes carry; anything else is left to the caller's other decoders */
-HRESULT
-UxDecodePng(
+HRESULT CUxImage::DecodeFromPng(
     _In_reads_bytes_(cbBits) const void* pvBits,
-    _In_ DWORD cbBits,
-    _Out_ CUxImage* pOut)
+    _In_ DWORD cbBits
+)
 {
     PNG_HEADER Header;
     BYTE* Data;
@@ -308,9 +290,12 @@ UxDecodePng(
     }
     else
     {
-        hr = pOut->Create((int)Header.Width, (int)Header.Height);
+        hr = Create((int)Header.Width, (int)Header.Height);
         if (SUCCEEDED(hr))
-            StorePixels(&Header, Raw, RowBytes, pOut);
+        {
+            m_hasAlphaChannel = TRUE;
+            StorePngPixels(&Header, Raw, RowBytes);
+        }
     }
 
     ThemeHeapFree(Raw);
