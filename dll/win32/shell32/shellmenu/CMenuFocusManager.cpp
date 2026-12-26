@@ -2,6 +2,7 @@
  * Shell Menu Band
  *
  * Copyright 2014 David Quintana
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -505,7 +506,11 @@ LRESULT CMenuFocusManager::ProcessMouseUp(MSG* msg, BOOL isLButton)
     return TRUE;
 }
 
-LRESULT CMenuFocusManager::MsgFilterHook(INT nCode, WPARAM hookWParam, LPARAM hookLParam)
+LRESULT
+CMenuFocusManager::MsgFilterHook(
+    _In_ INT nCode,
+    _In_ WPARAM hookWParam,
+    _In_ LPARAM hookLParam)
 {
     if (nCode < 0)
         return CallNextHookEx(m_hMsgFilterHook, nCode, hookWParam, hookLParam);
@@ -531,6 +536,9 @@ LRESULT CMenuFocusManager::MsgFilterHook(INT nCode, WPARAM hookWParam, LPARAM ho
             }
             break;
         case WM_MOUSEMOVE:
+            // Popup capture can generate mouse moves without moving the pointer.
+            if (msg->pt.x == m_ptPrev.x && msg->pt.y == m_ptPrev.y)
+                return 1;
             callNext = ProcessMouseMove(msg);
             break;
         case WM_INITMENUPOPUP:
@@ -918,7 +926,9 @@ HRESULT CMenuFocusManager::PushMenuPopup(CMenuBand * mb)
 }
 
 // Begin tracking a system popup submenu (submenu of the file browser windows)
-HRESULT CMenuFocusManager::PushTrackedPopup(HMENU popup)
+HRESULT
+CMenuFocusManager::PushTrackedPopup(
+    _In_ HMENU popup)
 {
     TRACE("PushTrackedPopup %p\n", popup);
 
@@ -930,6 +940,7 @@ HRESULT CMenuFocusManager::PushTrackedPopup(HMENU popup)
         return hr;
 
     TRACE("PushTrackedPopup %p\n", popup);
+    GetCursorPos(&m_ptPrev);
     m_selectedMenu = popup;
     m_selectedItem = -1;
     m_selectedItemFlags = 0;
