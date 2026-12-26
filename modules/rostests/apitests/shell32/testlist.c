@@ -61,6 +61,7 @@ extern void func_ShellState(void);
 extern void func_SHGetAttributesFromDataObject(void);
 extern void func_SHGetComputerDisplayNameW(void);
 extern void func_SHGetFileInfo(void);
+extern void func_SHGetFolderPath(void);
 extern void func_SHGetNewLinkInfo(void);
 extern void func_SHGetPropertyStoreForWindow(void);
 extern void func_SHGetUnreadMailCountW(void);
@@ -133,6 +134,7 @@ const struct test winetest_testlist[] =
     { "SHGetAttributesFromDataObject", func_SHGetAttributesFromDataObject },
     { "SHGetComputerDisplayNameW", func_SHGetComputerDisplayNameW },
     { "SHGetFileInfo", func_SHGetFileInfo },
+    { "SHGetFolderPath", func_SHGetFolderPath },
     { "SHGetNewLinkInfo", func_SHGetNewLinkInfo },
     { "SHGetPropertyStoreForWindow", func_SHGetPropertyStoreForWindow },
     { "SHGetUnreadMailCountW", func_SHGetUnreadMailCountW },
