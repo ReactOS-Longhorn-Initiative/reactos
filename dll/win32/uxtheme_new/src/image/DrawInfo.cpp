@@ -139,6 +139,7 @@ GetStateRect(
     return !IsRectEmpty(cell);
 }
 
+static COLORREF s_crChromaKeyDefault = RGB(255, 0, 255);
 HRESULT
 UxResolveDrawInfo(
     _In_ CThemeFile* pFile,
@@ -173,9 +174,20 @@ UxResolveDrawInfo(
 
     pInfo->fUniformSizing = GetBool(pFile, iClass, iPartId, iStateId, TMT_UNIFORMSIZING, FALSE);
     pInfo->fMirrorImage = GetBool(pFile, iClass, iPartId, iStateId, TMT_MIRRORIMAGE, FALSE);
-    pInfo->fTransparent = GetBool(pFile, iClass, iPartId, iStateId, TMT_TRANSPARENT, FALSE);
-    pInfo->crTransparent = GetColor(pFile, iClass, iPartId, iStateId,
-                                    TMT_TRANSPARENTCOLOR, RGB(255, 0, 255));
+
+    pInfo->eBackgroundTransparency = GetBool(pFile, iClass, iPartId, iStateId, TMT_TRANSPARENT, FALSE)
+        ? UXT_CHROMAKEY
+        : UXT_NONE
+    ;
+    pInfo->crBackgroundChromaKey = GetColor(pFile, iClass, iPartId, iStateId,
+                                    TMT_TRANSPARENTCOLOR, s_crChromaKeyDefault);
+
+    pInfo->eGlyphTransparency = GetBool(pFile, iClass, iPartId, iStateId, TMT_GLYPHTRANSPARENT, FALSE)
+        ? UXT_CHROMAKEY
+        : UXT_ALPHABLEND
+    ;
+    pInfo->crGlyphChromaKey = GetColor(pFile, iClass, iPartId, iStateId,
+                                    TMT_GLYPHTRANSPARENTCOLOR, s_crChromaKeyDefault);
 
     pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_SIZINGMARGINS);
     if (pProp)
@@ -207,7 +219,12 @@ UxResolveDrawInfo(
     {
         CUxImage* image = DecodeImage(pFile, glyph);
         if (image && GetStateRect(image, pInfo, iStateId, NULL, &pInfo->rcGlyphSrc))
+        {
             *ppGlyph = image;
+
+            if (!(image->IsOpaque()))
+                pInfo->eGlyphTransparency = UXT_ALPHABLEND;
+        }
     }
 
     if (glyphOnly)
@@ -216,46 +233,51 @@ UxResolveDrawInfo(
         return S_OK;
     }
 
-    if (pInfo->eBgType == BT_BORDERFILL)
+    switch (pInfo->eBgType)
     {
-        pInfo->eBorderType = (BORDERTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_BORDERTYPE, BT_RECT);
-        pInfo->eFillType   = (FILLTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_FILLTYPE, FT_SOLID);
-        pInfo->iBorderSize = GetInt(pFile, iClass, iPartId, iStateId, TMT_BORDERSIZE, 1);
-        pInfo->crBorder    = GetColor(pFile, iClass, iPartId, iStateId,
-                                      TMT_BORDERCOLOR, RGB(0, 0, 0));
-        pInfo->crFill      = GetColor(pFile, iClass, iPartId, iStateId,
-                                      TMT_FILLCOLOR, RGB(255, 255, 255));
-        if (!pProp)
-        {
-            int size = pInfo->iBorderSize;
-            pInfo->mContentMargins = {size, size, size, size};
-        }
-        return S_OK;
+        case BT_BORDERFILL:
+            pInfo->eBorderType = (BORDERTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_BORDERTYPE, BT_RECT);
+            pInfo->eFillType   = (FILLTYPE)GetInt(pFile, iClass, iPartId, iStateId, TMT_FILLTYPE, FT_SOLID);
+            pInfo->iBorderSize = GetInt(pFile, iClass, iPartId, iStateId, TMT_BORDERSIZE, 1);
+            pInfo->crBorder    = GetColor(pFile, iClass, iPartId, iStateId,
+                                        TMT_BORDERCOLOR, RGB(0, 0, 0));
+            pInfo->crFill      = GetColor(pFile, iClass, iPartId, iStateId,
+                                        TMT_FILLCOLOR, RGB(255, 255, 255));
+            if (!pProp)
+            {
+                int size = pInfo->iBorderSize;
+                pInfo->mContentMargins = {size, size, size, size};
+            }
+            break;
+
+        case BT_IMAGEFILE:
+            pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_ATLASRECT);
+            if (pProp)
+            {
+                atlas = pProp->value.GetRect();
+                if (!IsRectEmpty(&atlas))
+                    bounds = &atlas;
+            }
+
+            background = DecodeImage(pFile, selected);
+            if (!background)
+                background = DecodeImage(pFile, FindImage(pFile, iClass, iPartId, iStateId, TMT_IMAGEFILE));
+            if (!background && bounds)
+                background = LoadClassAtlas(pFile, iClass, iPartId, iStateId);
+
+            if (!background || !GetStateRect(background, pInfo, iStateId, bounds, &pInfo->rcBackgroundSrc))
+                return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+
+            if (!(background->IsOpaque()))
+                pInfo->eBackgroundTransparency = UXT_ALPHABLEND;
+
+            *ppBackground = background;
+            break;
+
+        case BT_NONE:
+        default:
+            pInfo->mContentMargins = {};
+            break;
     }
-
-    if (pInfo->eBgType == BT_NONE)
-    {
-        pInfo->mContentMargins = {};
-        return S_OK;
-    }
-
-    pProp = pFile->ResolveProperty(iClass, iPartId, iStateId, TMT_ATLASRECT);
-    if (pProp)
-    {
-        atlas = pProp->value.GetRect();
-        if (!IsRectEmpty(&atlas))
-            bounds = &atlas;
-    }
-
-    background = DecodeImage(pFile, selected);
-    if (!background)
-        background = DecodeImage(pFile, FindImage(pFile, iClass, iPartId, iStateId, TMT_IMAGEFILE));
-    if (!background && bounds)
-        background = LoadClassAtlas(pFile, iClass, iPartId, iStateId);
-
-    if (!background || !GetStateRect(background, pInfo, iStateId, bounds, &pInfo->rcBackgroundSrc))
-        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-
-    *ppBackground = background;
     return S_OK;
 }

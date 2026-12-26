@@ -400,7 +400,7 @@ HitTestImageBackground(
     if (!PtInRect(pRect, ptTest))
         return S_OK;
 
-    if (!hrgn && pInfo->fTransparent)
+    if (!hrgn && (pInfo->eBackgroundTransparency != UXT_NONE))
     {
         hr = GetThemeBackgroundRegion(hTheme, hdc, iPartId, iStateId, pRect, &hrgnOwned);
         if (SUCCEEDED(hr))
