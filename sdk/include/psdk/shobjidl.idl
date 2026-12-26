@@ -3,6 +3,7 @@
  *
  * Copyright (C) 1999 Juergen Schmied
  * Copyright (C) 2003 Alexandre Julliard
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -439,6 +440,76 @@ interface IShellItem : IUnknown
         [in] SICHINTF hint,
         [out] int *piOrder);
 }
+
+#ifdef __REACTOS__
+[
+    object,
+    uuid(7f73be3f-fb79-493c-a6c7-7ee14e245841),
+    pointer_default(unique)
+]
+interface IInitializeWithItem : IUnknown
+{
+    HRESULT Initialize(
+        [in] IShellItem *psi,
+        [in] DWORD grfMode);
+}
+
+[
+    object,
+    uuid(8895b1c6-b41f-4c1c-a562-0d564250836f),
+    pointer_default(unique)
+]
+interface IPreviewHandler : IUnknown
+{
+    HRESULT SetWindow([in] HWND hwnd, [in] const RECT *prc);
+    HRESULT SetRect([in] const RECT *prc);
+    HRESULT DoPreview();
+    HRESULT Unload();
+    HRESULT SetFocus();
+    HRESULT QueryFocus([out] HWND *phwnd);
+    HRESULT TranslateAccelerator([in] MSG *pmsg);
+}
+
+typedef struct PREVIEWHANDLERFRAMEINFO
+{
+    HACCEL haccel;
+    UINT cAccelEntries;
+} PREVIEWHANDLERFRAMEINFO;
+
+[
+    object,
+    uuid(fec87aaf-35f9-447a-adb7-20234491401a),
+    pointer_default(unique)
+]
+interface IPreviewHandlerFrame : IUnknown
+{
+    HRESULT GetWindowContext([out] PREVIEWHANDLERFRAMEINFO *pinfo);
+    HRESULT TranslateAccelerator([in] MSG *pmsg);
+}
+
+cpp_quote("typedef struct tagLOGFONTW LOGFONTW;")
+cpp_quote("#if 0")
+typedef struct tagLOGFONTW
+{
+    LONG lfHeight, lfWidth, lfEscapement, lfOrientation, lfWeight;
+    BYTE lfItalic, lfUnderline, lfStrikeOut, lfCharSet;
+    BYTE lfOutPrecision, lfClipPrecision, lfQuality, lfPitchAndFamily;
+    WCHAR lfFaceName[32];
+} LOGFONTW;
+cpp_quote("#endif")
+
+[
+    object,
+    uuid(196bf9a5-b346-4ef0-aa1e-5dcdb76768b1),
+    pointer_default(unique)
+]
+interface IPreviewHandlerVisuals : IUnknown
+{
+    HRESULT SetBackgroundColor([in] COLORREF color);
+    HRESULT SetFont([in] const LOGFONTW *plf);
+    HRESULT SetTextColor([in] COLORREF color);
+}
+#endif
 
 /*****************************************************************************
  * IShellItem2 interface
@@ -1388,6 +1459,54 @@ interface IPersistFolder3 : IPersistFolder2
 }
 
 
+#ifdef __REACTOS__
+cpp_quote("#define IEI_PRIORITY_MAX       ITSAT_MAX_PRIORITY")
+cpp_quote("#define IEI_PRIORITY_MIN       ITSAT_MIN_PRIORITY")
+cpp_quote("#define IEIT_PRIORITY_NORMAL   ITSAT_DEFAULT_PRIORITY")
+
+cpp_quote("#define IEIFLAG_ASYNC          0x0001")
+cpp_quote("#define IEIFLAG_CACHE          0x0002")
+cpp_quote("#define IEIFLAG_ASPECT         0x0004")
+cpp_quote("#define IEIFLAG_OFFLINE        0x0008")
+cpp_quote("#define IEIFLAG_GLEAM          0x0010")
+cpp_quote("#define IEIFLAG_SCREEN         0x0020")
+cpp_quote("#define IEIFLAG_ORIGSIZE       0x0040")
+cpp_quote("#define IEIFLAG_NOSTAMP        0x0080")
+cpp_quote("#define IEIFLAG_NOBORDER       0x0100")
+cpp_quote("#define IEIFLAG_QUALITY        0x0200")
+cpp_quote("#define IEIFLAG_REFRESH        0x0400")
+
+[
+    object,
+    uuid(bb2e617c-0920-11d1-9a0b-00c04fc2d6c1),
+    pointer_default(unique)
+]
+interface IExtractImage : IUnknown
+{
+    HRESULT GetLocation(
+        [out, string, size_is(cch)] LPWSTR pszPathBuffer,
+        [in] DWORD cch,
+        [in, out, unique] DWORD *pdwPriority,
+        [in] const SIZE *prgSize,
+        [in] DWORD dwRecClrDepth,
+        [in, out] DWORD *pdwFlags);
+
+    HRESULT Extract([out] HBITMAP *phBmpThumbnail);
+}
+typedef IExtractImage *LPEXTRACTIMAGE;
+
+[
+    object,
+    uuid(953bb1ee-93b4-11d1-98a3-00c04fb687da),
+    pointer_default(unique)
+]
+interface IExtractImage2 : IExtractImage
+{
+    HRESULT GetDateStamp([out] FILETIME *pDateStamp);
+}
+typedef IExtractImage2 *LPEXTRACTIMAGE2;
+#endif
+
 /*****************************************************************************
  * IExtractIconA interface
  */
@@ -2071,6 +2190,14 @@ interface INewShortcutHookW : IUnknown
 /*****************************************************************************
  * IRunnableTask interface
  */
+#ifdef __REACTOS__
+cpp_quote("#define IRTIR_TASK_NOT_RUNNING 0")
+cpp_quote("#define IRTIR_TASK_RUNNING     1")
+cpp_quote("#define IRTIR_TASK_SUSPENDED   2")
+cpp_quote("#define IRTIR_TASK_PENDING     3")
+cpp_quote("#define IRTIR_TASK_FINISHED    4")
+#endif
+
 [
     object,
     uuid(85788d00-6807-11d0-b810-00c04fd706ec),
@@ -4846,6 +4973,20 @@ interface IFileOperation : IUnknown
      HRESULT GetAnyOperationsAborted(
          [out] BOOL *pfAnyOperationsAborted);
 };
+
+#ifdef __REACTOS__
+cpp_quote("#define TOID_NULL                     GUID_NULL")
+cpp_quote("#define ITSAT_DEFAULT_LPARAM          ((DWORD_PTR)-1)")
+cpp_quote("#define ITSAT_DEFAULT_PRIORITY        0x10000000")
+cpp_quote("#define ITSAT_MAX_PRIORITY            0x7fffffff")
+cpp_quote("#define ITSAT_MIN_PRIORITY            0x00000000")
+cpp_quote("#define ITSSFLAG_COMPLETE_ON_DESTROY  0x0000")
+cpp_quote("#define ITSSFLAG_KILL_ON_DESTROY      0x0001")
+cpp_quote("#define ITSSFLAG_FLAGS_MASK           0x0003")
+cpp_quote("#define ITSS_THREAD_DESTROY_DEFAULT_TIMEOUT  10000")
+cpp_quote("#define ITSS_THREAD_TERMINATE_TIMEOUT        INFINITE")
+cpp_quote("#define ITSS_THREAD_TIMEOUT_NO_CHANGE        (INFINITE - 1)")
+#endif
 
 [
     uuid(6CCB7BE0-6807-11d0-B810-00C04FD706EC),

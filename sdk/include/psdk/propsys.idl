@@ -2,6 +2,7 @@
  * system property interfaces
  *
  * Copyright 2009 Maarten Lankhorst
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -809,6 +810,14 @@ cpp_quote("PSSTDAPI PSCreateMemoryPropertyStore(REFIID,void **);")
 cpp_quote("PSSTDAPI PSCreatePropertyStoreFromObject(IUnknown*,DWORD,REFIID,void **);")
 cpp_quote("PSSTDAPI PSStringFromPropertyKey(REFPROPERTYKEY,LPWSTR,UINT);")
 cpp_quote("PSSTDAPI PSPropertyKeyFromString(LPCWSTR,PROPERTYKEY*);")
+cpp_quote("#ifdef __REACTOS__")
+cpp_quote("PSSTDAPI PSFormatForDisplay(REFPROPERTYKEY,REFPROPVARIANT,PROPDESC_FORMAT_FLAGS,PWSTR,DWORD);")
+cpp_quote("PSSTDAPI PSFormatForDisplayAlloc(REFPROPERTYKEY,REFPROPVARIANT,PROPDESC_FORMAT_FLAGS,PWSTR *);")
+cpp_quote("PSSTDAPI PSGetPropertySystem(REFIID,void **);")
+cpp_quote("PSSTDAPI PSGetPropertyKeyFromName(PCWSTR,PROPERTYKEY *);")
+cpp_quote("PSSTDAPI PSGetNameFromPropertyKey(REFPROPERTYKEY,PWSTR *);")
+cpp_quote("PSSTDAPI PSGetPropertyDescriptionByName(PCWSTR,REFIID,void **);")
+cpp_quote("#endif")
 cpp_quote("PSSTDAPI PSGetPropertyDescription(REFPROPERTYKEY,REFIID,void **);")
 cpp_quote("PSSTDAPI PSGetPropertyDescriptionListFromString(LPCWSTR,REFIID,void **);")
 cpp_quote("PSSTDAPI PSRefreshPropertySchema(void);")

@@ -116,6 +116,7 @@ list(APPEND IDL_SOURCES
 #    shimgdata.idl
     shldisp.idl
     shobjidl.idl
+    thumbcache.idl
 #    sifmt.idl
 #    simpdata.idl
 #    softkbd.idl
