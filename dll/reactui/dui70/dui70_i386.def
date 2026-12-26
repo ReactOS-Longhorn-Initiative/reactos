@@ -1,0 +1,685 @@
+; Copyright 2026 Justin Miller <justin.miller@reactos.org>
+; Windows 7 x86 entry points. Keep GCC import libraries on the native names.
+
+EXPORTS
+
+; C functions
+    ARGBColorFromEnumI=ARGBColorFromEnumI@4 PRIVATE
+    BlurBitmap=BlurBitmap@20 PRIVATE
+    BrushFromEnumI=BrushFromEnumI@4 PRIVATE
+    ColorFromEnumI=ColorFromEnumI@4 PRIVATE
+    CreateDUIWrapper=CreateDUIWrapper@8 PRIVATE
+    CreateDUIWrapperEx=CreateDUIWrapperEx@12 PRIVATE
+    CreateDUIWrapperFromResource=CreateDUIWrapperFromResource@20 PRIVATE
+    CreateTouchTooltip=CreateTouchTooltip@16 PRIVATE
+    DUIDrawShadowText=DUIDrawShadowText@24 PRIVATE
+    DisableAnimations=DisableAnimations@0 PRIVATE
+    DrawShadowTextEx=DrawShadowTextEx@44 PRIVATE
+    ElementFromGadget=ElementFromGadget@4 PRIVATE
+    EnableAnimations=EnableAnimations@0 PRIVATE
+    FlushThemeHandles=FlushThemeHandles@4 PRIVATE
+    ForceDebugBreak=ForceDebugBreak@0 PRIVATE
+    GetElementDataEntry=GetElementDataEntry@4 PRIVATE
+    GetElementMacro=GetElementMacro@4 PRIVATE
+    GetFontCache=GetFontCache@0 PRIVATE
+    GetScreenDPI=GetScreenDPI@0 PRIVATE
+    GetThemeHandle=GetThemeHandle@8 PRIVATE
+    HStrDup=HStrDup@8 PRIVATE
+    HrSysAllocString=HrSysAllocString@8 PRIVATE
+    InitPreprocessor=InitPreprocessor@0 PRIVATE
+    InitProcessPriv=InitProcessPriv@16 PRIVATE
+    InitThread=InitThread@4 PRIVATE
+    IsAnimationsEnabled=IsAnimationsEnabled@0 PRIVATE
+    IsPalette=IsPalette@4 PRIVATE
+    IsUIAutomationProviderEnabled=IsUIAutomationProviderEnabled@0 PRIVATE
+    MultiByteToUnicode=MultiByteToUnicode@12 PRIVATE
+    NotifyAccessibilityEvent=NotifyAccessibilityEvent@8 PRIVATE
+    PreprocessBuffer=PreprocessBuffer@12 PRIVATE
+    ProcessAlphaBitmapI=ProcessAlphaBitmapI@4 PRIVATE
+    PurgeThemeHandles=PurgeThemeHandles@0 PRIVATE
+    RegisterAllControls=RegisterAllControls@0 PRIVATE
+    RegisterBaseControls=RegisterBaseControls@0 PRIVATE
+    RegisterBrowserControls=RegisterBrowserControls@0 PRIVATE
+    RegisterCommonControls=RegisterCommonControls@0 PRIVATE
+    RegisterExtendedControls=RegisterExtendedControls@0 PRIVATE
+    RegisterMacroControls=RegisterMacroControls@0 PRIVATE
+    RegisterMiscControls=RegisterMiscControls@0 PRIVATE
+    RegisterPVLBehaviorFactory=RegisterPVLBehaviorFactory@0 PRIVATE
+    RegisterStandardControls=RegisterStandardControls@0 PRIVATE
+    RegisterXControls=RegisterXControls@0 PRIVATE
+    SetDefAction=SetDefAction@8 PRIVATE
+    SkipDLLUnloadInitChecks=SkipDLLUnloadInitChecks@0 PRIVATE
+    StartMessagePump=StartMessagePump@0 PRIVATE
+    StopMessagePump=StopMessagePump@0 PRIVATE
+    StrToID=StrToID@4 PRIVATE
+    UiaHideOnGetObject=UiaHideOnGetObject@12 PRIVATE
+    UiaOnDestroySink=UiaOnDestroySink@4 PRIVATE
+    UiaOnGetObject=UiaOnGetObject@20 PRIVATE
+    UiaOnToolTip=UiaOnToolTip@8 PRIVATE
+    UnInitProcessPriv=UnInitProcessPriv@4 PRIVATE
+    UnInitThread=UnInitThread@0 PRIVATE
+    UnicodeToMultiByte=UnicodeToMultiByte@12 PRIVATE
+
+; BaseScrollBar
+    ?End@BaseScrollBar@DirectUI@@UAEXXZ=_ZN8DirectUI13BaseScrollBar3EndEv PRIVATE
+    ?Home@BaseScrollBar@DirectUI@@UAEXXZ=_ZN8DirectUI13BaseScrollBar4HomeEv PRIVATE
+    ?IsPinned@BaseScrollBar@DirectUI@@QAE_NXZ=_ZN8DirectUI13BaseScrollBar8IsPinnedEv PRIVATE
+    ?IsScrollable@BaseScrollBar@DirectUI@@QAE_NXZ=_ZN8DirectUI13BaseScrollBar12IsScrollableEv PRIVATE
+    ?LineDown@BaseScrollBar@DirectUI@@UAEXI@Z=_ZN8DirectUI13BaseScrollBar8LineDownEj PRIVATE
+    ?LineUp@BaseScrollBar@DirectUI@@UAEXI@Z=_ZN8DirectUI13BaseScrollBar6LineUpEj PRIVATE
+    ?OnMaximumChanged@BaseScrollBar@DirectUI@@QAEXPAVValue@2@@Z=_ZN8DirectUI13BaseScrollBar16OnMaximumChangedEPNS_5ValueE PRIVATE
+    ?OnPageChanged@BaseScrollBar@DirectUI@@QAEXPAVValue@2@@Z=_ZN8DirectUI13BaseScrollBar13OnPageChangedEPNS_5ValueE PRIVATE
+    ?OnPositionChanged@BaseScrollBar@DirectUI@@QAEXPAVValue@2@@Z=_ZN8DirectUI13BaseScrollBar17OnPositionChangedEPNS_5ValueE PRIVATE
+    ?PageDown@BaseScrollBar@DirectUI@@UAEXI@Z=_ZN8DirectUI13BaseScrollBar8PageDownEj PRIVATE
+    ?PageUp@BaseScrollBar@DirectUI@@UAEXI@Z=_ZN8DirectUI13BaseScrollBar6PageUpEj PRIVATE
+    ?Scroll@BaseScrollBar@DirectUI@@SG?AVUID@@XZ=BaseScrollBarScroll@4 PRIVATE
+    ?SetPinned@BaseScrollBar@DirectUI@@QAEX_N@Z=_ZN8DirectUI13BaseScrollBar9SetPinnedEb PRIVATE
+
+; BorderLayout
+    ??0BorderLayout@DirectUI@@QAE@XZ=ConstructBorderLayout PRIVATE
+    ??1BorderLayout@DirectUI@@UAE@XZ=_ZN8DirectUI12BorderLayoutD1Ev PRIVATE
+    ?Create@BorderLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI12BorderLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+    ?Create@BorderLayout@DirectUI@@SGJPAPAVLayout@2@@Z=_ZN8DirectUI12BorderLayout6CreateEPPNS_6LayoutE@4 PRIVATE
+    ?DoLayout@BorderLayout@DirectUI@@UAEXPAVElement@2@HH@Z=_ZN8DirectUI12BorderLayout8DoLayoutEPNS_7ElementEii PRIVATE
+    ?GetAdjacent@BorderLayout@DirectUI@@UAEPAVElement@2@PAV32@0HPBUNavReference@2@K@Z=_ZN8DirectUI12BorderLayout11GetAdjacentEPNS_7ElementES2_iPKNS_12NavReferenceEm PRIVATE
+    ?OnAdd@BorderLayout@DirectUI@@UAEXPAVElement@2@PAPAV32@I@Z=_ZN8DirectUI12BorderLayout5OnAddEPNS_7ElementEPS2_j PRIVATE
+    ?OnLayoutPosChanged@BorderLayout@DirectUI@@UAEXPAVElement@2@0HH@Z=_ZN8DirectUI12BorderLayout18OnLayoutPosChangedEPNS_7ElementES2_ii PRIVATE
+    ?OnRemove@BorderLayout@DirectUI@@UAEXPAVElement@2@PAPAV32@I@Z=_ZN8DirectUI12BorderLayout8OnRemoveEPNS_7ElementEPS2_j PRIVATE
+    ?UpdateDesiredSize@BorderLayout@DirectUI@@UAE?AUtagSIZE@@PAVElement@2@HHPAVSurface@2@@Z=BorderLayoutUpdateDesiredSize PRIVATE
+
+; Button
+    ??0Button@DirectUI@@QAE@XZ=ConstructButton PRIVATE
+    ??1Button@DirectUI@@UAE@XZ=_ZN8DirectUI6ButtonD1Ev PRIVATE
+    ?CapturedProp@Button@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI6Button12CapturedPropEv@0 PRIVATE
+    ?Click@Button@DirectUI@@SG?AVUID@@XZ=ButtonClick@4 PRIVATE
+    ?Context@Button@DirectUI@@SG?AVUID@@XZ=ButtonContext@4 PRIVATE
+    ?DefaultAction@Button@DirectUI@@UAEJXZ=_ZN8DirectUI6Button13DefaultActionEv PRIVATE
+    ?GetClassInfoPtr@Button@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI6Button15GetClassInfoPtrEv@0 PRIVATE
+    ?GetPressed@Button@DirectUI@@QAE_NXZ=_ZN8DirectUI6Button10GetPressedEv PRIVATE
+    ?Initialize@Button@DirectUI@@QAEJIPAVElement@2@PAK@Z=_ZN8DirectUI6Button10InitializeEjPNS_7ElementEPm PRIVATE
+    ?OnInput@Button@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI6Button7OnInputEPNS_10InputEventE PRIVATE
+    ?OnLostDialogFocus@Button@DirectUI@@UAE_NPAVDialogElement@2@@Z=_ZN8DirectUI6Button17OnLostDialogFocusEPNS_14IDialogElementE PRIVATE
+    ?OnPropertyChanged@Button@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI6Button17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnReceivedDialogFocus@Button@DirectUI@@UAE_NPAVDialogElement@2@@Z=_ZN8DirectUI6Button21OnReceivedDialogFocusEPNS_14IDialogElementE PRIVATE
+    ?PressedProp@Button@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI6Button11PressedPropEv@0 PRIVATE
+    ?Register@Button@DirectUI@@SGJXZ=_ZN8DirectUI6Button8RegisterEv@0 PRIVATE
+
+; CCBase
+    ?Create@CCBase@DirectUI@@SGJPAVElement@2@PAKPAPAV32@@Z=_ZN8DirectUI6CCBase6CreateEPNS_7ElementEPmPS2_@12 PRIVATE
+    ?DefaultAction@CCBase@DirectUI@@UAEJXZ=_ZN8DirectUI6CCBase13DefaultActionEv PRIVATE
+    ?GetWinStyle@CCBase@DirectUI@@QAEHXZ=_ZN8DirectUI6CCBase11GetWinStyleEv PRIVATE
+    ?OnCustomDraw@CCBase@DirectUI@@UAE_NPAUtagNMCUSTOMDRAWINFO@@PAJ@Z=_ZN8DirectUI6CCBase12OnCustomDrawEP19tagNMCUSTOMDRAWINFOPl PRIVATE
+    ?OnInput@CCBase@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI6CCBase7OnInputEPNS_10InputEventE PRIVATE
+    ?OnLostDialogFocus@CCBase@DirectUI@@UAE_NPAVDialogElement@2@@Z=_ZN8DirectUI6CCBase17OnLostDialogFocusEPNS_14IDialogElementE PRIVATE
+    ?OnNotify@CCBase@DirectUI@@UAE_NIIJPAJ@Z=_ZN8DirectUI6CCBase8OnNotifyEjjlPl PRIVATE
+    ?OnPropertyChanged@CCBase@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI6CCBase17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnReceivedDialogFocus@CCBase@DirectUI@@UAE_NPAVDialogElement@2@@Z=_ZN8DirectUI6CCBase21OnReceivedDialogFocusEPNS_14IDialogElementE PRIVATE
+    ?PostCreate@CCBase@DirectUI@@MAEXPAUHWND__@@@Z=_ZN8DirectUI6CCBase10PostCreateEP6HWND__ PRIVATE
+
+; CCBaseScrollBar
+    ??0CCBaseScrollBar@DirectUI@@QAE@K@Z=ConstructCCBaseScrollBar PRIVATE
+    ??1CCBaseScrollBar@DirectUI@@UAE@XZ=_ZN8DirectUI15CCBaseScrollBarD1Ev PRIVATE
+    ?CreateHWND@CCBaseScrollBar@DirectUI@@UAEPAUHWND__@@PAU3@@Z=_ZN8DirectUI15CCBaseScrollBar10CreateHWNDEP6HWND__ PRIVATE
+    ?GetClassInfoPtr@CCBaseScrollBar@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI15CCBaseScrollBar15GetClassInfoPtrEv@0 PRIVATE
+    ?GetElement@CCBaseScrollBar@DirectUI@@UAEPAVElement@2@XZ=_ZN8DirectUI15CCBaseScrollBar10GetElementEv PRIVATE
+    ?GetLine@CCBaseScrollBar@DirectUI@@UAEHXZ=_ZN8DirectUI15CCBaseScrollBar7GetLineEv PRIVATE
+    ?GetMaximum@CCBaseScrollBar@DirectUI@@UAEHXZ=_ZN8DirectUI15CCBaseScrollBar10GetMaximumEv PRIVATE
+    ?GetMinimum@CCBaseScrollBar@DirectUI@@UAEHXZ=_ZN8DirectUI15CCBaseScrollBar10GetMinimumEv PRIVATE
+    ?GetPage@CCBaseScrollBar@DirectUI@@UAEHXZ=_ZN8DirectUI15CCBaseScrollBar7GetPageEv PRIVATE
+    ?GetPosition@CCBaseScrollBar@DirectUI@@UAEHXZ=_ZN8DirectUI15CCBaseScrollBar11GetPositionEv PRIVATE
+    ?GetProportional@CCBaseScrollBar@DirectUI@@UAE_NXZ=_ZN8DirectUI15CCBaseScrollBar15GetProportionalEv PRIVATE
+    ?GetTracking@CCBaseScrollBar@DirectUI@@QAE_NXZ=_ZN8DirectUI15CCBaseScrollBar11GetTrackingEv PRIVATE
+    ?Initialize@CCBaseScrollBar@DirectUI@@QAEJIPAVElement@2@PAK@Z=_ZN8DirectUI15CCBaseScrollBar10InitializeEjPNS_7ElementEPm PRIVATE
+    ?MaximumProp@CCBaseScrollBar@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI15CCBaseScrollBar11MaximumPropEv@0 PRIVATE
+    ?OnMessage@CCBaseScrollBar@DirectUI@@UAE_NIIJPAJ@Z=_ZN8DirectUI15CCBaseScrollBar9OnMessageEjjlPl PRIVATE
+    ?OnPropertyChanged@CCBaseScrollBar@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI15CCBaseScrollBar17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnPropertyChanging@CCBaseScrollBar@DirectUI@@UAE_NPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI15CCBaseScrollBar18OnPropertyChangingEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?PageProp@CCBaseScrollBar@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI15CCBaseScrollBar8PagePropEv@0 PRIVATE
+    ?PositionProp@CCBaseScrollBar@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI15CCBaseScrollBar12PositionPropEv@0 PRIVATE
+    ?Register@CCBaseScrollBar@DirectUI@@SGJXZ=_ZN8DirectUI15CCBaseScrollBar8RegisterEv@0 PRIVATE
+    ?SetLine@CCBaseScrollBar@DirectUI@@UAEJH@Z=_ZN8DirectUI15CCBaseScrollBar7SetLineEi PRIVATE
+    ?SetMaximum@CCBaseScrollBar@DirectUI@@UAEJH@Z=_ZN8DirectUI15CCBaseScrollBar10SetMaximumEi PRIVATE
+    ?SetMinimum@CCBaseScrollBar@DirectUI@@UAEJH@Z=_ZN8DirectUI15CCBaseScrollBar10SetMinimumEi PRIVATE
+    ?SetPage@CCBaseScrollBar@DirectUI@@UAEJH@Z=_ZN8DirectUI15CCBaseScrollBar7SetPageEi PRIVATE
+    ?SetPosition@CCBaseScrollBar@DirectUI@@UAEJH@Z=_ZN8DirectUI15CCBaseScrollBar11SetPositionEi PRIVATE
+    ?SetTracking@CCBaseScrollBar@DirectUI@@QAEJ_N@Z=_ZN8DirectUI15CCBaseScrollBar11SetTrackingEb PRIVATE
+    ?SyncScrollBar@CCBaseScrollBar@DirectUI@@QAEXXZ=_ZN8DirectUI15CCBaseScrollBar13SyncScrollBarEv PRIVATE
+    ?TrackingProp@CCBaseScrollBar@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI15CCBaseScrollBar12TrackingPropEv@0 PRIVATE
+
+; ClassInfoBase
+    ??0ClassInfoBase@DirectUI@@QAE@XZ=ConstructClassInfoBase PRIVATE
+    ??1ClassInfoBase@DirectUI@@UAE@XZ=_ZN8DirectUI13ClassInfoBaseD1Ev PRIVATE
+    ?AddChild@ClassInfoBase@DirectUI@@UAEXXZ=_ZN8DirectUI13ClassInfoBase8AddChildEv PRIVATE
+    ?AddRef@ClassInfoBase@DirectUI@@UAEXXZ=_ZN8DirectUI13ClassInfoBase6AddRefEv PRIVATE
+    ?AssertPIZeroRef@ClassInfoBase@DirectUI@@UBEXXZ=_ZNK8DirectUI13ClassInfoBase15AssertPIZeroRefEv PRIVATE
+    ?ClassExist@ClassInfoBase@DirectUI@@SG_NPAPAUIClassInfo@2@PBQBUPropertyInfo@2@IPAU32@PAUHINSTANCE__@@PBG_N@Z=_ZN8DirectUI13ClassInfoBase10ClassExistEPPNS_10IClassInfoEPKPKNS_12PropertyInfoEjS2_P11HINSTANCE__PKwb@28 PRIVATE
+    ?EnumPropertyInfo@ClassInfoBase@DirectUI@@UAEPBUPropertyInfo@2@I@Z=_ZN8DirectUI13ClassInfoBase16EnumPropertyInfoEj PRIVATE
+    ?GetByClassIndex@ClassInfoBase@DirectUI@@UAEPBUPropertyInfo@2@I@Z=_ZN8DirectUI13ClassInfoBase15GetByClassIndexEj PRIVATE
+    ?GetChildren@ClassInfoBase@DirectUI@@UBEHXZ=_ZNK8DirectUI13ClassInfoBase11GetChildrenEv PRIVATE
+    ?GetGlobalIndex@ClassInfoBase@DirectUI@@UBEIXZ=_ZNK8DirectUI13ClassInfoBase14GetGlobalIndexEv PRIVATE
+    ?GetModule@ClassInfoBase@DirectUI@@UBEPAUHINSTANCE__@@XZ=_ZNK8DirectUI13ClassInfoBase9GetModuleEv PRIVATE
+    ?GetName@ClassInfoBase@DirectUI@@UBEPBGXZ=_ZNK8DirectUI13ClassInfoBase7GetNameEv PRIVATE
+    ?GetPICount@ClassInfoBase@DirectUI@@UBEIXZ=_ZNK8DirectUI13ClassInfoBase10GetPICountEv PRIVATE
+    ?Initialize@ClassInfoBase@DirectUI@@QAEJPAUHINSTANCE__@@PBG_NPBQBUPropertyInfo@2@I@Z=_ZN8DirectUI13ClassInfoBase10InitializeEP11HINSTANCE__PKwbPKPKNS_12PropertyInfoEj PRIVATE
+    ?IsGlobal@ClassInfoBase@DirectUI@@UBE_NXZ=_ZNK8DirectUI13ClassInfoBase8IsGlobalEv PRIVATE
+    ?IsSubclassOf@ClassInfoBase@DirectUI@@UBE_NPAUIClassInfo@2@@Z=_ZNK8DirectUI13ClassInfoBase12IsSubclassOfEPNS_10IClassInfoE PRIVATE
+    ?IsValidProperty@ClassInfoBase@DirectUI@@UBE_NPBUPropertyInfo@2@@Z=_ZNK8DirectUI13ClassInfoBase15IsValidPropertyEPKNS_12PropertyInfoE PRIVATE
+    ?Register@ClassInfoBase@DirectUI@@QAEJXZ=_ZN8DirectUI13ClassInfoBase8RegisterEv PRIVATE
+    ?Release@ClassInfoBase@DirectUI@@UAEHXZ=_ZN8DirectUI13ClassInfoBase7ReleaseEv PRIVATE
+    ?RemoveChild@ClassInfoBase@DirectUI@@UAEXXZ=_ZN8DirectUI13ClassInfoBase11RemoveChildEv PRIVATE
+
+; CritSecLock
+    ??0CritSecLock@DirectUI@@QAE@PAU_RTL_CRITICAL_SECTION@@@Z=ConstructCritSecLock PRIVATE
+    ??1CritSecLock@DirectUI@@QAE@XZ=_ZN8DirectUI11CritSecLockD1Ev PRIVATE
+
+; DCSurface
+    ??0DCSurface@DirectUI@@QAE@PAUHDC__@@@Z=ConstructDCSurface PRIVATE
+    ??1DCSurface@DirectUI@@UAE@XZ=_ZN8DirectUI9DCSurfaceD1Ev PRIVATE
+    ?GetHDC@DCSurface@DirectUI@@QAEPAUHDC__@@XZ=_ZN8DirectUI9DCSurface6GetHDCEv PRIVATE
+
+; DUIXmlParser
+    ?Create@DUIXmlParser@DirectUI@@SGJPAPAV12@P6GPAVValue@2@PBGPAX@Z2P6GX11H2@Z2@Z=_ZN8DirectUI12DUIXmlParser6CreateEPPS0_PU7stdcallFPNS_5ValueEPKwPvES7_PU7stdcallFvS6_S6_iS7_ES7_@20 PRIVATE
+    ?CreateElement@DUIXmlParser@DirectUI@@QAEJPBGPAVElement@2@1PAKPAPAV32@@Z=_ZN8DirectUI12DUIXmlParser13CreateElementEPKwPNS_7ElementES4_PmPS4_ PRIVATE
+    ?Destroy@DUIXmlParser@DirectUI@@QAEXXZ=_ZN8DirectUI12DUIXmlParser7DestroyEv PRIVATE
+    ?GetSheet@DUIXmlParser@DirectUI@@QAEJPBGPAPAVValue@2@@Z=_ZN8DirectUI12DUIXmlParser8GetSheetEPKwPPNS_5ValueE PRIVATE
+    ?SetXML@DUIXmlParser@DirectUI@@QAEJPBGPAUHINSTANCE__@@1@Z=_ZN8DirectUI12DUIXmlParser6SetXMLEPKwP11HINSTANCE__S4_ PRIVATE
+    ?SetXMLFromResource@DUIXmlParser@DirectUI@@QAEJIPAUHINSTANCE__@@0@Z=_ZN8DirectUI12DUIXmlParser18SetXMLFromResourceEjP11HINSTANCE__S2_ PRIVATE
+    ?SetXMLFromResource@DUIXmlParser@DirectUI@@QAEJPBGPAUHINSTANCE__@@1@Z=_ZN8DirectUI12DUIXmlParser18SetXMLFromResourceEPKwP11HINSTANCE__S4_ PRIVATE
+    ?UpdateSheets@DUIXmlParser@DirectUI@@QAEJPAVElement@2@@Z=_ZN8DirectUI12DUIXmlParser12UpdateSheetsEPNS_7ElementE PRIVATE
+
+; Edit
+    ??0Edit@DirectUI@@QAE@XZ=ConstructEdit PRIVATE
+    ??1Edit@DirectUI@@UAE@XZ=_ZN8DirectUI4EditD1Ev PRIVATE
+    ?CreateHWND@Edit@DirectUI@@MAEPAUHWND__@@PAU3@_N@Z=_ZN8DirectUI4Edit10CreateHWNDEP6HWND__b PRIVATE
+    ?GetClassInfoPtr@Edit@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI4Edit15GetClassInfoPtrEv@0 PRIVATE
+    ?GetContentSize@Edit@DirectUI@@UAE?AUtagSIZE@@HHPAVSurface@2@@Z=EditGetContentSize PRIVATE
+    ?GetContentStringAsDisplayed@Edit@DirectUI@@UAEPBGPAPAVValue@2@@Z=_ZN8DirectUI4Edit27GetContentStringAsDisplayedEPPNS_5ValueE PRIVATE
+    ?GetThemedBorder@Edit@DirectUI@@QAE_NXZ=_ZN8DirectUI4Edit15GetThemedBorderEv PRIVATE
+    ?IsContentProtected@Edit@DirectUI@@UAE_NXZ=_ZN8DirectUI4Edit18IsContentProtectedEv PRIVATE
+    ?MessageCallback@Edit@DirectUI@@UAEIPAUtagGMSG@@@Z=_ZN8DirectUI4Edit15MessageCallbackEP7tagGMSG PRIVATE
+    ?OnInput@Edit@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI4Edit7OnInputEPNS_10InputEventE PRIVATE
+    ?OnNotify@Edit@DirectUI@@UAE_NIIJPAJ@Z=_ZN8DirectUI4Edit8OnNotifyEjjlPl PRIVATE
+    ?OnPropertyChanged@Edit@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI4Edit17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?Register@Edit@DirectUI@@SGJXZ=_ZN8DirectUI4Edit8RegisterEv@0 PRIVATE
+
+; Element
+    ??0Element@DirectUI@@QAE@XZ=ConstructElement PRIVATE
+    ??1Element@DirectUI@@UAE@XZ=_ZN8DirectUI7ElementD1Ev PRIVATE
+    ?AccNameProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element11AccNamePropEv@0 PRIVATE
+    ?AccRoleProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element11AccRolePropEv@0 PRIVATE
+    ?AccValueProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element12AccValuePropEv@0 PRIVATE
+    ?AccessibleProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element14AccessiblePropEv@0 PRIVATE
+    ?ActivateTooltip@Element@DirectUI@@MAEXPAV12@K@Z=_ZN8DirectUI7Element15ActivateTooltipEPS0_m PRIVATE
+    ?Add@Element@DirectUI@@QAEJPAV12@@Z=_ZN8DirectUI7Element3AddEPS0_ PRIVATE
+    ?Add@Element@DirectUI@@UAEJPAPAV12@I@Z=_ZN8DirectUI7Element3AddEPPS0_j PRIVATE
+    ?AddListener@Element@DirectUI@@QAEJPAUIElementListener@2@@Z=_ZN8DirectUI7Element11AddListenerEPNS_16IElementListenerE PRIVATE
+    ?AddRef@Element@DirectUI@@QAGKXZ=_ZN8DirectUI7Element6AddRefEv@4 PRIVATE
+    ?AnimationChange@Element@DirectUI@@SG?AVUID@@XZ=ElementAnimationChange@4 PRIVATE
+    ?BackgroundProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element14BackgroundPropEv@0 PRIVATE
+    ?BroadcastEvent@Element@DirectUI@@QAEXPAUEvent@2@@Z=_ZN8DirectUI7Element14BroadcastEventEPNS_5EventE PRIVATE
+    ?ClassProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element9ClassPropEv@0 PRIVATE
+    ?ContentAlignProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element16ContentAlignPropEv@0 PRIVATE
+    ?ContentProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element11ContentPropEv@0 PRIVATE
+    ?Create@Element@DirectUI@@SGJIPAV12@PAKPAPAV12@@Z=_ZN8DirectUI7Element6CreateEjPS0_PmPS1_@16 PRIVATE
+    ?DefaultAction@Element@DirectUI@@UAEJXZ=_ZN8DirectUI7Element13DefaultActionEv PRIVATE
+    ?Destroy@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element7DestroyEb PRIVATE
+    ?DestroyAll@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element10DestroyAllEb PRIVATE
+    ?EnabledProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element11EnabledPropEv@0 PRIVATE
+    ?EndDefer@Element@DirectUI@@QAEXK@Z=_ZN8DirectUI7Element8EndDeferEm PRIVATE
+    ?EnsureVisible@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element13EnsureVisibleEv PRIVATE
+    ?EnsureVisible@Element@DirectUI@@UAE_NHHHH@Z=_ZN8DirectUI7Element13EnsureVisibleEiiii PRIVATE
+    ?ExtentProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element10ExtentPropEv@0 PRIVATE
+    ?FindDescendent@Element@DirectUI@@QAEPAV12@G@Z=_ZN8DirectUI7Element14FindDescendentEt PRIVATE
+    ?FireEvent@Element@DirectUI@@QAEXPAUEvent@2@_N1@Z=_ZN8DirectUI7Element9FireEventEPNS_5EventEbb PRIVATE
+    ?FontProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element8FontPropEv@0 PRIVATE
+    ?FontSizeProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element12FontSizePropEv@0 PRIVATE
+    ?FontStyleProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element13FontStylePropEv@0 PRIVATE
+    ?ForegroundProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element14ForegroundPropEv@0 PRIVATE
+    ?GetAccDesc@Element@DirectUI@@QAEPBGPAPAVValue@2@@Z=_ZN8DirectUI7Element10GetAccDescEPPNS_5ValueE PRIVATE
+    ?GetAccName@Element@DirectUI@@QAEPBGPAPAVValue@2@@Z=_ZN8DirectUI7Element10GetAccNameEPPNS_5ValueE PRIVATE
+    ?GetAccState@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element11GetAccStateEv PRIVATE
+    ?GetAccValue@Element@DirectUI@@QAEPBGPAPAVValue@2@@Z=_ZN8DirectUI7Element11GetAccValueEPPNS_5ValueE PRIVATE
+    ?GetAccessible@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element13GetAccessibleEv PRIVATE
+    ?GetAccessibleImpl@Element@DirectUI@@UAEJPAPAUIAccessible@@@Z=_ZN8DirectUI7Element17GetAccessibleImplEPP11IAccessible PRIVATE
+    ?GetActive@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element9GetActiveEv PRIVATE
+    ?GetAdjacent@Element@DirectUI@@UAEPAV12@PAV12@HPBUNavReference@2@K@Z=_ZN8DirectUI7Element11GetAdjacentEPS0_iPKNS_12NavReferenceEm PRIVATE
+    ?GetBorderThickness@Element@DirectUI@@QAEPBUtagRECT@@PAPAVValue@2@@Z=_ZN8DirectUI7Element18GetBorderThicknessEPPNS_5ValueE PRIVATE
+    ?GetChildren@Element@DirectUI@@QAEPAV?$DynamicArray@PAVElement@DirectUI@@$0A@@2@PAPAVValue@2@@Z=_ZN8DirectUI7Element11GetChildrenEPPNS_5ValueE PRIVATE
+    ?GetClassInfoPtr@Element@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI7Element15GetClassInfoPtrEv@0 PRIVATE
+    ?GetContentAlign@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element15GetContentAlignEv PRIVATE
+    ?GetContentSize@Element@DirectUI@@UAE?AUtagSIZE@@HHPAVSurface@2@@Z=ElementGetContentSize PRIVATE
+    ?GetContentString@Element@DirectUI@@QAEPBGPAPAVValue@2@@Z=_ZN8DirectUI7Element16GetContentStringEPPNS_5ValueE PRIVATE
+    ?GetContentStringAsDisplayed@Element@DirectUI@@UAEPBGPAPAVValue@2@@Z=_ZN8DirectUI7Element27GetContentStringAsDisplayedEPPNS_5ValueE PRIVATE
+    ?GetDPI@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element6GetDPIEv PRIVATE
+    ?GetDeferObject@Element@DirectUI@@QAEPAVDeferCycle@2@XZ=_ZN8DirectUI7Element14GetDeferObjectEv PRIVATE
+    ?GetDesiredSize@Element@DirectUI@@QAEPBUtagSIZE@@XZ=_ZN8DirectUI7Element14GetDesiredSizeEv PRIVATE
+    ?GetDisplayNode@Element@DirectUI@@QAEPAUHGADGET__@@XZ=_ZN8DirectUI7Element14GetDisplayNodeEv PRIVATE
+    ?GetElementProviderImpl@Element@DirectUI@@UAEJPAVInvokeHelper@2@PAPAVElementProvider@2@@Z=_ZN8DirectUI7Element22GetElementProviderImplEPNS_12InvokeHelperEPPNS_15ElementProviderE PRIVATE
+    ?GetEnabled@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element10GetEnabledEv PRIVATE
+    ?GetExtent@Element@DirectUI@@QAEPBUtagSIZE@@PAPAVValue@2@@Z=_ZN8DirectUI7Element9GetExtentEPPNS_5ValueE PRIVATE
+    ?GetFactoryLock@Element@DirectUI@@SGPAU_RTL_CRITICAL_SECTION@@XZ=_ZN8DirectUI7Element14GetFactoryLockEv@0 PRIVATE
+    ?GetFontFace@Element@DirectUI@@QAEPBGPAPAVValue@2@@Z=_ZN8DirectUI7Element11GetFontFaceEPPNS_5ValueE PRIVATE
+    ?GetFontQuality@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element14GetFontQualityEv PRIVATE
+    ?GetFontSize@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element11GetFontSizeEv PRIVATE
+    ?GetFontStyle@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element12GetFontStyleEv PRIVATE
+    ?GetFontWeight@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element13GetFontWeightEv PRIVATE
+    ?GetHeight@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element9GetHeightEv PRIVATE
+    ?GetID@Element@DirectUI@@QAEGXZ=_ZN8DirectUI7Element5GetIDEv PRIVATE
+    ?GetImmediateChild@Element@DirectUI@@QAEPAV12@PAV12@@Z=_ZN8DirectUI7Element17GetImmediateChildEPS0_ PRIVATE
+    ?GetIndex@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element8GetIndexEv PRIVATE
+    ?GetKeyFocused@Element@DirectUI@@UAE_NXZ=_ZN8DirectUI7Element13GetKeyFocusedEv PRIVATE
+    ?GetKeyWithin@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element12GetKeyWithinEv PRIVATE
+    ?GetLayout@Element@DirectUI@@QAEPAVLayout@2@PAPAVValue@2@@Z=_ZN8DirectUI7Element9GetLayoutEPPNS_5ValueE PRIVATE
+    ?GetLayoutPos@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element12GetLayoutPosEv PRIVATE
+    ?GetLocation@Element@DirectUI@@QAEPBUtagPOINT@@PAPAVValue@2@@Z=_ZN8DirectUI7Element11GetLocationEPPNS_5ValueE PRIVATE
+    ?GetMargin@Element@DirectUI@@QAEPBUtagRECT@@PAPAVValue@2@@Z=_ZN8DirectUI7Element9GetMarginEPPNS_5ValueE PRIVATE
+    ?GetMinSize@Element@DirectUI@@QAEPBUtagSIZE@@PAPAVValue@2@@Z=_ZN8DirectUI7Element10GetMinSizeEPPNS_5ValueE PRIVATE
+    ?GetMouseWithin@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element14GetMouseWithinEv PRIVATE
+    ?GetOverhang@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element11GetOverhangEv PRIVATE
+    ?GetPadding@Element@DirectUI@@QAEPBUtagRECT@@PAPAVValue@2@@Z=_ZN8DirectUI7Element10GetPaddingEPPNS_5ValueE PRIVATE
+    ?GetParent@Element@DirectUI@@QAEPAV12@XZ=_ZN8DirectUI7Element9GetParentEv PRIVATE
+    ?GetRoot@Element@DirectUI@@QAEPAV12@XZ=_ZN8DirectUI7Element7GetRootEv PRIVATE
+    ?GetRootRelativeBounds@Element@DirectUI@@QAEJPAUtagRECT@@@Z=_ZN8DirectUI7Element21GetRootRelativeBoundsEP7tagRECT PRIVATE
+    ?GetSelected@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element11GetSelectedEv PRIVATE
+    ?GetShortcut@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element11GetShortcutEv PRIVATE
+    ?GetTooltip@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element10GetTooltipEv PRIVATE
+    ?GetTooltipMaxWidth@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element18GetTooltipMaxWidthEv PRIVATE
+    ?GetTopLevel@Element@DirectUI@@QAEPAV12@XZ=_ZN8DirectUI7Element11GetTopLevelEv PRIVATE
+    ?GetValue@Element@DirectUI@@QAEPAVValue@2@P6GPBUPropertyInfo@2@XZHPAUUpdateCache@2@@Z=_ZN8DirectUI7Element8GetValueEPU7stdcallFPKNS_12PropertyInfoEvEiPNS_11UpdateCacheE PRIVATE
+    ?GetValue@Element@DirectUI@@QAEPAVValue@2@PBUPropertyInfo@2@HPAUUpdateCache@2@@Z=_ZN8DirectUI7Element8GetValueEPKNS_12PropertyInfoEiPNS_11UpdateCacheE PRIVATE
+    ?GetVisible@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element10GetVisibleEv PRIVATE
+    ?GetWidth@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element8GetWidthEv PRIVATE
+    ?GetY@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element4GetYEv PRIVATE
+    ?HandleUiaDestroyListener@Element@DirectUI@@UAEXXZ=_ZN8DirectUI7Element24HandleUiaDestroyListenerEv PRIVATE
+    ?HandleUiaEventListener@Element@DirectUI@@UAEXPAUEvent@2@@Z=_ZN8DirectUI7Element22HandleUiaEventListenerEPNS_5EventE PRIVATE
+    ?HandleUiaPropertyChangingListener@Element@DirectUI@@UAEXPBUPropertyInfo@2@@Z=_ZN8DirectUI7Element33HandleUiaPropertyChangingListenerEPKNS_12PropertyInfoE PRIVATE
+    ?HandleUiaPropertyListener@Element@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI7Element25HandleUiaPropertyListenerEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?HasBorder@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element9HasBorderEv PRIVATE
+    ?HasChildren@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element11HasChildrenEv PRIVATE
+    ?HasContent@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element10HasContentEv PRIVATE
+    ?HasPadding@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element10HasPaddingEv PRIVATE
+    ?HeightProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element10HeightPropEv@0 PRIVATE
+    ?Initialize@Element@DirectUI@@QAEJIPAV12@PAK@Z=_ZN8DirectUI7Element10InitializeEjPS0_Pm PRIVATE
+    ?Insert@Element@DirectUI@@QAEJPAV12@I@Z=_ZN8DirectUI7Element6InsertEPS0_j PRIVATE
+    ?Insert@Element@DirectUI@@UAEJPAPAV12@II@Z=_ZN8DirectUI7Element6InsertEPPS0_jj PRIVATE
+    ?IsContentProtected@Element@DirectUI@@UAE_NXZ=_ZN8DirectUI7Element18IsContentProtectedEv PRIVATE
+    ?IsDescendent@Element@DirectUI@@QAE_NPAV12@@Z=_ZN8DirectUI7Element12IsDescendentEPS0_ PRIVATE
+    ?IsDestroyed@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element11IsDestroyedEv PRIVATE
+    ?IsHosted@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element8IsHostedEv PRIVATE
+    ?IsRTL@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element5IsRTLEv PRIVATE
+    ?IsRTLReading@Element@DirectUI@@UAE_NXZ=_ZN8DirectUI7Element12IsRTLReadingEv PRIVATE
+    ?KeyFocusedProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element14KeyFocusedPropEv@0 PRIVATE
+    ?KeyWithinProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element13KeyWithinPropEv@0 PRIVATE
+    ?KeyboardNavigate@Element@DirectUI@@SG?AVUID@@XZ=ElementKeyboardNavigate@4 PRIVATE
+    ?LastDSConstProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element15LastDSConstPropEv@0 PRIVATE
+    ?LayoutPosProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element13LayoutPosPropEv@0 PRIVATE
+    ?LayoutProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element10LayoutPropEv@0 PRIVATE
+    ?MarkNeedsDSUpdate@Element@DirectUI@@QAEXXZ=_ZN8DirectUI7Element17MarkNeedsDSUpdateEv PRIVATE
+    ?MessageCallback@Element@DirectUI@@UAEIPAUtagGMSG@@@Z=_ZN8DirectUI7Element15MessageCallbackEP7tagGMSG PRIVATE
+    ?MouseFocusedProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element16MouseFocusedPropEv@0 PRIVATE
+    ?MouseWithinProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element15MouseWithinPropEv@0 PRIVATE
+    ?NeedsDSUpdate@Element@DirectUI@@QAE_NXZ=_ZN8DirectUI7Element13NeedsDSUpdateEv PRIVATE
+    ?OnDestroy@Element@DirectUI@@UAEXXZ=_ZN8DirectUI7Element9OnDestroyEv PRIVATE
+    ?OnEvent@Element@DirectUI@@UAEXPAUEvent@2@@Z=_ZN8DirectUI7Element7OnEventEPNS_5EventE PRIVATE
+    ?OnGroupChanged@Element@DirectUI@@UAEXH_N@Z=_ZN8DirectUI7Element14OnGroupChangedEib PRIVATE
+    ?OnHosted@Element@DirectUI@@MAEXPAV12@@Z=_ZN8DirectUI7Element8OnHostedEPS0_ PRIVATE
+    ?OnInput@Element@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI7Element7OnInputEPNS_10InputEventE PRIVATE
+    ?OnKeyFocusMoved@Element@DirectUI@@UAEXPAV12@0@Z=_ZN8DirectUI7Element15OnKeyFocusMovedEPS0_S1_ PRIVATE
+    ?OnMouseFocusMoved@Element@DirectUI@@UAEXPAV12@0@Z=_ZN8DirectUI7Element17OnMouseFocusMovedEPS0_S1_ PRIVATE
+    ?OnPropertyChanged@Element@DirectUI@@UAEXPAUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI7Element17OnPropertyChangedEPNS_12PropertyInfoEiPNS_5ValueES4_ PRIVATE
+    ?OnPropertyChanged@Element@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI7Element17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnPropertyChanging@Element@DirectUI@@UAE_NPAUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI7Element18OnPropertyChangingEPNS_12PropertyInfoEiPNS_5ValueES4_ PRIVATE
+    ?OnPropertyChanging@Element@DirectUI@@UAE_NPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI7Element18OnPropertyChangingEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnUnHosted@Element@DirectUI@@MAEXPAV12@@Z=_ZN8DirectUI7Element10OnUnHostedEPS0_ PRIVATE
+    ?Paint@Element@DirectUI@@UAEXPAUHDC__@@PBUtagRECT@@1PAU4@2@Z=_ZN8DirectUI7Element5PaintEP5HDC__PK7tagRECTS5_PS3_S6_ PRIVATE
+    ?PaintBackground@Element@DirectUI@@QAEXPAUHDC__@@PAVValue@2@ABUtagRECT@@222@Z=_ZN8DirectUI7Element15PaintBackgroundEP5HDC__PNS_5ValueERK7tagRECTS7_S7_S7_ PRIVATE
+    ?PaintFocusRect@Element@DirectUI@@QAEXPAUHDC__@@PBUtagRECT@@1@Z=_ZN8DirectUI7Element14PaintFocusRectEP5HDC__PK7tagRECTS5_ PRIVATE
+    ?PosInLayoutProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element15PosInLayoutPropEv@0 PRIVATE
+    ?PostEvent@Element@DirectUI@@QAEXPAUEvent@2@@Z=_ZN8DirectUI7Element9PostEventEPNS_5EventE PRIVATE
+    ?QueryInterface@Element@DirectUI@@UAGJABU_GUID@@PAPAX@Z=_ZN8DirectUI7Element14QueryInterfaceERK5_GUIDPPv@12 PRIVATE
+    ?QueueDefaultAction@Element@DirectUI@@QAEJXZ=_ZN8DirectUI7Element18QueueDefaultActionEv PRIVATE
+    ?Register@Element@DirectUI@@SGJXZ=_ZN8DirectUI7Element8RegisterEv@0 PRIVATE
+    ?Release@Element@DirectUI@@QAGKXZ=_ZN8DirectUI7Element7ReleaseEv@4 PRIVATE
+    ?Remove@Element@DirectUI@@QAEJPAV12@@Z=_ZN8DirectUI7Element6RemoveEPS0_ PRIVATE
+    ?Remove@Element@DirectUI@@UAEJPAPAV12@I@Z=_ZN8DirectUI7Element6RemoveEPPS0_j PRIVATE
+    ?RemoveListener@Element@DirectUI@@QAEXPAUIElementListener@2@@Z=_ZN8DirectUI7Element14RemoveListenerEPNS_16IElementListenerE PRIVATE
+    ?RemoveLocalValue@Element@DirectUI@@QAEJP6GPBUPropertyInfo@2@XZ@Z=_ZN8DirectUI7Element16RemoveLocalValueEPU7stdcallFPKNS_12PropertyInfoEvE PRIVATE
+    ?RemoveTooltip@Element@DirectUI@@MAEXPAV12@@Z=_ZN8DirectUI7Element13RemoveTooltipEPS0_ PRIVATE
+    ?SelectedProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element12SelectedPropEv@0 PRIVATE
+    ?SetAbsorbsShortcut@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element18SetAbsorbsShortcutEb PRIVATE
+    ?SetAccDesc@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element10SetAccDescEPKw PRIVATE
+    ?SetAccHelp@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element10SetAccHelpEPKw PRIVATE
+    ?SetAccName@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element10SetAccNameEPKw PRIVATE
+    ?SetAccState@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element11SetAccStateEi PRIVATE
+    ?SetAccValue@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element11SetAccValueEPKw PRIVATE
+    ?SetAccessible@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element13SetAccessibleEb PRIVATE
+    ?SetActive@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element9SetActiveEi PRIVATE
+    ?SetAlpha@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element8SetAlphaEi PRIVATE
+    ?SetAnimation@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element12SetAnimationEi PRIVATE
+    ?SetBackgroundColor@Element@DirectUI@@QAEJK@Z=_ZN8DirectUI7Element18SetBackgroundColorEm PRIVATE
+    ?SetClass@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element8SetClassEPKw PRIVATE
+    ?SetContentAlign@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element15SetContentAlignEi PRIVATE
+    ?SetContentString@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element16SetContentStringEPKw PRIVATE
+    ?SetCursorHandle@Element@DirectUI@@QAEJPAUHICON__@@@Z=_ZN8DirectUI7Element15SetCursorHandleEP7HICON__ PRIVATE
+    ?SetEnabled@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element10SetEnabledEb PRIVATE
+    ?SetFontSize@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element11SetFontSizeEi PRIVATE
+    ?SetForegroundColor@Element@DirectUI@@QAEJK@Z=_ZN8DirectUI7Element18SetForegroundColorEm PRIVATE
+    ?SetHeight@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element9SetHeightEi PRIVATE
+    ?SetID@Element@DirectUI@@QAEJPBG@Z=_ZN8DirectUI7Element5SetIDEPKw PRIVATE
+    ?SetKeyFocus@Element@DirectUI@@UAEXXZ=_ZN8DirectUI7Element11SetKeyFocusEv PRIVATE
+    ?SetLayout@Element@DirectUI@@QAEJPAVLayout@2@@Z=_ZN8DirectUI7Element9SetLayoutEPNS_6LayoutE PRIVATE
+    ?SetLayoutPos@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element12SetLayoutPosEi PRIVATE
+    ?SetSelected@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element11SetSelectedEb PRIVATE
+    ?SetTooltip@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element10SetTooltipEb PRIVATE
+    ?SetValue@Element@DirectUI@@QAEJP6GPBUPropertyInfo@2@XZHPAVValue@2@@Z=_ZN8DirectUI7Element8SetValueEPU7stdcallFPKNS_12PropertyInfoEvEiPNS_5ValueE PRIVATE
+    ?SetValue@Element@DirectUI@@QAEJPBUPropertyInfo@2@HPAVValue@2@@Z=_ZN8DirectUI7Element8SetValueEPKNS_12PropertyInfoEiPNS_5ValueE PRIVATE
+    ?SetVisible@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element10SetVisibleEb PRIVATE
+    ?SetWidth@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element8SetWidthEi PRIVATE
+    ?SetWindowActive@Element@DirectUI@@QAEJ_N@Z=_ZN8DirectUI7Element15SetWindowActiveEb PRIVATE
+    ?SetX@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element4SetXEi PRIVATE
+    ?SetY@Element@DirectUI@@QAEJH@Z=_ZN8DirectUI7Element4SetYEi PRIVATE
+    ?SheetProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element9SheetPropEv@0 PRIVATE
+    ?StartDefer@Element@DirectUI@@QAEXPAK@Z=_ZN8DirectUI7Element10StartDeferEPm PRIVATE
+    ?UpdateTooltip@Element@DirectUI@@MAEXPAV12@@Z=_ZN8DirectUI7Element13UpdateTooltipEPS0_ PRIVATE
+    ?VisibleProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element11VisiblePropEv@0 PRIVATE
+    ?WidthProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element9WidthPropEv@0 PRIVATE
+    ?WindowActiveProp@Element@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI7Element16WindowActivePropEv@0 PRIVATE
+    ?_ClearNeedsLayout@Element@DirectUI@@QAEXXZ=_ZN8DirectUI7Element17_ClearNeedsLayoutEv PRIVATE
+    ?_FlushLayout@Element@DirectUI@@KGXPAV12@PAVDeferCycle@2@@Z=_ZN8DirectUI7Element12_FlushLayoutEPS0_PNS_10DeferCycleE@8 PRIVATE
+    ?_GetChangesUpdatePass@Element@DirectUI@@QAEHXZ=_ZN8DirectUI7Element21_GetChangesUpdatePassEv PRIVATE
+    ?_SelfLayoutDoLayout@Element@DirectUI@@MAEXHH@Z=_ZN8DirectUI7Element19_SelfLayoutDoLayoutEii PRIVATE
+    ?_SelfLayoutUpdateDesiredSize@Element@DirectUI@@MAE?AUtagSIZE@@HHPAVSurface@2@@Z=ElementSelfLayoutUpdateDesiredSize PRIVATE
+    ?_SetNeedsLayout@Element@DirectUI@@QAEHI@Z=_ZN8DirectUI7Element15_SetNeedsLayoutEj PRIVATE
+    ?_UpdateDesiredSize@Element@DirectUI@@QAE?AUtagSIZE@@HHPAVSurface@2@@Z=ElementUpdateDesiredSize PRIVATE
+    ?_UpdateLayoutPosition@Element@DirectUI@@QAEXHH@Z=_ZN8DirectUI7Element21_UpdateLayoutPositionEii PRIVATE
+    ?_UpdateLayoutSize@Element@DirectUI@@QAEXHH@Z=_ZN8DirectUI7Element17_UpdateLayoutSizeEii PRIVATE
+
+; ElementProvider
+    ??0ElementProvider@DirectUI@@QAE@XZ=ConstructElementProvider PRIVATE
+    ??1ElementProvider@DirectUI@@UAE@XZ=_ZN8DirectUI15ElementProviderD1Ev PRIVATE
+    ?AddRef@ElementProvider@DirectUI@@UAGKXZ=_ZN8DirectUI15ElementProvider6AddRefEv@4 PRIVATE
+    ?AdviseEventAdded@ElementProvider@DirectUI@@UAGJHPAUtagSAFEARRAY@@@Z=_ZN8DirectUI15ElementProvider16AdviseEventAddedEiP12tagSAFEARRAY@12 PRIVATE
+    ?AdviseEventRemoved@ElementProvider@DirectUI@@UAGJHPAUtagSAFEARRAY@@@Z=_ZN8DirectUI15ElementProvider18AdviseEventRemovedEiP12tagSAFEARRAY@12 PRIVATE
+    ?Create@ElementProvider@DirectUI@@SGJPAVElement@2@PAVInvokeHelper@2@PAPAV12@@Z=_ZN8DirectUI15ElementProvider6CreateEPNS_7ElementEPNS_12InvokeHelperEPPS0_@12 PRIVATE
+    ?DoInvoke@ElementProvider@DirectUI@@IAAJHZZ=_ZN8DirectUI15ElementProvider8DoInvokeEiz PRIVATE
+    ?DoInvokeArgs@ElementProvider@DirectUI@@QAEJHP6GPAVProviderProxy@2@PAVElement@2@@ZPAD@Z=_ZN8DirectUI15ElementProvider12DoInvokeArgsEiPU7stdcallFPNS_13ProviderProxyEPNS_7ElementEEPc PRIVATE
+    ?GetElement@ElementProvider@DirectUI@@UAEPDVElement@2@XZ=_ZN8DirectUI15ElementProvider10GetElementEv PRIVATE
+    ?GetEmbeddedFragmentRoots@ElementProvider@DirectUI@@UAGJPAPAUtagSAFEARRAY@@@Z=_ZN8DirectUI15ElementProvider24GetEmbeddedFragmentRootsEPP12tagSAFEARRAY@8 PRIVATE
+    ?GetPropertyValue@ElementProvider@DirectUI@@UAGJHPAUtagVARIANT@@@Z=_ZN8DirectUI15ElementProvider16GetPropertyValueEiP10tagVARIANT@12 PRIVATE
+    ?GetProxyCreator@ElementProvider@DirectUI@@UAEP6GPAVProviderProxy@2@PAVElement@2@@ZXZ=_ZN8DirectUI15ElementProvider15GetProxyCreatorEv PRIVATE
+    ?GetRuntimeId@ElementProvider@DirectUI@@UAGJPAPAUtagSAFEARRAY@@@Z=_ZN8DirectUI15ElementProvider12GetRuntimeIdEPP12tagSAFEARRAY@8 PRIVATE
+    ?Init@ElementProvider@DirectUI@@MAEJPAVElement@2@PAVInvokeHelper@2@@Z=_ZN8DirectUI15ElementProvider4InitEPNS_7ElementEPNS_12InvokeHelperE PRIVATE
+    ?Navigate@ElementProvider@DirectUI@@UAGJW4NavigateDirection@@PAPAUIRawElementProviderFragment@@@Z=_ZN8DirectUI15ElementProvider8NavigateE17NavigateDirectionPP27IRawElementProviderFragment@12 PRIVATE
+    ?QueryInterface@ElementProvider@DirectUI@@UAGJABU_GUID@@PAPAX@Z=_ZN8DirectUI15ElementProvider14QueryInterfaceERK5_GUIDPPv@12 PRIVATE
+    ?Release@ElementProvider@DirectUI@@UAGKXZ=_ZN8DirectUI15ElementProvider7ReleaseEv@4 PRIVATE
+    ?SetFocus@ElementProvider@DirectUI@@UAGJXZ=_ZN8DirectUI15ElementProvider8SetFocusEv@4 PRIVATE
+    ?TossPatternProvider@ElementProvider@DirectUI@@QAEXW4Pattern@Schema@2@@Z=_ZN8DirectUI15ElementProvider19TossPatternProviderENS_6Schema7PatternE PRIVATE
+    ?get_BoundingRectangle@ElementProvider@DirectUI@@UAGJPAUUiaRect@@@Z=_ZN8DirectUI15ElementProvider21get_BoundingRectangleEP7UiaRect@8 PRIVATE
+    ?get_FragmentRoot@ElementProvider@DirectUI@@UAGJPAPAUIRawElementProviderFragmentRoot@@@Z=_ZN8DirectUI15ElementProvider16get_FragmentRootEPP31IRawElementProviderFragmentRoot@8 PRIVATE
+    ?get_HostRawElementProvider@ElementProvider@DirectUI@@UAGJPAPAUIRawElementProviderSimple@@@Z=_ZN8DirectUI15ElementProvider26get_HostRawElementProviderEPP25IRawElementProviderSimple@8 PRIVATE
+    ?get_ProviderOptions@ElementProvider@DirectUI@@UAGJPAW4ProviderOptions@@@Z=_ZN8DirectUI15ElementProvider19get_ProviderOptionsEP15ProviderOptions@8 PRIVATE
+
+; ElementProviderManager
+    ?Find@ElementProviderManager@DirectUI@@SGPAVElementProvider@2@PAVElement@2@@Z=_ZN8DirectUI22ElementProviderManager4FindEPNS_7ElementE@4 PRIVATE
+
+; ElementProxy
+    ??0ElementProxy@DirectUI@@QAE@XZ=ConstructElementProxy PRIVATE
+    ?DoMethod@ElementProxy@DirectUI@@UAEJHPAD@Z=_ZN8DirectUI12ElementProxy8DoMethodEiPc PRIVATE
+    ?GetProperty@ElementProxy@DirectUI@@IAEJPAUtagVARIANT@@H@Z=_ZN8DirectUI12ElementProxy11GetPropertyEP10tagVARIANTi PRIVATE
+    ?Init@ElementProxy@DirectUI@@MAEXPAVElement@2@@Z=_ZN8DirectUI12ElementProxy4InitEPNS_7ElementE PRIVATE
+    ?IsPatternSupported@ElementProxy@DirectUI@@IAEJW4Pattern@Schema@2@PA_N@Z=_ZN8DirectUI12ElementProxy18IsPatternSupportedENS_6Schema7PatternEPb PRIVATE
+
+; EventManager
+    ?FWantAnyEvent@EventManager@DirectUI@@SG_NPAVElement@2@@Z=_ZN8DirectUI12EventManager13FWantAnyEventEPNS_7ElementE@4 PRIVATE
+    ?FireStructureChangedEvent@EventManager@DirectUI@@SGJPAVElement@2@W4StructureChangeType@@@Z=_ZN8DirectUI12EventManager25FireStructureChangedEventEPNS_7ElementE19StructureChangeType@8 PRIVATE
+    ?WantEvent@EventManager@DirectUI@@SG_NW4Event@Schema@2@@Z=_ZN8DirectUI12EventManager9WantEventENS_6Schema5EventE@4 PRIVATE
+    ?WantPropertyEvent@EventManager@DirectUI@@SG_NH@Z=_ZN8DirectUI12EventManager17WantPropertyEventEi@4 PRIVATE
+
+; Expandable
+    ?GetClassInfoPtr@Expandable@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI10Expandable15GetClassInfoPtrEv@0 PRIVATE
+    ?SetExpanded@Expandable@DirectUI@@QAEJ_N@Z=_ZN8DirectUI10Expandable11SetExpandedEb PRIVATE
+
+; FillLayout
+    ??0FillLayout@DirectUI@@QAE@XZ=ConstructFillLayout PRIVATE
+    ??1FillLayout@DirectUI@@UAE@XZ=_ZN8DirectUI10FillLayoutD1Ev PRIVATE
+    ?Create@FillLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI10FillLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+    ?GetAdjacent@FillLayout@DirectUI@@UAEPAVElement@2@PAV32@0HPBUNavReference@2@K@Z=_ZN8DirectUI10FillLayout11GetAdjacentEPNS_7ElementES2_iPKNS_12NavReferenceEm PRIVATE
+    ?Initialize@FillLayout@DirectUI@@QAEXXZ=_ZN8DirectUI10FillLayout10InitializeEv PRIVATE
+    ?UpdateDesiredSize@FillLayout@DirectUI@@UAE?AUtagSIZE@@PAVElement@2@HHPAVSurface@2@@Z=FillLayoutUpdateDesiredSize PRIVATE
+
+; FlowLayout
+    ?Create@FlowLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI10FlowLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; GridLayout
+    ?Create@GridLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI10GridLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; HWNDElement
+    ??0HWNDElement@DirectUI@@QAE@XZ=ConstructHWNDElement PRIVATE
+    ??1HWNDElement@DirectUI@@UAE@XZ=_ZN8DirectUI11HWNDElementD1Ev PRIVATE
+    ?ActivateTooltip@HWNDElement@DirectUI@@UAEXPAVElement@2@K@Z=_ZN8DirectUI11HWNDElement15ActivateTooltipEPNS_7ElementEm PRIVATE
+    ?CanSetFocus@HWNDElement@DirectUI@@UAE_NXZ=_ZN8DirectUI11HWNDElement11CanSetFocusEv PRIVATE
+    ?Create@HWNDElement@DirectUI@@SGJPAUHWND__@@_NIPAVElement@2@PAKPAPAV42@@Z=_ZN8DirectUI11HWNDElement6CreateEP6HWND__bjPNS_7ElementEPmPS4_@24 PRIVATE
+    ?CreateStyleParser@HWNDElement@DirectUI@@UAEJPAPAVDUIXmlParser@2@@Z=_ZN8DirectUI11HWNDElement17CreateStyleParserEPPNS_12DUIXmlParserE PRIVATE
+    ?ElementFromPoint@HWNDElement@DirectUI@@QAEPAVElement@2@PAUtagPOINT@@@Z=_ZN8DirectUI11HWNDElement16ElementFromPointEP8tagPOINT PRIVATE
+    ?GetAccessibleImpl@HWNDElement@DirectUI@@UAEJPAPAUIAccessible@@@Z=_ZN8DirectUI11HWNDElement17GetAccessibleImplEPP11IAccessible PRIVATE
+    ?GetClassInfoPtr@HWNDElement@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI11HWNDElement15GetClassInfoPtrEv@0 PRIVATE
+    ?GetFocusedHWNDElement@HWNDElement@DirectUI@@SGPAV12@XZ=_ZN8DirectUI11HWNDElement21GetFocusedHWNDElementEv@0 PRIVATE
+    ?GetHWND@HWNDElement@DirectUI@@UAEPAUHWND__@@XZ=_ZN8DirectUI11HWNDElement7GetHWNDEv PRIVATE
+    ?GetKeyFocusedElement@HWNDElement@DirectUI@@SGPAVElement@2@XZ=_ZN8DirectUI11HWNDElement20GetKeyFocusedElementEv@0 PRIVATE
+    ?Initialize@HWNDElement@DirectUI@@QAEJPAUHWND__@@_NIPAVElement@2@PAK@Z=_ZN8DirectUI11HWNDElement10InitializeEP6HWND__bjPNS_7ElementEPm PRIVATE
+    ?OnCompositionChanged@HWNDElement@DirectUI@@UAEXXZ=_ZN8DirectUI11HWNDElement20OnCompositionChangedEv PRIVATE
+    ?OnDestroy@HWNDElement@DirectUI@@UAEXXZ=_ZN8DirectUI11HWNDElement9OnDestroyEv PRIVATE
+    ?OnEvent@HWNDElement@DirectUI@@UAEXPAUEvent@2@@Z=_ZN8DirectUI11HWNDElement7OnEventEPNS_5EventE PRIVATE
+    ?OnGetDlgCode@HWNDElement@DirectUI@@UAEXPAUtagMSG@@PAJ@Z=_ZN8DirectUI11HWNDElement12OnGetDlgCodeEP6tagMSGPl PRIVATE
+    ?OnGroupChanged@HWNDElement@DirectUI@@UAEXH_N@Z=_ZN8DirectUI11HWNDElement14OnGroupChangedEib PRIVATE
+    ?OnInput@HWNDElement@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI11HWNDElement7OnInputEPNS_10InputEventE PRIVATE
+    ?OnNoChildWithShortcutFound@HWNDElement@DirectUI@@UAEXPAUKeyboardEvent@2@@Z=_ZN8DirectUI11HWNDElement26OnNoChildWithShortcutFoundEPNS_13KeyboardEventE PRIVATE
+    ?OnPropertyChanged@HWNDElement@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI11HWNDElement17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnThemeChanged@HWNDElement@DirectUI@@UAEXPAUThemeChangedEvent@2@@Z=_ZN8DirectUI11HWNDElement14OnThemeChangedEPNS_17ThemeChangedEventE PRIVATE
+    ?OnWmThemeChanged@HWNDElement@DirectUI@@UAEXIJ@Z=_ZN8DirectUI11HWNDElement16OnWmThemeChangedEjl PRIVATE
+    ?Register@HWNDElement@DirectUI@@SGJXZ=_ZN8DirectUI11HWNDElement8RegisterEv@0 PRIVATE
+    ?RemoveTooltip@HWNDElement@DirectUI@@UAEXPAVElement@2@@Z=_ZN8DirectUI11HWNDElement13RemoveTooltipEPNS_7ElementE PRIVATE
+    ?SetWrapKeyboardNavigate@HWNDElement@DirectUI@@QAEJ_N@Z=_ZN8DirectUI11HWNDElement23SetWrapKeyboardNavigateEb PRIVATE
+    ?ShowAccel@HWNDElement@DirectUI@@QAE_NXZ=_ZN8DirectUI11HWNDElement9ShowAccelEv PRIVATE
+    ?ShowUIState@HWNDElement@DirectUI@@QAEX_N0@Z=_ZN8DirectUI11HWNDElement11ShowUIStateEbb PRIVATE
+    ?UpdateTooltip@HWNDElement@DirectUI@@UAEXPAVElement@2@@Z=_ZN8DirectUI11HWNDElement13UpdateTooltipEPNS_7ElementE PRIVATE
+    ?WndProc@HWNDElement@DirectUI@@UAEJPAUHWND__@@IIJ@Z=_ZN8DirectUI11HWNDElement7WndProcEP6HWND__jjl PRIVATE
+
+; HWNDElementProvider
+    ??0HWNDElementProvider@DirectUI@@QAE@XZ=ConstructHWNDElementProvider PRIVATE
+    ??1HWNDElementProvider@DirectUI@@UAE@XZ=_ZN8DirectUI19HWNDElementProviderD1Ev PRIVATE
+    ?AddRef@HWNDElementProvider@DirectUI@@UAGKXZ=_ZN8DirectUI19HWNDElementProvider6AddRefEv@4 PRIVATE
+    ?Create@HWNDElementProvider@DirectUI@@SGJPAVHWNDElement@2@PAVInvokeHelper@2@PAPAV12@@Z=_ZN8DirectUI19HWNDElementProvider6CreateEPNS_11HWNDElementEPNS_12InvokeHelperEPPS0_@12 PRIVATE
+    ?ElementProviderFromPoint@HWNDElementProvider@DirectUI@@UAGJNNPAPAUIRawElementProviderFragment@@@Z=_ZN8DirectUI19HWNDElementProvider24ElementProviderFromPointEddPP27IRawElementProviderFragment@24 PRIVATE
+    ?GetFocus@HWNDElementProvider@DirectUI@@UAGJPAPAUIRawElementProviderFragment@@@Z=_ZN8DirectUI19HWNDElementProvider8GetFocusEPP27IRawElementProviderFragment@8 PRIVATE
+    ?GetProxyCreator@HWNDElementProvider@DirectUI@@UAEP6GPAVProviderProxy@2@PAVElement@2@@ZXZ=_ZN8DirectUI19HWNDElementProvider15GetProxyCreatorEv PRIVATE
+    ?Init@HWNDElementProvider@DirectUI@@MAEJPAVHWNDElement@2@PAVInvokeHelper@2@@Z=_ZN8DirectUI19HWNDElementProvider4InitEPNS_11HWNDElementEPNS_12InvokeHelperE PRIVATE
+    ?QueryInterface@HWNDElementProvider@DirectUI@@UAGJABU_GUID@@PAPAX@Z=_ZN8DirectUI19HWNDElementProvider14QueryInterfaceERK5_GUIDPPv@12 PRIVATE
+    ?Release@HWNDElementProvider@DirectUI@@UAGKXZ=_ZN8DirectUI19HWNDElementProvider7ReleaseEv@4 PRIVATE
+
+; HWNDElementProxy
+    ??0HWNDElementProxy@DirectUI@@QAE@XZ=ConstructHWNDElementProxy PRIVATE
+    ?DoMethod@HWNDElementProxy@DirectUI@@UAEJHPAD@Z=_ZN8DirectUI16HWNDElementProxy8DoMethodEiPc PRIVATE
+    ?Init@HWNDElementProxy@DirectUI@@UAEXPAVHWNDElement@2@@Z=_ZN8DirectUI16HWNDElementProxy4InitEPNS_11HWNDElementE PRIVATE
+
+; HWNDHost
+    ?EraseBkgnd@HWNDHost@DirectUI@@MAE_NPAUHDC__@@PAJ@Z=_ZN8DirectUI8HWNDHost10EraseBkgndEP5HDC__Pl PRIVATE
+    ?GetAccessibleImpl@HWNDHost@DirectUI@@UAEJPAPAUIAccessible@@@Z=_ZN8DirectUI8HWNDHost17GetAccessibleImplEPP11IAccessible PRIVATE
+    ?GetHWND@HWNDHost@DirectUI@@UAEPAUHWND__@@XZ=_ZN8DirectUI8HWNDHost7GetHWNDEv PRIVATE
+    ?GetKeyFocused@HWNDHost@DirectUI@@UAE_NXZ=_ZN8DirectUI8HWNDHost13GetKeyFocusedEv PRIVATE
+    ?Initialize@HWNDHost@DirectUI@@QAEJIIPAVElement@2@PAK@Z=_ZN8DirectUI8HWNDHost10InitializeEjjPNS_7ElementEPm PRIVATE
+    ?MessageCallback@HWNDHost@DirectUI@@UAEIPAUtagGMSG@@@Z=_ZN8DirectUI8HWNDHost15MessageCallbackEP7tagGMSG PRIVATE
+    ?OnAdjustWindowSize@HWNDHost@DirectUI@@UAEHHHI@Z=_ZN8DirectUI8HWNDHost18OnAdjustWindowSizeEiij PRIVATE
+    ?OnCtrlThemeChanged@HWNDHost@DirectUI@@UAE_NIIJPAJ@Z=_ZN8DirectUI8HWNDHost18OnCtrlThemeChangedEjjlPl PRIVATE
+    ?OnDestroy@HWNDHost@DirectUI@@UAEXXZ=_ZN8DirectUI8HWNDHost9OnDestroyEv PRIVATE
+    ?OnEvent@HWNDHost@DirectUI@@UAEXPAUEvent@2@@Z=_ZN8DirectUI8HWNDHost7OnEventEPNS_5EventE PRIVATE
+    ?OnHosted@HWNDHost@DirectUI@@MAEXPAVElement@2@@Z=_ZN8DirectUI8HWNDHost8OnHostedEPNS_7ElementE PRIVATE
+    ?OnMessage@HWNDHost@DirectUI@@UAE_NIIJPAJ@Z=_ZN8DirectUI8HWNDHost9OnMessageEjjlPl PRIVATE
+    ?OnSinkThemeChanged@HWNDHost@DirectUI@@UAE_NIIJPAJ@Z=_ZN8DirectUI8HWNDHost18OnSinkThemeChangedEjjlPl PRIVATE
+    ?OnSysChar@HWNDHost@DirectUI@@UAE_NG@Z=_ZN8DirectUI8HWNDHost9OnSysCharEw PRIVATE
+    ?OnUnHosted@HWNDHost@DirectUI@@MAEXPAVElement@2@@Z=_ZN8DirectUI8HWNDHost10OnUnHostedEPNS_7ElementE PRIVATE
+    ?OnWindowStyleChanged@HWNDHost@DirectUI@@UAEXIPBUtagSTYLESTRUCT@@@Z=_ZN8DirectUI8HWNDHost20OnWindowStyleChangedEjPK14tagSTYLESTRUCT PRIVATE
+    ?Paint@HWNDHost@DirectUI@@UAEXPAUHDC__@@PBUtagRECT@@1PAU4@2@Z=_ZN8DirectUI8HWNDHost5PaintEP5HDC__PK7tagRECTS5_PS3_S6_ PRIVATE
+    ?SetKeyFocus@HWNDHost@DirectUI@@UAEXXZ=_ZN8DirectUI8HWNDHost11SetKeyFocusEv PRIVATE
+    ?SetWindowDirection@HWNDHost@DirectUI@@UAEXPAUHWND__@@@Z=_ZN8DirectUI8HWNDHost18SetWindowDirectionEP6HWND__ PRIVATE
+
+; IProvider
+    ??0IProvider@DirectUI@@QAE@XZ=ConstructIProvider PRIVATE
+
+; InvokeManager
+    ?GetInvokeHelper@InvokeManager@DirectUI@@SGJPAPAVInvokeHelper@2@@Z=_ZN8DirectUI13InvokeManager15GetInvokeHelperEPPNS_12InvokeHelperE@4 PRIVATE
+
+; Layout
+    ??0Layout@DirectUI@@QAE@XZ=ConstructLayout PRIVATE
+    ??1Layout@DirectUI@@UAE@XZ=_ZN8DirectUI6LayoutD1Ev PRIVATE
+    ?Attach@Layout@DirectUI@@UAEXPAVElement@2@@Z=_ZN8DirectUI6Layout6AttachEPNS_7ElementE PRIVATE
+    ?Destroy@Layout@DirectUI@@QAEXXZ=_ZN8DirectUI6Layout7DestroyEv PRIVATE
+    ?Detach@Layout@DirectUI@@UAEXPAVElement@2@@Z=_ZN8DirectUI6Layout6DetachEPNS_7ElementE PRIVATE
+    ?GetAdjacent@Layout@DirectUI@@UAEPAVElement@2@PAV32@0HPBUNavReference@2@K@Z=_ZN8DirectUI6Layout11GetAdjacentEPNS_7ElementES2_iPKNS_12NavReferenceEm PRIVATE
+    ?GetChildFromLayoutIndex@Layout@DirectUI@@QAEPAVElement@2@PAV32@HPAV?$DynamicArray@PAVElement@DirectUI@@$0A@@2@@Z=_ZN8DirectUI6Layout23GetChildFromLayoutIndexEPNS_7ElementEiPNS_12DynamicArrayIS2_Li0EEE PRIVATE
+    ?GetLayoutChildCount@Layout@DirectUI@@QAEIPAVElement@2@@Z=_ZN8DirectUI6Layout19GetLayoutChildCountEPNS_7ElementE PRIVATE
+    ?GetLayoutIndexFromChild@Layout@DirectUI@@QAEHPAVElement@2@0@Z=_ZN8DirectUI6Layout23GetLayoutIndexFromChildEPNS_7ElementES2_ PRIVATE
+    ?Initialize@Layout@DirectUI@@QAEXXZ=_ZN8DirectUI6Layout10InitializeEv PRIVATE
+    ?OnAdd@Layout@DirectUI@@UAEXPAVElement@2@PAPAV32@I@Z=_ZN8DirectUI6Layout5OnAddEPNS_7ElementEPS2_j PRIVATE
+    ?OnLayoutPosChanged@Layout@DirectUI@@UAEXPAVElement@2@0HH@Z=_ZN8DirectUI6Layout18OnLayoutPosChangedEPNS_7ElementES2_ii PRIVATE
+    ?OnRemove@Layout@DirectUI@@UAEXPAVElement@2@PAPAV32@I@Z=_ZN8DirectUI6Layout8OnRemoveEPNS_7ElementEPS2_j PRIVATE
+    ?UpdateLayoutRect@Layout@DirectUI@@SGXPAVElement@2@HH0HHHH@Z=_ZN8DirectUI6Layout16UpdateLayoutRectEPNS_7ElementEiiS2_iiii@32 PRIVATE
+
+; NativeHWNDHost
+    ?Create@NativeHWNDHost@DirectUI@@SGJPBG0PAUHWND__@@PAUHICON__@@HHHHHHPAUHINSTANCE__@@IPAPAV12@@Z=_ZN8DirectUI14NativeHWNDHost6CreateEPKwS2_P6HWND__P7HICON__iiiiiiP11HINSTANCE__jPPS0_@52 PRIVATE
+    ?Create@NativeHWNDHost@DirectUI@@SGJPBGPAUHWND__@@PAUHICON__@@HHHHHHIPAPAV12@@Z=_ZN8DirectUI14NativeHWNDHost6CreateEPKwP6HWND__P7HICON__iiiiiijPPS0_@44 PRIVATE
+    ?DestroyWindow@NativeHWNDHost@DirectUI@@QAEXXZ=_ZN8DirectUI14NativeHWNDHost13DestroyWindowEv PRIVATE
+    ?GetHWND@NativeHWNDHost@DirectUI@@QAEPAUHWND__@@XZ=_ZN8DirectUI14NativeHWNDHost7GetHWNDEv PRIVATE
+    ?Host@NativeHWNDHost@DirectUI@@QAEXPAVElement@2@@Z=_ZN8DirectUI14NativeHWNDHost4HostEPNS_7ElementE PRIVATE
+    ?ShowWindow@NativeHWNDHost@DirectUI@@QAEXH@Z=_ZN8DirectUI14NativeHWNDHost10ShowWindowEi PRIVATE
+
+; NavReference
+    ?Init@NavReference@DirectUI@@QAEXPAVElement@2@PAUtagRECT@@@Z=_ZN8DirectUI12NavReference4InitEPNS_7ElementEP7tagRECT PRIVATE
+
+; NavScoring
+    ?Init@NavScoring@DirectUI@@QAEXPAVElement@2@HPBUNavReference@2@@Z=_ZN8DirectUI10NavScoring4InitEPNS_7ElementEiPKNS_12NavReferenceE PRIVATE
+    ?TrackScore@NavScoring@DirectUI@@QAEHPAVElement@2@0@Z=_ZN8DirectUI10NavScoring10TrackScoreEPNS_7ElementES2_ PRIVATE
+
+; NineGridLayout
+    ?Create@NineGridLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI14NineGridLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; ProviderProxy
+    ??0ProviderProxy@DirectUI@@IAE@XZ=ConstructProviderProxy PRIVATE
+    ?Init@ProviderProxy@DirectUI@@MAEXPAVElement@2@@Z=_ZN8DirectUI13ProviderProxy4InitEPNS_7ElementE PRIVATE
+
+; RefcountBase
+    ??0RefcountBase@DirectUI@@QAE@XZ=ConstructRefcountBase PRIVATE
+    ??1RefcountBase@DirectUI@@UAE@XZ=_ZN8DirectUI12RefcountBaseD1Ev PRIVATE
+    ?AddRef@RefcountBase@DirectUI@@QAEJXZ=_ZN8DirectUI12RefcountBase6AddRefEv PRIVATE
+    ?Release@RefcountBase@DirectUI@@QAEJXZ=_ZN8DirectUI12RefcountBase7ReleaseEv PRIVATE
+
+; RowLayout
+    ?Create@RowLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI9RowLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; Schema
+    ?AutomationIdProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema20AutomationIdPropertyE DATA PRIVATE
+    ?ControlTypeProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema19ControlTypePropertyE DATA PRIVATE
+    ?CreatePatternProvider@Schema@DirectUI@@SGJW4Pattern@12@PAVElementProvider@2@PAPAUIUnknown@@@Z=_ZN8DirectUI6Schema21CreatePatternProviderENS0_7PatternEPNS_15ElementProviderEPP8IUnknown@12 PRIVATE
+    ?CustomControlType@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema17CustomControlTypeE DATA PRIVATE
+    ?EventFromEventId@Schema@DirectUI@@SG?AW4Event@12@H@Z=_ZN8DirectUI6Schema16EventFromEventIdEi@4 PRIVATE
+    ?ExpandCollapsePattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema21ExpandCollapsePatternE DATA PRIVATE
+    ?GridItemPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema15GridItemPatternE DATA PRIVATE
+    ?GridPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema11GridPatternE DATA PRIVATE
+    ?Init@Schema@DirectUI@@SGJXZ=_ZN8DirectUI6Schema4InitEv@0 PRIVATE
+    ?InvokePattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema13InvokePatternE DATA PRIVATE
+    ?IsContentElementProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema24IsContentElementPropertyE DATA PRIVATE
+    ?IsControlElementProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema24IsControlElementPropertyE DATA PRIVATE
+    ?ItemContainerPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema20ItemContainerPatternE DATA PRIVATE
+    ?ItemStatusProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema18ItemStatusPropertyE DATA PRIVATE
+    ?LocalizedControlTypeProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema28LocalizedControlTypePropertyE DATA PRIVATE
+    ?MultipleViewPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema19MultipleViewPatternE DATA PRIVATE
+    ?NameProperty@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema12NamePropertyE DATA PRIVATE
+    ?PatternFromPatternId@Schema@DirectUI@@SG?AW4Pattern@12@H@Z=_ZN8DirectUI6Schema20PatternFromPatternIdEi@4 PRIVATE
+    ?ScrollItemPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema17ScrollItemPatternE DATA PRIVATE
+    ?ScrollPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema13ScrollPatternE DATA PRIVATE
+    ?Scroll_HorizontalScrollPercent_Property@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema39Scroll_HorizontalScrollPercent_PropertyE DATA PRIVATE
+    ?Scroll_VerticalScrollPercent_Property@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema37Scroll_VerticalScrollPercent_PropertyE DATA PRIVATE
+    ?SelectionInvalidatedEvent@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema25SelectionInvalidatedEventE DATA PRIVATE
+    ?SelectionItemElementAddedToSelectionEvent@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema41SelectionItemElementAddedToSelectionEventE DATA PRIVATE
+    ?SelectionItemElementRemovedFromSelectionEvent@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema45SelectionItemElementRemovedFromSelectionEventE DATA PRIVATE
+    ?SelectionItemElementSelectedEvent@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema33SelectionItemElementSelectedEventE DATA PRIVATE
+    ?SelectionItemPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema20SelectionItemPatternE DATA PRIVATE
+    ?SelectionItem_IsSelected_Property@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema33SelectionItem_IsSelected_PropertyE DATA PRIVATE
+    ?SelectionPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema16SelectionPatternE DATA PRIVATE
+    ?TableItemPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema16TableItemPatternE DATA PRIVATE
+    ?TablePattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema12TablePatternE DATA PRIVATE
+    ?TextPattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema11TextPatternE DATA PRIVATE
+    ?TextTextSelectionChangedEvent@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema29TextTextSelectionChangedEventE DATA PRIVATE
+    ?TogglePattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema13TogglePatternE DATA PRIVATE
+    ?UiaLookupId@Schema@DirectUI@@2P6GHW4AutomationIdentifierType@@PBU_GUID@@@ZA=_ZN8DirectUI6Schema11UiaLookupIdE DATA PRIVATE
+    ?UiaRaiseAutomationEvent@Schema@DirectUI@@2P6GJPAUIRawElementProviderSimple@@H@ZA=_ZN8DirectUI6Schema23UiaRaiseAutomationEventE DATA PRIVATE
+    ?UiaRaiseAutomationPropertyChangedEvent@Schema@DirectUI@@2P6GJPAUIRawElementProviderSimple@@HUtagVARIANT@@1@ZA=_ZN8DirectUI6Schema38UiaRaiseAutomationPropertyChangedEventE DATA PRIVATE
+    ?UiaReturnRawElementProvider@Schema@DirectUI@@2P6GJPAUHWND__@@IJPAUIRawElementProviderSimple@@@ZA=_ZN8DirectUI6Schema27UiaReturnRawElementProviderE DATA PRIVATE
+    ?ValuePattern@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema12ValuePatternE DATA PRIVATE
+    ?Value_Value_Property@Schema@DirectUI@@2HA=_ZN8DirectUI6Schema20Value_Value_PropertyE DATA PRIVATE
+
+; ShellBorderLayout
+    ?Create@ShellBorderLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI17ShellBorderLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; TableLayout
+    ?Create@TableLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI11TableLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; Thumb
+    ??0Thumb@DirectUI@@QAE@XZ=ConstructThumb PRIVATE
+    ??1Thumb@DirectUI@@UAE@XZ=_ZN8DirectUI5ThumbD1Ev PRIVATE
+    ?Drag@Thumb@DirectUI@@SG?AVUID@@XZ=ThumbDrag@4 PRIVATE
+    ?GetClassInfoPtr@Thumb@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI5Thumb15GetClassInfoPtrEv@0 PRIVATE
+    ?Initialize@Thumb@DirectUI@@QAEJIPAVElement@2@PAK@Z=_ZN8DirectUI5Thumb10InitializeEjPNS_7ElementEPm PRIVATE
+    ?OnInput@Thumb@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI5Thumb7OnInputEPNS_10InputEventE PRIVATE
+    ?Register@Thumb@DirectUI@@SGJXZ=_ZN8DirectUI5Thumb8RegisterEv@0 PRIVATE
+
+; Value
+    ?AddRef@Value@DirectUI@@QAEXXZ=_ZN8DirectUI5Value6AddRefEv PRIVATE
+    ?CreateBool@Value@DirectUI@@SGPAV12@_N@Z=_ZN8DirectUI5Value10CreateBoolEb@4 PRIVATE
+    ?CreateGraphic@Value@DirectUI@@SGPAV12@PAUHBITMAP__@@EI_N11@Z=_ZN8DirectUI5Value13CreateGraphicEP9HBITMAP__hjbbb@24 PRIVATE
+    ?CreateGraphic@Value@DirectUI@@SGPAV12@PAUHICON__@@_N11@Z=_ZN8DirectUI5Value13CreateGraphicEP7HICON__bbb@16 PRIVATE
+    ?CreateInt@Value@DirectUI@@SGPAV12@H@Z=_ZN8DirectUI5Value9CreateIntEi@4 PRIVATE
+    ?CreateLayout@Value@DirectUI@@SGPAV12@PAVLayout@2@@Z=_ZN8DirectUI5Value12CreateLayoutEPNS_6LayoutE@4 PRIVATE
+    ?CreateString@Value@DirectUI@@SGPAV12@PBGPAUHINSTANCE__@@@Z=_ZN8DirectUI5Value12CreateStringEPKwP11HINSTANCE__@8 PRIVATE
+    ?GetBool@Value@DirectUI@@QAE_NXZ=_ZN8DirectUI5Value7GetBoolEv PRIVATE
+    ?GetBoolFalse@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value12GetBoolFalseEv@0 PRIVATE
+    ?GetBoolTrue@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value11GetBoolTrueEv@0 PRIVATE
+    ?GetColorTrans@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value13GetColorTransEv@0 PRIVATE
+    ?GetFill@Value@DirectUI@@QAEPBUFill@2@XZ=_ZN8DirectUI5Value7GetFillEv PRIVATE
+    ?GetInt@Value@DirectUI@@QAEHXZ=_ZN8DirectUI5Value6GetIntEv PRIVATE
+    ?GetIntZero@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value10GetIntZeroEv@0 PRIVATE
+    ?GetLayout@Value@DirectUI@@QAEPAVLayout@2@XZ=_ZN8DirectUI5Value9GetLayoutEv PRIVATE
+    ?GetNull@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value7GetNullEv@0 PRIVATE
+    ?GetPoint@Value@DirectUI@@QAEPBUtagPOINT@@XZ=_ZN8DirectUI5Value8GetPointEv PRIVATE
+    ?GetRect@Value@DirectUI@@QAEPBUtagRECT@@XZ=_ZN8DirectUI5Value7GetRectEv PRIVATE
+    ?GetRectZero@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value11GetRectZeroEv@0 PRIVATE
+    ?GetRefCount@Value@DirectUI@@QBEHXZ=_ZNK8DirectUI5Value11GetRefCountEv PRIVATE
+    ?GetSize@Value@DirectUI@@QAEPBUtagSIZE@@XZ=_ZN8DirectUI5Value7GetSizeEv PRIVATE
+    ?GetSizeZero@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value11GetSizeZeroEv@0 PRIVATE
+    ?GetString@Value@DirectUI@@QAEPBGXZ=_ZN8DirectUI5Value9GetStringEv PRIVATE
+    ?GetStringNull@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value13GetStringNullEv@0 PRIVATE
+    ?GetType@Value@DirectUI@@QBEHXZ=_ZNK8DirectUI5Value7GetTypeEv PRIVATE
+    ?GetUnset@Value@DirectUI@@SGPAV12@XZ=_ZN8DirectUI5Value8GetUnsetEv@0 PRIVATE
+    ?Release@Value@DirectUI@@QAEXXZ=_ZN8DirectUI5Value7ReleaseEv PRIVATE
+
+; VerticalFlowLayout
+    ?Create@VerticalFlowLayout@DirectUI@@SGJHPAHPAPAVValue@2@@Z=_ZN8DirectUI18VerticalFlowLayout6CreateEiPiPPNS_5ValueE@12 PRIVATE
+
+; Viewer
+    ??0Viewer@DirectUI@@QAE@XZ=ConstructViewer PRIVATE
+    ??1Viewer@DirectUI@@UAE@XZ=_ZN8DirectUI6ViewerD1Ev PRIVATE
+    ?GetClassInfoPtr@Viewer@DirectUI@@SGPAUIClassInfo@2@XZ=_ZN8DirectUI6Viewer15GetClassInfoPtrEv@0 PRIVATE
+    ?GetXOffset@Viewer@DirectUI@@QAEHXZ=_ZN8DirectUI6Viewer10GetXOffsetEv PRIVATE
+    ?GetXScrollable@Viewer@DirectUI@@QAE_NXZ=_ZN8DirectUI6Viewer14GetXScrollableEv PRIVATE
+    ?GetYOffset@Viewer@DirectUI@@QAEHXZ=_ZN8DirectUI6Viewer10GetYOffsetEv PRIVATE
+    ?GetYScrollable@Viewer@DirectUI@@QAE_NXZ=_ZN8DirectUI6Viewer14GetYScrollableEv PRIVATE
+    ?Initialize@Viewer@DirectUI@@QAEJPAVElement@2@PAK@Z=_ZN8DirectUI6Viewer10InitializeEPNS_7ElementEPm PRIVATE
+    ?OnEvent@Viewer@DirectUI@@UAEXPAUEvent@2@@Z=_ZN8DirectUI6Viewer7OnEventEPNS_5EventE PRIVATE
+    ?OnInput@Viewer@DirectUI@@UAEXPAUInputEvent@2@@Z=_ZN8DirectUI6Viewer7OnInputEPNS_10InputEventE PRIVATE
+    ?OnPropertyChanged@Viewer@DirectUI@@UAEXPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI6Viewer17OnPropertyChangedEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?OnPropertyChanging@Viewer@DirectUI@@UAE_NPBUPropertyInfo@2@HPAVValue@2@1@Z=_ZN8DirectUI6Viewer18OnPropertyChangingEPKNS_12PropertyInfoEiPNS_5ValueES5_ PRIVATE
+    ?Register@Viewer@DirectUI@@SGJXZ=_ZN8DirectUI6Viewer8RegisterEv@0 PRIVATE
+    ?SetXOffset@Viewer@DirectUI@@QAEJH@Z=_ZN8DirectUI6Viewer10SetXOffsetEi PRIVATE
+    ?SetYOffset@Viewer@DirectUI@@QAEJH@Z=_ZN8DirectUI6Viewer10SetYOffsetEi PRIVATE
+    ?XOffsetProp@Viewer@DirectUI@@SGPBUPropertyInfo@2@XZ=_ZN8DirectUI6Viewer11XOffsetPropEv@0 PRIVATE
+    ?_SelfLayoutUpdateDesiredSize@Viewer@DirectUI@@UAE?AUtagSIZE@@HHPAVSurface@2@@Z=ViewerSelfLayoutUpdateDesiredSize PRIVATE

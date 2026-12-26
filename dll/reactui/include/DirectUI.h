@@ -31,6 +31,9 @@
 
 #if defined(DIRECTUI_EXPORTS)
 #define UILIB_API __declspec(dllexport)
+#elif defined(DIRECTUI_DELAYLOAD) && defined(__GNUC__)
+/* Direct calls keep the dlltool delay thunks alive during section garbage collection. */
+#define UILIB_API
 #else
 #define UILIB_API __declspec(dllimport)
 #endif

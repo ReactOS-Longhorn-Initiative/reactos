@@ -73,10 +73,12 @@ list(APPEND SOURCE
     Utils/XElement.cpp
     Utils/XProvider.cpp)
 
-# The C++ classes export through __declspec(dllexport). Their mangled names depend on the
-# compiler and architecture, so there is no spec file and libdui70 wraps the linker's own
-# import library instead, which keeps add_importlibs(<module> dui70) working.
+# Keep the compiler's import library for native ReactUI clients.
 add_library(dui70 SHARED ${SOURCE} dui70.rc)
+
+if(ARCH STREQUAL "i386" AND NOT MSVC)
+    target_sources(dui70 PRIVATE Core/exports_i386.cpp dui70_i386.def)
+endif()
 
 reactui_target(dui70)
 target_include_directories(dui70 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -93,13 +95,30 @@ if(MSVC)
     target_link_options(dui70 PRIVATE /IMPLIB:${_dui70_implib})
 else()
     set(_dui70_implib ${CMAKE_CURRENT_BINARY_DIR}/libdui70_exports.a)
-    target_link_options(dui70 PRIVATE -Wl,--out-implib,${_dui70_implib})
+    set(_dui70_def ${CMAKE_CURRENT_BINARY_DIR}/dui70_exports.def)
+    target_link_options(dui70 PRIVATE -Wl,--out-implib,${_dui70_implib} -Wl,--output-def,${_dui70_def})
 endif()
 
 # Tells the build that linking dui70 produces the import library
 add_custom_command(TARGET dui70 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E echo_append ""
-    BYPRODUCTS ${_dui70_implib})
+    BYPRODUCTS ${_dui70_implib} ${_dui70_def})
 
 add_library(libdui70 STATIC IMPORTED GLOBAL)
 set_target_properties(libdui70 PROPERTIES IMPORTED_LOCATION ${_dui70_implib})
+
+if(NOT MSVC)
+    set(_delaylib ${CMAKE_CURRENT_BINARY_DIR}/libdui70_delayed.a)
+    add_custom_command(
+        OUTPUT ${_delaylib}
+        COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/delayimports.cmake
+        COMMAND ${CMAKE_DLLTOOL} --dllname dui70.dll --def dui70_delay.def
+                --output-delaylib=${_delaylib} -t libdui70_delayed
+        BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/dui70_delay.def
+        DEPENDS dui70 ${_dui70_def} ${CMAKE_CURRENT_SOURCE_DIR}/delayimports.cmake
+        VERBATIM)
+    add_custom_target(libdui70_delayed_implib DEPENDS ${_delaylib})
+    add_library(libdui70_delayed STATIC IMPORTED GLOBAL)
+    set_target_properties(libdui70_delayed PROPERTIES IMPORTED_LOCATION ${_delaylib})
+    add_dependencies(libdui70_delayed libdui70_delayed_implib)
+endif()

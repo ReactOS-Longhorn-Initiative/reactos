@@ -1674,6 +1674,32 @@ RosuiDumpTree(
     }
 }
 
+static
+SIZE
+RosuiGetGraphicSize(
+    _In_ Value* Content)
+{
+    BITMAP Bitmap = {};
+    if (HBITMAP Image = Content->GetBitmap())
+    {
+        GetObjectW(Image, sizeof(Bitmap), &Bitmap);
+        return { Bitmap.bmWidth, Bitmap.bmHeight };
+    }
+
+    ICONINFO Icon = {};
+    if (!GetIconInfo(Content->GetIcon(), &Icon))
+        return {};
+    HBITMAP Image = Icon.hbmColor ? Icon.hbmColor : Icon.hbmMask;
+    GetObjectW(Image, sizeof(Bitmap), &Bitmap);
+    if (Icon.hbmColor)
+        DeleteObject(Icon.hbmColor);
+    else
+        Bitmap.bmHeight /= 2;
+    if (Icon.hbmMask)
+        DeleteObject(Icon.hbmMask);
+    return { Bitmap.bmWidth, Bitmap.bmHeight };
+}
+
 /* Stretches a Graphic value's bitmap into Box, alpha blending in the per-pixel alpha mode */
 static
 void
@@ -2067,48 +2093,36 @@ Element::Paint(
         if (PaddingValue)
             PaddingValue->Release();
 
+        RECT Box = { Area.left + Padding.left, Area.top + Padding.top,
+                     Area.right - Padding.right, Area.bottom - Padding.bottom };
+        SIZE Size = RosuiGetGraphicSize(ContentValue);
+        UINT Align = GetContentAlign();
         HICON Icon = ContentValue->GetIcon();
-        HBITMAP Bitmap = ContentValue->GetBitmap();
         if (Icon)
         {
-            // Small icon, vertically centered in the content box
-            int IconWidth = GetSystemMetrics(SM_CXSMICON);
-            int IconHeight = GetSystemMetrics(SM_CYSMICON);
-            int ContentTop = Area.top + Padding.top;
-            int ContentHeight = (Area.bottom - Padding.bottom) - ContentTop;
-            int IconY = ContentTop;
-            if (ContentHeight > IconHeight)
-                IconY += (ContentHeight - IconHeight) / 2;
-
-            DrawIconEx(Dc, Area.left + Padding.left, IconY, Icon, IconWidth, IconHeight,
-                       0, NULL, DI_NORMAL);
+            if (Size.cx > Box.right - Box.left)
+                Size.cx = Box.right - Box.left;
+            if (Size.cy > Box.bottom - Box.top)
+                Size.cy = Box.bottom - Box.top;
         }
-        else if (Bitmap)
+
+        if (Align & DT_CENTER)
+            Box.left += (Box.right - Box.left - Size.cx) / 2;
+        else if (Align & DT_RIGHT)
+            Box.left = Box.right - Size.cx;
+        if (Align & DT_VCENTER)
+            Box.top += (Box.bottom - Box.top - Size.cy) / 2;
+        else if (Align & DT_BOTTOM)
+            Box.top = Box.bottom - Size.cy;
+
+        if (Size.cx > 0 && Size.cy > 0)
         {
-            /* Bitmap content keeps its own size and is placed by the content alignment */
-            RECT Box = { Area.left + Padding.left, Area.top + Padding.top,
-                         Area.right - Padding.right, Area.bottom - Padding.bottom };
-            BITMAP BitmapInfo = {};
-            UINT Align = (UINT)GetContentAlign();
-            RECT BitmapBox;
-
-            GetObjectW(Bitmap, sizeof(BitmapInfo), &BitmapInfo);
-
-            BitmapBox.left = Box.left;
-            if (Align & DT_CENTER)
-                BitmapBox.left = Box.left + ((Box.right - Box.left) - BitmapInfo.bmWidth) / 2;
-            else if (Align & DT_RIGHT)
-                BitmapBox.left = Box.right - BitmapInfo.bmWidth;
-
-            BitmapBox.top = Box.top;
-            if (Align & DT_VCENTER)
-                BitmapBox.top = Box.top + ((Box.bottom - Box.top) - BitmapInfo.bmHeight) / 2;
-            else if (Align & DT_BOTTOM)
-                BitmapBox.top = Box.bottom - BitmapInfo.bmHeight;
-
-            BitmapBox.right = BitmapBox.left + BitmapInfo.bmWidth;
-            BitmapBox.bottom = BitmapBox.top + BitmapInfo.bmHeight;
-            RosuiDrawBitmapValue(Dc, ContentValue, BitmapBox);
+            Box.right = Box.left + Size.cx;
+            Box.bottom = Box.top + Size.cy;
+            if (Icon)
+                DrawIconEx(Dc, Box.left, Box.top, Icon, Size.cx, Size.cy, 0, NULL, DI_NORMAL);
+            else
+                RosuiDrawBitmapValue(Dc, ContentValue, Box);
         }
     }
     else if (ContentValue && ContentValue->GetFill() &&
@@ -2188,22 +2202,7 @@ Element::GetContentSize(
     }
     else if (ContentValue && ContentValue->GetType() == (int)ValueType::Graphic)
     {
-        HBITMAP Bitmap = ContentValue->GetBitmap();
-
-        if (Bitmap)
-        {
-            BITMAP BitmapInfo = {};
-
-            GetObjectW(Bitmap, sizeof(BitmapInfo), &BitmapInfo);
-            Result.cx = BitmapInfo.bmWidth;
-            Result.cy = BitmapInfo.bmHeight;
-        }
-        else
-        {
-            /* Icons are painted at the small icon size */
-            Result.cx = GetSystemMetrics(SM_CXSMICON);
-            Result.cy = GetSystemMetrics(SM_CYSMICON);
-        }
+        Result = RosuiGetGraphicSize(ContentValue);
     }
     else if (ContentValue && ContentValue->GetFill() &&
              ContentValue->GetFill()->dType == ROSUI_FILL_DTB)
