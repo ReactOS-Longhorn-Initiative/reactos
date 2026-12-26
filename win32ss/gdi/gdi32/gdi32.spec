@@ -613,6 +613,7 @@
 610 stdcall gdiPlaySpoolStream(long long long long long long)
 
 ; ReactOS Display Driver Model
+@ stdcall -version=0x601+ CreateBitmapFromDxSurface(long long long long ptr)
 @ stdcall -version=0x600+ D3DKMTCheckExclusiveOwnership() NtGdiDdDDICheckExclusiveOwnership
 @ stdcall -version=0x600+ D3DKMTCheckVidPnExclusiveOwnership(ptr)
 @ stdcall -version=0x600+ D3DKMTCheckMonitorPowerState(ptr) NtGdiDdDDICheckMonitorPowerState

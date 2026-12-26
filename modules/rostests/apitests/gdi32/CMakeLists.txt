@@ -9,6 +9,7 @@ list(APPEND SOURCE
     CombineRgn.c
     CombineTransform.c
     CreateBitmap.c
+    CreateBitmapFromDxSurface.c
     CreateBitmapIndirect.c
     CreateCompatibleDC.c
     CreateDIBitmap.c
