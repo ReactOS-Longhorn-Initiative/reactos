@@ -48,6 +48,7 @@ list(APPEND SOURCE
     CShellItem.cpp
     CShellItemProperties.cpp
     CWindowPropertyStore.cpp
+    CShellItemPropertyList.cpp
     CShellItemArray.cpp
     CShellLink.cpp
     CFolderOptions.cpp

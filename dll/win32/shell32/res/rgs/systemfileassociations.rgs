@@ -2,8 +2,21 @@ HKCR
 {
     NoRemove SystemFileAssociations
     {
+        NoRemove '.doc'
+        {
+            val PreviewDetails = s 'prop:System.Title;System.Subject;System.Comment;*System.Size;*System.DateModified;*System.DateCreated'
+        }
+        NoRemove '.xls'
+        {
+            val PreviewDetails = s 'prop:System.Title;System.Subject;System.Comment;*System.Size;*System.DateModified;*System.DateCreated'
+        }
+        NoRemove '.ppt'
+        {
+            val PreviewDetails = s 'prop:System.Title;System.Subject;System.Comment;*System.Size;*System.DateModified;*System.DateCreated'
+        }
         NoRemove audio
         {
+            val PreviewDetails = s 'prop:System.Music.Artist;System.Music.AlbumTitle;System.Music.Genre;*System.Media.Duration;System.Rating;System.Media.Year;*System.Size;System.Music.TrackNumber;System.Music.AlbumArtist;System.Title;*System.Audio.EncodingBitrate;*System.DateModified;*System.OfflineAvailability;*System.OfflineStatus;*System.DateCreated;*System.SharedWith'
             val Details = s 'prop:Name;Size;Type;Artist;Album;Year;Track;Duration'
             val InfoTip = s 'prop:Artist;Album;Year;Track;Duration;Type;Bitrate;Protected;Size'
             val TileInfo = s 'prop:Artist;Album;Duration'
@@ -15,6 +28,7 @@ HKCR
         }
         NoRemove image
         {
+            val PreviewDetails = s 'prop:System.Photo.DateTaken;System.Keywords;*System.Photo.PeopleNames;System.Rating;*System.Image.Dimensions;*System.Size;System.Title;System.Author;System.Comment;*System.OfflineAvailability;*System.OfflineStatus;System.Photo.CameraManufacturer;System.Photo.CameraModel;*System.Photo.FNumber;*System.Photo.ExposureTime;*System.Photo.ISOSpeed;*System.Photo.ExposureBias;*System.Photo.FocalLength;*System.Photo.MaxAperture;*System.Photo.MeteringMode;*System.Photo.SubjectDistance;*System.Photo.Flash;*System.Photo.FlashEnergy;*System.Photo.FocalLengthInFilm;*System.DateCreated;*System.DateModified;*System.SharedWith'
             val Details = s 'prop:Name;Type;Dimensions;Size;Write'
             val InfoTip = s 'prop:Dimensions;WhenTaken;DocTitle;DocComments;CameraModel;Type;Size'
             val TileInfo = s 'prop:Dimensions;Type;Size'
@@ -40,6 +54,9 @@ HKCR
         }
         NoRemove video
         {
+            val PreviewDetails = s 'prop:*System.Title;*System.Media.Duration;*System.Size;*System.Video.FrameWidth;*System.Video.FrameHeight;System.Rating;*System.Keywords;*System.Comment;*System.Music.Artist;*System.Music.Genre;*System.ParentalRating;*System.OfflineAvailability;*System.OfflineStatus;*System.DateModified;*System.DateCreated;*System.SharedWith;*System.Media.SubTitle;*System.Media.Year;*System.Video.FrameRate;*System.Video.EncodingBitrate;*System.Video.TotalBitrate'
+            val TileInfo = s 'prop:System.Media.Duration;System.Size'
+            val InfoTip = s 'prop:System.ItemType;System.Size;System.Media.Duration;System.OfflineAvailability'
             NoRemove DefaultIcon = e '%%SystemRoot%%\system32\mplay32.exe,-10'
             NoRemove OpenWithList
             {

@@ -2,6 +2,7 @@
  * PROJECT:     ReactOS Shell
  * LICENSE:     LGPL-2.1-or-later
  * PURPOSE:     Shell item and selection properties
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
  */
 
 #include "precomp.h"
@@ -152,6 +153,13 @@ CItemProperties::Read(
     _Out_ PROPVARIANT *Value)
 {
     PropVariantInit(Value);
+    if (SHELL_IsPropertyListKey(Key))
+    {
+        HRESULT hr = ReadColumn(Key, Value);
+        if (Value->vt != VT_EMPTY || hr == E_OUTOFMEMORY)
+            return hr;
+        return SHELL_ReadPropertyList(m_Pidl, Key, Value);
+    }
     if (Key.fmtid == VolumeFormat)
         return ReadVolume(Key, Value);
 
@@ -240,7 +248,18 @@ class CItemPropertyStore :
     public IPropertyStoreCapabilities
 {
     CComPtr<IPropertyStore> m_Values;
+    CComHeapPtr<ITEMIDLIST> m_Child;
     CAtlArray<CComPtr<IPropertyStore>> m_Sources;
+    CComPtr<IStorage> m_Document;
+    CComPtr<IPropertyStorage> m_Summary;
+    bool m_Write = false;
+    bool m_Editable = false;
+
+    HRESULT OpenDocument(
+        _In_ PCIDLIST_ABSOLUTE Pidl,
+        _In_ GETPROPERTYSTOREFLAGS Flags,
+        _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+        _In_ UINT Count);
 
 public:
     BEGIN_COM_MAP(CItemPropertyStore)
@@ -272,21 +291,185 @@ public:
 
     STDMETHODIMP GetValue(_In_ REFPROPERTYKEY Key, _Out_ PROPVARIANT *Value) override;
 
-    STDMETHODIMP SetValue(_In_ REFPROPERTYKEY Key, _In_ REFPROPVARIANT Value) override
-    {
-        return STG_E_ACCESSDENIED;
-    }
-
-    STDMETHODIMP Commit() override
-    {
-        return S_OK;
-    }
-
-    STDMETHODIMP IsPropertyWritable(_In_ REFPROPERTYKEY Key) override
-    {
-        return S_FALSE;
-    }
+    STDMETHODIMP SetValue(_In_ REFPROPERTYKEY Key, _In_ REFPROPVARIANT Value) override;
+    STDMETHODIMP Commit() override;
+    STDMETHODIMP IsPropertyWritable(_In_ REFPROPERTYKEY Key) override;
 };
+
+static bool
+IsDocumentText(
+    _In_ REFPROPERTYKEY Key)
+{
+    return Key.fmtid == FMTID_SummaryInformation &&
+           (Key.pid == PIDSI_TITLE || Key.pid == PIDSI_SUBJECT || Key.pid == PIDSI_COMMENTS);
+}
+
+HRESULT
+CItemPropertyStore::OpenDocument(
+    _In_ PCIDLIST_ABSOLUTE Pidl,
+    _In_ GETPROPERTYSTOREFLAGS Flags,
+    _In_reads_opt_(Count) const PROPERTYKEY *Keys,
+    _In_ UINT Count)
+{
+    if (Flags & GPS_FASTPROPERTIESONLY)
+        return S_FALSE;
+
+    if (Keys)
+    {
+        UINT i = 0;
+        while (i < Count && !IsDocumentText(Keys[i]))
+            ++i;
+        if (i == Count)
+            return S_FALSE;
+    }
+
+    WCHAR Path[MAX_PATH];
+    if (!SHGetPathFromIDListW(Pidl, Path) || !PathMatchSpecW(Path, L"*.doc;*.xls;*.ppt") ||
+        PathIsNetworkPathW(Path))
+        return S_FALSE;
+
+    DWORD Attributes = GetFileAttributesW(Path);
+    if (Attributes == INVALID_FILE_ATTRIBUTES ||
+        (Attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_OFFLINE)))
+        return S_FALSE;
+    if (m_Write && (Attributes & FILE_ATTRIBUTE_READONLY))
+        return STG_E_ACCESSDENIED;
+
+    // The document transaction keeps pending edits private until Commit.
+    DWORD Mode = m_Write ? STGM_READWRITE | STGM_TRANSACTED : STGM_READ;
+    CComPtr<IStorage> Document;
+    HRESULT hr = StgOpenStorage(Path, NULL, Mode | STGM_SHARE_DENY_WRITE, NULL, 0, &Document);
+    if (FAILED(hr))
+        return hr;
+
+    CComPtr<IPropertySetStorage> Sets;
+    hr = Document->QueryInterface(IID_PPV_ARG(IPropertySetStorage, &Sets));
+    if (FAILED(hr))
+        return hr;
+
+    CComPtr<IPropertyStorage> Summary;
+    Mode = STGM_SHARE_EXCLUSIVE | (m_Write ? STGM_READWRITE : STGM_READ);
+    hr = Sets->Open(FMTID_SummaryInformation, Mode, &Summary);
+    if (FAILED(hr) && hr != STG_E_FILENOTFOUND)
+        return hr;
+
+    if (Summary)
+    {
+        const PROPID Ids[] = { PIDSI_TITLE, PIDSI_SUBJECT, PIDSI_COMMENTS };
+        for (PROPID Id : Ids)
+        {
+            PROPERTYKEY Key = { FMTID_SummaryInformation, Id };
+            if (Keys)
+            {
+                UINT i = 0;
+                while (i < Count && Keys[i] != Key)
+                    ++i;
+                if (i == Count)
+                    continue;
+            }
+
+            PROPSPEC Spec = {};
+            Spec.ulKind = PRSPEC_PROPID;
+            Spec.propid = Id;
+            PROPVARIANT Value = {};
+            hr = Summary->ReadMultiple(1, &Spec, &Value);
+            if (SUCCEEDED(hr) && Value.vt == VT_LPSTR)
+            {
+                PWSTR Text;
+                hr = PropVariantToStringAlloc(Value, &Text);
+                PropVariantClear(&Value);
+                if (SUCCEEDED(hr))
+                {
+                    Value.vt = VT_LPWSTR;
+                    Value.pwszVal = Text;
+                }
+            }
+            if (SUCCEEDED(hr) && Value.vt == VT_LPWSTR)
+                hr = m_Values->SetValue(Key, Value);
+            PropVariantClear(&Value);
+            if (FAILED(hr))
+                return hr;
+        }
+    }
+
+    m_Editable = !(Attributes & FILE_ATTRIBUTE_READONLY);
+    if (m_Write)
+    {
+        m_Document = Document;
+        m_Summary = Summary;
+    }
+    return S_OK;
+}
+
+STDMETHODIMP
+CItemPropertyStore::IsPropertyWritable(
+    _In_ REFPROPERTYKEY Key)
+{
+    if (!m_Sources.GetCount())
+        return m_Editable && IsDocumentText(Key) ? S_OK : S_FALSE;
+
+    for (SIZE_T i = 0; i < m_Sources.GetCount(); ++i)
+    {
+        CComPtr<IPropertyStoreCapabilities> Caps;
+        if (FAILED(m_Sources[i]->QueryInterface(IID_PPV_ARG(IPropertyStoreCapabilities, &Caps))) ||
+            Caps->IsPropertyWritable(Key) != S_OK)
+            return S_FALSE;
+    }
+    return S_OK;
+}
+
+STDMETHODIMP
+CItemPropertyStore::SetValue(
+    _In_ REFPROPERTYKEY Key,
+    _In_ REFPROPVARIANT Value)
+{
+    if (!m_Document || IsPropertyWritable(Key) != S_OK)
+        return STG_E_ACCESSDENIED;
+
+    if (Value.vt != VT_EMPTY && (Value.vt != VT_LPWSTR || !Value.pwszVal))
+        return E_INVALIDARG;
+
+    HRESULT hr;
+    if (!m_Summary)
+    {
+        CComPtr<IPropertySetStorage> Sets;
+        hr = m_Document->QueryInterface(IID_PPV_ARG(IPropertySetStorage, &Sets));
+        if (FAILED(hr))
+            return hr;
+        hr = Sets->Create(FMTID_SummaryInformation, NULL, PROPSETFLAG_DEFAULT,
+                          STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE, &m_Summary);
+        if (FAILED(hr))
+            return hr;
+    }
+
+    PROPSPEC Spec = {};
+    Spec.ulKind = PRSPEC_PROPID;
+    Spec.propid = Key.pid;
+    if (Value.vt == VT_EMPTY)
+        hr = m_Summary->DeleteMultiple(1, &Spec);
+    else
+        hr = m_Summary->WriteMultiple(1, &Spec, &Value, PID_FIRST_USABLE);
+    if (FAILED(hr))
+        return hr;
+    return m_Values->SetValue(Key, Value);
+}
+
+STDMETHODIMP CItemPropertyStore::Commit()
+{
+    if (!m_Write)
+        return S_OK;
+
+    if (m_Sources.GetCount())
+        return STG_E_ACCESSDENIED;
+
+    if (!m_Summary)
+        return S_OK;
+
+    HRESULT hr = m_Summary->Commit(STGC_DEFAULT);
+    if (SUCCEEDED(hr))
+        hr = m_Document->Commit(STGC_ONLYIFCURRENT);
+    return hr;
+}
 
 HRESULT
 CItemPropertyStore::Initialize(
@@ -306,17 +489,33 @@ CItemPropertyStore::Initialize(
     };
 
     HRESULT hr = PSCreateMemoryPropertyStore(IID_PPV_ARG(IPropertyStore, &m_Values));
-    if (FAILED(hr) || (Flags & GPS_HANDLERPROPERTIESONLY))
+    if (FAILED(hr))
         return hr;
+
+    m_Write = (Flags & GPS_READWRITE) != 0;
+    hr = OpenDocument(Pidl, Flags, Keys, Count);
+    bool Document = hr == S_OK;
+    if (m_Write && hr != S_OK)
+        return FAILED(hr) ? hr : STG_E_ACCESSDENIED;
+    if (hr == E_OUTOFMEMORY)
+        return hr;
+    if (Flags & GPS_HANDLERPROPERTIESONLY)
+        return S_OK;
 
     CItemProperties Properties(Pidl, Folder, Flags);
     if (!Keys)
     {
+        // List strings are available on demand but are not enumerated as file metadata.
+        m_Child.Attach(ILClone(ILFindLastID(Pidl)));
+        if (!m_Child)
+            return E_OUTOFMEMORY;
         Keys = DefaultKeys;
         Count = _countof(DefaultKeys);
     }
     for (UINT i = 0; i < Count; ++i)
     {
+        if (Document && IsDocumentText(Keys[i]))
+            continue;
         PROPVARIANT Value;
         hr = Properties.Read(Keys[i], &Value);
         if (SUCCEEDED(hr) && Value.vt != VT_EMPTY)
@@ -338,6 +537,9 @@ CItemPropertyStore::Initialize(
     _In_ GETPROPERTYSTOREFLAGS Flags,
     _In_ DWORD Count)
 {
+    m_Write = (Flags & GPS_READWRITE) != 0;
+    // Selection stores aggregate values. Edits go to the underlying items.
+    Flags = static_cast<GETPROPERTYSTOREFLAGS>(Flags & ~GPS_READWRITE);
     if (!m_Sources.SetCount(Count))
         return E_OUTOFMEMORY;
 
@@ -368,8 +570,11 @@ CItemPropertyStore::GetValue(
         return E_POINTER;
 
     PropVariantInit(Value);
+    if (m_Child && SHELL_IsPropertyListKey(Key))
+        return SHELL_ReadPropertyList(m_Child, Key, Value);
+
     HRESULT hr = m_Values->GetValue(Key, Value);
-    if (FAILED(hr) || Value->vt == VT_EMPTY)
+    if (FAILED(hr))
         return hr;
 
     for (SIZE_T i = 1; i < m_Sources.GetCount(); ++i)
@@ -433,8 +638,6 @@ SHELL_OpenItemStore(
                 return hr;
         }
     }
-    if (Flags & GPS_READWRITE)
-        return STG_E_ACCESSDENIED;
     return ShellObjectCreatorInit<CItemPropertyStore>(Pidl, Folder.p, Flags, Keys, Count, riid, Result);
 }
 
@@ -467,7 +670,5 @@ SHELL_OpenArrayStore(
         hr = Item->QueryInterface(IID_PPV_ARG(IShellItem2, &Item2));
         return SUCCEEDED(hr) ? Item2->GetPropertyStore(Flags, riid, Result) : hr;
     }
-    if (Flags & GPS_READWRITE)
-        return STG_E_ACCESSDENIED;
     return ShellObjectCreatorInit<CItemPropertyStore>(Items, Flags, Count, riid, Result);
 }

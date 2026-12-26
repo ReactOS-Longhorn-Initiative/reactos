@@ -32,6 +32,7 @@ list(APPEND SOURCE
     PathMakeUniqueName.cpp
     PathProcessCommand.cpp
     PathResolve.cpp
+    PropertyDescriptionList.cpp
     RealShellExecuteEx.cpp
     RegenerateUserEnvironment.cpp
     SHAppBarMessage.cpp
@@ -64,6 +65,7 @@ list(APPEND SOURCE
     SHLimitInputEdit.cpp
     SHSetUnreadMailCountW.cpp
     StrRStr.cpp
+    DocumentProperties.cpp
     menu.cpp
     shelltest.cpp)
 

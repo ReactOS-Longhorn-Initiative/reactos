@@ -6,7 +6,17 @@ HKLM,"SOFTWARE\Classes",,0x00000010
 
 ; Default key
 HKCR,"*","AlwaysShowExt",0x00000000,""
+HKCR,"*","PreviewTitle",0x00000000,"prop:System.ItemNameDisplay;System.ItemTypeText"
+HKCR,"*","PreviewDetails",0x00000000,"prop:System.DateModified;System.Size;System.DateCreated;*System.StorageProviderState;*System.OfflineAvailability;*System.OfflineStatus;*System.SharedWith"
+HKCR,"*","FullDetails",0x00000000,"prop:System.PropGroup.FileSystem;System.ItemNameDisplay;System.ItemTypeText;System.ItemFolderPathDisplay;System.Size;System.DateCreated;System.DateModified;System.FileAttributes;*System.StorageProviderState;*System.OfflineAvailability;*System.OfflineStatus;*System.SharedWith;*System.FileOwner;*System.ComputerName"
+HKCR,"*","InfoTip",0x00000000,"prop:System.ItemTypeText;System.Size;System.DateModified"
+HKCR,"*","TileInfo",0x00000000,"prop:System.ItemTypeText;System.Size;System.DateModified"
+HKCR,"*","SetDefaultsFor",0x00000000,"prop:System.Author;System.Document.DateCreated"
+HKCR,"*","ContentViewModeForBrowse",0x00000000,"prop:~System.ItemNameDisplay;System.ItemTypeText;~System.LayoutPattern.PlaceHolder;~System.LayoutPattern.PlaceHolder;System.DateModified;System.Size"
+HKCR,"*","ContentViewModeForSearch",0x00000000,"prop:~System.ItemNameDisplay;~System.ItemFolderPathDisplay;~System.LayoutPattern.PlaceHolder;System.ItemTypeText;System.DateModified;System.Size"
 HKCR,"SystemFileAssociations",,0x00000010
+HKCR,"AllFilesystemObjects","QuickTip",0x00000000,"prop:System.ItemTypeText;System.Size;System.DateModified"
+HKCR,"AllFilesystemObjects","ExtendedTileInfo",0x00000000,"prop:System.ItemTypeText;System.Size;System.DateModified;System.OfflineAvailability"
 
 ; Open With List
 HKCR,"*\OpenWithList\excel.exe","",0x00000000,""
@@ -24,6 +34,10 @@ HKCR,"Unknown\shell\openas\command","",0x00020000,"%SystemRoot%\system32\rundll3
 
 ; Folders
 HKCR,"Folder","",0x00000000,"Folder"
+HKCR,"Folder","FullDetails",0x00000000,"prop:System.PropGroup.Description;System.ItemNameDisplay;System.ItemTypeText;System.Size"
+HKCR,"Folder","TileInfo",0x00000000,"prop:System.Title"
+HKCR,"Folder","ContentViewModeForBrowse",0x00000000,"prop:~System.ItemNameDisplay;~System.LayoutPattern.PlaceHolder;~System.LayoutPattern.PlaceHolder;~System.LayoutPattern.PlaceHolder;System.DateModified"
+HKCR,"Folder","ContentViewModeForSearch",0x00000000,"prop:~System.ItemNameDisplay;System.DateModified;~System.ItemFolderPathDisplay"
 ;HKCR,"Folder\DefaultIcon","",0x00000000,"%SystemRoot%\system32\shell32.dll,-4"
 HKCR,"Folder\shell\open","BrowserFlags",0x00010001,"0x00000010"
 HKCR,"Folder\shell\open","ExplorerFlags",0x00010001,"0x00000012"
@@ -34,6 +48,10 @@ HKCR,"Folder\shell\explore\command","",0x00000000,"explorer.exe /e,""%1"""
 
 ; Directory
 HKCR,"Directory","",0x00000000,"File Folder"
+HKCR,"Directory","PreviewTitle",0x00000000,"prop:System.ItemNameDisplay;System.ItemTypeText"
+HKCR,"Directory","PreviewDetails",0x00000000,"prop:System.DateModified;*System.SharedWith;*System.StorageProviderState;*System.OfflineAvailability;*System.OfflineStatus"
+HKCR,"Directory","FullDetails",0x00000000,"prop:System.PropGroup.Description;System.DateCreated;System.FileCount;System.TotalFileSize"
+HKCR,"Directory","InfoTip",0x00000000,"prop:System.Comment;System.DateCreated"
 ;HKCR,"Directory\DefaultIcon","",0x00000000,"%SystemRoot%\system32\shell32.dll,-4"
 HKCR,"Directory","AlwaysShowExt",0x00000000,""
 HKCR,"Directory","NoRecentDocs",0x00000000,""
@@ -44,6 +62,11 @@ HKCR,"Directory\shell\cmd\command","",0x00000000,"cmd.exe /s /k pushd ""%V"""
 
 ; Drive
 HKCR,"Drive","",0x00000000,"Drive"
+HKCR,"Drive","PreviewTitle",0x00000000,"prop:System.ItemNameDisplay;System.ItemTypeText"
+HKCR,"Drive","PreviewDetails",0x00000000,"prop:*System.PercentFull;System.FreeSpace;System.Capacity;System.Volume.FileSystem;*System.Volume.BitLockerProtection"
+HKCR,"Drive","InfoTip",0x00000000,"prop:System.FreeSpace;System.Capacity"
+HKCR,"Drive","TileInfo",0x00000000,"prop:*System.PercentFull;System.Computer.DecoratedFreeSpace;System.Volume.FileSystem"
+HKCR,"Drive","ContentViewModeForBrowse",0x00000000,"prop:~System.ItemNameDisplay;~System.PercentFull;~System.LayoutPattern.PlaceHolder;~System.LayoutPattern.PlaceHolder;~System.Volume.FileSystem;~System.Computer.DecoratedFreeSpace"
 ;HKCR,"Drive\DefaultIcon","",0x00000000,"%SystemRoot%\system32\shell32.dll,-4"
 HKCR,"Drive\shell\cmd","",0x00020000,"@%SystemRoot%\system32\shell32.dll,-306"
 ; Uncomment 'Extended' key to restore default (Shift-Right-Click) display of 'Command Prompt here'. (See CORE-16519.)
@@ -177,6 +200,8 @@ HKCR,"efifile\DefaultIcon","",0x00020000,"%SystemRoot%\system32\shell32.dll,-154
 HKCR,".exe","",0x00000000,"exefile"
 HKCR,".exe","Content Type",0x00000000,"application/x-msdownload"
 HKCR,"exefile","",0x00000000,"Application"
+HKCR,"exefile","InfoTip",0x00000000,"prop:System.FileDescription;System.Company;System.FileVersion;System.DateCreated;System.Size"
+HKCR,"exefile","TileInfo",0x00000000,"prop:System.FileDescription;System.Company;System.FileVersion;System.DateCreated;System.Size"
 HKCR,"exefile","EditFlags",0x00010001,0x00000010
 HKCR,"exefile","FriendlyTypeName",0x00020000,"@%SystemRoot%\system32\shell32.dll,-208"
 HKCR,"exefile\DefaultIcon","",0x00000000,"%1"
