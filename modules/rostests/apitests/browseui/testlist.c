@@ -6,6 +6,7 @@ extern void func_ACListISF(void);
 extern void func_IACLCustomMRU(void);
 extern void func_IACLHistory(void);
 extern void func_IAutoComplete(void);
+extern void func_IShellTaskScheduler(void);
 extern void func_SHEnumClassesOfCategories(void);
 extern void func_SHExplorerParseCmdLine(void);
 
@@ -15,6 +16,7 @@ const struct test winetest_testlist[] =
     { "IACLCustomMRU", func_IACLCustomMRU },
     { "IACLHistory", func_IACLHistory },
     { "IAutoComplete", func_IAutoComplete },
+    { "IShellTaskScheduler", func_IShellTaskScheduler },
     { "SHEnumClassesOfCategories", func_SHEnumClassesOfCategories },
     { "SHExplorerParseCmdLine", func_SHExplorerParseCmdLine },
     { 0, 0 }
