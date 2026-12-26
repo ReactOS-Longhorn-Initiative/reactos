@@ -339,9 +339,10 @@ bool CAtlArray<E, ETraits>::SetCount(size_t nNewSize, int nGrowBy /*= -1*/)
         if (m_pData)
         {
             DestructItems(m_pData, m_Size);
+            free(m_pData);
             m_pData = NULL;
         }
-        m_Size = m_AllocatedSize = NULL;
+        m_Size = m_AllocatedSize = 0;
     }
     else if (nNewSize < m_AllocatedSize)
     {
