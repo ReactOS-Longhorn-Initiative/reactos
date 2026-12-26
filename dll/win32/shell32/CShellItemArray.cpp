@@ -1,3 +1,5 @@
+/* Copyright 2026 Justin Miller <justin.miller@reactos.org> */
+
 
 
 #include "precomp.h"
@@ -57,11 +59,12 @@ CShellItemArray::GetPropertyStore(_In_ GETPROPERTYSTOREFLAGS flags, _In_ REFIID 
 }
 
 STDMETHODIMP
-CShellItemArray::GetPropertyDescriptionList(_In_ REFPROPERTYKEY keyType, _In_ REFIID riid, _Out_ void **ppv)
+CShellItemArray::GetPropertyDescriptionList(
+    _In_ REFPROPERTYKEY Key,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
 {
-    UNIMPLEMENTED;
-    *ppv = NULL;
-    return E_NOTIMPL;
+    return SHELL_GetArrayPropertyList(this, Key, riid, Result);
 }
 
 STDMETHODIMP
@@ -223,11 +226,12 @@ CSimpleShellItemArray::GetPropertyStore(_In_ GETPROPERTYSTOREFLAGS flags, _In_ R
 }
 
 STDMETHODIMP
-CSimpleShellItemArray::GetPropertyDescriptionList(_In_ REFPROPERTYKEY keyType, _In_ REFIID riid, _Out_ void **ppv)
+CSimpleShellItemArray::GetPropertyDescriptionList(
+    _In_ REFPROPERTYKEY Key,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
 {
-    UNIMPLEMENTED;
-    *ppv = NULL;
-    return E_NOTIMPL;
+    return SHELL_GetArrayPropertyList(this, Key, riid, Result);
 }
 
 STDMETHODIMP

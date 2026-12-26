@@ -4,6 +4,7 @@
  * Copyright 2008 Vincent Povirk for CodeWeavers
  * Copyright 2009 Andrew Hill
  * Copyright 2013 Katayama Hirofumi MZ
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -352,6 +353,17 @@ HRESULT WINAPI CShellItem::GetPropertyStoreForKeys(const PROPERTYKEY *rgKeys, _I
 }
 #endif
 
+#ifdef __REACTOS__
+HRESULT
+WINAPI
+CShellItem::GetPropertyDescriptionList(
+    _In_ REFPROPERTYKEY Key,
+    _In_ REFIID riid,
+    _COM_Outptr_ void **Result)
+{
+    return SHELL_GetItemPropertyList(this, Key, riid, Result);
+}
+#else
 HRESULT WINAPI CShellItem::GetPropertyDescriptionList(_In_ REFPROPERTYKEY keyType, _In_ REFIID riid,
                                                       _Out_ void **ppv)
 {
@@ -361,6 +373,7 @@ HRESULT WINAPI CShellItem::GetPropertyDescriptionList(_In_ REFPROPERTYKEY keyTyp
     *ppv = NULL;
     return E_NOTIMPL;
 }
+#endif
 
 HRESULT WINAPI CShellItem::Update(_In_ IBindCtx *pbc)
 {
