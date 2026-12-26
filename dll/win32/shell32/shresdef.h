@@ -2,6 +2,7 @@
  * Copyright 2000 Juergen Schmied
  * Copyright 2017 Katayama Hirofumi MZ
  * Copyright 2021 Arnav Bhatt
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -283,6 +284,16 @@
 #define IDS_NETWORKPLACE           9217
 #define IDS_OBJECTS                6466
 #define IDS_OBJECTS_SELECTED       6477
+
+#define IDD_PREVIEW_PROPERTIES     6461
+#define IDC_PREVIEW_PROPERTY       4800
+#define IDC_PREVIEW_VALUE          4801
+#define IDS_PREVIEW_MULTIPLE       6462
+#define IDS_PREVIEW_SAVE_FAILED    6463
+#define IDS_PREVIEW_SELECT_FILE    6464
+#define IDS_PREVIEW_UNAVAILABLE    6465
+#define IDS_PREVIEW_LOADING        6467
+#define IDC_FILE_PREVIEW           4802
 
 /* Explorer file search */
 #define IDS_SEARCH_LOCALDRIVES     10241
@@ -961,3 +972,9 @@
 #define IDR_SYSTEMFILEASSOC     164
 #define IDR_SHELLLIBRARY        165
 #define IDR_USEREVENTTIMER      166
+#define IDR_COMMONLAYOUT        167
+#define IDR_SHELLVIEWFRAME      168
+#define IDR_BROWSERLAYOUT       169
+#define IDR_THUMBNAILCACHE      170
+#define IDR_SHAREDBITMAP        171
+#define IDR_TEXTPREVIEW         172

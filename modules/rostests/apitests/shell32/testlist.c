@@ -38,6 +38,7 @@ extern void func_PathMakeUniqueName(void);
 extern void func_PathProcessCommand(void);
 extern void func_PathResolve(void);
 extern void func_PIDL(void);
+extern void func_FolderType(void);
 extern void func_PropertyDescriptionList(void);
 extern void func_RealShellExecuteEx(void);
 extern void func_RegenerateUserEnvironment(void);
@@ -60,6 +61,9 @@ extern void func_ShellItemArray(void);
 extern void func_ShellItemPropertyStore(void);
 extern void func_ShellState(void);
 extern void func_DocumentProperties(void);
+extern void func_PreviewHandler(void);
+extern void func_ThumbnailCache(void);
+extern void func_ThumbnailHandler(void);
 extern void func_SHGetAttributesFromDataObject(void);
 extern void func_SHGetComputerDisplayNameW(void);
 extern void func_SHGetFileInfo(void);
@@ -113,6 +117,7 @@ const struct test winetest_testlist[] =
     { "PathProcessCommand", func_PathProcessCommand },
     { "PathResolve", func_PathResolve },
     { "PIDL", func_PIDL },
+    { "FolderType", func_FolderType },
     { "PropertyDescriptionList", func_PropertyDescriptionList },
     { "RealShellExecuteEx", func_RealShellExecuteEx },
     { "RegenerateUserEnvironment", func_RegenerateUserEnvironment },
@@ -135,6 +140,9 @@ const struct test winetest_testlist[] =
     { "ShellItemPropertyStore", func_ShellItemPropertyStore },
     { "ShellState", func_ShellState },
     { "DocumentProperties", func_DocumentProperties },
+    { "PreviewHandler", func_PreviewHandler },
+    { "ThumbnailCache", func_ThumbnailCache },
+    { "ThumbnailHandler", func_ThumbnailHandler },
     { "SHGetAttributesFromDataObject", func_SHGetAttributesFromDataObject },
     { "SHGetComputerDisplayNameW", func_SHGetComputerDisplayNameW },
     { "SHGetFileInfo", func_SHGetFileInfo },

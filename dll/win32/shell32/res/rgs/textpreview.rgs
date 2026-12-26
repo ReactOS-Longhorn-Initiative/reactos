@@ -1,0 +1,39 @@
+HKCR
+{
+    NoRemove CLSID
+    {
+        ForceRemove {1531D583-8375-4D3F-B5FB-D23BBD169F22} = s 'Text Preview Handler'
+        {
+            InprocServer32 = s '%MODULE%'
+            {
+                val ThreadingModel = s 'Apartment'
+            }
+        }
+    }
+    NoRemove '.txt'
+    {
+        NoRemove ShellEx
+        {
+            {8895B1C6-B41F-4C1C-A562-0D564250836F} = s '{1531D583-8375-4D3F-B5FB-D23BBD169F22}'
+        }
+    }
+}
+HKLM
+{
+    NoRemove Software
+    {
+        NoRemove Microsoft
+        {
+            NoRemove Windows
+            {
+                NoRemove CurrentVersion
+                {
+                    NoRemove PreviewHandlers
+                    {
+                        val '{1531D583-8375-4D3F-B5FB-D23BBD169F22}' = s 'Text Preview Handler'
+                    }
+                }
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@
  *
  * Copyright 1998 Marcus Meissner
  * Copyright 1998 Juergen Schmied (jsch)  *  <juergen.schmied@metronet.de>
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -22,6 +23,11 @@
 #include "precomp.h"
 
 #include "shell32_version.h"
+#ifdef HAVE_SHELLVIEWFRAME
+#include "duiframe/objects.h"
+#include "duiframe/thumbnailcache.h"
+#include "duiframe/textpreview.h"
+#endif
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
 
@@ -397,6 +403,14 @@ BEGIN_OBJECT_MAP(ObjectMap)
     OBJECT_ENTRY(CLSID_QueryAssociations, CQueryAssociations)
     OBJECT_ENTRY(CLSID_UserNotification, CUserNotification)
     OBJECT_ENTRY(CLSID_UserEventTimer, CUserEventTimer)
+#ifdef HAVE_SHELLVIEWFRAME
+    OBJECT_ENTRY(CLSID_CommonLayoutDefinition, CFolderLayout)
+    OBJECT_ENTRY(CLSID_CommonLayoutModifier, CBrowserLayout)
+    OBJECT_ENTRY(CLSID_DUIShellViewFrame, CFolderFrame)
+    OBJECT_ENTRY(CLSID_LocalThumbnailCache, CThumbnailCache)
+    OBJECT_ENTRY(CLSID_TextPreviewHandler, CTextPreviewHandler)
+    OBJECT_ENTRY(CLSID_SharedBitmap, CSharedBitmap)
+#endif
 END_OBJECT_MAP()
 
 CShell32Module  gModule;
