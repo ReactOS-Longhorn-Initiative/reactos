@@ -222,6 +222,8 @@ C_ASSERT(HEAP_CREATE_VALID_MASK == 0x0007F0FF);
 #define RTL_REGISTRY_MAXIMUM                                6
 #define RTL_REGISTRY_HANDLE                                 0x40000000
 #define RTL_REGISTRY_OPTIONAL                               0x80000000
+
+/* RTL_QUERY_REGISTRY_TABLE.Flags */
 #define RTL_QUERY_REGISTRY_SUBKEY                           0x00000001
 #define RTL_QUERY_REGISTRY_TOPKEY                           0x00000002
 #define RTL_QUERY_REGISTRY_REQUIRED                         0x00000004
@@ -229,6 +231,11 @@ C_ASSERT(HEAP_CREATE_VALID_MASK == 0x0007F0FF);
 #define RTL_QUERY_REGISTRY_NOEXPAND                         0x00000010
 #define RTL_QUERY_REGISTRY_DIRECT                           0x00000020
 #define RTL_QUERY_REGISTRY_DELETE                           0x00000040
+#define RTL_QUERY_REGISTRY_NOSTRING                         0x00000080 // deprecated
+#define RTL_QUERY_REGISTRY_TYPECHECK                        0x00000100
+
+#define RTL_QUERY_REGISTRY_TYPECHECK_SHIFT  24
+#define RTL_QUERY_REGISTRY_TYPECHECK_MASK   (0xff << RTL_QUERY_REGISTRY_TYPECHECK_SHIFT)
 
 //
 // Versioning
