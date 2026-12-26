@@ -270,7 +270,7 @@
 654 stdcall ReadCabinetState(long long)
 660 stdcall -noname FileIconInit(long)
 680 stdcall IsUserAnAdmin()
-681 stdcall -noname SHGetAppCompatFlags(long) shlwapi.SHGetAppCompatFlags
+681 stdcall -noname SHGetAppCompatFlags(long) SHELL_GetAppCompatFlags
 682 stdcall -stub -version=0x601+ StgMakeUniqueName(ptr wstr long ptr ptr)
 683 stub -noname SHStgOpenStorageW
 684 stub -noname SHStgOpenStorageA
