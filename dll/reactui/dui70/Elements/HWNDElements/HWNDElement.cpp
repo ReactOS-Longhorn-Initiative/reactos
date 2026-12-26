@@ -534,6 +534,21 @@ HWNDElement::GetClassInfoPtr()
     return s_pClassInfo;
 }
 
+/* The caller may use this element only while its window is alive on the current thread. */
+HWNDElement*
+WINAPI
+HWNDElement::FromHWND(
+    _In_ HWND Window)
+{
+    if (GetWindowThreadProcessId(Window, NULL) != GetCurrentThreadId())
+        return NULL;
+
+    HWNDElement* Owner = reinterpret_cast<HWNDElement*>(GetWindowLongPtrW(Window, s_OwnerWindowLong));
+    if (!Owner || !RosuiGetHwndElementStates().Find(Owner) || Owner->m_RenderWindow != Window)
+        return NULL;
+    return Owner;
+}
+
 /* The HWNDElement whose tree holds the key focus */
 HWNDElement*
 WINAPI
