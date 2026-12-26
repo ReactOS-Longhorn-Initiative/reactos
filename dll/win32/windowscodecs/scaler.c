@@ -1,6 +1,7 @@
 /*
  * Copyright 2010 Vincent Povirk for CodeWeavers
  * Copyright 2016 Dmitry Timoshkov
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -40,6 +41,9 @@ typedef struct BitmapScaler {
     UINT src_width, src_height;
     WICBitmapInterpolationMode mode;
     UINT bpp;
+#ifdef __REACTOS__
+    const WICPixelFormatGUID *output_format;
+#endif
     void (*fn_get_required_source_rect)(struct BitmapScaler*,UINT,UINT,WICRect*);
     void (*fn_copy_scanline)(struct BitmapScaler*,UINT,UINT,UINT,BYTE**,UINT,UINT,BYTE*);
     CRITICAL_SECTION lock; /* must be held when initialized */
@@ -145,6 +149,13 @@ static HRESULT WINAPI BitmapScaler_GetPixelFormat(IWICBitmapScaler *iface,
         return S_OK;
     }
 
+#ifdef __REACTOS__
+    if (This->mode == WICBitmapInterpolationModeLinear && This->output_format)
+    {
+        *pPixelFormat = *This->output_format;
+        return S_OK;
+    }
+#endif
     return IWICBitmapSource_GetPixelFormat(This->source, pPixelFormat);
 }
 
@@ -175,6 +186,10 @@ static HRESULT WINAPI BitmapScaler_CopyPalette(IWICBitmapScaler *iface,
     if (!This->source)
         return WINCODEC_ERR_PALETTEUNAVAILABLE;
 
+#ifdef __REACTOS__
+    if (This->mode == WICBitmapInterpolationModeLinear)
+        return WINCODEC_ERR_PALETTEUNAVAILABLE;
+#endif
     return IWICBitmapSource_CopyPalette(This->source, pIPalette);
 }
 
@@ -202,6 +217,193 @@ static void NearestNeighbor_CopyScanline(BitmapScaler *This,
         memcpy(pbBuffer + bytesperpixel * i, src_data[src_y] + bytesperpixel * src_x, bytesperpixel);
     }
 }
+
+#ifdef __REACTOS__
+static HRESULT
+LinearInitialize(
+    _Inout_ BitmapScaler *Scaler,
+    _In_ IWICBitmapSource *Source,
+    _In_ const WICPixelFormatGUID *Format)
+{
+    IWICBitmapSource *Converted;
+    HRESULT hr;
+
+    if (!Scaler->src_width || !Scaler->src_height ||
+        Scaler->src_width > INT_MAX || Scaler->src_height > INT_MAX ||
+        Scaler->width > INT_MAX || Scaler->height > INT_MAX)
+        return E_INVALIDARG;
+
+    Scaler->output_format = NULL;
+    if (IsEqualGUID(Format, &GUID_WICPixelFormat8bppGray) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat24bppBGR) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat24bppRGB) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat32bppBGR) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat32bppPBGRA))
+    {
+        IWICBitmapSource_AddRef(Source);
+        Scaler->source = Source;
+        return S_OK;
+    }
+
+    if (IsEqualGUID(Format, &GUID_WICPixelFormat1bppIndexed) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat2bppIndexed) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat4bppIndexed) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat8bppIndexed))
+    {
+        IWICPalette *Palette;
+
+        hr = PaletteImpl_Create(&Palette);
+        if (FAILED(hr))
+            return hr;
+
+        hr = IWICBitmapSource_CopyPalette(Source, Palette);
+        IWICPalette_Release(Palette);
+        if (FAILED(hr))
+            return hr;
+    }
+
+    /* Expand packed samples and blend colors with alpha already applied. */
+    if (IsEqualGUID(Format, &GUID_WICPixelFormatBlackWhite) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat2bppGray) ||
+        IsEqualGUID(Format, &GUID_WICPixelFormat4bppGray))
+        Scaler->output_format = &GUID_WICPixelFormat8bppGray;
+    else if (IsEqualGUID(Format, &GUID_WICPixelFormat32bppBGRA) ||
+             IsEqualGUID(Format, &GUID_WICPixelFormat32bppRGBA) ||
+             IsEqualGUID(Format, &GUID_WICPixelFormat32bppPRGBA) ||
+             IsEqualGUID(Format, &GUID_WICPixelFormat32bppRGB) ||
+             IsEqualGUID(Format, &GUID_WICPixelFormat8bppAlpha) ||
+             IsEqualGUID(Format, &GUID_WICPixelFormat32bppGrayFloat))
+        Scaler->output_format = &GUID_WICPixelFormat32bppBGRA;
+
+    hr = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, Source, &Converted);
+    if (SUCCEEDED(hr))
+    {
+        Scaler->bpp = 32;
+        Scaler->source = Converted;
+    }
+    return hr;
+}
+
+typedef struct
+{
+    UINT First;
+    UINT Last;
+    UINT Weight;
+} LINEAR_SAMPLE;
+
+static inline LINEAR_SAMPLE
+LinearSample(
+    _In_ UINT Index,
+    _In_ ULONGLONG Step,
+    _In_ UINT Count)
+{
+    LINEAR_SAMPLE Sample;
+    ULONGLONG Position = Index * Step + Step / 2;
+
+    /* Map pixel centers in 16.16 format and keep eight fractional bits. */
+    Position = Position > 0x8000 ? Position - 0x8000 : 0;
+    Sample.First = Position >> 16;
+    Sample.Weight = Sample.First + 1 < Count ? (Position >> 8) & 0xff : 0;
+    Sample.Last = Sample.First + (Sample.Weight != 0);
+    return Sample;
+}
+
+static inline BYTE
+LinearBlend(
+    _In_ BYTE First,
+    _In_ BYTE Last,
+    _In_ UINT Weight)
+{
+    return (First * (256 - Weight) + Last * Weight) >> 8;
+}
+
+static HRESULT
+LinearCopyPixels(
+    _In_ BitmapScaler *Scaler,
+    _In_ const WICRect *Rect,
+    _In_ UINT Stride,
+    _In_ UINT Size,
+    _Out_writes_bytes_(Size) BYTE *Buffer)
+{
+    const UINT PixelSize = Scaler->bpp / 8;
+    const UINT Channels = Scaler->output_format == &GUID_WICPixelFormat8bppGray ? 1 : PixelSize;
+    const ULONGLONG StepX = ((ULONGLONG)Scaler->src_width << 16) / Scaler->width;
+    const ULONGLONG StepY = ((ULONGLONG)Scaler->src_height << 16) / Scaler->height;
+    UINT Cached[2] = {UINT_MAX, UINT_MAX};
+    BYTE *Input, *Rows[2];
+    UINT InputSize, RowSize, y;
+    WICRect Source;
+    HRESULT hr = S_OK;
+
+    if (!Buffer || Rect->X < 0 || Rect->Y < 0 || Rect->Width <= 0 || Rect->Height <= 0 ||
+        (UINT)Rect->X + Rect->Width > Scaler->width ||
+        (UINT)Rect->Y + Rect->Height > Scaler->height ||
+        (UINT)Rect->Width > Stride / Channels)
+        return E_INVALIDARG;
+
+    RowSize = Rect->Width * Channels;
+    if ((ULONGLONG)Stride * (Rect->Height - 1) + RowSize > Size)
+        return WINCODEC_ERR_INSUFFICIENTBUFFER;
+
+    Source.X = LinearSample(Rect->X, StepX, Scaler->src_width).First;
+    Source.Width = LinearSample(Rect->X + Rect->Width - 1, StepX, Scaler->src_width).Last - Source.X + 1;
+    Source.Height = 1;
+    if ((ULONGLONG)Source.Width * PixelSize + 2ULL * RowSize > SIZE_MAX ||
+        (UINT)Source.Width > UINT_MAX / PixelSize)
+        return E_OUTOFMEMORY;
+
+    InputSize = Source.Width * PixelSize;
+    Input = malloc(InputSize + 2 * (SIZE_T)RowSize);
+    if (!Input)
+        return E_OUTOFMEMORY;
+
+    Rows[0] = Input + InputSize;
+    Rows[1] = Rows[0] + RowSize;
+    for (y = 0; y < Rect->Height; ++y)
+    {
+        LINEAR_SAMPLE Vertical = LinearSample(Rect->Y + y, StepY, Scaler->src_height);
+        BYTE *Output = Buffer + y * Stride;
+        UINT Row, i;
+
+        /* Adjacent source rows always occupy different slots. */
+        for (Row = Vertical.First; Row <= Vertical.Last; ++Row)
+        {
+            UINT Slot = Row & 1;
+            BYTE *Target = Rows[Slot];
+            UINT x;
+
+            if (Cached[Slot] == Row)
+                continue;
+
+            Source.Y = Row;
+            hr = IWICBitmapSource_CopyPixels(Scaler->source, &Source, InputSize, InputSize, Input);
+            if (FAILED(hr))
+                goto Done;
+
+            for (x = 0; x < Rect->Width; ++x)
+            {
+                LINEAR_SAMPLE Horizontal = LinearSample(Rect->X + x, StepX, Scaler->src_width);
+                const BYTE *Left = Input + (Horizontal.First - Source.X) * PixelSize;
+                const BYTE *Right = Input + (Horizontal.Last - Source.X) * PixelSize;
+
+                for (i = 0; i < Channels; ++i)
+                    *Target++ = LinearBlend(Left[i], Right[i], Horizontal.Weight);
+            }
+            Cached[Slot] = Row;
+        }
+
+        for (i = 0; i < RowSize; ++i)
+            Output[i] = LinearBlend(Rows[Vertical.First & 1][i], Rows[Vertical.Last & 1][i], Vertical.Weight);
+
+        if (Scaler->output_format == &GUID_WICPixelFormat32bppBGRA)
+            UnpremultiplyBGRA(Output, Rect->Width);
+    }
+
+Done:
+    free(Input);
+    return hr;
+}
+#endif
 
 static HRESULT WINAPI BitmapScaler_CopyPixels(IWICBitmapScaler *iface,
     const WICRect *prc, UINT cbStride, UINT cbBufferSize, BYTE *pbBuffer)
@@ -235,6 +437,14 @@ static HRESULT WINAPI BitmapScaler_CopyPixels(IWICBitmapScaler *iface,
         dest_rect.Width = This->width;
         dest_rect.Height = This->height;
     }
+
+#ifdef __REACTOS__
+    if (This->mode == WICBitmapInterpolationModeLinear)
+    {
+        hr = LinearCopyPixels(This, &dest_rect, cbStride, cbBufferSize, pbBuffer);
+        goto end;
+    }
+#endif
 
     if (dest_rect.X < 0 || dest_rect.Y < 0 ||
         dest_rect.X+dest_rect.Width > This->width|| dest_rect.Y+dest_rect.Height > This->height)
@@ -351,6 +561,11 @@ static HRESULT WINAPI BitmapScaler_Initialize(IWICBitmapScaler *iface,
     {
         switch (mode)
         {
+#ifdef __REACTOS__
+        case WICBitmapInterpolationModeLinear:
+            hr = LinearInitialize(This, pISource, &src_pixelformat);
+            break;
+#endif
         default:
             FIXME("unsupported mode %i\n", mode);
             /* fall-through */

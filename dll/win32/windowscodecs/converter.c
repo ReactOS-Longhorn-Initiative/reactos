@@ -1,6 +1,7 @@
 /*
  * Copyright 2009 Vincent Povirk
  * Copyright 2016 Dmitry Timoshkov
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -58,6 +59,10 @@ enum pixelformat {
     format_32bppPRGBA,
     format_48bppRGB,
     format_64bppRGBA,
+#ifdef __REACTOS__
+    format_64bppPRGBA,
+    format_8bppAlpha,
+#endif
     format_32bppCMYK,
 };
 
@@ -135,6 +140,32 @@ static inline FormatConverter *impl_from_IWICFormatConverter(IWICFormatConverter
 {
     return CONTAINING_RECORD(iface, FormatConverter, IWICFormatConverter_iface);
 }
+
+#ifdef __REACTOS__
+VOID
+UnpremultiplyBGRA(
+    _Inout_updates_bytes_(Count * 4) BYTE *Pixels,
+    _In_ UINT Count)
+{
+    UINT x;
+
+    for (x = 0; x < Count; ++x, Pixels += 4)
+    {
+        UINT Alpha = Pixels[3];
+        UINT Factor, i;
+
+        if (Alpha == 255)
+            continue;
+
+        Factor = Alpha ? (255u << 16) / Alpha : 0;
+        for (i = 0; i < 3; ++i)
+        {
+            UINT Channel = (Pixels[i] * Factor) >> 16;
+            Pixels[i] = Channel > 255 ? 255 : Channel;
+        }
+    }
+}
+#endif
 
 static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRect *prc,
     UINT cbStride, UINT cbBufferSize, BYTE *pbBuffer, enum pixelformat source_format)
@@ -427,6 +458,28 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
             return res;
         }
         return S_OK;
+#ifdef __REACTOS__
+    case format_8bppAlpha:
+        if (prc)
+        {
+            INT x, y;
+            HRESULT hr = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
+            if (FAILED(hr))
+                return hr;
+
+            for (y = 0; y < prc->Height; ++y)
+            {
+                BYTE *Row = pbBuffer + y * cbStride;
+
+                for (x = prc->Width - 1; x >= 0; x -= 1)
+                {
+                    Row[4 * x + 3] = Row[x];
+                    Row[4 * x] = Row[4 * x + 1] = Row[4 * x + 2] = 255;
+                }
+            }
+        }
+        return S_OK;
+#endif
     case format_16bppGray:
         if (prc)
         {
@@ -456,9 +509,15 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
                     dstpixel=(DWORD*)dstrow;
                     for (x=0; x<prc->Width; x++)
                     {
+#ifdef __REACTOS__
+                        UINT Gray = (srcbyte[0] + (srcbyte[1] << 8) + 128) / 257;
+                        *dstpixel++ = 0xff000000 | (Gray * 0x010101);
+                        srcbyte += 2;
+#else
                         srcbyte++;
                         *dstpixel++ = 0xff000000|(*srcbyte<<16)|(*srcbyte<<8)|*srcbyte;
                         srcbyte++;
+#endif
                     }
                     srcrow += srcstride;
                     dstrow += cbStride;
@@ -705,6 +764,40 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
             return res;
         }
         return S_OK;
+#ifdef __REACTOS__
+    case format_32bppGrayFloat:
+        if (prc)
+        {
+            INT x, y;
+            HRESULT hr = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
+            if (FAILED(hr))
+                return hr;
+
+            for (y = 0; y < prc->Height; ++y)
+            {
+                BYTE *Pixel = pbBuffer + y * cbStride;
+
+                for (x = 0; x < prc->Width; ++x, Pixel += 4)
+                {
+                    float Gray;
+                    BYTE Value;
+
+                    memcpy(&Gray, Pixel, sizeof(Gray));
+                    if (Gray >= 1.0f)
+                        Value = 255;
+                    else if (Gray > 0.0f)
+                        Value = (BYTE)(to_sRGB_component(Gray) * 255.0f + 0.5f);
+                    else
+                        Value = 0;
+
+                    Pixel[0] = Pixel[1] = Pixel[2] = Value;
+                    Pixel[3] = 255;
+                }
+            }
+        }
+        return S_OK;
+    case format_32bppRGB:
+#endif
     case format_32bppBGR:
         if (prc)
         {
@@ -714,12 +807,19 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
             res = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
             if (FAILED(res)) return res;
 
+#ifdef __REACTOS__
+            if (source_format == format_32bppRGB)
+                reverse_bgr8(4, pbBuffer, prc->Width, prc->Height, cbStride);
+#endif
             /* set all alpha values to 255 */
             for (y=0; y<prc->Height; y++)
                 for (x=0; x<prc->Width; x++)
                     pbBuffer[cbStride*y+4*x+3] = 0xff;
         }
         return S_OK;
+#ifdef __REACTOS__
+    case format_32bppPRGBA:
+#endif
     case format_32bppRGBA:
         if (prc)
         {
@@ -727,6 +827,15 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
             res = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
             if (FAILED(res)) return res;
             reverse_bgr8(4, pbBuffer, prc->Width, prc->Height, cbStride);
+#ifdef __REACTOS__
+            if (source_format == format_32bppPRGBA)
+            {
+                INT y;
+
+                for (y = 0; y < prc->Height; ++y)
+                    UnpremultiplyBGRA(pbBuffer + y * cbStride, prc->Width);
+            }
+#endif
         }
         return S_OK;
     case format_32bppBGRA:
@@ -799,6 +908,9 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
             return res;
         }
         return S_OK;
+#ifdef __REACTOS__
+    case format_64bppPRGBA:
+#endif
     case format_64bppRGBA:
         if (prc)
         {
@@ -811,7 +923,15 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
             BYTE *dstrow;
             DWORD *dstpixel;
 
+#ifdef __REACTOS__
+            if ((UINT)prc->Width > UINT_MAX / 8 ||
+                (ULONGLONG)prc->Width * 8 * prc->Height > UINT_MAX)
+                return E_OUTOFMEMORY;
+
+            srcstride = 8u * prc->Width;
+#else
             srcstride = 8 * prc->Width;
+#endif
             srcdatasize = srcstride * prc->Height;
 
             srcdata = malloc(srcdatasize);
@@ -828,6 +948,24 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
                     dstpixel=(DWORD*)dstrow;
                     for (x=0; x<prc->Width; x++) {
                         BYTE red, green, blue, alpha;
+#ifdef __REACTOS__
+                        if (source_format == format_64bppPRGBA)
+                        {
+                            WORD Pixel[4];
+                            UINT i;
+
+                            memcpy(Pixel, srcpixel, sizeof(Pixel));
+                            srcpixel += sizeof(Pixel);
+                            for (i = 0; i < 3; ++i)
+                            {
+                                UINT Value = Pixel[3] ? (Pixel[i] * 65535u) / Pixel[3] : 0;
+                                Pixel[i] = Value > 65535 ? 65535 : Value;
+                            }
+                            *dstpixel++ = ((DWORD)(Pixel[3] >> 8) << 24) | ((Pixel[0] >> 8) << 16) |
+                                          (Pixel[1] & 0xff00) | (Pixel[2] >> 8);
+                            continue;
+                        }
+#endif
                         srcpixel++; red = *srcpixel++;
                         srcpixel++; green = *srcpixel++;
                         srcpixel++; blue = *srcpixel++;
@@ -1639,6 +1777,10 @@ static const struct pixelformatinfo supported_formats[] = {
     {format_32bppPRGBA, &GUID_WICPixelFormat32bppPRGBA, copypixels_to_32bppPRGBA},
     {format_48bppRGB, &GUID_WICPixelFormat48bppRGB, NULL},
     {format_64bppRGBA, &GUID_WICPixelFormat64bppRGBA, copypixels_to_64bppRGBA},
+#ifdef __REACTOS__
+    {format_64bppPRGBA, &GUID_WICPixelFormat64bppPRGBA, NULL},
+    {format_8bppAlpha, &GUID_WICPixelFormat8bppAlpha, NULL},
+#endif
     {format_32bppCMYK, &GUID_WICPixelFormat32bppCMYK, NULL},
     {0}
 };
