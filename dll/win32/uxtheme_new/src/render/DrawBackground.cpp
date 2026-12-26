@@ -76,15 +76,74 @@ private:
     HBITMAP m_hbmOld;
 };
 
+static BOOL ImageBlt(
+    _In_ UXTRANSPARENCY eTransparency,
+    _In_ COLORREF crChromaKey,
+    _In_ HDC hdcDst,
+    _In_ int xDst,
+    _In_ int yDst,
+    _In_ int wDst,
+    _In_ int hDst,
+    _In_ HDC hdcSrc,
+    _In_ int xSrc,
+    _In_ int ySrc,
+    _In_ int wSrc,
+    _In_ int hSrc
+)
+{
+    // See also: UXTHEME_StretchBlt (win32ss/gdi/gdi32/misc/misc.c)
+    if (eTransparency == UXT_ALPHABLEND)
+    {
+        const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+
+        if (GdiAlphaBlend(
+            hdcDst, xDst, yDst, wDst, hDst,
+            hdcSrc, xSrc, ySrc, wSrc, hSrc,
+            blend
+        ))
+        {
+            return TRUE;
+        }
+    }
+
+    BOOL result = FALSE;
+    POINT prevBrushOrg;
+    int prevStretchMode = SetStretchBltMode(hdcDst, HALFTONE);
+    SetBrushOrgEx(hdcDst, xDst, yDst, &prevBrushOrg);
+
+    if (eTransparency == UXT_CHROMAKEY)
+    {
+        if (GdiTransparentBlt(
+            hdcDst, xDst, yDst, wDst, hDst,
+            hdcSrc, xSrc, ySrc, wSrc, hSrc,
+            crChromaKey))
+        {
+            result = TRUE;
+        }
+    }
+    else if (StretchBlt(
+            hdcDst, xDst, yDst, wDst, hDst,
+            hdcSrc, xSrc, ySrc, wSrc, hSrc,
+            SRCCOPY))
+    {
+        result = TRUE;
+    }
+
+
+    SetBrushOrgEx(hdcDst, prevBrushOrg.x, prevBrushOrg.y, NULL);
+    SetStretchBltMode(hdcDst, prevStretchMode);
+    return result;
+}
 static HRESULT
 DrawImageRegion(
+    _In_ UXTRANSPARENCY eTransparency,
+    _In_ COLORREF crChromaKey,
     _In_ BOOL tile,
     _In_ HDC hdcDst,
     _In_ const RECT* prcDst,
     _In_ HDC hdcSrc,
     _In_ const RECT* prcSrc)
 {
-    const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     int width = prcSrc->right - prcSrc->left;
     int height = prcSrc->bottom - prcSrc->top;
 
@@ -93,9 +152,10 @@ DrawImageRegion(
 
     if (!tile)
     {
-        return GdiAlphaBlend(hdcDst, prcDst->left, prcDst->top,
-                             prcDst->right - prcDst->left, prcDst->bottom - prcDst->top,
-                             hdcSrc, prcSrc->left, prcSrc->top, width, height, blend) ? S_OK : E_FAIL;
+        return ImageBlt(eTransparency, crChromaKey
+            , hdcDst, prcDst->left, prcDst->top, prcDst->right - prcDst->left, prcDst->bottom - prcDst->top
+            , hdcSrc, prcSrc->left, prcSrc->top, width, height
+        );
     }
 
     for (LONG y = prcDst->top; y < prcDst->bottom; )
@@ -104,7 +164,9 @@ DrawImageRegion(
         for (LONG x = prcDst->left; x < prcDst->right; )
         {
             LONG cx = min(width, prcDst->right - x);
-            if (!GdiAlphaBlend(hdcDst, x, y, cx, cy, hdcSrc, prcSrc->left, prcSrc->top, cx, cy, blend))
+            if (!ImageBlt(eTransparency, crChromaKey
+                , hdcDst, x, y, cx, cy
+                , hdcSrc, prcSrc->left, prcSrc->top, cx, cy))
                 return E_FAIL;
             x += cx;
         }
@@ -151,6 +213,8 @@ AlignImage(
 
 static HRESULT
 DrawImageNineGrid(
+    _In_ UXTRANSPARENCY eTransparency,
+    _In_ COLORREF crChromaKey,
     _In_ BOOL tile,
     _In_ const MARGINS* pmSizingMargins,
     _In_ HDC hdcDst,
@@ -236,7 +300,7 @@ DrawImageNineGrid(
             rcS.top = rgySrc[iy];
             rcS.bottom = rgySrc[iy + 1];
 
-            hr = DrawImageRegion(tile, hdcDst, &rcD, hdcSrc, &rcS);
+            hr = DrawImageRegion(eTransparency, crChromaKey, tile, hdcDst, &rcD, hdcSrc, &rcS);
             if (FAILED(hr))
                 return hr;
         }
@@ -247,38 +311,68 @@ DrawImageNineGrid(
 
 
 static HRESULT
-DrawBorderFill(
+DrawBackground_BorderFill(
     _In_ HDC hdc,
-    _In_ const RECT* prc,
-    _In_ const UXDRAWINFO* pInfo)
+    _In_ const UXDRAWINFO* pInfo,
+    _In_ const RECT* prc)
 {
+    UxTrace("DrawBackground_BorderFill(...) called!\n");
     HBRUSH hbr;
     RECT rc = *prc;
 
-    if (pInfo->eBgType == BT_NONE)
-        return S_OK;
-
-    if (pInfo->eFillType == FT_SOLID)
+    switch (pInfo->eFillType)
     {
-        hbr = CreateSolidBrush(pInfo->crFill);
-        if (hbr)
-        {
+        case FT_VERTGRADIENT:
+            UXGAP("FT_VERTGRADIENT not implemented - area left unpainted");
+            break;
+
+        case FT_HORZGRADIENT:
+            UXGAP("FT_HORZGRADIENT not implemented - area left unpainted");
+            break;
+
+        case FT_RADIALGRADIENT:
+            UXGAP("FT_RADIALGRADIENT not implemented - area left unpainted");
+            break;
+
+        case FT_TILEIMAGE:
+            UXGAP("FT_TILEIMAGE not implemented - area left unpainted");
+            break;
+
+        case FT_SOLID:
+        //default:
+            hbr = CreateSolidBrush(pInfo->crFill);
+            if (!hbr)
+            {
+                UXGAP("FT_SOLID: CreateSolidBrush failed");
+                return E_FAIL;
+            }
+
             FillRect(hdc, &rc, hbr);
             DeleteObject(hbr);
-        }
-    }
-    else
-    {
-        UXGAP("FILLTYPE gradient/tile - area left unpainted");
+            break;
     }
 
-    if (pInfo->eBorderType == BT_RECT && pInfo->iBorderSize > 0)
+    int cb = pInfo->iBorderSize;
+    if (cb <= 0)
+        return S_OK;
+
+    switch (pInfo->eBorderType)
     {
-        hbr = CreateSolidBrush(pInfo->crBorder);
-        if (hbr)
-        {
+        case BT_ROUNDRECT:
+            UXGAP("BT_ROUNDRECT not implemented - border left unpainted");
+            break;
+
+        case BT_ELLIPSE:
+            UXGAP("BT_ELLIPSE not implemented - border left unpainted");
+            break;
+
+        //case BT_RECT:
+        default:
+            hbr = CreateSolidBrush(pInfo->crBorder);
+            if (!hbr)
+                return E_FAIL;
+
             RECT rcEdge;
-            int cb = pInfo->iBorderSize;
 
             rcEdge = rc; rcEdge.bottom = rcEdge.top + cb;    FillRect(hdc, &rcEdge, hbr);
             rcEdge = rc; rcEdge.top = rcEdge.bottom - cb;    FillRect(hdc, &rcEdge, hbr);
@@ -286,37 +380,124 @@ DrawBorderFill(
             rcEdge = rc; rcEdge.left = rcEdge.right - cb;    FillRect(hdc, &rcEdge, hbr);
 
             DeleteObject(hbr);
-        }
+            break;
     }
 
     return S_OK;
 }
 
 static HRESULT
-DrawImagePart(
+DrawBackground_ImageFile(
     _In_ HDC hdc,
     _In_ const UXDRAWINFO* info,
     _In_ const CUxImage* image,
-    _In_ const RECT* dst,
-    _In_ BOOL glyph)
+    _In_ const RECT* dst)
+{
+    UxTrace("DrawBackground_ImageFile(...) called!\n");
+    CImageDC dc;
+    HRESULT hr = dc.Create(hdc, image);
+    if (FAILED(hr))
+        return hr;
+
+    const RECT* src = &info->rcBackgroundSrc;
+    SIZINGTYPE eSizingType = info->eSizingType;
+    UXTRANSPARENCY eTransparency = info->eBackgroundTransparency;
+    COLORREF crChromaKey = info->crBackgroundChromaKey;
+
+    if (eSizingType == ST_TRUESIZE)
+    {
+        RECT aligned;
+        AlignImage(info, src, dst, &aligned);
+        return DrawImageRegion(eTransparency, crChromaKey, FALSE, hdc, &aligned, dc.Get(), src);
+    }
+
+
+    BOOL tile = info->eSizingType == ST_TILE;
+    return info->fSizingMargins
+        ? DrawImageNineGrid(eTransparency, crChromaKey, tile, &info->mSizingMargins, hdc, dst, dc.Get(), src)
+        : DrawImageRegion(eTransparency, crChromaKey, tile, hdc, dst, dc.Get(), src)
+    ;
+}
+
+static HRESULT
+DrawBackgroundInternal(
+    _In_ HDC hdc,
+    _In_ const UXDRAWINFO* info,
+    _In_ const CUxImage* image,
+    _In_ const RECT* dst)
+{
+    UxTrace("DrawBackgroundInternal(...) called!\n");
+    switch (info->eBgType)
+    {
+        case BT_BORDERFILL:
+            return DrawBackground_BorderFill(hdc, info, dst);
+
+        case BT_IMAGEFILE:
+            return DrawBackground_ImageFile(hdc, info, image, dst);
+
+        case BT_NONE:
+            UxTrace("DrawBackgroundInternal: BT_NONE\n");
+            return S_OK;
+        default:
+            UxTrace("DrawBackgroundInternal: default\n");
+            return S_OK;
+    }
+}
+
+
+static HRESULT
+DrawGlyph_ImageGlyph(
+    _In_ HDC hdc,
+    _In_ const UXDRAWINFO* info,
+    _In_ const CUxImage* image,
+    _In_ const RECT* dst)
 {
     CImageDC dc;
     HRESULT hr = dc.Create(hdc, image);
     if (FAILED(hr))
         return hr;
 
-    const RECT* src = glyph ? &info->rcGlyphSrc : &info->rcBackgroundSrc;
-    if (glyph || info->eSizingType == ST_TRUESIZE)
-    {
-        RECT aligned;
-        AlignImage(info, src, dst, &aligned);
-        return DrawImageRegion(FALSE, hdc, &aligned, dc.Get(), src);
-    }
+    const RECT* src = &info->rcGlyphSrc;
 
-    BOOL tile = info->eSizingType == ST_TILE;
-    if (info->fSizingMargins)
-        return DrawImageNineGrid(tile, &info->mSizingMargins, hdc, dst, dc.Get(), src);
-    return DrawImageRegion(tile, hdc, dst, dc.Get(), src);
+    RECT aligned;
+    AlignImage(info, src, dst, &aligned);
+    return DrawImageRegion(info->eGlyphTransparency, info->crGlyphChromaKey, FALSE, hdc, &aligned, dc.Get(), src);
+}
+
+
+static HRESULT
+DrawGlyph_FontGlyph(
+    _In_ HDC hdc,
+    _In_ const UXDRAWINFO* info,
+    _In_ const RECT* dst)
+{
+    UXGAP("Glyph type GT_FONTGLYPH not implemented!");
+    UNREFERENCED_PARAMETER(hdc);
+    UNREFERENCED_PARAMETER(info);
+    UNREFERENCED_PARAMETER(dst);
+    return S_OK;
+}
+
+
+static HRESULT
+DrawGlyphInternal(
+    _In_ HDC hdc,
+    _In_ const UXDRAWINFO* info,
+    _In_ const CUxImage* image,
+    _In_ const RECT* dst)
+{
+    switch (info->eGlyphType)
+    {
+        case GT_IMAGEGLYPH:
+            return DrawGlyph_ImageGlyph(hdc, info, image, dst);
+
+        case GT_FONTGLYPH:
+            return DrawGlyph_FontGlyph(hdc, info, dst);
+
+        //case GT_NONE:
+        default:
+            return S_OK;
+    }
 }
 
 extern "C" {
@@ -331,49 +512,68 @@ DrawThemeBackgroundEx(
     _In_ const RECT* pRect,
     _In_opt_ const DTBGOPTS* pOptions)
 {
+    UxTrace("\n\n======== DrawThemeBackground[Ex](...) called!\n");
     THEMEHANDLE* theme = ValidateThemeHandle(hTheme);
     UXDRAWINFO info;
     CUxImage* background;
     CUxImage* glyph;
     int saved = 0;
+    HRESULT hr;
 
     if (!theme || !theme->pFile)
-        return E_HANDLE;
-    if (!pRect)
-        return E_POINTER;
-    if (pOptions && pOptions->dwSize < sizeof(*pOptions))
-        return E_INVALIDARG;
-    if (IsRectEmpty(pRect))
-        return S_OK;
+    {
+        hr = E_HANDLE;
+        goto end;
+    }
+    else if (!pRect)
+    {
+        hr = E_POINTER;
+        goto end;
+    }
+    else if (pOptions && pOptions->dwSize < sizeof(*pOptions))
+    {
+        hr = E_INVALIDARG;
+        goto end;
+    }
+    else if (IsRectEmpty(pRect))
+    {
+        hr = S_OK;
+        goto end;
+    }
 
-    HRESULT hr = UxResolveDrawInfo(theme->pFile, theme->iClass, iPartId, iStateId,
+
+    hr = UxResolveDrawInfo(theme->pFile, theme->iClass, iPartId, iStateId,
                                     &info, &background, &glyph);
     if (FAILED(hr))
-        return hr;
+        goto end;
 
     if (pOptions && (pOptions->dwFlags & DTBG_CLIPRECT))
     {
         const RECT* clip = &pOptions->rcClip;
         saved = SaveDC(hdc);
         if (!saved)
-            return MakeErrorLast();
+        {
+            hr = MakeErrorLast();
+            goto end;
+        }
         if (IntersectClipRect(hdc, clip->left, clip->top, clip->right, clip->bottom) == ERROR)
         {
             RestoreDC(hdc, saved);
-            return E_FAIL;
+            hr = E_FAIL;
+            goto end;
         }
     }
 
-    if (background)
-        hr = DrawImagePart(hdc, &info, background, pRect, FALSE);
-    else if (info.eBgType == BT_BORDERFILL)
-        hr = DrawBorderFill(hdc, pRect, &info);
+    hr = DrawBackgroundInternal(hdc, &info, background, pRect);
 
     if (SUCCEEDED(hr) && glyph)
-        hr = DrawImagePart(hdc, &info, glyph, pRect, TRUE);
+        hr = DrawGlyphInternal(hdc, &info, glyph, pRect);
 
     if (saved)
         RestoreDC(hdc, saved);
+
+    end:
+    UxTrace("========\n\n");
     return hr;
 }
 
@@ -690,35 +890,40 @@ IsThemeBackgroundPartiallyTransparent(
     _In_ int iPartId,
     _In_ int iStateId)
 {
-    THEMEHANDLE* theme = ValidateThemeHandle(hTheme);
     UXDRAWINFO info;
-    CUxImage* image;
-
-    if (!theme || !theme->pFile)
+    CUxImage* pBackground = NULL;
+    THEMEHANDLE* p = ValidateThemeHandle(hTheme);
+    if (!p)
+        return FALSE;
+    else if (!p->pFile)
+        return FALSE;
+    else if (FAILED(UxResolveDrawInfo(p->pFile, p->iClass, iPartId, iStateId, &info, &pBackground, NULL)))
         return FALSE;
 
-    if (FAILED(UxResolveDrawInfo(theme->pFile, theme->iClass, iPartId, iStateId,
-                                 &info, &image, NULL)))
-        return FALSE;
-
-    if (info.eBgType == BT_NONE)
-        return TRUE;
-    if (!image)
-        return FALSE;
-    if (info.fTransparent)
-        return TRUE;
-
-    const RECT* cell = &info.rcBackgroundSrc;
-    for (LONG y = cell->top; y < cell->bottom; y++)
+    switch (info.eBgType)
     {
-        const BYTE* row = image->Bits() + (SIZE_T)y * image->Stride();
-        for (LONG x = cell->left; x < cell->right; x++)
-        {
-            if (row[4 * x + 3] != 255)
-                return TRUE;
-        }
+        case BT_NONE:
+            return TRUE;
+
+        case BT_IMAGEFILE:
+            if (!pBackground)
+                return FALSE;
+
+            switch (info.eBackgroundTransparency)
+            {
+                case UXT_CHROMAKEY:
+                case UXT_ALPHABLEND:
+                    return TRUE;
+
+                //case UXT_NONE:
+                default:
+                    return FALSE;
+            }
+
+        //case BT_BORDERFILL:
+        default:
+            return FALSE;
     }
-    return FALSE;
 }
 
 }
