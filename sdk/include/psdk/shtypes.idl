@@ -3,6 +3,7 @@
  *
  * Copyright (C) 1999 Juergen Schmied
  * Copyright (C) 2003 Alexandre Julliard
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -164,6 +165,16 @@ cpp_quote("#define REFFOLDERTYPEID const FOLDERTYPEID &")
 cpp_quote("#else")
 cpp_quote("#define REFFOLDERTYPEID const FOLDERTYPEID * __MIDL_CONST")
 cpp_quote("#endif")
+
+#ifdef __REACTOS__
+typedef GUID TASKOWNERID;
+
+cpp_quote("#if 0")
+typedef TASKOWNERID *REFTASKOWNERID;
+cpp_quote("#endif")
+
+cpp_quote("#define REFTASKOWNERID REFGUID")
+#endif
 
 typedef  [v1_enum] enum tagPERCEIVED {
   PERCEIVED_TYPE_CUSTOM      = -3,
