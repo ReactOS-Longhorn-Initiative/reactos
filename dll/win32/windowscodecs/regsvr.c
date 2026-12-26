@@ -1,5 +1,6 @@
 /*
  * Copyright 2009 Vincent Povirk for CodeWeavers
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -1544,6 +1545,10 @@ static GUID const * const converter_formats[] = {
     &GUID_WICPixelFormat32bppGrayFloat,
     &GUID_WICPixelFormat48bppRGB,
     &GUID_WICPixelFormat64bppRGBA,
+#ifdef __REACTOS__
+    &GUID_WICPixelFormat64bppPRGBA,
+    &GUID_WICPixelFormat8bppAlpha,
+#endif
     &GUID_WICPixelFormat32bppCMYK,
     NULL
 };
@@ -1988,6 +1993,19 @@ static struct regsvr_pixelformat const pixelformat_list[] = {
         WICPixelFormatNumericRepresentationUnsignedInteger,
         0
     },
+#ifdef __REACTOS__
+    {   &GUID_WICPixelFormat8bppAlpha,
+        "ReactOS",
+        "8bpp Alpha",
+        NULL,
+        &GUID_VendorMicrosoft,
+        8,
+        1,
+        channel_masks_8bit,
+        WICPixelFormatNumericRepresentationUnsignedInteger,
+        1
+    },
+#endif
     {   &GUID_WICPixelFormat16bppGray,
         "The Wine Project",
         "16bpp Grayscale",

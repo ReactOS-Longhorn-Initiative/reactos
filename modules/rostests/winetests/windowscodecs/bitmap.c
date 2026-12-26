@@ -1,6 +1,7 @@
 /*
  * Copyright 2012 Vincent Povirk for CodeWeavers
  * Copyright 2012 Dmitry Timoshkov
+ * Copyright 2026 Justin Miller <justin.miller@reactos.org>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -1156,6 +1157,156 @@ static void test_WICCreateBitmapFromSectionEx(void)
     CloseHandle(hsection);
 }
 
+#ifdef __REACTOS__
+static void
+TestLinearRectangles(
+    _In_ IWICBitmapScaler *Scaler)
+{
+    const WICRect Area = {1, 1, 2, 2};
+    const WICRect Empty = {1, 0, 0, 1};
+    const WICRect Outside = {2, 1, 2, 1};
+    const BYTE Expected[] = {111, 160, 0xcc, 0xcc, 96, 64, 0xcc, 0xcc};
+    BYTE Pixels[sizeof(Expected)];
+    HRESULT hr;
+
+    memset(Pixels, 0xcc, sizeof(Pixels));
+    hr = IWICBitmapScaler_CopyPixels(Scaler, &Area, 4, 6, Pixels);
+    ok(hr == S_OK, "CopyPixels returned %#lx\n", hr);
+    ok(!memcmp(Pixels, Expected, sizeof(Pixels)), "Wrong crop or modified stride padding\n");
+
+    hr = IWICBitmapScaler_CopyPixels(Scaler, &Area, 4, 5, Pixels);
+    ok(hr == WINCODEC_ERR_INSUFFICIENTBUFFER, "Short buffer returned %#lx\n", hr);
+    hr = IWICBitmapScaler_CopyPixels(Scaler, &Area, 1, sizeof(Pixels), Pixels);
+    ok(hr == E_INVALIDARG, "Short stride returned %#lx\n", hr);
+    hr = IWICBitmapScaler_CopyPixels(Scaler, &Empty, 4, sizeof(Pixels), Pixels);
+    ok(hr == E_INVALIDARG, "Empty rectangle returned %#lx\n", hr);
+    hr = IWICBitmapScaler_CopyPixels(Scaler, &Outside, 4, sizeof(Pixels), Pixels);
+    ok(hr == E_INVALIDARG, "Out of bounds rectangle returned %#lx\n", hr);
+}
+
+static void
+TestLinearScaler(void)
+{
+    static const struct
+    {
+        const GUID *Format;
+        UINT Width, Height, Stride;
+        BYTE Input[16];
+        const GUID *OutputFormat;
+        UINT OutputWidth, OutputHeight, OutputStride;
+        BYTE Expected[36];
+    } Cases[] =
+    {
+        { &GUID_WICPixelFormat8bppGray, 2, 2, 2, {0, 255, 128, 64},
+          &GUID_WICPixelFormat8bppGray, 3, 3, 3, {0, 126, 255, 63, 111, 160, 128, 96, 64} },
+        { &GUID_WICPixelFormat8bppGray, 4, 2, 4, {0, 255, 128, 64, 13, 9, 165, 71},
+          &GUID_WICPixelFormat8bppGray, 2, 1, 2, {69, 107} },
+        { &GUID_WICPixelFormat8bppGray, 1, 1, 1, {73},
+          &GUID_WICPixelFormat8bppGray, 2, 2, 2, {73, 73, 73, 73} },
+        { &GUID_WICPixelFormat24bppBGR, 2, 1, 6, {0, 32, 255, 128, 128, 0},
+          &GUID_WICPixelFormat24bppBGR, 1, 1, 3, {64, 80, 127} },
+        { &GUID_WICPixelFormat32bppPBGRA, 2, 1, 8, {0, 0, 0, 0, 0, 0, 255, 255},
+          &GUID_WICPixelFormat32bppPBGRA, 3, 1, 12, {0, 0, 0, 0, 0, 0, 126, 126, 0, 0, 255, 255} },
+        { &GUID_WICPixelFormat32bppBGRA, 2, 2, 8,
+          {255, 0, 0, 0, 0, 0, 255, 255, 240, 25, 180, 128, 0, 78, 120, 33},
+          &GUID_WICPixelFormat32bppBGRA, 3, 3, 12,
+          {0, 0, 0, 0, 0, 0, 254, 126, 0, 0, 255, 255,
+           238, 24, 178, 63, 71, 12, 220, 103, 0, 7, 240, 144,
+           239, 25, 179, 128, 191, 35, 168, 80, 0, 77, 123, 33} },
+        { &GUID_WICPixelFormat32bppRGB, 2, 1, 8, {20, 40, 60, 128, 100, 120, 140, 220},
+          &GUID_WICPixelFormat32bppBGRA, 3, 1, 12, {60, 40, 20, 255, 99, 79, 59, 255, 140, 120, 100, 255} },
+        { &GUID_WICPixelFormat32bppPRGBA, 2, 1, 8, {20, 40, 60, 128, 100, 120, 140, 220},
+          &GUID_WICPixelFormat32bppBGRA, 3, 1, 12, {119, 79, 39, 128, 145, 116, 86, 173, 162, 139, 114, 220} },
+        { &GUID_WICPixelFormat32bppRGBA, 2, 1, 8, {20, 40, 60, 128, 100, 120, 140, 220},
+          &GUID_WICPixelFormat32bppBGRA, 3, 1, 12, {59, 39, 19, 128, 110, 89, 69, 173, 140, 120, 99, 220} },
+        { &GUID_WICPixelFormat32bppGrayFloat, 4, 1, 16,
+          {0, 0, 0, 0, 0, 0, 0x80, 0x3d, 0, 0, 0, 0x3f, 0, 0, 0x80, 0x3f},
+          &GUID_WICPixelFormat32bppBGRA, 2, 1, 8, {35, 35, 35, 255, 221, 221, 221, 255} },
+        { &GUID_WICPixelFormat8bppAlpha, 2, 1, 2, {20, 40},
+          &GUID_WICPixelFormat32bppBGRA, 3, 1, 12, {255, 255, 255, 20, 254, 254, 254, 29, 255, 255, 255, 40} },
+        { &GUID_WICPixelFormat16bppGray, 2, 1, 4, {255, 0, 0, 255},
+          &GUID_WICPixelFormat32bppPBGRA, 2, 1, 8, {1, 1, 1, 255, 254, 254, 254, 255} },
+        { &GUID_WICPixelFormat64bppPRGBA, 2, 1, 16,
+          {20, 40, 60, 128, 100, 120, 140, 220, 100, 125, 153, 180, 88, 22, 34, 2},
+          &GUID_WICPixelFormat32bppPBGRA, 3, 1, 12, {120, 128, 40, 220, 61, 65, 21, 111, 2, 2, 2, 2} },
+        { &GUID_WICPixelFormat2bppGray, 4, 1, 1, {0x1b},
+          &GUID_WICPixelFormat8bppGray, 5, 1, 5, {0, 59, 127, 195, 255} },
+        { &GUID_WICPixelFormat8bppIndexed, 2, 1, 2, {0, 1},
+          &GUID_WICPixelFormat32bppPBGRA, 3, 1, 12, {0, 0, 0, 0, 126, 0, 0, 126, 255, 0, 0, 255} }
+    };
+    UINT i;
+
+    for (i = 0; i < ARRAY_SIZE(Cases); ++i)
+    {
+        BYTE Input[sizeof(Cases[i].Input)], Output[sizeof(Cases[i].Expected)];
+        UINT Size = Cases[i].OutputStride * Cases[i].OutputHeight;
+        IWICBitmapScaler *Scaler;
+        IWICBitmap *Bitmap;
+        GUID Format;
+        HRESULT hr;
+        UINT j;
+
+        memcpy(Input, Cases[i].Input, sizeof(Input));
+        hr = IWICImagingFactory_CreateBitmapFromMemory(factory, Cases[i].Width, Cases[i].Height,
+                 Cases[i].Format, Cases[i].Stride, sizeof(Input), Input, &Bitmap);
+        ok(hr == S_OK, "Case %u: CreateBitmapFromMemory returned %#lx\n", i, hr);
+        if (FAILED(hr))
+            continue;
+
+        hr = IWICImagingFactory_CreateBitmapScaler(factory, &Scaler);
+        ok(hr == S_OK, "Case %u: CreateBitmapScaler returned %#lx\n", i, hr);
+        if (FAILED(hr))
+        {
+            IWICBitmap_Release(Bitmap);
+            continue;
+        }
+
+        if (IsEqualGUID(Cases[i].Format, &GUID_WICPixelFormat8bppIndexed))
+        {
+            WICColor Colors[] = {0x00ff0000, 0xff0000ff};
+            IWICPalette *Palette;
+
+            hr = IWICBitmapScaler_Initialize(Scaler, (IWICBitmapSource *)Bitmap, 3, 1,
+                                             WICBitmapInterpolationModeLinear);
+            ok(hr == WINCODEC_ERR_PALETTEUNAVAILABLE, "Missing palette returned %#lx\n", hr);
+            hr = IWICImagingFactory_CreatePalette(factory, &Palette);
+            ok(hr == S_OK, "CreatePalette returned %#lx\n", hr);
+            if (SUCCEEDED(hr))
+            {
+                hr = IWICPalette_InitializeCustom(Palette, Colors, ARRAY_SIZE(Colors));
+                ok(hr == S_OK, "InitializeCustom returned %#lx\n", hr);
+                hr = IWICBitmap_SetPalette(Bitmap, Palette);
+                ok(hr == S_OK, "SetPalette returned %#lx\n", hr);
+                IWICPalette_Release(Palette);
+            }
+        }
+
+        hr = IWICBitmapScaler_Initialize(Scaler, (IWICBitmapSource *)Bitmap, Cases[i].OutputWidth,
+                                         Cases[i].OutputHeight, WICBitmapInterpolationModeLinear);
+        IWICBitmap_Release(Bitmap);
+        ok(hr == S_OK, "Case %u: Initialize returned %#lx\n", i, hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IWICBitmapScaler_GetPixelFormat(Scaler, &Format);
+            ok(hr == S_OK && IsEqualGUID(&Format, Cases[i].OutputFormat),
+               "Case %u: Wrong pixel format, hr %#lx\n", i, hr);
+
+            memset(Output, 0xcc, sizeof(Output));
+            hr = IWICBitmapScaler_CopyPixels(Scaler, NULL, Cases[i].OutputStride, Size, Output);
+            ok(hr == S_OK, "Case %u: CopyPixels returned %#lx\n", i, hr);
+            for (j = 0; SUCCEEDED(hr) && j < Size; ++j)
+            {
+                ok(Output[j] == Cases[i].Expected[j], "Case %u byte %u: got %u, expected %u\n",
+                   i, j, Output[j], Cases[i].Expected[j]);
+            }
+            if (i == 0)
+                TestLinearRectangles(Scaler);
+        }
+        IWICBitmapScaler_Release(Scaler);
+    }
+}
+#endif
+
 static void test_bitmap_scaler(void)
 {
     WICPixelFormatGUID pixel_format;
@@ -1504,6 +1655,9 @@ START_TEST(bitmap)
     test_CreateBitmapFromHBITMAP();
     test_clipper();
     test_bitmap_scaler();
+#ifdef __REACTOS__
+    TestLinearScaler();
+#endif
 
     IWICImagingFactory_Release(factory);
 
