@@ -1,3 +1,5 @@
+/* Copyright 2026 Justin Miller <justin.miller@reactos.org> */
+
 /* REGISTRY */
 
 IDR_ADMINFOLDERSHORTCUT REGISTRY "res/rgs/adminfoldershortcut.rgs"
@@ -38,3 +40,11 @@ IDR_MOVETOMENU REGISTRY "res/rgs/movetomenu.rgs"
 IDR_RECYCLEBINCLEANER REGISTRY "res/rgs/recyclebincleaner.rgs"
 IDR_EXPLORER REGISTRY "res/rgs/explorer.rgs"
 IDR_SYSTEMFILEASSOC REGISTRY "res/rgs/systemfileassociations.rgs"
+#ifdef HAVE_SHELLVIEWFRAME
+IDR_BROWSERLAYOUT REGISTRY "res/rgs/browserlayout.rgs"
+IDR_COMMONLAYOUT REGISTRY "res/rgs/commonlayout.rgs"
+IDR_THUMBNAILCACHE REGISTRY "res/rgs/thumbnailcache.rgs"
+IDR_SHAREDBITMAP REGISTRY "res/rgs/sharedbitmap.rgs"
+IDR_TEXTPREVIEW REGISTRY "res/rgs/textpreview.rgs"
+IDR_SHELLVIEWFRAME REGISTRY "res/rgs/shellviewframe.rgs"
+#endif

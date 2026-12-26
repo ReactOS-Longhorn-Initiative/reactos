@@ -3,6 +3,7 @@
  *
  *    Copyright 1998,1999    <juergen.schmied@debitel.net>
  *    Copyright 2022         Russell Johnson <russell.johnson@superdark.net>
+ *    Copyright 2026         Justin Miller <justin.miller@reactos.org>
  *
  * This is the view visualizing the data provided by the shellfolder.
  * No direct access to data from pidls should be done from here.
@@ -34,6 +35,9 @@ TODO:
 */
 
 #include "precomp.h"
+#ifdef HAVE_SHELLVIEWFRAME
+#include "duiframe/viewframe.h"
+#endif
 
 #include <atlwin.h>
 #include <ui/rosctrls.h>
@@ -346,6 +350,9 @@ public:
     HRESULT IncludeObject(PCUITEMID_CHILD pidl);
     HRESULT OnDefaultCommand();
     HRESULT OnStateChange(UINT uFlags);
+#ifdef HAVE_SHELLVIEWFRAME
+    void NotifyViewFrame();
+#endif
     void UpdateStatusbar();
     void UpdateStatusbarLocation();
     void CheckToolbar();
@@ -765,8 +772,22 @@ HRESULT CDefView::OnDefaultCommand()
     return ret;
 }
 
+#ifdef HAVE_SHELLVIEWFRAME
+void CDefView::NotifyViewFrame()
+{
+    CComPtr<ISelectionStateCallback> Callback;
+    if (m_pShellBrowser && SUCCEEDED(m_pShellBrowser->QueryInterface(IID_ISelectionStateCallback,
+                                                                    reinterpret_cast<void **>(&Callback))))
+        Callback->OnSelectionChanged(SELECTIONTYPE_NOTIFICATION);
+}
+#endif
+
 HRESULT CDefView::OnStateChange(UINT uFlags)
 {
+#ifdef HAVE_SHELLVIEWFRAME
+    if (uFlags == CDBOSC_SELCHANGE || uFlags == CDBOSC_RENAME)
+        NotifyViewFrame();
+#endif
     HRESULT ret = S_FALSE;
 
     if (m_pCommDlgBrowser.p != NULL)
@@ -1760,6 +1781,9 @@ HRESULT CDefView::FillList(BOOL IsRefreshCommand)
         UpdateStatusbarLocation();
 
     _DoFolderViewCB(SFVM_LISTREFRESHED, 0, 0);
+#ifdef HAVE_SHELLVIEWFRAME
+    NotifyViewFrame();
+#endif
 
     return S_OK;
 }

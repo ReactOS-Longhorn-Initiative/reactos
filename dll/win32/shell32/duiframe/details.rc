@@ -1,0 +1,26 @@
+/*
+ * PROJECT:     ReactOS Shell
+ * LICENSE:     LGPL-2.1-or-later
+ * PURPOSE:     Folder property editor
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+IDD_PREVIEW_PROPERTIES DIALOGEX 0, 0, 153, 35
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD | WS_CLIPSIBLINGS
+EXSTYLE WS_EX_CONTROLPARENT
+FONT 8, "MS Shell Dlg"
+BEGIN
+    COMBOBOX IDC_PREVIEW_PROPERTY, 3, 1, 99, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    EDITTEXT IDC_PREVIEW_VALUE, 3, 18, 99, 14, ES_AUTOHSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "&Save", IDOK, 105, 1, 45, 14
+    PUSHBUTTON "&Cancel", IDCANCEL, 105, 18, 45, 14
+END
+
+STRINGTABLE
+BEGIN
+    IDS_PREVIEW_SELECT_FILE "Select a file to preview."
+    IDS_PREVIEW_UNAVAILABLE "No preview available."
+    IDS_PREVIEW_LOADING "Loading preview..."
+    IDS_PREVIEW_MULTIPLE "Multiple values"
+    IDS_PREVIEW_SAVE_FAILED "Could not save the property to all selected files."
+END
