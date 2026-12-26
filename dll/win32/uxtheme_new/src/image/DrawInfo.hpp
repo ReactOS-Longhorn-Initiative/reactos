@@ -11,6 +11,12 @@
 #include "../model/ThemeFile.hpp"
 #include "CImageCache.hpp"
 
+enum UXTRANSPARENCY {
+    UXT_NONE        = 0,
+    UXT_CHROMAKEY   = 1,
+    UXT_ALPHABLEND  = 2,
+};
+
 struct UXDRAWINFO
 {
     BGTYPE      eBgType;
@@ -30,8 +36,10 @@ struct UXDRAWINFO
     RECT        rcBackgroundSrc;
     RECT        rcGlyphSrc;
 
-    BOOL        fTransparent;
-    COLORREF    crTransparent;
+    UXTRANSPARENCY eBackgroundTransparency;
+    COLORREF    crBackgroundChromaKey;
+    UXTRANSPARENCY eGlyphTransparency;
+    COLORREF    crGlyphChromaKey;
 
     BORDERTYPE  eBorderType;
     COLORREF    crBorder;

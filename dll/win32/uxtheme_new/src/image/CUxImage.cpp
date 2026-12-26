@@ -29,7 +29,18 @@ HRESULT CUxImage::Create(int cx, int cy)
     return S_OK;
 }
 
-static HRESULT DecodePackedDib(const void* pvBits, CUxImage* pOut)
+HRESULT CUxImage::Decode(const void* pvBits, DWORD cbBits)
+{
+    if (cbBits == 0)
+        return DecodeFromPackedDib(pvBits);
+    /* Setup draws themes before the GDI+ codecs are registered. */
+    else if (SUCCEEDED(DecodeFromPng(pvBits, cbBits)))
+        return S_OK;
+    else
+        return DecodeWithGdiPlus(pvBits, cbBits);
+}
+
+HRESULT CUxImage::DecodeFromPackedDib(const void* pvBits)
 {
     const BITMAPINFOHEADER* pbih = (const BITMAPINFOHEADER*)pvBits;
     const BYTE* pbSrc;
@@ -42,8 +53,23 @@ static HRESULT DecodePackedDib(const void* pvBits, CUxImage* pOut)
         return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
     if (pbih->biCompression != BI_RGB)
         return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
-    if (pbih->biBitCount != 32 && pbih->biBitCount != 24)
-        return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
+
+    WORD bpp = pbih->biBitCount;
+    BOOL bpp32;
+    switch (bpp)
+    {
+        case 24:
+            bpp32 = FALSE;
+            break;
+
+        case 32:
+            bpp32 = TRUE;
+            m_hasAlphaChannel = TRUE;
+            break;
+
+        default:
+            return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
+    }
 
     cx = pbih->biWidth;
     cy = pbih->biHeight;
@@ -52,19 +78,19 @@ static HRESULT DecodePackedDib(const void* pvBits, CUxImage* pOut)
     if (fTopDown)
         cy = -cy;
 
-    hr = pOut->Create(cx, cy);
+    hr = Create(cx, cy);
     if (FAILED(hr))
         return hr;
 
-    cbSrcStride = ((cx * pbih->biBitCount + 31) / 32) * 4;
+    cbSrcStride = ((cx * bpp + 31) / 32) * 4;
     pbSrc = (const BYTE*)pvBits + pbih->biSize;
 
     for (y = 0; y < cy; y++)
     {
         const BYTE* pRow = pbSrc + (SIZE_T)(fTopDown ? y : (cy - 1 - y)) * cbSrcStride;
-        BYTE* pDst = pOut->Bits() + (SIZE_T)y * pOut->Stride();
+        BYTE* pDst = m_pb + (SIZE_T)y * Stride();
 
-        if (pbih->biBitCount == 32)
+        if (bpp32)
         {
             memcpy(pDst, pRow, (SIZE_T)cx * 4);
         }
@@ -106,11 +132,22 @@ typedef struct _GPBITMAPDATA
 #define GP_PF_32BPP_PARGB   0x000E200B
 #define GP_IMGLOCK_READ     0x0001
 
+
+// yoinked from sdk/include/psdk/gdiplusenums.h
+#define ImageFlagsHasAlpha          0x0002
+#ifndef UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+#define ImageFlagsHasTranslucent    0x0004
+#endif
+
 typedef INT  (WINAPI *PFN_GdiplusStartup)(ULONG_PTR*, const GPSTARTUPINPUT*, void*);
 typedef void (WINAPI *PFN_GdiplusShutdown)(ULONG_PTR);
 typedef INT  (WINAPI *PFN_GdipCreateBitmapFromStream)(IStream*, void**);
 typedef INT  (WINAPI *PFN_GdipGetImageWidth)(void*, UINT*);
 typedef INT  (WINAPI *PFN_GdipGetImageHeight)(void*, UINT*);
+typedef INT  (WINAPI *PFN_GdipGetImageFlags)(void*, UINT*);
+#ifdef UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+typedef INT  (WINAPI *PFN_GdipBitmapGetPixel)(void*, INT, INT, DWORD* color);
+#endif
 typedef INT  (WINAPI *PFN_GdipBitmapLockBits)(void*, const GPRECTI*, UINT, INT, GPBITMAPDATA*);
 typedef INT  (WINAPI *PFN_GdipBitmapUnlockBits)(void*, GPBITMAPDATA*);
 typedef INT  (WINAPI *PFN_GdipDisposeImage)(void*);
@@ -128,6 +165,10 @@ struct GDIPLUSFNS
     PFN_GdipCreateBitmapFromStream pfnGdipCreateBitmapFromStream;
     PFN_GdipGetImageWidth          pfnGdipGetImageWidth;
     PFN_GdipGetImageHeight         pfnGdipGetImageHeight;
+    PFN_GdipGetImageFlags          pfnGdipGetImageFlags;
+#ifdef UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+    PFN_GdipBitmapGetPixel         pfnGdipBitmapGetPixel;
+#endif
     PFN_GdipBitmapLockBits         pfnGdipBitmapLockBits;
     PFN_GdipBitmapUnlockBits       pfnGdipBitmapUnlockBits;
     PFN_GdipDisposeImage           pfnGdipDisposeImage;
@@ -166,6 +207,10 @@ static bool EnsureGdiPlus(void)
     g_gp.pfnGdipCreateBitmapFromStream  = (PFN_GdipCreateBitmapFromStream)GetProcAddress(g_gp.hGdiPlus, "GdipCreateBitmapFromStream");
     g_gp.pfnGdipGetImageWidth           = (PFN_GdipGetImageWidth)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageWidth");
     g_gp.pfnGdipGetImageHeight          = (PFN_GdipGetImageHeight)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageHeight");
+    g_gp.pfnGdipGetImageFlags           = (PFN_GdipGetImageFlags)GetProcAddress(g_gp.hGdiPlus, "GdipGetImageFlags");
+#ifdef UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+    g_gp.pfnGdipBitmapGetPixel          = (PFN_GdipBitmapGetPixel)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapGetPixel");
+#endif
     g_gp.pfnGdipBitmapLockBits          = (PFN_GdipBitmapLockBits)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapLockBits");
     g_gp.pfnGdipBitmapUnlockBits        = (PFN_GdipBitmapUnlockBits)GetProcAddress(g_gp.hGdiPlus, "GdipBitmapUnlockBits");
     g_gp.pfnGdipDisposeImage            = (PFN_GdipDisposeImage)GetProcAddress(g_gp.hGdiPlus, "GdipDisposeImage");
@@ -180,7 +225,11 @@ static bool EnsureGdiPlus(void)
     }
 
     if (!g_gp.pfnGdiplusStartup || !g_gp.pfnGdipCreateBitmapFromStream || !g_gp.pfnGdipGetImageWidth ||
-        !g_gp.pfnGdipGetImageHeight || !g_gp.pfnGdipBitmapLockBits || !g_gp.pfnGdipBitmapUnlockBits ||
+        !g_gp.pfnGdipGetImageHeight || !g_gp.pfnGdipGetImageFlags ||
+#ifdef UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+        !g_gp.pfnGdipBitmapGetPixel ||
+#endif
+        !g_gp.pfnGdipBitmapLockBits || !g_gp.pfnGdipBitmapUnlockBits ||
         !g_gp.pfnGdipDisposeImage || !g_gp.pfnSHCreateMemStream)
     {
         UXTRACE(("uxtheme_new: gdiplus/shlwapi entry points missing\n"));
@@ -207,7 +256,34 @@ void UxDecodeTerm(void)
     g_gp.ulToken = 0;
 }
 
-static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOut)
+
+#ifdef UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+static void ExamineGdiplusPixelOpacity(
+    _In_ void* pBitmap,
+    _In_ UINT cx,
+    _In_ UINT cy,
+    _Out_ bool* pHasTranslucentPixels,
+    _Out_ bool* pHasInvisiblePixels
+)
+{
+    DWORD color;
+    BYTE alpha;
+    for (UINT y = 0; y < cy; y++)
+    for (UINT x = 0; x < cx; x++)
+    {
+        g_gp.pfnGdipBitmapGetPixel(pBitmap, x, y, &color);
+        alpha = (BYTE)(color >> 24);
+
+        if (alpha <= 0x00)
+            *pHasInvisiblePixels = true;
+        else if (alpha < 0xFF)
+            *pHasTranslucentPixels = true;
+    }
+
+    return FALSE;
+}
+#endif
+HRESULT CUxImage::DecodeWithGdiPlus(const void* pvBits, DWORD cbBits)
 {
     IStream* pStream;
     void* pBitmap = NULL;
@@ -240,7 +316,23 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
         return HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
     }
 
-    hr = pOut->Create((int)cx, (int)cy);
+    UINT uFlags;
+    g_gp.pfnGdipGetImageFlags(pBitmap, &uFlags);
+
+    if (uFlags & ImageFlagsHasAlpha)
+        m_hasAlphaChannel = true;
+
+#if UXTHEME_NEW__GDIPLUS_OPACITY_HACK
+    ExamineGdiplusPixelOpacity(pBitmap, cx, cy, &m_hasTranslucentPixels, &m_hasInvisiblePixels);
+#else
+    if (uFlags & ImageFlagsHasTranslucent)
+        m_hasTranslucentPixels = true;
+
+    //[TODO: m_hasInvisiblePixels??]
+#endif
+
+
+    hr = Create((int)cx, (int)cy);
     if (SUCCEEDED(hr))
     {
         rc.X = 0;
@@ -254,7 +346,7 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
         {
             for (y = 0; y < (int)cy; y++)
             {
-                memcpy(pOut->Bits() + (SIZE_T)y * pOut->Stride(),
+                memcpy(m_pb + (SIZE_T)y * Stride(),
                        (const BYTE*)bd.Scan0 + (SIZE_T)y * bd.Stride,
                        (SIZE_T)cx * 4);
             }
@@ -263,7 +355,7 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
         }
         else
         {
-            pOut->Free();
+            Free();
             hr = HRESULT_FROM_WIN32(ERROR_BAD_FORMAT);
         }
     }
@@ -275,15 +367,8 @@ static HRESULT DecodeWithGdiPlus(const void* pvBits, DWORD cbBits, CUxImage* pOu
 
 HRESULT UxDecodeImage(const void* pvBits, DWORD cbBits, CUxImage* pOut)
 {
-    if (!pvBits || !pOut)
+    if (pvBits && pOut)
+        return pOut->Decode(pvBits, cbBits);
+    else
         return E_INVALIDARG;
-
-    if (cbBits == 0)
-        return DecodePackedDib(pvBits, pOut);
-
-    /* Setup draws themes before the GDI+ codecs are registered. */
-    if (SUCCEEDED(UxDecodePng(pvBits, cbBits, pOut)))
-        return S_OK;
-
-    return DecodeWithGdiPlus(pvBits, cbBits, pOut);
 }
