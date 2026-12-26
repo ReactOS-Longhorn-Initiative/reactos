@@ -301,6 +301,35 @@ CreateDIBSection(
     return hBitmap;
 }
 
+HBITMAP
+WINAPI
+CreateBitmapFromDxSurface(
+    _In_ HDC hdc,
+    _In_ UINT Width,
+    _In_ UINT Height,
+    _In_ DWORD Format,
+    _In_opt_ HANDLE SharedSurface)
+{
+    UNREFERENCED_PARAMETER(Format);
+
+    if (!hdc || !Width || !Height || Height > MAXLONG / sizeof(DWORD) / Width)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    if (SharedSurface)
+    {
+        SetLastError(ERROR_NOT_SUPPORTED);
+        return NULL;
+    }
+
+    if (GetObjectType(hdc) != OBJ_DC || GetDeviceCaps(hdc, TECHNOLOGY) != DT_RASDISPLAY)
+        return NULL;
+
+    /* Use a 32-bit DDB for GDI drawing until shared DX surfaces are supported. */
+    return CreateBitmap(Width, Height, 1, 32, NULL);
+}
 
 /*
  * @implemented
