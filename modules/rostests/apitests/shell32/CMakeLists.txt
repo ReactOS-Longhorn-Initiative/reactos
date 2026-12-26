@@ -41,6 +41,7 @@ list(APPEND SOURCE
     SHCreateFileExtractIconW.cpp
     SHEvaluateSystemCommandTemplate.cpp
     SHGetComputerDisplayNameW.cpp
+    SHGetFolderPath.cpp
     SHGetPropertyStoreForWindow.cpp
     SHGetUnreadMailCountW.cpp
     SHIsBadInterfacePtr.cpp
