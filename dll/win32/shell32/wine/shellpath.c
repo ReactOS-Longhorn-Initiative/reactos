@@ -3608,10 +3608,8 @@ fallback_expand:
         if (SUCCEEDED(hr)) lstrcpyW(szTemp, szDest);
     }
 end:
-#ifndef __REACTOS__
     if (key)
         RegCloseKey(key);
-#endif
     TRACE("returning 0x%08lx (input was %s, output is %s)\n", hr,
      debugstr_w(szSrc), debugstr_w(szDest));
     return hr;
