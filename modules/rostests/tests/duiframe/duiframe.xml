@@ -15,4 +15,12 @@
       <element layoutpos="client" id="Atom(Modified)" contentalign="middleleft | endellipsis" />
     </element>
   </HWNDElement>
+
+  <element resid="FolderLayout" layout="BorderLayout()" background="rgb(191,212,233)">
+    <element layoutpos="top" height="30rp" content="Folder contents"
+             padding="rect(10rp,0rp,10rp,0rp)" contentalign="middleleft"
+             fontface="Segoe UI" foreground="rgb(26,55,85)" background="rgb(235,244,252)" />
+    <element layoutpos="left" width="4rp" />
+    <element layoutpos="client" id="Atom(clientviewhost)" />
+  </element>
 </duixml>

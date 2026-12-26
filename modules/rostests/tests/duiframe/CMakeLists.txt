@@ -1,13 +1,12 @@
 remove_definitions(-D_WIN32_WINNT=0x502)
 add_definitions(-D_WIN32_WINNT=0x602)
-set(REACTUI_INCLUDE_DIR ${REACTOS_SOURCE_DIR}/dll/reactui/include)
 
 add_rc_deps(duiframe.rc "${CMAKE_CURRENT_SOURCE_DIR}/duiframe.xml;${CMAKE_CURRENT_SOURCE_DIR}/duiframe.manifest")
-add_executable(duiframe main.cpp browser.cpp pane.cpp duiframe.rc)
+add_executable(duiframe main.cpp browser.cpp pane.cpp providers.cpp stress.cpp duiframe.rc)
 reactui_target(duiframe)
 set_module_type(duiframe win32gui UNICODE)
-target_link_libraries(duiframe cppstl uuid atl_classes)
-add_importlibs(duiframe dui70 shell32 shlwapi comctl32 comdlg32 ole32 user32 gdi32 msvcrt kernel32)
+target_link_libraries(duiframe shellviewframe cppstl uuid atl_classes)
+add_importlibs(duiframe dui70 shell32 shlwapi comctl32 comdlg32 ole32 oleaut32 advapi32 propsys user32 gdi32 msvcrt kernel32)
 add_rostests_file(TARGET duiframe)
 add_rostests_file(FILE ${CMAKE_CURRENT_SOURCE_DIR}/duiframe.xml)
 
