@@ -56,6 +56,7 @@ public:
                                     _Out_ int* DidWrap, _In_ int SearchFlags);
     void FlushWorkingSet();
     static IClassInfo* WINAPI GetClassInfoPtr();
+    static HWNDElement* WINAPI FromHWND(_In_ HWND Window);
     static HWNDElement* WINAPI GetFocusedHWNDElement();
     static Element* WINAPI GetKeyFocusedElement();
     unsigned short GetUIState();

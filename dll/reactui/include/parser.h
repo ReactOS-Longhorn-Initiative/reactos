@@ -57,7 +57,7 @@ typedef bool (__stdcall* PatternSupportedCallback)(_In_ class Element* Target);
 class UILIB_API Schema
 {
 public:
-    /* Windows 8 added Drag, so Win7 binaries number the patterns after Dock one lower */
+    /* The pattern count determines the size of the cache embedded in ElementProvider. */
     enum Pattern
     {
         First = 0,
@@ -75,14 +75,16 @@ public:
         Toggle = 11,
         Value = 12,
         Dock = 13,
-        Drag = 14,
-        MultipleView = 15,
-        Text = 16,
-        Transform = 17,
-        Window = 18,
-        ItemContainer = 19,
-        VirtualizedItem = 20,
-        PatternCount = 21,
+#ifndef REACTUI_WIN7_ABI
+        Drag,
+#endif
+        MultipleView,
+        Text,
+        Transform,
+        Window,
+        ItemContainer,
+        VirtualizedItem,
+        PatternCount,
     };
 
     enum Event
@@ -95,21 +97,25 @@ public:
         AutomationPropertyChanged = 4,
         AutomationFocusChanged = 5,
         AsyncContentLoaded = 6,
-        DragDragStart = 7,
-        DragDragComplete = 8,
-        DragDragCancel = 9,
-        MenuClosed = 10,
-        InvokeInvoked = 11,
-        SelectionItemElementAddedToSelection = 12,
-        SelectionItemElementRemovedFromSelection = 13,
-        SelectionItemElementSelected = 14,
-        SelectionInvalidated = 15,
-        TextTextSelectionChanged = 16,
-        WindowWindowOpened = 17,
-        WindowWindowClosed = 18,
-        LayoutInvalidated = 19,
-        SystemAlert = 20,
-        EventCount = 21,
+#ifndef REACTUI_WIN7_ABI
+        DragDragStart,
+        DragDragComplete,
+        DragDragCancel,
+#endif
+        MenuClosed,
+        InvokeInvoked,
+        SelectionItemElementAddedToSelection,
+        SelectionItemElementRemovedFromSelection,
+        SelectionItemElementSelected,
+        SelectionInvalidated,
+        TextTextSelectionChanged,
+        WindowWindowOpened,
+        WindowWindowClosed,
+        LayoutInvalidated,
+#ifndef REACTUI_WIN7_ABI
+        SystemAlert,
+#endif
+        EventCount,
     };
 
     struct RoleMap
