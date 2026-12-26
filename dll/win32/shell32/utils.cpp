@@ -3,6 +3,7 @@
  * LICENSE:     LGPL-2.1+ (https://spdx.org/licenses/LGPL-2.1+)
  * PURPOSE:     Utility functions
  * COPYRIGHT:   Copyright 2023-2024 Katayama Hirofumi MZ <katayama.hirofumi.mz@gmail.com>
+ *              Copyright 2026 Justin Miller <justin.miller@reactos.org>
  */
 
 #include "precomp.h"
@@ -13,6 +14,16 @@
 #include <secext.h>
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
+
+/* SHLWAPI exports this function only by ordinal 461. */
+EXTERN_C
+DWORD
+WINAPI
+SHELL_GetAppCompatFlags(
+    _In_ DWORD Mask)
+{
+    return SHGetAppCompatFlags(Mask);
+}
 
 static PCSTR StrEndNA(_In_ PCSTR psz, _In_ INT_PTR cch)
 {
