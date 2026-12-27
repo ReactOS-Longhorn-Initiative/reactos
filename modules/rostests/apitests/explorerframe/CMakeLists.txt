@@ -30,7 +30,10 @@ list(APPEND SOURCE
     ToolBands.cpp
     TreeEvents.cpp)
 
-add_executable(explorerframe_apitest ${SOURCE})
+add_executable(explorerframe_apitest
+    ${SOURCE}
+    explorerframe_apitest.rc)
+
 target_link_libraries(explorerframe_apitest uuid cpprt)
 set_target_cpp_properties(explorerframe_apitest WITH_EXCEPTIONS WITH_RTTI)
 set_module_type(explorerframe_apitest win32cui)
