@@ -106,6 +106,7 @@
 #include "comctl32.h"
 #if defined(__REACTOS__) && __WINE_COMCTL32_VERSION == 6
 #include "uxtheme.h"
+#include "uxundoc.h"
 #include "vssym32.h"
 #endif
 #include "wine/debug.h"
@@ -259,6 +260,9 @@ TOOLTIPS_LoadTheme(
     HDC hdcScreen;
     INT depth = 0;
 
+#if DLL_EXPORT_VERSION >= 0x600
+    DWORD dwStyle = GetWindowLongW(infoPtr->hwndSelf, GWL_STYLE) | WS_BORDER;
+#endif
     CloseThemeData(infoPtr->hTheme);
     infoPtr->hTheme = NULL;
 
@@ -270,7 +274,16 @@ TOOLTIPS_LoadTheme(
     }
 
     if (depth >= 16 && !(GetWindowLongW(infoPtr->hwndSelf, GWL_STYLE) & TTS_BALLOON))
+#if DLL_EXPORT_VERSION >= 0x600
+    {
+#endif
         infoPtr->hTheme = OpenThemeData(infoPtr->hwndSelf, L"Tooltip");
+#if DLL_EXPORT_VERSION >= 0x600
+        if (infoPtr->hTheme)
+            dwStyle &= ~WS_BORDER;
+    }
+    SetWindowLongPtrW(infoPtr->hwndSelf, GWL_STYLE, dwStyle);
+#endif
 
     TOOLTIPS_UpdateThemeColors(infoPtr);
 }
