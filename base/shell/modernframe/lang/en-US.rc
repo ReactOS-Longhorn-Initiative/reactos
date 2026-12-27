@@ -1,0 +1,11 @@
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+STRINGTABLE
+BEGIN
+    IDS_TITLE "Modern Frame"
+    IDS_USAGE "Opens a folder with explorerframe.dll.\n\nmodernframe [frame | tree] [folder] [dll]\n\nframe\tOpens a folder window (default)\ntree\tShows only the folder tree\nfolder\tComputer if not given\ndll\tThe DLL to use instead of the installed one"
+    IDS_NO_FOLDER "The folder cannot be found."
+    IDS_NO_DLL "explorerframe.dll cannot be loaded."
+    IDS_NO_FRAME "This explorerframe.dll cannot open a folder window."
+    IDS_NO_TREE "This explorerframe.dll cannot show the folder tree."
+END
