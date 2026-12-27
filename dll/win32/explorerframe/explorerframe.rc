@@ -1,0 +1,12 @@
+#include <windef.h>
+#include <winuser.h>
+
+#include "efversion.h"
+
+#define REACTOS_VERSION_DLL
+#define REACTOS_FILEVERSION           EF_MAJOR,EF_MINOR,EF_BUILD,EF_REVISION
+#define REACTOS_STR_FILE_VERSION      "6.1.7601.0"
+#define REACTOS_STR_FILE_DESCRIPTION  "ReactOS ExplorerFrame"
+#define REACTOS_STR_INTERNAL_NAME     "explorerframe"
+#define REACTOS_STR_ORIGINAL_FILENAME "explorerframe.dll"
+#include <reactos/version.rc>

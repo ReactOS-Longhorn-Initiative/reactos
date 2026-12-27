@@ -1,0 +1,6 @@
+110 stdcall -noname WinList_Init()
+111 stdcall -noname WinList_Terminate()
+112 stdcall -private DllCanUnloadNow()
+113 stdcall -private DllGetClassObject(ptr ptr ptr)
+114 stdcall -private DllGetVersion(ptr)
+134 stdcall -noname SHGetNavigateTarget(ptr ptr ptr ptr)
