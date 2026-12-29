@@ -7,7 +7,19 @@
 
 #include <kmt_test.h>
 #include <wmistr.h>
+#define _WMIKM_
+#include <evntrace.h>
 #include "IoWmiUser.h"
+
+/* The headers only have it for WPP */
+NTSTATUS
+__cdecl
+WmiTraceMessage(
+    _In_ TRACEHANDLE LoggerHandle,
+    _In_ ULONG MessageFlags,
+    _In_ LPGUID MessageGuid,
+    _In_ USHORT MessageNumber,
+    ...);
 
 #define TEST_POOL_TAG 'UmtK'
 
@@ -412,6 +424,98 @@ WriteReference(
     return WriteEvent(&Reference->WnodeHeader, WNODE_FLAG_EVENT_REFERENCE);
 }
 
+static KSTART_ROUTINE FindSession;
+
+/* Runs in a system thread, the names have to come from the previous mode */
+static
+VOID
+NTAPI
+FindSession(
+    _In_ PVOID Context)
+{
+    UNICODE_STRING SessionName = RTL_CONSTANT_STRING(TEST_SESSION_NAME);
+    UNICODE_STRING OtherName = RTL_CONSTANT_STRING(L"There is no such session");
+    PTRACEHANDLE TraceHandle = Context;
+    TRACEHANDLE Handle = 0;
+    ULONG Length = 0;
+    NTSTATUS Status;
+
+    Status = WmiQueryTraceInformation(TraceHandleByNameClass,
+                                      &Handle,
+                                      sizeof(Handle),
+                                      &Length,
+                                      &SessionName);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(Length, (ULONG)sizeof(Handle));
+    ok_eq_uint((USHORT)Handle, (USHORT)*TraceHandle);
+
+    Status = WmiQueryTraceInformation(TraceHandleByNameClass,
+                                      &Handle,
+                                      sizeof(Handle),
+                                      NULL,
+                                      &OtherName);
+    ok_eq_hex(Status, STATUS_WMI_INSTANCE_NOT_FOUND);
+}
+
+/* Writes an event and a message to the trace session */
+static
+NTSTATUS
+WriteTrace(
+    _In_ TRACEHANDLE TraceHandle)
+{
+    UNICODE_STRING SessionName = RTL_CONSTANT_STRING(TEST_SESSION_NAME);
+    ULONG Value, Data = TEST_TRACE_DATA;
+    TRACEHANDLE Handle;
+    NTSTATUS Status;
+    PKTHREAD Thread;
+    struct
+    {
+        EVENT_TRACE_HEADER Header;
+        ULONG Data[2];
+    } Event;
+
+    Thread = KmtStartThread(FindSession, &TraceHandle);
+    KmtFinishThread(Thread, NULL);
+
+    /* The caller is an application */
+    Status = WmiQueryTraceInformation(TraceHandleByNameClass,
+                                      &Handle,
+                                      sizeof(Handle),
+                                      NULL,
+                                      &SessionName);
+    ok_eq_hex(Status, STATUS_ACCESS_VIOLATION);
+
+    Value = 1;
+    Status = WmiQueryTraceInformation(LoggerEventsLostClass,
+                                      &Value,
+                                      sizeof(Value),
+                                      NULL,
+                                      &TraceHandle);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(Value, 0UL);
+
+    Status = WmiQueryTraceInformation(LoggerEventsLostClass, &Value, 1, NULL, &TraceHandle);
+    ok_eq_hex(Status, STATUS_INFO_LENGTH_MISMATCH);
+
+    /* The session copies the event, so it doesn't have to come from pool */
+    RtlZeroMemory(&Event, sizeof(Event));
+    ((PWNODE_HEADER)&Event)->BufferSize = sizeof(Event);
+    ((PWNODE_HEADER)&Event)->HistoricalContext = TraceHandle;
+    Event.Header.Guid = TestTraceGuid;
+    Event.Header.Flags = WNODE_FLAG_TRACED_GUID;
+    Event.Data[0] = TEST_TRACE_DATA;
+    Status = IoWMIWriteEvent(&Event);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+
+    return WmiTraceMessage(TraceHandle,
+                           TRACE_MESSAGE_GUID | TRACE_MESSAGE_TIMESTAMP,
+                           (LPGUID)&TestMessageGuid,
+                           1,
+                           &Data,
+                           sizeof(Data),
+                           NULL);
+}
+
 static
 NTSTATUS
 TestMessageHandler(
@@ -437,6 +541,11 @@ TestMessageHandler(
             if (InLength != sizeof(ULONG))
                 return STATUS_INVALID_BUFFER_SIZE;
             return WriteReference(*(PULONG)Buffer);
+
+        case IOCTL_WRITE_TRACE:
+            if (InLength != sizeof(TRACEHANDLE))
+                return STATUS_INVALID_BUFFER_SIZE;
+            return WriteTrace(*(PTRACEHANDLE)Buffer);
 
         case IOCTL_GET_COUNTS:
             if (OutputSize < sizeof(Counts))

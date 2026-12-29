@@ -29,6 +29,15 @@ static const GUID TestEventGuid =
 #define IOCTL_WRITE_EVENTS 1
 #define IOCTL_GET_COUNTS 2
 #define IOCTL_WRITE_REFERENCE 3
+#define IOCTL_WRITE_TRACE 4
+
+/* The trace session that the driver writes to, with the class of its events */
+#define TEST_SESSION_NAME L"IoWmiUser session"
+#define TEST_TRACE_DATA 0x65637274
+static const GUID TestTraceGuid =
+    { 0x6e1f40a9, 0x92cd, 0x4b0e, { 0x8d, 0x53, 0x17, 0xf6, 0xa9, 0x2b, 0xc0, 0x64 } };
+static const GUID TestMessageGuid =
+    { 0x6e1f40aa, 0x92cd, 0x4b0e, { 0x8d, 0x53, 0x17, 0xf6, 0xa9, 0x2b, 0xc0, 0x64 } };
 
 typedef struct _TEST_WRITE_EVENTS
 {

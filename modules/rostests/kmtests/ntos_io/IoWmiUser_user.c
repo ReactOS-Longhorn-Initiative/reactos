@@ -7,6 +7,7 @@
 
 #include <kmt_test.h>
 #include <wmium.h>
+#include <evntrace.h>
 #include "IoWmiUser.h"
 
 #define TEST_TIMEOUT 10000
@@ -838,6 +839,78 @@ Test_Mof(
     WmiFreeBuffer(Resources);
 }
 
+static ULONG TraceEvents, TraceMessages;
+
+static
+VOID
+WINAPI
+TraceCallback(
+    PEVENT_TRACE Event)
+{
+    if (IsEqualGUID(&Event->Header.Guid, &TestTraceGuid))
+    {
+        ok_eq_ulong(Event->MofLength, (ULONG)(2 * sizeof(ULONG)));
+        ok_eq_hex(*(PULONG)Event->MofData, TEST_TRACE_DATA);
+        ok_eq_ulong(Event->Header.ProcessId, GetCurrentProcessId());
+        TraceEvents++;
+    }
+    else if (IsEqualGUID(&Event->Header.Guid, &TestMessageGuid))
+    {
+        ok(Event->Header.TimeStamp.QuadPart != 0, "The message has no time\n");
+        TraceMessages++;
+    }
+}
+
+static
+VOID
+Test_Trace(VOID)
+{
+    struct
+    {
+        EVENT_TRACE_PROPERTIES Properties;
+        WCHAR SessionName[64];
+        WCHAR FileName[MAX_PATH];
+    } Session;
+    TRACEHANDLE Handle, Consumer;
+    EVENT_TRACE_LOGFILEW Logfile;
+    DWORD Error, Length = 0;
+
+    ZeroMemory(&Session, sizeof(Session));
+    Session.Properties.Wnode.BufferSize = sizeof(Session);
+    Session.Properties.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+    Session.Properties.LogFileMode = EVENT_TRACE_FILE_MODE_SEQUENTIAL;
+    Session.Properties.LoggerNameOffset =
+        (ULONG)((PUCHAR)Session.SessionName - (PUCHAR)&Session);
+    Session.Properties.LogFileNameOffset = (ULONG)((PUCHAR)Session.FileName - (PUCHAR)&Session);
+    GetTempPathW(MAX_PATH - 16, Session.FileName);
+    lstrcatW(Session.FileName, L"iowmiuser.etl");
+
+    Error = StartTraceW(&Handle, TEST_SESSION_NAME, &Session.Properties);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    if (Error != ERROR_SUCCESS)
+        return;
+
+    Error = KmtSendBufferToDriver(IOCTL_WRITE_TRACE, &Handle, sizeof(Handle), &Length);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+
+    Error = ControlTraceW(Handle, NULL, &Session.Properties, EVENT_TRACE_CONTROL_STOP);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    ok_eq_ulong(Session.Properties.EventsLost, 0UL);
+
+    ZeroMemory(&Logfile, sizeof(Logfile));
+    Logfile.LogFileName = Session.FileName;
+    Logfile.EventCallback = TraceCallback;
+    Consumer = OpenTraceW(&Logfile);
+    ok(Consumer != INVALID_PROCESSTRACE_HANDLE, "OpenTrace failed with %lu\n", GetLastError());
+    Error = ProcessTrace(&Consumer, 1, NULL, NULL);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    CloseTrace(Consumer);
+    DeleteFileW(Session.FileName);
+
+    ok_eq_ulong(TraceEvents, 1UL);
+    ok_eq_ulong(TraceMessages, 1UL);
+}
+
 START_TEST(IoWmiUser)
 {
     static const ULONG AllAccess = WMIGUID_QUERY | WMIGUID_SET | WMIGUID_EXECUTE;
@@ -863,6 +936,7 @@ START_TEST(IoWmiUser)
         Test_Collection();
         Test_Registration();
         Test_Receive();
+        Test_Trace();
         LastHandle = OpenBlock(&TestDataGuid, WMIGUID_QUERY);
     }
 
