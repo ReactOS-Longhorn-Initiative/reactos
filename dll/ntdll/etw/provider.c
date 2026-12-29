@@ -6,7 +6,6 @@
  */
 
 #include "etw.h"
-#include <stdio.h>
 
 #define NDEBUG
 #include <debug.h>
@@ -271,6 +270,8 @@ TraceProviderThread(
     PVOID Buffer;
     NTSTATUS Status;
 
+    /* The callbacks can do whatever an application does */
+    CsrNewThread();
     Delay.QuadPart = -10 * 1000 * 100;
 
     Buffer = RtlAllocateHeap(RtlGetProcessHeap(), 0, BufferSize);
@@ -367,7 +368,7 @@ TraceRegisterWithKernel(
     _Inout_ PTRACE_REGISTRATION Registration,
     _Out_ PTRACEHANDLE TraceHandle)
 {
-    WCHAR NameBuffer[RTL_NUMBER_OF(L"\\WmiGuid\\00000000-0000-0000-0000-000000000000")];
+    WCHAR NameBuffer[TRACE_GUID_NAME_LENGTH];
     struct
     {
         union
@@ -378,18 +379,11 @@ TraceRegisterWithKernel(
         WMIREGGUIDW Guid;
     } Data;
     PWMIREGINFOW RegInfo = &Data.Request.RegInfo;
-    LPCGUID Guid = &Registration->Guid;
     OBJECT_ATTRIBUTES ObjectAttributes;
     UNICODE_STRING ObjectName;
     NTSTATUS Status;
 
-    _snwprintf(NameBuffer,
-               RTL_NUMBER_OF(NameBuffer),
-               L"\\WmiGuid\\%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-               Guid->Data1, Guid->Data2, Guid->Data3,
-               Guid->Data4[0], Guid->Data4[1], Guid->Data4[2], Guid->Data4[3],
-               Guid->Data4[4], Guid->Data4[5], Guid->Data4[6], Guid->Data4[7]);
-    RtlInitUnicodeString(&ObjectName, NameBuffer);
+    TraceMakeGuidName(&Registration->Guid, NameBuffer, &ObjectName);
     InitializeObjectAttributes(&ObjectAttributes, &ObjectName, 0, NULL, NULL);
 
     RtlZeroMemory(&Data, sizeof(Data));
@@ -397,7 +391,7 @@ TraceRegisterWithKernel(
     Data.Request.Cookie = Registration->Id;
     RegInfo->BufferSize = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid) + sizeof(RegInfo->WmiRegGuid[0]);
     RegInfo->GuidCount = 1;
-    RegInfo->WmiRegGuid[0].Guid = *Guid;
+    RegInfo->WmiRegGuid[0].Guid = Registration->Guid;
     RegInfo->WmiRegGuid[0].Flags = WMIREG_FLAG_TRACED_GUID | WMIREG_FLAG_TRACE_CONTROL_GUID;
 
     Status = TraceSendRequest(IOCTL_WMI_ADD_PROVIDER,
