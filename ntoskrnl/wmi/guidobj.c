@@ -27,8 +27,234 @@ GENERIC_MAPPING WmipGuidAccessMapping =
     WMIGUID_ALL_ACCESS
 };
 
+/* Used for data blocks without a security descriptor in the registry */
+static SECURITY_DESCRIPTOR DefaultDescriptor;
+static SECURITY_SUBJECT_CONTEXT SystemContext;
+
 
 /* FUNCTIONS *****************************************************************/
+
+/**
+ * @brief Writes a GUID the way it is used in object names and in the registry.
+ */
+static
+NTSTATUS
+WmipFormatGuid(
+    _In_ LPCGUID Guid,
+    _Out_writes_(GUID_STRING_LENGTH + 1) PWSTR String)
+{
+    return RtlStringCchPrintfW(String,
+                               GUID_STRING_LENGTH + 1,
+                               L"%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+                               Guid->Data1,
+                               Guid->Data2,
+                               Guid->Data3,
+                               Guid->Data4[0],
+                               Guid->Data4[1],
+                               Guid->Data4[2],
+                               Guid->Data4[3],
+                               Guid->Data4[4],
+                               Guid->Data4[5],
+                               Guid->Data4[6],
+                               Guid->Data4[7]);
+}
+
+/**
+ * @brief Stores the security descriptor of an object, so it also applies to later ones.
+ */
+static
+NTSTATUS
+WmipSaveSecurity(
+    _In_ PWMIP_GUID_OBJECT GuidObject)
+{
+    POBJECT_HEADER ObjectHeader = OBJECT_TO_OBJECT_HEADER(GuidObject);
+    WCHAR GuidString[GUID_STRING_LENGTH + 1];
+    SECURITY_INFORMATION Information;
+    PSECURITY_DESCRIPTOR Descriptor;
+    ULONG Size = 1024;
+    NTSTATUS Status;
+
+    for (;;)
+    {
+        Descriptor = ExAllocatePoolWithTag(PagedPool, Size, TAG_WMI_PROVIDER);
+        if (!Descriptor)
+            return STATUS_INSUFFICIENT_RESOURCES;
+
+        Information = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                      DACL_SECURITY_INFORMATION | SACL_SECURITY_INFORMATION;
+        Status = ObQuerySecurityDescriptorInfo(GuidObject,
+                                               &Information,
+                                               Descriptor,
+                                               &Size,
+                                               &ObjectHeader->SecurityDescriptor);
+        if (Status != STATUS_BUFFER_TOO_SMALL)
+            break;
+
+        ExFreePoolWithTag(Descriptor, TAG_WMI_PROVIDER);
+    }
+
+    if (NT_SUCCESS(Status))
+        Status = WmipFormatGuid(&GuidObject->Guid, GuidString);
+    if (NT_SUCCESS(Status))
+    {
+        Status = RtlWriteRegistryValue(RTL_REGISTRY_CONTROL,
+                                       L"WMI\\Security",
+                                       GuidString,
+                                       REG_BINARY,
+                                       Descriptor,
+                                       RtlLengthSecurityDescriptor(Descriptor));
+    }
+
+    ExFreePoolWithTag(Descriptor, TAG_WMI_PROVIDER);
+    return Status;
+}
+
+static RTL_QUERY_REGISTRY_ROUTINE WmipReadSecurityValue;
+
+static
+NTSTATUS
+NTAPI
+WmipReadSecurityValue(
+    _In_ PWSTR ValueName,
+    _In_ ULONG ValueType,
+    _In_ PVOID ValueData,
+    _In_ ULONG ValueLength,
+    _In_opt_ PVOID Context,
+    _In_opt_ PVOID EntryContext)
+{
+    PSECURITY_DESCRIPTOR *Descriptor = EntryContext;
+
+    UNREFERENCED_PARAMETER(ValueName);
+    UNREFERENCED_PARAMETER(Context);
+
+    if ((ValueType != REG_BINARY) ||
+        !ValueData ||
+        !SeValidSecurityDescriptor(ValueLength, ValueData))
+    {
+        return STATUS_SUCCESS;
+    }
+
+    *Descriptor = ExAllocatePoolWithTag(PagedPool, ValueLength, TAG_WMI_PROVIDER);
+    if (!*Descriptor)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    RtlCopyMemory(*Descriptor, ValueData, ValueLength);
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief Gives an object the security descriptor of its GUID. The null GUID has the default.
+ */
+static
+NTSTATUS
+WmipAssignSecurity(
+    _In_ PWMIP_GUID_OBJECT GuidObject)
+{
+    PSECURITY_DESCRIPTOR GuidDescriptor = NULL, NullDescriptor = NULL, NewDescriptor = NULL;
+    RTL_QUERY_REGISTRY_TABLE Values[3] = { { 0 } };
+    WCHAR GuidString[GUID_STRING_LENGTH + 1];
+    PSECURITY_DESCRIPTOR Descriptor;
+    NTSTATUS Status;
+
+    Status = WmipFormatGuid(&GuidObject->Guid, GuidString);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    Values[0].QueryRoutine = WmipReadSecurityValue;
+    Values[0].Name = GuidString;
+    Values[0].EntryContext = &GuidDescriptor;
+    Values[1].QueryRoutine = WmipReadSecurityValue;
+    Values[1].Name = L"00000000-0000-0000-0000-000000000000";
+    Values[1].EntryContext = &NullDescriptor;
+
+    /* Without the registry, early in the boot, the default has to do */
+    RtlQueryRegistryValues(RTL_REGISTRY_CONTROL, L"WMI\\Security", Values, NULL, NULL);
+
+    Descriptor = GuidDescriptor ? GuidDescriptor : NullDescriptor;
+    if (!Descriptor)
+        Descriptor = &DefaultDescriptor;
+
+    Status = SeAssignSecurity(NULL,
+                              Descriptor,
+                              &NewDescriptor,
+                              FALSE,
+                              &SystemContext,
+                              &WmipGuidAccessMapping,
+                              PagedPool);
+    if (NT_SUCCESS(Status))
+    {
+        Status = ObAssignObjectSecurityDescriptor(GuidObject, NewDescriptor, PagedPool);
+        if (!NT_SUCCESS(Status))
+            SeDeassignSecurity(&NewDescriptor);
+    }
+
+    if (GuidDescriptor)
+        ExFreePoolWithTag(GuidDescriptor, TAG_WMI_PROVIDER);
+    if (NullDescriptor)
+        ExFreePoolWithTag(NullDescriptor, TAG_WMI_PROVIDER);
+
+    return Status;
+}
+
+/**
+ * @brief Prepares the default: system services and administrators may do everything, users
+ * may only register as a trace provider.
+ */
+static
+NTSTATUS
+WmipCreateDefaultSecurity(VOID)
+{
+    const struct
+    {
+        PSID Sid;
+        ACCESS_MASK AccessMask;
+    } Entries[] =
+    {
+        { SeLocalSystemSid, STANDARD_RIGHTS_ALL | SPECIFIC_RIGHTS_ALL },
+        { SeAliasUsersSid, TRACELOG_REGISTER_GUIDS },
+        { SeAliasAdminsSid, STANDARD_RIGHTS_ALL | SPECIFIC_RIGHTS_ALL | ACCESS_SYSTEM_SECURITY },
+        { SeLocalServiceSid, STANDARD_RIGHTS_ALL | SPECIFIC_RIGHTS_ALL },
+        { SeNetworkServiceSid, STANDARD_RIGHTS_ALL | SPECIFIC_RIGHTS_ALL }
+    };
+    ULONG Size = sizeof(ACL), i;
+    NTSTATUS Status;
+    PACL Dacl;
+
+    for (i = 0; i < RTL_NUMBER_OF(Entries); i++)
+        Size += FIELD_OFFSET(ACCESS_ALLOWED_ACE, SidStart) + RtlLengthSid(Entries[i].Sid);
+
+    Dacl = ExAllocatePoolWithTag(PagedPool, Size, TAG_WMI_PROVIDER);
+    if (!Dacl)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    Status = RtlCreateAcl(Dacl, Size, ACL_REVISION);
+    for (i = 0; NT_SUCCESS(Status) && (i < RTL_NUMBER_OF(Entries)); i++)
+    {
+        Status = RtlAddAccessAllowedAce(Dacl,
+                                        ACL_REVISION,
+                                        Entries[i].AccessMask,
+                                        Entries[i].Sid);
+    }
+
+    if (NT_SUCCESS(Status))
+        Status = RtlCreateSecurityDescriptor(&DefaultDescriptor, SECURITY_DESCRIPTOR_REVISION);
+    if (NT_SUCCESS(Status))
+        Status = RtlSetDaclSecurityDescriptor(&DefaultDescriptor, TRUE, Dacl, FALSE);
+    if (NT_SUCCESS(Status))
+        Status = RtlSetOwnerSecurityDescriptor(&DefaultDescriptor, SeAliasAdminsSid, FALSE);
+    if (NT_SUCCESS(Status))
+        Status = RtlSetGroupSecurityDescriptor(&DefaultDescriptor, SeAliasAdminsSid, FALSE);
+
+    if (!NT_SUCCESS(Status))
+    {
+        ExFreePoolWithTag(Dacl, TAG_WMI_PROVIDER);
+        return Status;
+    }
+
+    /* Whoever opens a data block doesn't become its owner */
+    SeCaptureSubjectContext(&SystemContext);
+    return STATUS_SUCCESS;
+}
 
 NTSTATUS
 NTAPI
@@ -43,6 +269,8 @@ WmipGuidObjectSecurity(
     _In_ PGENERIC_MAPPING GenericMapping,
     _In_ KPROCESSOR_MODE AccessMode)
 {
+    NTSTATUS Status;
+
     PAGED_CODE();
 
     ASSERT((PoolType == PagedPool) || (PoolType == NonPagedPool));
@@ -61,12 +289,16 @@ WmipGuidObjectSecurity(
     }
     else if (OperationType == SetSecurityDescriptor)
     {
-        return ObSetSecurityDescriptorInfo(Object,
+        Status = ObSetSecurityDescriptorInfo(Object,
                                              SecurityInformation,
                                              SecurityDescriptor,
                                              ObjectSecurityDescriptor,
                                              PoolType,
                                              GenericMapping);
+        if (!NT_SUCCESS(Status))
+            return Status;
+
+        return WmipSaveSecurity(Object);
     }
     else if (OperationType == AssignSecurityDescriptor)
     {
@@ -110,6 +342,13 @@ WmipInitializeGuidObjectType(
     static UNICODE_STRING GuidObjectName = RTL_CONSTANT_STRING(L"WmiGuid");
     OBJECT_TYPE_INITIALIZER ObjectTypeInitializer;
     NTSTATUS Status;
+
+    Status = WmipCreateDefaultSecurity();
+    if (!NT_SUCCESS(Status))
+    {
+        DPRINT1("WmipCreateDefaultSecurity failed: 0x%lx\n", Status);
+        return Status;
+    }
 
     /* Setup the object type initializer */
     RtlZeroMemory(&ObjectTypeInitializer, sizeof(ObjectTypeInitializer));
@@ -179,7 +418,7 @@ WmipAllocateGuidObject(
                                NULL,
                                0,
                                NULL,
-                               NULL); // FIXME: security descriptor!
+                               NULL);
 
     /* Create the GUID object */
     Status = ObCreateObject(KernelMode,
@@ -200,6 +439,14 @@ WmipAllocateGuidObject(
     RtlZeroMemory(GuidObject, sizeof(*GuidObject));
     KeInitializeEvent(&GuidObject->Event, NotificationEvent, FALSE);
     GuidObject->Guid = *Guid;
+
+    Status = WmipAssignSecurity(GuidObject);
+    if (!NT_SUCCESS(Status))
+    {
+        DPRINT1("WMI: failed to secure GUID object: 0x%lx\n", Status);
+        ObDereferenceObject(GuidObject);
+        return Status;
+    }
 
     *OutGuidObject = GuidObject;
 
