@@ -791,6 +791,53 @@ Test_Guids(
     ok_eq_ulong(Error, (ULONG)ERROR_WMI_GUID_NOT_FOUND);
 }
 
+static
+VOID
+Test_Mof(
+    _In_ ULONG Expected)
+{
+    PMOFRESOURCEINFOW Resources;
+    PMOFRESOURCEINFOA AnsiResources;
+    ULONG Error, Count, AnsiCount, Found = 0, i;
+    PCWSTR FileName;
+
+    Error = WmiMofEnumerateResourcesW(NULL, &Count, &Resources);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    if (Error != ERROR_SUCCESS)
+        return;
+
+    Error = WmiMofEnumerateResourcesA(NULL, &AnsiCount, &AnsiResources);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    if (Error != ERROR_SUCCESS)
+    {
+        WmiFreeBuffer(Resources);
+        return;
+    }
+    ok_eq_ulong(AnsiCount, Count);
+
+    for (i = 0; i < Count; i++)
+    {
+        if (wcscmp(Resources[i].ResourceName, TEST_MOF_NAME))
+            continue;
+
+        /* The service has the path of our driver */
+        Found++;
+        FileName = wcsrchr(Resources[i].ImagePath, L'\\');
+        ok(FileName && !_wcsicmp(FileName + 1, L"IoWmiUser_drv.sys"),
+           "ImagePath = %ls\n", Resources[i].ImagePath);
+        ok_eq_ulong(GetFileAttributesW(Resources[i].ImagePath) == INVALID_FILE_ATTRIBUTES, 0UL);
+        ok_eq_ulong(Resources[i].ResourceSize, 0UL);
+        ok_eq_pointer(Resources[i].ResourceBuffer, NULL);
+        if (i < AnsiCount)
+            ok(!strcmp(AnsiResources[i].ResourceName, "IoWmiUserMof"),
+               "ResourceName = %s\n", AnsiResources[i].ResourceName);
+    }
+    ok_eq_ulong(Found, Expected);
+
+    WmiFreeBuffer(AnsiResources);
+    WmiFreeBuffer(Resources);
+}
+
 START_TEST(IoWmiUser)
 {
     static const ULONG AllAccess = WMIGUID_QUERY | WMIGUID_SET | WMIGUID_EXECUTE;
@@ -810,6 +857,7 @@ START_TEST(IoWmiUser)
         Test_Method(Handle);
         Test_Multiple(Handle);
         Test_Guids(Handle);
+        Test_Mof(1);
         WmiCloseBlock(Handle);
 
         Test_Collection();
@@ -820,6 +868,8 @@ START_TEST(IoWmiUser)
 
     KmtCloseDriver();
     KmtUnloadDriver();
+
+    Test_Mof(0);
 
     /* The data block is known until the last handle is closed, but nobody provides it */
     ok_eq_ulong(CountGuid(&TestEventGuid), 0UL);
