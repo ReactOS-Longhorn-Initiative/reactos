@@ -111,8 +111,7 @@ CmGetSystemControlValues(IN PVOID SystemHiveData,
     PCM_KEY_NODE Node;
     PCM_KEY_VALUE ValueData;
     UNICODE_STRING KeyName;
-    BOOLEAN Auto, IsSmallKey;
-    PVOID Buffer;
+    BOOLEAN Auto;
 
     /* LUDDDIIIICRROOOUUSSSS KI^H^H HACKKKK */
     if (!SystemHiveData) return;
@@ -186,36 +185,24 @@ CmGetSystemControlValues(IN PVOID SystemHiveData,
                 /* Get the actual data */
                 ValueData = (PCM_KEY_VALUE)HvGetCell(SystemHive, ValueCell);
 
-                /* Check if this is a small key */
-                IsSmallKey = CmpIsKeyValueSmall(&Length, ValueData->DataLength);
-
-                /* If the length is bigger then our buffer, normalize it */
-                if (DataSize < Length) Length = DataSize;
-
-                /* Make sure we have some data */
-                if (Length > 0)
+                /* Copy as much of it as fits in the buffer */
+                if (!CmpCopyValueData(SystemHive,
+                                      ValueData,
+                                      ControlVector->Buffer,
+                                      DataSize,
+                                      &Length))
                 {
-                    /* Check if this was a small key */
-                    if (IsSmallKey)
-                    {
-                        /* The buffer is directly safe to read */
-                        Buffer = (PVOID)(&(ValueData->Data));
-                    }
-                    else
-                    {
-                        /* Use the longer path */
-                        Buffer = (PVOID)HvGetCell(SystemHive, ValueData->Data);
-                    }
-
-                    /* Sanity check if this is a small key */
-                    ASSERT(IsSmallKey ? (Length <= CM_KEY_VALUE_SMALL) : TRUE);
-
-                    /* Copy the data in the buffer */
-                    RtlCopyMemory(ControlVector->Buffer, Buffer, Length);
+                    /* Handle damaged data like a missing value */
+                    Length = -1;
+                }
+                else if (DataSize < Length)
+                {
+                    /* Only return what we copied */
+                    Length = DataSize;
                 }
 
                 /* Check if we should return the data type */
-                if (ControlVector->Type)
+                if (ControlVector->Type && (Length != (ULONG)-1))
                 {
                     /* Return the type that we read */
                     *ControlVector->Type = ValueData->Type;

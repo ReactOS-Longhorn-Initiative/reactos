@@ -42,6 +42,9 @@
     #define _Inout_
     #define _In_opt_
     #define _In_range_(x, y)
+    #define _In_reads_bytes_(x)
+    #define _Out_writes_bytes_(x)
+    #define _Out_writes_bytes_opt_(x)
     #endif
 
     #define __drv_aliasesMem
@@ -59,6 +62,7 @@
     #define STATUS_SUCCESS                   ((NTSTATUS)0x00000000)
     #define STATUS_NOT_IMPLEMENTED           ((NTSTATUS)0xC0000002)
     #define STATUS_NO_MEMORY                 ((NTSTATUS)0xC0000017)
+    #define STATUS_OBJECT_NAME_NOT_FOUND     ((NTSTATUS)0xC0000034)
     #define STATUS_INSUFFICIENT_RESOURCES    ((NTSTATUS)0xC000009A)
     #define STATUS_INVALID_PARAMETER         ((NTSTATUS)0xC000000D)
     #define STATUS_REGISTRY_CORRUPT          ((NTSTATUS)0xC000014C)
@@ -393,17 +397,6 @@ typedef struct _HV_TRACK_CELL_REF
 extern ULONG CmlibTraceLevel;
 
 //
-// Hack since big keys are not yet supported
-//
-#ifdef _BLDR_ 
-#define ASSERT_VALUE_BIG(h, s) \
-    do { if (CmpIsKeyValueBig(h,s)) DbgPrint("Big keys aren't supported!\n"); } while (0)
-#else 
-#define ASSERT_VALUE_BIG(h, s)  \
-    ASSERTMSG("Big keys not supported!\n", !CmpIsKeyValueBig(h, s));
-#endif
-
-//
 // Returns whether or not this is a small valued key
 //
 static inline
@@ -497,6 +490,17 @@ HvIsCellAllocated(
     IN HCELL_INDEX CellIndex
 );
 
+static inline
+BOOLEAN
+CmpIsCellInHive(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX Cell)
+{
+    return (Cell != HCELL_NIL) &&
+           (HvGetCellType(Cell) < Hive->StorageTypeCount) &&
+           HvIsCellAllocated(Hive, Cell);
+}
+
 HCELL_INDEX CMAPI
 HvReallocateCell(
    PHHIVE RegistryHive,
@@ -508,11 +512,12 @@ HvFreeCell(
    PHHIVE RegistryHive,
    HCELL_INDEX CellOffset);
 
-BOOLEAN CMAPI
+BOOLEAN
+CMAPI
 HvMarkCellDirty(
-   PHHIVE RegistryHive,
-   HCELL_INDEX CellOffset,
-   BOOLEAN HoldingLock);
+    _In_ PHHIVE RegistryHive,
+    _In_ HCELL_INDEX CellIndex,
+    _In_ BOOLEAN HoldingLock);
 
 BOOLEAN CMAPI
 HvIsCellDirty(
@@ -567,11 +572,12 @@ HvpGetCellData(
     _In_ PHHIVE Hive,
     _In_ HCELL_INDEX CellIndex);
 
-PHBIN CMAPI
+PHBIN
+CMAPI
 HvpAddBin(
-   PHHIVE RegistryHive,
-   ULONG Size,
-   HSTORAGE_TYPE Storage);
+    _In_ PHHIVE RegistryHive,
+    _In_ ULONG Size,
+    _In_ HSTORAGE_TYPE Storage);
 
 NTSTATUS CMAPI
 HvpCreateHiveFreeCellList(
@@ -660,6 +666,15 @@ CmpRepairSubKeyList(
     _Inout_ PCELL_DATA CellData,
     _In_ BOOLEAN FixHive);
 
+BOOLEAN
+CMAPI
+CmpRepairEmptyLeaf(
+    _Inout_ PHHIVE Hive,
+    _In_ HCELL_INDEX RootCell,
+    _Inout_ PCM_KEY_INDEX Root,
+    _In_ ULONG RootIndex,
+    _In_ BOOLEAN FixHive);
+
 /* Old-style Public "Cmlib" functions */
 
 BOOLEAN CMAPI
@@ -692,58 +707,134 @@ CmCheckRegistry(
 //
 // Cell Index Routines
 //
+NTSTATUS
+NTAPI
+CmpFindSubKeyByNameWithStatus(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_NODE Parent,
+    _In_ PCUNICODE_STRING SearchName,
+    _Out_ PHCELL_INDEX Child);
+
 HCELL_INDEX
 NTAPI
 CmpFindSubKeyByName(
-    IN PHHIVE Hive,
-    IN PCM_KEY_NODE Parent,
-    IN PCUNICODE_STRING SearchName
-);
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_NODE Parent,
+    _In_ PCUNICODE_STRING SearchName);
+
+NTSTATUS
+NTAPI
+CmpFindSubKeyByNumberWithStatus(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_NODE Parent,
+    _In_ ULONG Number,
+    _Out_ PHCELL_INDEX Child);
 
 HCELL_INDEX
 NTAPI
 CmpFindSubKeyByNumber(
-    IN PHHIVE Hive,
-    IN PCM_KEY_NODE Node,
-    IN ULONG Number
-);
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_NODE Parent,
+    _In_ ULONG Number);
 
 ULONG
 NTAPI
 CmpComputeHashKey(
-    IN ULONG Hash,
-    IN PCUNICODE_STRING Name,
-    IN BOOLEAN AllowSeparators
-);
+    _In_ ULONG Hash,
+    _In_ PCUNICODE_STRING Name);
+
+BOOLEAN
+NTAPI
+CmpAddSubKeyEx(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ParentKey,
+    _In_ HCELL_INDEX Child,
+    _In_ ULONG ExpectedCount);
 
 BOOLEAN
 NTAPI
 CmpAddSubKey(
-    IN PHHIVE Hive,
-    IN HCELL_INDEX Parent,
-    IN HCELL_INDEX Child
-);
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ParentKey,
+    _In_ HCELL_INDEX Child);
 
 BOOLEAN
 NTAPI
 CmpRemoveSubKey(
-    IN PHHIVE Hive,
-    IN HCELL_INDEX ParentKey,
-    IN HCELL_INDEX TargetKey
-);
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ParentKey,
+    _In_ HCELL_INDEX TargetKey);
+
+NTSTATUS
+NTAPI
+CmpRemoveSubKeyByCell(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ParentKey,
+    _In_ HCELL_INDEX TargetKey);
 
 BOOLEAN
 NTAPI
 CmpMarkIndexDirty(
-    IN PHHIVE Hive,
-    HCELL_INDEX ParentKey,
-    HCELL_INDEX TargetKey
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ParentKey,
+    _In_ HCELL_INDEX TargetKey);
+
+VOID
+NTAPI
+CmpRepairLeafHints(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX LeafCell,
+    _In_ BOOLEAN FixHive
 );
 
 
 //
 // Name Functions
 //
+
+/* A name inside a hive cell or a string. Length counts characters. */
+typedef struct _CM_NAME_VIEW
+{
+    PVOID Buffer;
+    ULONG Length;
+    BOOLEAN Compressed;
+} CM_NAME_VIEW, *PCM_NAME_VIEW;
+
+static inline
+WCHAR
+CmpGetNameCharacter(
+    _In_ PCM_NAME_VIEW Name,
+    _In_ ULONG Position)
+{
+    if (Name->Compressed)
+        return ((PUCHAR)Name->Buffer)[Position];
+
+    return ((PWCHAR)Name->Buffer)[Position];
+}
+
+static inline
+WCHAR
+CmpUpcaseNameCharacter(
+    _In_ PCM_NAME_VIEW Name,
+    _In_ ULONG Position)
+{
+    WCHAR Character = CmpGetNameCharacter(Name, Position);
+
+    if (Character < 'a')
+        return Character;
+
+    if (Character <= 'z')
+        return Character - ('a' - 'A');
+
+    return RtlUpcaseUnicodeChar(Character);
+}
+
+LONG
+NTAPI
+CmpCompareNames(
+    _In_ PCM_NAME_VIEW Name1,
+    _In_ PCM_NAME_VIEW Name2);
+
 LONG
 NTAPI
 CmpCompareCompressedName(
@@ -800,89 +891,136 @@ CmpFindNameInList(
 HCELL_INDEX
 NTAPI
 CmpFindValueByName(
-    IN PHHIVE Hive,
-    IN PCM_KEY_NODE KeyNode,
-    IN PCUNICODE_STRING Name
-);
-
-PCELL_DATA
-NTAPI
-CmpValueToData(
-    IN PHHIVE Hive,
-    IN PCM_KEY_VALUE Value,
-    OUT PULONG Length
-);
-
-NTSTATUS
-NTAPI
-CmpSetValueDataNew(
-    IN PHHIVE Hive,
-    IN PVOID Data,
-    IN ULONG DataSize,
-    IN HSTORAGE_TYPE StorageType,
-    IN HCELL_INDEX ValueCell,
-    OUT PHCELL_INDEX DataCell
-);
-
-NTSTATUS
-NTAPI
-CmpAddValueToList(
-    IN PHHIVE Hive,
-    IN HCELL_INDEX ValueCell,
-    IN ULONG Index,
-    IN HSTORAGE_TYPE StorageType,
-    IN OUT PCHILD_LIST ChildList
-);
-
-BOOLEAN
-NTAPI
-CmpFreeValue(
-    IN PHHIVE Hive,
-    IN HCELL_INDEX Cell
-);
-
-BOOLEAN
-NTAPI
-CmpMarkValueDataDirty(
-    IN PHHIVE Hive,
-    IN PCM_KEY_VALUE Value
-);
-
-BOOLEAN
-NTAPI
-CmpFreeValueData(
-    IN PHHIVE Hive,
-    IN HCELL_INDEX DataCell,
-    IN ULONG DataLength
-);
-
-NTSTATUS
-NTAPI
-CmpRemoveValueFromList(
-    IN PHHIVE Hive,
-    IN ULONG Index,
-    IN OUT PCHILD_LIST ChildList
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_NODE KeyNode,
+    _In_ PCUNICODE_STRING Name
 );
 
 BOOLEAN
 NTAPI
 CmpGetValueData(
-    IN PHHIVE Hive,
-    IN PCM_KEY_VALUE Value,
-    OUT PULONG Length,
-    OUT PVOID *Buffer,
-    OUT PBOOLEAN BufferAllocated,
-    OUT PHCELL_INDEX CellToRelease
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_VALUE Value,
+    _Out_ PULONG Length,
+    _Out_ PVOID *Buffer,
+    _Out_ PBOOLEAN BufferAllocated,
+    _Out_ PHCELL_INDEX CellToRelease
+);
+
+PCELL_DATA
+NTAPI
+CmpValueToData(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_VALUE Value,
+    _Out_ PULONG Length
+);
+
+BOOLEAN
+NTAPI
+CmpCopyValueData(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_VALUE Value,
+    _Out_writes_bytes_opt_(BufferSize) PVOID Buffer,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG Length
+);
+
+NTSTATUS
+NTAPI
+CmpSetValueDataNew(
+    _In_ PHHIVE Hive,
+    _In_reads_bytes_(DataSize) PVOID Data,
+    _In_ ULONG DataSize,
+    _In_ HSTORAGE_TYPE StorageType,
+    _Out_ PHCELL_INDEX DataCell
+);
+
+NTSTATUS
+NTAPI
+CmpResizeBigValueData(
+    _In_ PHHIVE Hive,
+    _In_reads_bytes_(DataSize) PVOID Data,
+    _In_ ULONG DataSize,
+    _In_ HSTORAGE_TYPE StorageType,
+    _In_ HCELL_INDEX DataCell,
+    _In_ ULONG OldDataSize
+);
+
+BOOLEAN
+NTAPI
+CmpMarkValueDataDirty(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_VALUE Value
+);
+
+BOOLEAN
+NTAPI
+CmpIsValueDataValid(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_VALUE Value
+);
+
+BOOLEAN
+NTAPI
+CmpFreeValueData(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX DataCell,
+    _In_ ULONG DataLength
+);
+
+BOOLEAN
+NTAPI
+CmpFreeValue(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX Cell
+);
+
+NTSTATUS
+NTAPI
+CmpAddValueToListEx(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ValueCell,
+    _In_ ULONG Index,
+    _In_ HSTORAGE_TYPE StorageType,
+    _Inout_ PCHILD_LIST ChildList,
+    _In_ ULONG ExpectedCount
+);
+
+NTSTATUS
+NTAPI
+CmpAddValueToList(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX ValueCell,
+    _In_ ULONG Index,
+    _In_ HSTORAGE_TYPE StorageType,
+    _Inout_ PCHILD_LIST ChildList
+);
+
+NTSTATUS
+NTAPI
+CmpRemoveValueFromList(
+    _In_ PHHIVE Hive,
+    _In_ ULONG Index,
+    _Inout_ PCHILD_LIST ChildList
+);
+
+HCELL_INDEX
+NTAPI
+CmpCopyCell(
+    _In_ PHHIVE SourceHive,
+    _In_ HCELL_INDEX SourceCell,
+    _In_ PHHIVE DestinationHive,
+    _In_ HSTORAGE_TYPE StorageType
 );
 
 NTSTATUS
 NTAPI
 CmpCopyKeyValueList(
-    IN PHHIVE SourceHive,
-    IN PCHILD_LIST SrcValueList,
-    IN PHHIVE DestinationHive,
-    IN OUT PCHILD_LIST DestValueList,
-    IN HSTORAGE_TYPE StorageType
+    _In_ PHHIVE SourceHive,
+    _In_ PCHILD_LIST SrcValueList,
+    _In_ PHHIVE DestinationHive,
+    _Inout_ PCHILD_LIST DestValueList,
+    _In_ HSTORAGE_TYPE StorageType
 );
 
 NTSTATUS

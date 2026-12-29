@@ -40,6 +40,46 @@ extern PCMHIVE CmiVolatileHive;
 
 /* PRIVATE FUNCTIONS **********************************************************/
 
+#if !defined(CMLIB_HOST) && !defined(_BLDR_)
+/* Checks that a name has no character above 0x7F */
+static
+BOOLEAN
+CmpIsAsciiName(
+    _In_ PCM_NAME_VIEW Name)
+{
+    ULONG i;
+
+    for (i = 0; i < Name->Length; i++)
+    {
+        if (CmpGetNameCharacter(Name, i) > 0x7F)
+            return FALSE;
+    }
+
+    return TRUE;
+}
+#endif
+
+/* Checks that the entries of a subkey list fit into its cell */
+static
+BOOLEAN
+CmpIsIndexCountValid(
+    _In_ PHHIVE Hive,
+    _In_ PCM_KEY_INDEX Index)
+{
+    LONG CellSize = HvGetCellSize(Hive, Index);
+    ULONG EntrySize = sizeof(HCELL_INDEX);
+
+    if (Index->Signature == CM_KEY_FAST_LEAF ||
+        Index->Signature == CM_KEY_HASH_LEAF)
+    {
+        EntrySize = sizeof(CM_INDEX);
+    }
+
+    /* The size of a free cell is negative here */
+    return CellSize > 0 &&
+           FIELD_OFFSET(CM_KEY_INDEX, List) + Index->Count * EntrySize <= (ULONG)CellSize;
+}
+
 /**
  * @brief
  * Validates the lexicographical order between a child
@@ -71,6 +111,9 @@ CmpValidateLexicalOrder(
     LONG Result;
     UNICODE_STRING ChildString, SiblingString;
     PCM_KEY_NODE ChildNode, SiblingNode;
+#if !defined(CMLIB_HOST) && !defined(_BLDR_)
+    CM_NAME_VIEW ChildName, SiblingName;
+#endif
 
     PAGED_CODE();
 
@@ -97,12 +140,12 @@ CmpValidateLexicalOrder(
         (SiblingNode->Flags & KEY_COMP_NAME) == 0)
     {
         /* Build the sibling string */
-        SiblingString.Buffer = &(SiblingNode->Name[0]);
+        SiblingString.Buffer = SiblingNode->Name;
         SiblingString.Length = SiblingNode->NameLength;
         SiblingString.MaximumLength = SiblingNode->NameLength;
 
         /* Build the child string */
-        ChildString.Buffer = &(ChildNode->Name[0]);
+        ChildString.Buffer = ChildNode->Name;
         ChildString.Length = ChildNode->NameLength;
         ChildString.MaximumLength = ChildNode->NameLength;
 
@@ -118,8 +161,24 @@ CmpValidateLexicalOrder(
     if ((ChildNode->Flags & KEY_COMP_NAME) &&
         (SiblingNode->Flags & KEY_COMP_NAME))
     {
-        /* FIXME: Checks for two compressed names not implemented yet */
-        DPRINT("Lexicographical order checks for two compressed names is UNIMPLEMENTED, assume the key is healthy...\n");
+#if !defined(CMLIB_HOST) && !defined(_BLDR_)
+        SiblingName.Buffer = SiblingNode->Name;
+        SiblingName.Length = SiblingNode->NameLength;
+        SiblingName.Compressed = TRUE;
+
+        ChildName.Buffer = ChildNode->Name;
+        ChildName.Length = ChildNode->NameLength;
+        ChildName.Compressed = TRUE;
+
+        /* mkhive sorts names with other letters differently, which is no damage */
+        if (CmpIsAsciiName(&SiblingName) &&
+            CmpIsAsciiName(&ChildName) &&
+            CmpCompareNames(&SiblingName, &ChildName) >= 0)
+        {
+            DPRINT1("The compressed sibling node name is greater or equal to that of the child\n");
+            return FALSE;
+        }
+#endif
         return TRUE;
     }
 
@@ -127,7 +186,7 @@ CmpValidateLexicalOrder(
     if ((ChildNode->Flags & KEY_COMP_NAME) &&
         (SiblingNode->Flags & KEY_COMP_NAME) == 0)
     {
-        SiblingString.Buffer = &(SiblingNode->Name[0]);
+        SiblingString.Buffer = SiblingNode->Name;
         SiblingString.Length = SiblingNode->NameLength;
         SiblingString.MaximumLength = SiblingNode->NameLength;
         Result = CmpCompareCompressedName(&SiblingString,
@@ -144,7 +203,7 @@ CmpValidateLexicalOrder(
     if ((SiblingNode->Flags & KEY_COMP_NAME) &&
         (ChildNode->Flags & KEY_COMP_NAME) == 0)
     {
-        ChildString.Buffer = &(ChildNode->Name[0]);
+        ChildString.Buffer = ChildNode->Name;
         ChildString.Length = ChildNode->NameLength;
         ChildString.MaximumLength = ChildNode->NameLength;
         Result = CmpCompareCompressedName(&ChildString,
@@ -325,7 +384,7 @@ CmpValidateValueListByCount(
 
             /* Decrease the list count and go to the next value */
             ListCount--;
-            *ValuesRemoved++;
+            (*ValuesRemoved)++;
             DPRINT1("Damaged value removed, continuing with the next value...\n");
             continue;
         }
@@ -345,7 +404,7 @@ CmpValidateValueListByCount(
 
             /* Decrease the list count and go to the next value */
             ListCount--;
-            *ValuesRemoved++;
+            (*ValuesRemoved)++;
             DPRINT1("Damaged value removed, continuing with the next value...\n");
             continue;
         }
@@ -378,7 +437,7 @@ CmpValidateValueListByCount(
 
             /* Decrease the list count and go to the next value */
             ListCount--;
-            *ValuesRemoved++;
+            (*ValuesRemoved)++;
             DPRINT1("Damaged value removed, continuing with the next value...\n");
             continue;
         }
@@ -389,11 +448,8 @@ CmpValidateValueListByCount(
          * That is, we want that the data itself and length
          * are consistent. Technically speaking, value keys
          * that are small are directly located in the value
-         * cell and it's built-in, in other words, the data
-         * is immediately present in the cell so we don't have
-         * to bother validating them since they're alright on
-         * their own. This can't be said the same about normal
-         * values though.
+         * cell, so only their length can be wrong. Normal and
+         * big values have cells of their own.
          */
         DataCell = ValueData->u.KeyValue.Data;
         if (!CmpIsKeyValueSmall(&DataSize, ValueData->u.KeyValue.DataLength))
@@ -415,7 +471,7 @@ CmpValidateValueListByCount(
 
                     /* Decrease the list count and go to the next value */
                     ListCount--;
-                    *ValuesRemoved++;
+                    (*ValuesRemoved)++;
                     DPRINT1("Damaged value removed, continuing with the next value...\n");
                     continue;
                 }
@@ -436,14 +492,32 @@ CmpValidateValueListByCount(
 
                     /* Decrease the list count and go to the next value */
                     ListCount--;
-                    *ValuesRemoved++;
+                    (*ValuesRemoved)++;
                     DPRINT1("Damaged value removed, continuing with the next value...\n");
                     continue;
                 }
             }
+        }
 
-            /* FIXME: Big values not supported yet */
-            ASSERT_VALUE_BIG(Hive, DataSize);
+        /* Do the length and the cells that hold the data match? */
+        if (!CmpIsValueDataValid(Hive, &ValueData->u.KeyValue))
+        {
+            if (!CmpRepairValueListCount(Hive,
+                                         CurrentCell,
+                                         ListCountIndex,
+                                         ValueListData,
+                                         FixHive))
+            {
+                DPRINT1("The data doesn't match its length (length 0x%x, at index %u)\n",
+                        ValueData->u.KeyValue.DataLength, ListCountIndex);
+                return CM_CHECK_REGISTRY_CORRUPT_VALUE_DATA;
+            }
+
+            /* Decrease the list count and go to the next value */
+            ListCount--;
+            (*ValuesRemoved)++;
+            DPRINT1("Damaged value removed, continuing with the next value...\n");
+            continue;
         }
 
         /* Is the signature valid? */
@@ -461,7 +535,7 @@ CmpValidateValueListByCount(
 
             /* Decrease the list count and go to the next value */
             ListCount--;
-            *ValuesRemoved++;
+            (*ValuesRemoved)++;
             DPRINT1("Damaged value removed, continuing with the next value...\n");
             continue;
         }
@@ -712,6 +786,13 @@ CmpValidateSubKeyList(
             return CM_CHECK_REGISTRY_CORRUPT_SUBKEYS_INDEX;
         }
 
+        if (!CmpIsIndexCountValid(Hive, RootKeyIndex))
+        {
+            DPRINT1("The subkeys list doesn't fit its cell (count %u)\n", RootKeyIndex->Count);
+            *DoRepair = TRUE;
+            return CM_CHECK_REGISTRY_CORRUPT_KEY_INDEX_SIGNATURE;
+        }
+
         /*
          * For simple, fast and hashed leaves we would want
          * that the corresponding root index count matches with
@@ -736,6 +817,9 @@ CmpValidateSubKeyList(
                 }
             }
 
+#if !defined(CMLIB_HOST) && !defined(_BLDR_)
+            CmpRepairLeafHints(Hive, SubKeysListCell, FixHive);
+#endif
             return CM_CHECK_REGISTRY_GOOD;
         }
 
@@ -752,7 +836,8 @@ CmpValidateSubKeyList(
              * of a leaf. This way we can see if the subcount
              * matches with that of the subkeys list count.
              */
-            for (RootIndex = 0; RootIndex < RootKeyIndex->Count; RootIndex++)
+            RootIndex = 0;
+            while (RootIndex < RootKeyIndex->Count)
             {
                 KeyIndexCell = RootKeyIndex->List[RootIndex];
                 if (!HvIsCellAllocated(Hive, KeyIndexCell))
@@ -780,8 +865,44 @@ CmpValidateSubKeyList(
                     return CM_CHECK_REGISTRY_CORRUPT_LEAF_SIGNATURE;
                 }
 
+                if (!CmpIsIndexCountValid(Hive, LeafKeyIndex))
+                {
+                    DPRINT1("The leaf doesn't fit its cell (count %u)\n", LeafKeyIndex->Count);
+                    *DoRepair = TRUE;
+                    return CM_CHECK_REGISTRY_CORRUPT_LEAF_SIGNATURE;
+                }
+
+                /* An empty leaf is legal, but useless. The next one takes its place. */
+                if (LeafKeyIndex->Count == 0)
+                {
+                    HvReleaseCell(Hive, KeyIndexCell);
+                    if (!CmpRepairEmptyLeaf(Hive,
+                                            SubKeysListCell,
+                                            RootKeyIndex,
+                                            RootIndex,
+                                            FixHive))
+                    {
+                        RootIndex++;
+                    }
+                    continue;
+                }
+
                 /* Add up the count of the leaf */
                 TotalLeafCount += LeafKeyIndex->Count;
+
+#if !defined(CMLIB_HOST) && !defined(_BLDR_)
+                CmpRepairLeafHints(Hive, KeyIndexCell, FixHive);
+#endif
+                RootIndex++;
+            }
+
+            /* A root without leaves isn't worth keeping either */
+            if (RootKeyIndex->Count == 0 &&
+                CmpRepairSubKeyList(Hive, CurrentCell, CellData, FixHive))
+            {
+                HvReleaseCell(Hive, SubKeysListCell);
+                HvFreeCell(Hive, SubKeysListCell);
+                return CM_CHECK_REGISTRY_GOOD;
             }
 
             /*
@@ -1274,6 +1395,11 @@ RestartValidation:
                                                  CurrentCell,
                                                  WorkState[StackDepth - CMP_PRIOR_STACK].Sibling))
                     {
+#ifdef _BLDR_
+                        /* A good hive can look unsorted here, only a to z get uppercased */
+                        DPRINT1("The lexicographical order looks invalid (current cell 0x%x)\n",
+                                CurrentCell);
+#else
                         /*
                          * The lexicographical order is bad,
                          * attempt to heal the hive.
@@ -1289,6 +1415,7 @@ RestartValidation:
                         /* Damaged cell removed, restart the loop */
                         DPRINT1("Hive repaired, restarting the validation loop...\n");
                         goto RestartValidation;
+#endif
                     }
                 }
 

@@ -17,6 +17,8 @@ NTAPI
 CmpLazyFlush(VOID);
 #endif
 
+#define HV_MAX_CELL_SIZE  0x100000
+
 /* FUNCTIONS *****************************************************************/
 
 static __inline PHCELL CMAPI
@@ -55,9 +57,12 @@ HvIsCellAllocated(IN PHHIVE RegistryHive,
 {
     ULONG Type, Block;
 
-    /* If it's a flat hive, the cell is always allocated */
+    /* A flat hive is one block, so check the cell against its length */
     if (RegistryHive->Flat)
-        return TRUE;
+    {
+        return CellIndex >= sizeof(HBIN) &&
+               CellIndex < RegistryHive->BaseBlock->Length;
+    }
 
     /* Otherwise, get the type and make sure it's valid */
     Type = HvGetCellType(CellIndex);
@@ -94,25 +99,23 @@ LONG CMAPI
 HvGetCellSize(IN PHHIVE Hive,
               IN PVOID Address)
 {
-    PHCELL CellHeader;
-    LONG Size;
-
     UNREFERENCED_PARAMETER(Hive);
 
-    CellHeader = (PHCELL)Address - 1;
-    Size = CellHeader->Size * -1;
-    Size -= sizeof(HCELL);
-    return Size;
+    return -((PHCELL)Address - 1)->Size - (LONG)sizeof(HCELL);
 }
 
-BOOLEAN CMAPI
+BOOLEAN
+CMAPI
 HvMarkCellDirty(
-    PHHIVE RegistryHive,
-    HCELL_INDEX CellIndex,
-    BOOLEAN HoldingLock)
+    _In_ PHHIVE RegistryHive,
+    _In_ HCELL_INDEX CellIndex,
+    _In_ BOOLEAN HoldingLock)
 {
-    ULONG CellBlock;
-    ULONG CellLastBlock;
+    LONG CellSize;
+    ULONG HiveLength;
+    ULONG DirtyLength;
+    ULONG FirstBlock;
+    ULONG LastBlock;
 
     ASSERT(RegistryHive->ReadOnly == FALSE);
 
@@ -122,11 +125,25 @@ HvMarkCellDirty(
     if (HvGetCellType(CellIndex) != Stable)
         return TRUE;
 
-    CellBlock     = HvGetCellBlock(CellIndex);
-    CellLastBlock = HvGetCellBlock(CellIndex + HBLOCK_SIZE - 1);
+    HiveLength = RegistryHive->Storage[Stable].Length * HBLOCK_SIZE;
+    if (CellIndex >= HiveLength)
+        return FALSE;
 
+    /* An allocated cell is dirty as a whole, a free one only needs its header */
+    CellSize = HvpGetCellHeader(RegistryHive, CellIndex)->Size;
+    if (CellSize < 0)
+        DirtyLength = 0 - (ULONG)CellSize;
+    else
+        DirtyLength = sizeof(HCELL);
+
+    /* A damaged size must not reach past the end of the hive */
+    DirtyLength = min(DirtyLength, HiveLength - CellIndex);
+
+    FirstBlock = HvGetCellBlock(CellIndex);
+    LastBlock = HvGetCellBlock(CellIndex + DirtyLength - 1);
     RtlSetBits(&RegistryHive->DirtyVector,
-               CellBlock, CellLastBlock - CellBlock);
+               FirstBlock,
+               LastBlock - FirstBlock + 1);
     RegistryHive->DirtyCount++;
 
     /*
@@ -370,6 +387,9 @@ HvAllocateCell(
     CMLTRACE(CMLIB_HCELL_DEBUG, "%s - Hive 0x%p, Size 0x%x, %s, Vicinity 0x%x\n",
              __FUNCTION__, RegistryHive, Size, (Storage == 0) ? "Stable" : "Volatile", Vicinity);
 
+    if (Size > HV_MAX_CELL_SIZE - sizeof(HCELL))
+        return HCELL_NIL;
+
     /* Round to 16 bytes multiple. */
     Size = ROUND_UP(Size + sizeof(HCELL), 16);
 
@@ -405,10 +425,11 @@ HvAllocateCell(
             HvMarkCellDirty(RegistryHive, FreeCellOffset + Size, FALSE);
     }
 
+    /* The size has to be negative first, so that the whole cell gets marked */
+    FreeCell->Size = -FreeCell->Size;
     if (Storage == Stable)
         HvMarkCellDirty(RegistryHive, FreeCellOffset, FALSE);
 
-    FreeCell->Size = -FreeCell->Size;
     RtlZeroMemory(FreeCell + 1, Size - sizeof(HCELL));
 
     CMLTRACE(CMLIB_HCELL_DEBUG, "%s - CellIndex 0x%x\n",
@@ -653,7 +674,7 @@ HvReleaseFreeCellRefArray(
                           CellRef->StaticArray[i].Cell);
         }
 
-        /* We can reuse the static array */
+        /* The static array is empty again */
         CellRef->StaticCount = 0;
     }
 
@@ -671,7 +692,7 @@ HvReleaseFreeCellRefArray(
                           CellRef->CellArray[i].Cell);
         }
 
-        /* We can reuse the dynamic array */
+        /* The dynamic array gets allocated again when it's needed */
         CmpFree(CellRef->CellArray, 0); // TAG_CM
         CellRef->CellArray = NULL;
         CellRef->Count = CellRef->Max = 0;

@@ -768,7 +768,7 @@ RegOpenKey(
 }
 
 static
-VOID
+LONG
 RepGetValueData(
     _In_ PHHIVE Hive,
     _In_ PCM_KEY_VALUE ValueCell,
@@ -777,7 +777,6 @@ RepGetValueData(
     _Inout_opt_ PULONG DataSize)
 {
     ULONG DataLength;
-    PVOID DataCell;
 
     /* Does the caller want the type? */
     if (Type != NULL)
@@ -786,23 +785,19 @@ RepGetValueData(
     /* Does the caller provide DataSize? */
     if (DataSize != NULL)
     {
-        // NOTE: CmpValueToData doesn't support big data (the function will
-        // bugcheck if so), FreeLdr is not supposed to read such data.
-        // If big data is needed, use instead CmpGetValueData.
-        // CmpGetValueData(Hive, ValueCell, DataSize, &DataCell, ...);
-        DataCell = CmpValueToData(Hive, ValueCell, &DataLength);
-
-        /* Does the caller want the data? */
-        if ((Data != NULL) && (*DataSize != 0))
+        // NOTE: CmpCopyValueData handles every kind of data, big data too,
+        // and copies only as much as fits in the caller's buffer.
+        if (!CmpCopyValueData(Hive, ValueCell, Data, *DataSize, &DataLength))
         {
-            RtlCopyMemory(Data,
-                          DataCell,
-                          min(*DataSize, DataLength));
+            *DataSize = 0;
+            return ERROR_GEN_FAILURE;
         }
 
         /* Return the actual data length */
         *DataSize = DataLength;
     }
+
+    return ERROR_SUCCESS;
 }
 
 LONG
@@ -818,6 +813,7 @@ RegQueryValue(
     PCM_KEY_VALUE ValueCell;
     HCELL_INDEX CellIndex;
     UNICODE_STRING ValueNameString;
+    LONG Error;
 
     TRACE("RegQueryValue(%p, '%S', %p, %p, %p)\n",
           Key, ValueName, Type, Data, DataSize);
@@ -843,11 +839,11 @@ RegQueryValue(
     ValueCell = (PCM_KEY_VALUE)HvGetCell(Hive, CellIndex);
     ASSERT(ValueCell != NULL);
 
-    RepGetValueData(Hive, ValueCell, Type, Data, DataSize);
+    Error = RepGetValueData(Hive, ValueCell, Type, Data, DataSize);
 
     HvReleaseCell(Hive, CellIndex);
 
-    return ERROR_SUCCESS;
+    return Error;
 }
 
 /*
@@ -871,6 +867,7 @@ RegEnumValue(
     PCELL_DATA ValueListCell;
     PCM_KEY_VALUE ValueCell;
     USHORT NameLength;
+    LONG Error;
 
     TRACE("RegEnumValue(%p, %lu, %S, %p, %p, %p, %p (%lu))\n",
           Key, Index, ValueName, NameSize, Type, Data, DataSize, *DataSize);
@@ -924,14 +921,14 @@ RegEnumValue(
 
     *NameSize = NameLength + sizeof(WCHAR);
 
-    RepGetValueData(Hive, ValueCell, Type, Data, DataSize);
+    Error = RepGetValueData(Hive, ValueCell, Type, Data, DataSize);
 
     HvReleaseCell(Hive, ValueListCell->KeyList[Index]);
     HvReleaseCell(Hive, KeyNode->ValueList.List);
     HvReleaseCell(Hive, HKEY_TO_HCI(Key));
 
     TRACE("RegEnumValue done -> %u, '%.*S'\n", *NameSize, *NameSize, ValueName);
-    return ERROR_SUCCESS;
+    return Error;
 }
 #endif
 

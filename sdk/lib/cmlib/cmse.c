@@ -108,7 +108,7 @@ CmpFreeSecurityDescriptor(IN PHHIVE Hive,
         HvFreeCell(Hive, CellData->Security);
     }
 
-    CellData->Security = HCELL_NIL;
     HvReleaseCell(Hive, CellData->Security);
+    CellData->Security = HCELL_NIL;
     HvReleaseCell(Hive, Cell);
 }

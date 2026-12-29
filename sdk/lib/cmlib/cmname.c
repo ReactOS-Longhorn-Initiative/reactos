@@ -24,19 +24,11 @@ CmpCopyName(IN PHHIVE Hive,
 {
     ULONG i;
 
-    /* Check for old hives */
-    if (Hive->Version == 1)
-    {
-        /* Just copy the source directly */
-        RtlCopyMemory(Destination, Source->Buffer, Source->Length);
-        return Source->Length;
-    }
-
-    /* For new versions, check for compressed name */
+    /* Compress the name if every character fits */
     for (i = 0; i < (Source->Length / sizeof(WCHAR)); i++)
     {
         /* Check if the name is non compressed */
-        if (Source->Buffer[i] > (UCHAR)-1)
+        if (Source->Buffer[i] > 0xFF)
         {
             /* Do the copy */
             RtlCopyMemory(Destination, Source->Buffer, Source->Length);
@@ -44,7 +36,7 @@ CmpCopyName(IN PHHIVE Hive,
         }
 
         /* Copy this character */
-        ((PCHAR)Destination)[i] = (CHAR)(Source->Buffer[i]);
+        ((PCHAR)Destination)[i] = (CHAR)Source->Buffer[i];
     }
 
     /* Compressed name, return length */
@@ -76,14 +68,11 @@ CmpNameSize(IN PHHIVE Hive,
 {
     ULONG i;
 
-    /* For old hives, just return the length */
-    if (Hive->Version == 1) return Name->Length;
-
-    /* For new versions, check for compressed name */
+    /* The name can be compressed if every character fits */
     for (i = 0; i < (Name->Length / sizeof(WCHAR)); i++)
     {
         /* Check if the name is non compressed */
-        if (Name->Buffer[i] > (UCHAR)-1) return Name->Length;
+        if (Name->Buffer[i] > 0xFF) return Name->Length;
     }
 
     /* Compressed name, return length */
@@ -101,7 +90,7 @@ CmpCompressedNameSize(IN PWCHAR Name,
      * that it will remain that way forever, so -never- assume this code
      * below internally!
      */
-    return (USHORT)Length * sizeof(WCHAR);
+    return (USHORT)(Length * sizeof(WCHAR));
 }
 
 LONG
@@ -142,6 +131,35 @@ CmpCompareCompressedName(IN PCUNICODE_STRING SearchName,
 
     /* Return the difference directly */
     return SearchLength - NameLength;
+}
+
+/**
+ * @brief
+ * Compares two names without case. Each one can be compressed or plain.
+ *
+ * @return
+ * Less than, equal to or greater than 0. If one name is the start of the
+ * other, the shorter one comes first.
+ */
+LONG
+NTAPI
+CmpCompareNames(
+    _In_ PCM_NAME_VIEW Name1,
+    _In_ PCM_NAME_VIEW Name2)
+{
+    ULONG Length = min(Name1->Length, Name2->Length);
+    LONG Result;
+    ULONG i;
+
+    for (i = 0; i < Length; i++)
+    {
+        Result = (LONG)CmpUpcaseNameCharacter(Name1, i) -
+                 (LONG)CmpUpcaseNameCharacter(Name2, i);
+        if (Result != 0)
+            return Result;
+    }
+
+    return (LONG)Name1->Length - (LONG)Name2->Length;
 }
 
 BOOLEAN
@@ -216,7 +234,7 @@ CmpFindNameInList(IN PHHIVE Hive,
             /* Check if we found it */
             if (!Result)
             {
-                /* We did... return info to caller */
+                /* Return where it is */
                 if (ChildIndex) *ChildIndex = i;
                 *CellIndex = CellData->u.KeyList[i];
 
@@ -226,7 +244,7 @@ CmpFindNameInList(IN PHHIVE Hive,
             }
         }
 
-        /* Got to the end of the list */
+        /* The name isn't in the list */
         if (ChildIndex) *ChildIndex = i;
         *CellIndex = HCELL_NIL;
 
@@ -248,6 +266,6 @@ Return:
     if (CellData) HvReleaseCell(Hive, ChildList->List);
 
     /* Release the secondary one, if we have one */
-    if (CellToRelease) HvReleaseCell(Hive, CellToRelease);
+    if (CellToRelease != HCELL_NIL) HvReleaseCell(Hive, CellToRelease);
     return Success;
 }

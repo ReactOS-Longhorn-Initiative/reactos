@@ -1253,11 +1253,11 @@ CmEnumerateValueKey(
 NTSTATUS
 NTAPI
 CmSetValueKey(
-    IN PCM_KEY_CONTROL_BLOCK Kcb,
-    IN PUNICODE_STRING ValueName,
-    IN ULONG Type,
-    IN PVOID Data,
-    IN ULONG DataSize);
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ PUNICODE_STRING ValueName,
+    _In_ ULONG Type,
+    _In_reads_bytes_opt_(DataSize) PVOID Data,
+    _In_ ULONG DataSize);
 
 NTSTATUS
 NTAPI
@@ -1333,15 +1333,6 @@ CmpEnumerateOpenSubKeys(
     _In_ BOOLEAN DereferenceOpenedEntries
 );
 
-HCELL_INDEX
-NTAPI
-CmpCopyCell(
-    IN PHHIVE SourceHive,
-    IN HCELL_INDEX SourceCell,
-    IN PHHIVE DestinationHive,
-    IN HSTORAGE_TYPE StorageType
-);
-
 NTSTATUS
 NTAPI
 CmpDeepCopyKey(
@@ -1355,9 +1346,9 @@ CmpDeepCopyKey(
 NTSTATUS
 NTAPI
 CmSaveKey(
-    IN PCM_KEY_CONTROL_BLOCK Kcb,
-    IN HANDLE FileHandle,
-    IN ULONG Flags
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ HANDLE FileHandle,
+    _In_ ULONG Flags
 );
 
 NTSTATUS

@@ -8,17 +8,19 @@
 
 #include "cmlib.h"
 
-PHBIN CMAPI
+PHBIN
+CMAPI
 HvpAddBin(
-    PHHIVE RegistryHive,
-    ULONG Size,
-    HSTORAGE_TYPE Storage)
+    _In_ PHHIVE RegistryHive,
+    _In_ ULONG Size,
+    _In_ HSTORAGE_TYPE Storage)
 {
     PHMAP_ENTRY BlockList;
     PHBIN Bin;
     ULONG BinSize;
     ULONG i;
-    ULONG BitmapSize;
+    ULONG BitmapSize = 0;
+    PULONG BitmapBuffer = NULL;
     ULONG BlockCount;
     ULONG OldBlockListSize;
     PHCELL Block;
@@ -48,6 +50,26 @@ HvpAddBin(
         return NULL;
     }
 
+    if (Storage == Stable)
+    {
+        /* Calculate bitmap size in bytes (always a multiple of 32 bits). */
+        BitmapSize = ROUND_UP(OldBlockListSize + BlockCount,
+                              sizeof(ULONG) * 8) / 8;
+
+        /* Get a larger bitmap now, while the hive is still unchanged */
+        if (BitmapSize > RegistryHive->DirtyVector.SizeOfBitMap / 8)
+        {
+            BitmapBuffer = RegistryHive->Allocate(BitmapSize, TRUE, TAG_CM);
+            if (BitmapBuffer == NULL)
+            {
+                RegistryHive->Free(BlockList, 0);
+                RegistryHive->Free(Bin, 0);
+                return NULL;
+            }
+            RtlZeroMemory(BitmapBuffer, BitmapSize);
+        }
+    }
+
     if (OldBlockListSize > 0)
     {
         RtlCopyMemory(BlockList, RegistryHive->Storage[Storage].BlockList,
@@ -71,17 +93,9 @@ HvpAddBin(
 
     if (Storage == Stable)
     {
-        /* Calculate bitmap size in bytes (always a multiple of 32 bits). */
-        BitmapSize = ROUND_UP(RegistryHive->Storage[Stable].Length,
-                              sizeof(ULONG) * 8) / 8;
-
-        /* Grow bitmap if necessary. */
-        if (BitmapSize > RegistryHive->DirtyVector.SizeOfBitMap / 8)
+        /* Switch to the larger bitmap, if there is one */
+        if (BitmapBuffer != NULL)
         {
-            PULONG BitmapBuffer;
-
-            BitmapBuffer = RegistryHive->Allocate(BitmapSize, TRUE, TAG_CM);
-            RtlZeroMemory(BitmapBuffer, BitmapSize);
             if (RegistryHive->DirtyVector.SizeOfBitMap > 0)
             {
                 ASSERT(RegistryHive->DirtyVector.Buffer);

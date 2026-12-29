@@ -249,7 +249,7 @@ CmpFindTagIndex(
                          (PVOID*)&TagOrder,
                          &BufferAllocated,
                          &OrderCell)
-        || !TagOrder)
+        || (Length < sizeof(*TagOrder)))
     {
         return -2;
     }

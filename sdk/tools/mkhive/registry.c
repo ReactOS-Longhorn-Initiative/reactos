@@ -751,7 +751,7 @@ RegSetValueExW(
         if (!DataCell)
             return ERROR_GEN_FAILURE; // STATUS_UNSUCCESSFUL;
 
-        DataCellSize = (ULONG)(-HvGetCellSize(Hive, DataCell));
+        DataCellSize = (ULONG)HvGetCellSize(Hive, DataCell);
     }
     else
     {
@@ -820,7 +820,7 @@ RegSetValueExW(
 
 // Synced with freeldr/ntldr/registry.c
 static
-VOID
+LONG
 RepGetValueData(
     IN PHHIVE Hive,
     IN PCM_KEY_VALUE ValueCell,
@@ -829,7 +829,6 @@ RepGetValueData(
     IN OUT PULONG DataSize OPTIONAL)
 {
     ULONG DataLength;
-    PVOID DataCell;
 
     /* Does the caller want the type? */
     if (Type != NULL)
@@ -838,23 +837,19 @@ RepGetValueData(
     /* Does the caller provide DataSize? */
     if (DataSize != NULL)
     {
-        // NOTE: CmpValueToData doesn't support big data (the function will
-        // bugcheck if so), FreeLdr is not supposed to read such data.
-        // If big data is needed, use instead CmpGetValueData.
-        // CmpGetValueData(Hive, ValueCell, DataSize, &DataCell, ...);
-        DataCell = CmpValueToData(Hive, ValueCell, &DataLength);
-
-        /* Does the caller want the data? */
-        if ((Data != NULL) && (*DataSize != 0))
+        // NOTE: CmpCopyValueData handles every kind of data, big data too,
+        // and copies only as much as fits in the caller's buffer.
+        if (!CmpCopyValueData(Hive, ValueCell, Data, *DataSize, &DataLength))
         {
-            RtlCopyMemory(Data,
-                          DataCell,
-                          min(*DataSize, DataLength));
+            *DataSize = 0;
+            return ERROR_GEN_FAILURE;
         }
 
         /* Return the actual data length */
         *DataSize = DataLength;
     }
+
+    return ERROR_SUCCESS;
 }
 
 // Similar to RegQueryValue in freeldr/ntldr/registry.c
@@ -867,6 +862,7 @@ RegQueryValueExW(
     OUT PUCHAR lpData OPTIONAL,
     IN OUT PULONG lpcbData OPTIONAL)
 {
+    LONG rc;
     PMEMKEY ParentKey = HKEY_TO_MEMKEY(hKey);
     PHHIVE Hive = &ParentKey->RegistryHive->Hive;
     PCM_KEY_NODE KeyNode;
@@ -890,11 +886,11 @@ RegQueryValueExW(
     ValueCell = (PCM_KEY_VALUE)HvGetCell(Hive, CellIndex);
     ASSERT(ValueCell != NULL);
 
-    RepGetValueData(Hive, ValueCell, lpType, lpData, lpcbData);
+    rc = RepGetValueData(Hive, ValueCell, lpType, lpData, lpcbData);
 
     HvReleaseCell(Hive, CellIndex);
 
-    return ERROR_SUCCESS;
+    return rc;
 }
 
 LONG WINAPI
@@ -907,7 +903,7 @@ RegDeleteValueW(
     PMEMKEY Key = HKEY_TO_MEMKEY(hKey); // ParentKey
     PHHIVE Hive = &Key->RegistryHive->Hive;
     PCM_KEY_NODE KeyNode; // ParentNode
-    PCM_KEY_VALUE ValueCell;
+    PCM_KEY_VALUE ValueCell = NULL;
     HCELL_INDEX CellIndex;
     ULONG ChildIndex;
     UNICODE_STRING ValueNameString;

@@ -20,89 +20,6 @@ extern ULONG CmpBootType;
 
 /**
  * @brief
- * Removes a cell from a fast key index.
- *
- * @param[in,out] FastIndex
- * The fast key index where a cell has to be removed.
- *
- * @param[in] Index
- * The index which points to the location of the
- * cell that is to be removed.
- *
- * @param[in] UpdateCount
- * If set to TRUE, the function will update the fast
- * index count accordingly by one value less. If set
- * to FALSE, the count won't be updated. See Remarks
- * for further information.
- *
- * @remarks
- * In case where the fast index count is not updated is
- * when the key index is not a root but a leaf. In such
- * scenario such leaf is the actual key index itself
- * so updating the fast index count is not necessary (aka
- * UpdateCount is set to FALSE).
- */
-static
-VOID
-CmpRemoveFastIndexKeyCell(
-    _Inout_ PCM_KEY_FAST_INDEX FastIndex,
-    _In_ ULONG Index,
-    _In_ BOOLEAN UpdateCount)
-{
-    ULONG MoveCount;
-    ASSERT(Index < FastIndex->Count);
-
-    /* Calculate the number of trailing cells */
-    MoveCount = FastIndex->Count - Index - 1;
-    if (MoveCount != 0)
-    {
-        /* Remove the cell now by moving one location ahead */
-        RtlMoveMemory(&FastIndex->List[Index],
-                      &FastIndex->List[Index + 1],
-                      MoveCount * sizeof(CM_INDEX));
-    }
-
-    /* Update the fast index count if asked */
-    if (UpdateCount)
-        FastIndex->Count--;
-}
-
-/**
- * @brief
- * Removes a cell from a normal key index.
- *
- * @param[in,out] KeyIndex
- * The key index where a cell has to be removed.
- *
- * @param[in] Index
- * The index which points to the location of the
- * cell that is to be removed.
- */
-static
-VOID
-CmpRemoveIndexKeyCell(
-    _Inout_ PCM_KEY_INDEX KeyIndex,
-    _In_ ULONG Index)
-{
-    ULONG MoveCount;
-    ASSERT(Index < KeyIndex->Count);
-
-    /* Calculate the number of trailing cells */
-    MoveCount = KeyIndex->Count - Index - 1;
-    if (MoveCount != 0)
-    {
-        /* Remove the cell now by moving one location ahead */
-        RtlMoveMemory(&KeyIndex->List[Index],
-                      &KeyIndex->List[Index + 1],
-                      MoveCount * sizeof(HCELL_INDEX));
-    }
-
-    /* Update the key index count */
-    KeyIndex->Count--;
-}
-
-/**
- * @brief
  * Removes a cell from a key value list node.
  *
  * @param[in,out] ValueListNode
@@ -138,213 +55,6 @@ CmpRemoveValueFromValueList(
 
     /* Update the value list count */
     ValueListNode->ValueList.Count--;
-}
-
-/**
- * @brief
- * Removes the offending subkey from a root index.
- *
- * @param[in] Hive
- * A pointer to a hive descriptor containing faulty data.
- *
- * @param[in] RootIndex
- * The root index where a leaf is obtained from. Such
- * leaf is used to check deep down the leaf for the offending
- * subkey.
- *
- * @param[in] TargetKey
- * The offending target subkey to be removed.
- *
- * @return
- * Returns TRUE if the function successfully removed the target
- * key, FALSE otherwise.
- */
-static
-BOOLEAN
-CmpRemoveSubkeyInRoot(
-    _In_ PHHIVE Hive,
-    _In_ PCM_KEY_INDEX RootIndex,
-    _In_ HCELL_INDEX TargetKey)
-{
-    PCM_KEY_INDEX Leaf;
-    PCM_KEY_FAST_INDEX FastIndex;
-    HCELL_INDEX LeafCell;
-    ULONG RootCountIndex;
-    ULONG LeafCountIndex;
-
-    PAGED_CODE();
-
-    ASSERT(RootIndex);
-
-    /* Loop the root index */
-    for (RootCountIndex = 0; RootCountIndex < RootIndex->Count; RootCountIndex++)
-    {
-        /*
-         * Release the leaf cell from previous iteration
-         * of the loop. Make sure what we're releasing is
-         * valid to begin with.
-         */
-        if (RootCountIndex)
-        {
-            ASSERT(Leaf);
-            ASSERT(LeafCell == RootIndex->List[RootCountIndex - 1]);
-            HvReleaseCell(Hive, LeafCell);
-        }
-
-        /* Get the leaf cell and the leaf for this index */
-        LeafCell = RootIndex->List[RootCountIndex];
-        Leaf = (PCM_KEY_INDEX)HvGetCell(Hive, LeafCell);
-        if (!Leaf)
-        {
-            DPRINT1("Couldn't get the leaf from cell\n");
-            return FALSE;
-        }
-
-        /* Start looping the leaf */
-        for (LeafCountIndex = 0; LeafCountIndex < Leaf->Count; LeafCountIndex++)
-        {
-            /* Is the leaf a fast leaf or a hash one? */
-            if ((Leaf->Signature == CM_KEY_FAST_LEAF) ||
-                (Leaf->Signature == CM_KEY_HASH_LEAF))
-            {
-                /* It is one of the two, get the fast index */
-                FastIndex = (PCM_KEY_FAST_INDEX)Leaf;
-
-                /*
-                 * Is the subkey cell from the fast
-                 * index the one we one we're actually
-                 * searching?
-                 */
-                if (FastIndex->List[LeafCountIndex].Cell == TargetKey)
-                {
-                    HvReleaseCell(Hive, LeafCell);
-                    HvMarkCellDirty(Hive, LeafCell, FALSE);
-                    CmpRemoveFastIndexKeyCell(FastIndex, LeafCountIndex, TRUE);
-                    DPRINT1("The offending key cell has BEEN FOUND in fast index (fast index 0x%p, index %u)\n",
-                            FastIndex, LeafCountIndex);
-                    return TRUE;
-                }
-            }
-            else
-            {
-                /*
-                 * The leaf is neither of the two. Check if
-                 * the target offending cell is inside the leaf
-                 * itself.
-                 */
-                if (Leaf->List[LeafCountIndex] == TargetKey)
-                {
-                    HvReleaseCell(Hive, LeafCell);
-                    HvMarkCellDirty(Hive, LeafCell, FALSE);
-                    CmpRemoveIndexKeyCell(Leaf, LeafCountIndex);
-                    DPRINT1("The offending key cell has BEEN FOUND in leaf (leaf 0x%p, index %u)\n",
-                            Leaf, LeafCountIndex);
-                    return TRUE;
-                }
-            }
-        }
-    }
-
-    /*
-     * We have searched everywhere but we couldn't
-     * hunt the offending target key cell.
-     */
-    DPRINT1("No target key has been found to remove\n");
-    return FALSE;
-}
-
-/**
- * @brief
- * Removes the offending subkey from a leaf index.
- *
- * @param[in] Hive
- * A pointer to a hive descriptor containing faulty data.
- *
- * @param[in] KeyNode
- * A pointer to a key node of the parent. This node is
- * used by the function to mark the whole subkeys list
- * of the parent dirty.
- *
- * @param[in] Leaf
- * A pointer to a leaf key index of which the offending
- * subkey is to be removed from.
- *
- * @param[in] TargetKey
- * The offending target subkey to remove.
- *
- * @return
- * Returns TRUE if the function successfully removed the target
- * key, FALSE otherwise.
- */
-static
-BOOLEAN
-CmpRemoveSubKeyInLeaf(
-    _In_ PHHIVE Hive,
-    _In_ PCM_KEY_NODE KeyNode,
-    _In_ PCM_KEY_INDEX Leaf,
-    _In_ HCELL_INDEX TargetKey)
-{
-    PCM_KEY_FAST_INDEX FastIndex;
-    ULONG LeafIndex;
-
-    /* Loop the leaf index */
-    for (LeafIndex = 0; LeafIndex < Leaf->Count; LeafIndex++)
-    {
-        /*
-         * Check if the main leaf is a fast
-         * leaf or a hash one.
-         */
-        if ((Leaf->Signature == CM_KEY_FAST_LEAF) ||
-            (Leaf->Signature == CM_KEY_HASH_LEAF))
-        {
-            /* It is one of the two, get the fast index */
-            FastIndex = (PCM_KEY_FAST_INDEX)Leaf;
-
-            /*
-             * Is the subkey cell from the fast
-             * index the one we're actually
-             * searching?
-             */
-            if (FastIndex->List[LeafIndex].Cell == TargetKey)
-            {
-                HvMarkCellDirty(Hive, KeyNode->SubKeyLists[Stable], FALSE);
-                CmpRemoveFastIndexKeyCell(FastIndex, LeafIndex, FALSE);
-
-                /*
-                 * Since this fast index actually came from the
-                 * actual leaf index itself, just update its count
-                 * rather than that of the fast index.
-                 */
-                Leaf->Count--;
-                DPRINT1("The offending key cell has BEEN FOUND in fast index (fast index 0x%p, leaf index %u)\n",
-                        FastIndex, LeafIndex);
-                return TRUE;
-            }
-        }
-        else
-        {
-            /*
-             * The leaf is neither of the two. The offending
-             * cell must come directly from the normal leaf
-             * at this point.
-             */
-            if (Leaf->List[LeafIndex] == TargetKey)
-            {
-                HvMarkCellDirty(Hive, KeyNode->SubKeyLists[Stable], FALSE);
-                CmpRemoveIndexKeyCell(Leaf, LeafIndex);
-                DPRINT1("The offending key cell has BEEN FOUND in leaf (leaf 0x%p, index %u)\n",
-                        Leaf, LeafIndex);
-                return TRUE;
-            }
-        }
-    }
-
-    /*
-     * We have searched everywhere but we couldn't
-     * hunt the offending target key cell.
-     */
-    DPRINT1("No target key has been found to remove\n");
-    return FALSE;
 }
 
 /* PUBLIC FUNCTIONS ***********************************************************/
@@ -412,93 +122,32 @@ CmpRepairParentKey(
     _In_ HCELL_INDEX ParentKey,
     _In_ BOOLEAN FixHive)
 {
-    PCM_KEY_INDEX KeyIndex;
-    PCM_KEY_NODE KeyNode;
-    BOOLEAN ParentRepaired;
+    NTSTATUS Status;
 
     PAGED_CODE();
 
     /* The target key must NEVER be NIL! */
     ASSERT(TargetKey != HCELL_NIL);
 
-    /* Assume the parent hasn't been repaired yet */
-    ParentRepaired = FALSE;
-
     /* Is self healing possible? */
     if (!CmIsSelfHealEnabled(FixHive))
     {
         DPRINT1("Self healing not possible\n");
-        return ParentRepaired;
+        return FALSE;
     }
 
-    /* Obtain a node from the parent */
-    KeyNode = (PCM_KEY_NODE)HvGetCell(Hive, ParentKey);
-    if (!KeyNode)
+    /* The key is damaged, so look for its cell and not for its name */
+    Status = CmpRemoveSubKeyByCell(Hive, ParentKey, TargetKey);
+    if (!NT_SUCCESS(Status))
     {
-        DPRINT1("Couldn't get the parent key node\n");
-        return ParentRepaired;
+        DPRINT1("Couldn't remove subkey 0x%x from parent 0x%x\n", TargetKey, ParentKey);
+        return FALSE;
     }
 
-    /* Obtain the index as well since we got the parent node */
-    KeyIndex = (PCM_KEY_INDEX)HvGetCell(Hive, KeyNode->SubKeyLists[Stable]);
-    if (!KeyIndex)
-    {
-        DPRINT1("Couldn't get the key index from parent node\n");
-        HvReleaseCell(Hive, ParentKey);
-        return ParentRepaired;
-    }
-
-    /* Check if this is a root */
-    if (KeyIndex->Signature == CM_KEY_INDEX_ROOT)
-    {
-        /* It is, call the specific helper to discard the damaged key down the root */
-        ParentRepaired = CmpRemoveSubkeyInRoot(Hive,
-                                               KeyIndex,
-                                               TargetKey);
-    }
-    else if ((KeyIndex->Signature == CM_KEY_INDEX_LEAF) ||
-             (KeyIndex->Signature == CM_KEY_FAST_LEAF) ||
-             (KeyIndex->Signature == CM_KEY_HASH_LEAF))
-    {
-        /* Otherwise call the leaf helper */
-        ParentRepaired = CmpRemoveSubKeyInLeaf(Hive,
-                                               KeyNode,
-                                               KeyIndex,
-                                               TargetKey);
-    }
-    else
-    {
-        /*
-         * Generally CmCheckRegistry detects if a key index
-         * in the subkeys list is totally broken (we understand
-         * that if its signature is not root or leaf) and it will
-         * purge the whole subkeys list in such cases. With that
-         * being said, we should never reach this code path. But
-         * if for whatever reason we reach here then something
-         * is seriously wrong.
-         */
-        DPRINT1("The key index signature is invalid (KeyIndex->Signature == %u)",
-                KeyIndex->Signature);
-        ASSERT(FALSE);
-    }
-
-    /*
-     * If we successfully removed the offending key
-     * cell mark down the parent as dirty and punt down
-     * the subkey count as well. Mark the hive as in
-     * self heal mode as well.
-     */
-    if (ParentRepaired)
-    {
-        HvMarkCellDirty(Hive, ParentKey, FALSE);
-        KeyNode->SubKeyCounts[Stable]--;
-        Hive->BaseBlock->BootType |= HBOOT_TYPE_SELF_HEAL;
-        DPRINT1("The subkey has been removed, the parent is now repaired\n");
-    }
-
-    HvReleaseCell(Hive, KeyNode->SubKeyLists[Stable]);
-    HvReleaseCell(Hive, ParentKey);
-    return ParentRepaired;
+    /* Mark the hive as in self healing mode since we repaired it */
+    Hive->BaseBlock->BootType |= HBOOT_TYPE_SELF_HEAL;
+    DPRINT1("The subkey has been removed, the parent is now repaired\n");
+    return TRUE;
 }
 
 /**
@@ -906,6 +555,56 @@ CmpRepairSubKeyList(
     CellData->u.KeyNode.SubKeyCounts[Stable] = 0;
 
     /* Mark the hive as in self healing mode since we repaired it */
+    Hive->BaseBlock->BootType |= HBOOT_TYPE_SELF_HEAL;
+    return TRUE;
+}
+
+/**
+ * @brief
+ * Takes an empty leaf out of a root and frees it.
+ *
+ * @param[in,out] Hive
+ * A pointer to a hive descriptor containing the root.
+ *
+ * @param[in] RootCell
+ * The cell of the root.
+ *
+ * @param[in,out] Root
+ * The root itself, whose count goes down by one.
+ *
+ * @param[in] RootIndex
+ * The place of the leaf in the root.
+ *
+ * @param[in] FixHive
+ * If set to TRUE, self heal is triggered and the target
+ * hive will be fixed. Otherwise the hive will not be fixed.
+ *
+ * @return
+ * Returns TRUE if the leaf was removed, FALSE otherwise.
+ */
+BOOLEAN
+CMAPI
+CmpRepairEmptyLeaf(
+    _Inout_ PHHIVE Hive,
+    _In_ HCELL_INDEX RootCell,
+    _Inout_ PCM_KEY_INDEX Root,
+    _In_ ULONG RootIndex,
+    _In_ BOOLEAN FixHive)
+{
+    HCELL_INDEX LeafCell = Root->List[RootIndex];
+
+    PAGED_CODE();
+    ASSERT(RootIndex < Root->Count);
+
+    if (!CmIsSelfHealEnabled(FixHive) || !HvMarkCellDirty(Hive, RootCell, FALSE))
+        return FALSE;
+
+    Root->Count--;
+    RtlMoveMemory(&Root->List[RootIndex],
+                  &Root->List[RootIndex + 1],
+                  (Root->Count - RootIndex) * sizeof(HCELL_INDEX));
+    HvFreeCell(Hive, LeafCell);
+
     Hive->BaseBlock->BootType |= HBOOT_TYPE_SELF_HEAL;
     return TRUE;
 }

@@ -53,6 +53,7 @@ HvpVerifyHiveHeader(
     if (BaseBlock->Signature != HV_HBLOCK_SIGNATURE ||
         BaseBlock->Major != HSYS_MAJOR ||
         BaseBlock->Minor < HSYS_MINOR ||
+        BaseBlock->Minor > HSYS_MINOR_SUPPORTED ||
         BaseBlock->Type != FileType ||
         BaseBlock->Format != HBASE_FORMAT_MEMORY ||
         BaseBlock->Cluster != 1 ||
@@ -62,8 +63,8 @@ HvpVerifyHiveHeader(
         DPRINT1("Verify Hive Header failed:\n");
         DPRINT1("    Signature: 0x%x, expected 0x%x; Major: 0x%x, expected 0x%x\n",
                 BaseBlock->Signature, HV_HBLOCK_SIGNATURE, BaseBlock->Major, HSYS_MAJOR);
-        DPRINT1("    Minor: 0x%x expected to be >= 0x%x; Type: 0x%x, expected 0x%x\n",
-                BaseBlock->Minor, HSYS_MINOR, BaseBlock->Type, FileType);
+        DPRINT1("    Minor: 0x%x, expected 0x%x to 0x%x; Type: 0x%x, expected 0x%x\n",
+                BaseBlock->Minor, HSYS_MINOR, HSYS_MINOR_SUPPORTED, BaseBlock->Type, FileType);
         DPRINT1("    Format: 0x%x, expected 0x%x; Cluster: 0x%x, expected 1\n",
                 BaseBlock->Format, HBASE_FORMAT_MEMORY, BaseBlock->Cluster);
         DPRINT1("    Sequence: 0x%x, expected 0x%x; Checksum: 0x%x, expected 0x%x\n",
@@ -582,17 +583,12 @@ HvpGetHiveHeader(
                             Hive->Cluster * HSECTOR_SIZE);
     if (!Result)
     {
-        /*
-         * Don't assume the hive is ultimately destroyed
-         * but instead try to read the first block of
-         * the first bin hive. So that we're sure of
-         * ourselves we can somewhat recover this hive.
-         */
+        /* The hive may still be recoverable if its first bin is readable */
         FileOffset = HBLOCK_SIZE;
         Result = Hive->FileRead(Hive,
                                 HFILE_TYPE_PRIMARY,
                                 &FileOffset,
-                                (PVOID)BaseBlock,
+                                BaseBlock,
                                 Hive->Cluster * HSECTOR_SIZE);
         if (!Result)
         {
@@ -601,13 +597,7 @@ HvpGetHiveHeader(
             return NotHive;
         }
 
-        /*
-         * Deconstruct the casted buffer we got
-         * into a hive bin. Check if the offset
-         * position is in the right place (namely
-         * its offset must be 0 because it's the first
-         * bin) and it should have a sane signature.
-         */
+        /* The buffer holds the first bin now, whose offset is always 0 */
         FirstBin = (PHBIN)BaseBlock;
         if (FirstBin->Signature != HV_HBIN_SIGNATURE ||
             FirstBin->FileOffset != 0)
@@ -617,18 +607,26 @@ HvpGetHiveHeader(
             return NotHive;
         }
 
-        /*
-         * There's still hope for this hive so acknowledge the
-         * caller this hive needs a recoverable header.
-         */
-        *TimeStamp = BaseBlock->TimeStamp;
+        /* The first bin has the same time stamp as the lost header */
+        *TimeStamp = FirstBin->TimeStamp;
+        Hive->Free(BaseBlock, Hive->BaseBlockAlloc);
         DPRINT1("The hive is not fully corrupt, the base block needs to be RECOVERED\n");
         return RecoverHeader;
     }
 
+    /* A recovery would overwrite the intact header of a hive that's only too new */
+    if (BaseBlock->Signature == HV_HBLOCK_SIGNATURE &&
+        BaseBlock->Major == HSYS_MAJOR &&
+        BaseBlock->Minor > HSYS_MINOR_SUPPORTED &&
+        HvpHiveHeaderChecksum(BaseBlock) == BaseBlock->CheckSum)
+    {
+        DPRINT1("Hive version %u.%u is not supported\n", BaseBlock->Major, BaseBlock->Minor);
+        Hive->Free(BaseBlock, Hive->BaseBlockAlloc);
+        return NotHive;
+    }
+
     /*
-     * This hive has a base block that's not maimed
-     * but is the header data valid?
+     * Check the header data.
      *
      * FIXME: We must check if primary and secondary
      * sequences mismatch separately and fire up RecoverData
@@ -890,9 +888,8 @@ HvpRecoverHeaderFromLog(
  * able to read the data from the log or the
  * dirty vector signature is garbage or we
  * failed to write the data block to the primary
- * hive. SelfHeal is returned to indicate that
- * the log is corrupt and the system will continue
- * to be recovered at the expense of data loss.
+ * hive. SelfHeal is returned if the log is corrupt.
+ * The changes in it are lost then.
  */
 RESULT
 CMAPI
@@ -923,14 +920,7 @@ HvpRecoverDataFromLog(
             return Fail;
         }
 
-        /*
-         * There's nothing we can do on a situation
-         * where dirty data could not be read from
-         * the log. It does not make much sense to
-         * behead the system on such scenario so
-         * trigger a self-heal and go on. The worst
-         * thing that can happen? Data loss, that's it.
-         */
+        /* Go on without the changes in the log, an older hive beats none */
         DPRINT1("Triggering self-heal mode, DATA LOSS IS IMMINENT\n");
         return SelfHeal;
     }
@@ -1075,10 +1065,9 @@ HvLoadHive(
              * the counter sequences do not match but
              * due to a hack in HvLoadHive we have
              * to do both a header + data recovery.
-             * RecoverHeader also implies RecoverData
-             * anyway. When HvLoadHive gets rid of
-             * that hack, data recovery must be done
-             * after we read the hive block by block.
+             * RecoverHeader also recovers the data.
+             * Without that hack, data recovery must
+             * follow after reading the hive by blocks.
              */
             break;
         }
@@ -1131,11 +1120,9 @@ HvLoadHive(
                 return STATUS_REGISTRY_CORRUPT;
             }
 
-            /* Tag the boot as self heal if we haven't done it before */
-            if ((Result2 == SelfHeal) && (!HiveSelfHeal))
-            {
+            /* Losing the data in the log counts as self-heal too */
+            if (Result2 == SelfHeal)
                 HiveSelfHeal = TRUE;
-            }
 
             break;
         }
@@ -1191,10 +1178,12 @@ HvLoadHive(
      */
     Hive->Free(BaseBlock, Hive->BaseBlockAlloc);
     Status = HvpInitializeMemoryHive(Hive, HiveData, FileName);
+
+    /* The hive has its own copy of the data now */
+    Hive->Free(HiveData, FileSize);
     if (!NT_SUCCESS(Status))
     {
         DPRINT1("Failed to initialize hive from memory\n");
-        Hive->Free(HiveData, FileSize);
         return Status;
     }
 

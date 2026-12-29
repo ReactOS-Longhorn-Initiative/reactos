@@ -945,10 +945,10 @@ NtSetValueKey(IN HANDLE KeyHandle,
     DPRINT("NtSetValueKey() KH 0x%p, VN '%wZ', TI %x, T %lu, DS %lu\n",
         KeyHandle, &ValueNameCopy, TitleIndex, Type, DataSize);
 
-    /* Make sure the name is aligned, not too long, and the data under 4GB */
+    /* Make sure the name is aligned, not too long, and the data under 2GB */
     if ((ValueNameCopy.Length > 32767) ||
         (ValueNameCopy.Length & (sizeof(WCHAR) - 1)) ||
-        (DataSize > 0x80000000))
+        (DataSize >= CM_KEY_VALUE_SPECIAL_SIZE))
     {
         /* Fail */
         Status = STATUS_INVALID_PARAMETER;

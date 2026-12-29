@@ -179,7 +179,11 @@ CmpSetValueKeyNew(IN PHHIVE Hive,
 
     /* Get the actual data for it */
     CellData = HvGetCell(Hive, ValueCell);
-    ASSERT(CellData);
+    if (!CellData)
+    {
+        HvFreeCell(Hive, ValueCell);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
 
     /* Now we can release it, make sure it's also dirty */
     HvReleaseCell(Hive, ValueCell);
@@ -223,7 +227,6 @@ CmpSetValueKeyNew(IN PHHIVE Hive,
                                     Data,
                                     DataSize,
                                     StorageType,
-                                    ValueCell,
                                     &CellData->u.KeyValue.Data);
         if (!NT_SUCCESS(Status))
         {
@@ -265,108 +268,101 @@ CmpSetValueKeyNew(IN PHHIVE Hive,
     return Status;
 }
 
+/**
+ * @brief
+ * Replaces the data and the type of a value that's already there.
+ *
+ * @param[in] TempData
+ * The data itself if it's small enough for the value cell.
+ *
+ * @return
+ * On failure the value keeps its old data.
+ */
 NTSTATUS
 NTAPI
-CmpSetValueKeyExisting(IN PHHIVE Hive,
-                       IN HCELL_INDEX OldChild,
-                       IN PCM_KEY_VALUE Value,
-                       IN ULONG Type,
-                       IN PVOID Data,
-                       IN ULONG DataSize,
-                       IN ULONG StorageType,
-                       IN ULONG TempData)
+CmpSetValueKeyExisting(
+    _In_ PHHIVE Hive,
+    _In_ HCELL_INDEX OldChild,
+    _Inout_ PCM_KEY_VALUE Value,
+    _In_ ULONG Type,
+    _In_reads_bytes_(DataSize) PVOID Data,
+    _In_ ULONG DataSize,
+    _In_ ULONG StorageType,
+    _In_ ULONG TempData)
 {
-    HCELL_INDEX DataCell, NewCell;
+    HCELL_INDEX OldData = Value->Data, NewData;
+    ULONG OldLength = Value->DataLength;
+    BOOLEAN WasSmall, WasBig, KeepCell = FALSE;
     PCELL_DATA CellData;
     ULONG Length;
-    BOOLEAN WasSmall, IsSmall;
+    NTSTATUS Status;
 
     /* Registry writes must be blocked */
     CMP_ASSERT_FLUSH_LOCK(Hive);
 
-    /* Mark the old child cell dirty */
-    if (!HvMarkCellDirty(Hive, OldChild, FALSE)) return STATUS_NO_LOG_SPACE;
-
-    /* See if this is a small or normal key */
-    WasSmall = CmpIsKeyValueSmall(&Length, Value->DataLength);
-
-    /* See if our new data can fit in a small key */
-    IsSmall = (DataSize <= CM_KEY_VALUE_SMALL) ? TRUE: FALSE;
-
-    /* Big keys are unsupported */
-    ASSERT_VALUE_BIG(Hive, Length);
-    ASSERT_VALUE_BIG(Hive, DataSize);
-
-    /* Mark the old value dirty */
-    if (!CmpMarkValueDataDirty(Hive, Value)) return STATUS_NO_LOG_SPACE;
-
-    /* Check if we have a small key */
-    if (IsSmall)
+    if (!HvMarkCellDirty(Hive, OldChild, FALSE) ||
+        !CmpMarkValueDataDirty(Hive, Value))
     {
-        /* Check if we had a normal key with some data in it */
-        if (!(WasSmall) && (Length > 0))
-        {
-            /* Free the previous data */
-            CmpFreeValueData(Hive, Value->Data, Length);
-        }
-
-        /* Write our data directly */
-        Value->DataLength = DataSize + CM_KEY_VALUE_SPECIAL_SIZE;
-        Value->Data = TempData;
-        Value->Type = Type;
-        return STATUS_SUCCESS;
+        return STATUS_NO_LOG_SPACE;
     }
 
-    /* We have a normal key. Was the old cell also normal and had data? */
-    if (!(WasSmall) && (Length > 0))
+    WasSmall = CmpIsKeyValueSmall(&Length, OldLength);
+    WasBig = !WasSmall && CmpIsKeyValueBig(Hive, Length);
+
+    if (DataSize <= CM_KEY_VALUE_SMALL)
     {
-        /* Get the current data cell and actual data inside it */
-        DataCell = Value->Data;
-        ASSERT(DataCell != HCELL_NIL);
-        CellData = HvGetCell(Hive, DataCell);
-        if (!CellData) return STATUS_INSUFFICIENT_RESOURCES;
+        NewData = TempData;
+    }
+    else if (WasBig && CmpIsKeyValueBig(Hive, DataSize))
+    {
+        Status = CmpResizeBigValueData(Hive,
+                                       Data,
+                                       DataSize,
+                                       StorageType,
+                                       OldData,
+                                       Length);
+        if (!NT_SUCCESS(Status))
+            return Status;
 
-        /* Immediately release the cell */
-        HvReleaseCell(Hive, DataCell);
-
-        /* Make sure that the data cell actually has a size */
-        ASSERT(HvGetCellSize(Hive, CellData) > 0);
-
-        /* Check if the previous data cell could fit our new data */
-        if (DataSize <= (ULONG)(HvGetCellSize(Hive, CellData)))
-        {
-            /* Re-use it then */
-            NewCell = DataCell;
-        }
-        else
-        {
-            /* Otherwise, re-allocate the current data cell */
-            NewCell = HvReallocateCell(Hive, DataCell, DataSize);
-            if (NewCell == HCELL_NIL) return STATUS_INSUFFICIENT_RESOURCES;
-        }
+        NewData = OldData;
+        KeepCell = TRUE;
     }
     else
     {
-        /* This was a small key, or a key with no data, allocate a cell */
-        NewCell = HvAllocateCell(Hive, DataSize, StorageType, HCELL_NIL);
-        if (NewCell == HCELL_NIL) return STATUS_INSUFFICIENT_RESOURCES;
+        /* Reuse a single data cell if the new data fits */
+        if (!WasSmall && !WasBig && Length != 0 && !CmpIsKeyValueBig(Hive, DataSize))
+        {
+            CellData = HvGetCell(Hive, OldData);
+            if (!CellData)
+                return STATUS_INSUFFICIENT_RESOURCES;
+
+            if (DataSize <= (ULONG)HvGetCellSize(Hive, CellData))
+            {
+                RtlCopyMemory(CellData, Data, DataSize);
+                KeepCell = TRUE;
+            }
+            HvReleaseCell(Hive, OldData);
+        }
+
+        NewData = OldData;
+        if (!KeepCell)
+        {
+            Status = CmpSetValueDataNew(Hive, Data, DataSize, StorageType, &NewData);
+            if (!NT_SUCCESS(Status))
+                return Status;
+        }
     }
 
-    /* Now get the actual data for our data cell */
-    CellData = HvGetCell(Hive, NewCell);
-    ASSERT(CellData);
-
-    /* Release it immediately */
-    HvReleaseCell(Hive, NewCell);
-
-    /* Copy our data into the data cell's buffer, and set up the value */
-    RtlCopyMemory(CellData, Data, DataSize);
-    Value->Data = NewCell;
+    Value->Data = NewData;
     Value->DataLength = DataSize;
+    if (DataSize <= CM_KEY_VALUE_SMALL)
+        Value->DataLength += CM_KEY_VALUE_SPECIAL_SIZE;
     Value->Type = Type;
 
-    /* Return success */
-    ASSERT(HvIsCellDirty(Hive, NewCell));
+    /* The value is complete, so damaged old data only costs space */
+    if (!KeepCell && !CmpFreeValueData(Hive, OldData, OldLength))
+        DPRINT1("Couldn't free the old data in cell 0x%x\n", OldData);
+
     return STATUS_SUCCESS;
 }
 
@@ -638,273 +634,175 @@ CmpQueryKeyData(IN PHHIVE Hive,
     return Status;
 }
 
+/* Checks if a value may be written. The KCB lock must be held. */
+static
 NTSTATUS
-NTAPI
-CmSetValueKey(IN PCM_KEY_CONTROL_BLOCK Kcb,
-              IN PUNICODE_STRING ValueName,
-              IN ULONG Type,
-              IN PVOID Data,
-              IN ULONG DataLength)
+CmpCheckValueWrite(
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ PCUNICODE_STRING ValueName,
+    _In_ ULONG Type,
+    _In_ ULONG DataSize)
 {
-    PHHIVE Hive = NULL;
-    PCM_KEY_NODE Parent;
-    PCM_KEY_VALUE Value = NULL;
-    HCELL_INDEX CurrentChild, Cell;
-    NTSTATUS Status;
-    BOOLEAN Found, Result;
-    ULONG Count, ChildIndex, SmallData, Storage;
-    VALUE_SEARCH_RETURN_TYPE SearchResult;
-    BOOLEAN FirstTry = TRUE, FlusherLocked = FALSE;
-    HCELL_INDEX ParentCell = HCELL_NIL, ChildCell = HCELL_NIL;
-
-    /* Acquire hive and KCB lock */
-    CmpLockRegistry();
-    CmpAcquireKcbLockShared(Kcb);
-
-    /* Sanity check */
-    ASSERT(sizeof(ULONG) == CM_KEY_VALUE_SMALL);
-
-    /* Don't touch deleted KCBs */
-DoAgain:
     if (Kcb->Delete)
-    {
-        /* Fail */
-        Status = STATUS_KEY_DELETED;
-        goto Quickie;
-    }
+        return STATUS_KEY_DELETED;
 
-    /* Don't let anyone mess with symlinks */
+    /* A link key only holds the link itself */
     if ((Kcb->Flags & KEY_SYM_LINK) &&
-        ((Type != REG_LINK) ||
-         !(ValueName) ||
-         !(RtlEqualUnicodeString(&CmSymbolicLinkValueName, ValueName, TRUE))))
+        (Type != REG_LINK ||
+         (DataSize % sizeof(WCHAR)) != 0 ||
+         DataSize > MAXUSHORT ||
+         !RtlEqualUnicodeString(&CmSymbolicLinkValueName, ValueName, TRUE)))
     {
-        /* Invalid modification of a symlink key */
-        Status = STATUS_ACCESS_DENIED;
-        goto Quickie;
+        return STATUS_ACCESS_DENIED;
     }
 
-    /* Check if this is the first attempt */
-    if (FirstTry)
+    return STATUS_SUCCESS;
+}
+
+/* Writes a value and updates the key. Needs the exclusive KCB lock and the flusher lock. */
+static
+NTSTATUS
+CmpWriteValue(
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ PUNICODE_STRING ValueName,
+    _In_ ULONG Type,
+    _In_reads_bytes_opt_(DataSize) PVOID Data,
+    _In_ ULONG DataSize)
+{
+    PHHIVE Hive = Kcb->KeyHive;
+    HCELL_INDEX KeyCell = Kcb->KeyCell, ValueCell;
+    ULONG StorageType = HvGetCellType(KeyCell);
+    ULONG ChildIndex, SmallData = 0;
+    PCM_KEY_NODE KeyNode;
+    PCM_KEY_VALUE Value;
+    NTSTATUS Status = STATUS_INSUFFICIENT_RESOURCES;
+
+    if (!HvMarkCellDirty(Hive, KeyCell, FALSE))
+        return STATUS_NO_LOG_SPACE;
+
+    KeyNode = (PCM_KEY_NODE)HvGetCell(Hive, KeyCell);
+    if (!KeyNode)
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    if (DataSize != 0 && DataSize <= CM_KEY_VALUE_SMALL)
+        RtlCopyMemory(&SmallData, Data, DataSize);
+
+    if (CmpFindNameInList(Hive,
+                          &KeyNode->ValueList,
+                          ValueName,
+                          &ChildIndex,
+                          &ValueCell))
     {
-        /* Search for the value in the cache */
-        SearchResult = CmpCompareNewValueDataAgainstKCBCache(Kcb,
-                                                             ValueName,
-                                                             Type,
-                                                             Data,
-                                                             DataLength);
-        if (SearchResult == SearchNeedExclusiveLock)
+        if (ValueCell == HCELL_NIL)
         {
-            /* Try again with the exclusive lock */
-            CmpConvertKcbSharedToExclusive(Kcb);
-            goto DoAgain;
-        }
-        else if (SearchResult == SearchSuccess)
-        {
-            /* We don't actually need to do anything! */
-            Status = STATUS_SUCCESS;
-            goto Quickie;
-        }
-
-        /* We need the exclusive KCB lock now */
-        if (!CmpIsKcbLockedExclusive(Kcb) &&
-            !CmpTryToConvertKcbSharedToExclusive(Kcb))
-        {
-            /* Acquire exclusive lock */
-            CmpConvertKcbSharedToExclusive(Kcb);
-        }
-
-        /* Cache lookup failed, so don't try it next time */
-        FirstTry = FALSE;
-
-        /* Now grab the flush lock since the key will be modified */
-        ASSERT(FlusherLocked == FALSE);
-        CmpLockHiveFlusherShared((PCMHIVE)Kcb->KeyHive);
-        FlusherLocked = TRUE;
-        goto DoAgain;
-    }
-    else
-    {
-        /* Get pointer to key cell */
-        Hive = Kcb->KeyHive;
-        Cell = Kcb->KeyCell;
-
-        /* Get the parent */
-        Parent = (PCM_KEY_NODE)HvGetCell(Hive, Cell);
-        ASSERT(Parent);
-        ParentCell = Cell;
-
-        /* Prepare to scan the key node */
-        Count = Parent->ValueList.Count;
-        Found = FALSE;
-        if (Count > 0)
-        {
-            /* Try to find the existing name */
-            Result = CmpFindNameInList(Hive,
-                                       &Parent->ValueList,
+            Status = CmpSetValueKeyNew(Hive,
+                                       KeyNode,
                                        ValueName,
-                                       &ChildIndex,
-                                       &CurrentChild);
-            if (!Result)
-            {
-                /* Fail */
-                Status = STATUS_INSUFFICIENT_RESOURCES;
-                goto Quickie;
-            }
-
-            /* Check if we found something */
-            if (CurrentChild != HCELL_NIL)
-            {
-                /* Release existing child */
-                if (ChildCell != HCELL_NIL)
-                {
-                    HvReleaseCell(Hive, ChildCell);
-                    ChildCell = HCELL_NIL;
-                }
-
-                /* Get its value */
-                Value = (PCM_KEY_VALUE)HvGetCell(Hive, CurrentChild);
-                if (!Value)
-                {
-                    /* Fail */
-                    Status = STATUS_INSUFFICIENT_RESOURCES;
-                    goto Quickie;
-                }
-
-                /* Remember that we found it */
-                ChildCell = CurrentChild;
-                Found = TRUE;
-            }
+                                       ChildIndex,
+                                       Type,
+                                       Data,
+                                       DataSize,
+                                       StorageType,
+                                       SmallData);
         }
         else
         {
-            /* No child list, we'll need to add it */
-            ChildIndex = 0;
+            Value = (PCM_KEY_VALUE)HvGetCell(Hive, ValueCell);
+            if (Value)
+            {
+                Status = CmpSetValueKeyExisting(Hive,
+                                                ValueCell,
+                                                Value,
+                                                Type,
+                                                Data,
+                                                DataSize,
+                                                StorageType,
+                                                SmallData);
+                HvReleaseCell(Hive, ValueCell);
+            }
         }
     }
 
-    /* Should only get here on the second pass */
-    ASSERT(FirstTry == FALSE);
-
-    /* The KCB must be locked exclusive at this point */
-    CMP_ASSERT_KCB_LOCK(Kcb);
-
-    /* Mark the cell dirty */
-    if (!HvMarkCellDirty(Hive, Cell, FALSE))
-    {
-        /* Not enough log space, fail */
-        Status = STATUS_NO_LOG_SPACE;
-        goto Quickie;
-    }
-
-    /* Get the storage type */
-    Storage = HvGetCellType(Cell);
-
-    /* Check if this is small data */
-    SmallData = 0;
-    if ((DataLength <= CM_KEY_VALUE_SMALL) && (DataLength > 0))
-    {
-        /* Need SEH because user data may be invalid */
-        _SEH2_TRY
-        {
-            /* Copy it */
-            RtlCopyMemory(&SmallData, Data, DataLength);
-        }
-        _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-        {
-            /* Return failure code */
-            Status = _SEH2_GetExceptionCode();
-            _SEH2_YIELD(goto Quickie);
-        }
-        _SEH2_END;
-    }
-
-    /* Check if we didn't find a matching key */
-    if (!Found)
-    {
-        /* Call the internal routine */
-        Status = CmpSetValueKeyNew(Hive,
-                                   Parent,
-                                   ValueName,
-                                   ChildIndex,
-                                   Type,
-                                   Data,
-                                   DataLength,
-                                   Storage,
-                                   SmallData);
-    }
-    else
-    {
-        /* Call the internal routine */
-        Status = CmpSetValueKeyExisting(Hive,
-                                        CurrentChild,
-                                        Value,
-                                        Type,
-                                        Data,
-                                        DataLength,
-                                        Storage,
-                                        SmallData);
-    }
-
-    /* Check for success */
     if (NT_SUCCESS(Status))
     {
-        /* Check if the maximum value name length changed */
-        ASSERT(Parent->MaxValueNameLen == Kcb->KcbMaxValueNameLen);
-        if (Parent->MaxValueNameLen < ValueName->Length)
+        if (KeyNode->MaxValueNameLen < ValueName->Length)
         {
-            /* Set the new values */
-            Parent->MaxValueNameLen = ValueName->Length;
+            KeyNode->MaxValueNameLen = ValueName->Length;
             Kcb->KcbMaxValueNameLen = ValueName->Length;
         }
 
-        /* Check if the maximum data length changed */
-        ASSERT(Parent->MaxValueDataLen == Kcb->KcbMaxValueDataLen);
-        if (Parent->MaxValueDataLen < DataLength)
+        if (KeyNode->MaxValueDataLen < DataSize)
         {
-            /* Update it */
-            Parent->MaxValueDataLen = DataLength;
-            Kcb->KcbMaxValueDataLen = Parent->MaxValueDataLen;
+            KeyNode->MaxValueDataLen = DataSize;
+            Kcb->KcbMaxValueDataLen = DataSize;
         }
 
-        /* Save the write time */
-        KeQuerySystemTime(&Parent->LastWriteTime);
-        Kcb->KcbLastWriteTime = Parent->LastWriteTime;
+        KeQuerySystemTime(&KeyNode->LastWriteTime);
+        Kcb->KcbLastWriteTime = KeyNode->LastWriteTime;
 
-        /* Check if the cell is cached */
-        if (Found && CMP_IS_CELL_CACHED(Kcb->ValueCache.ValueList))
-        {
-            /* Shouldn't happen */
-            ASSERT(FALSE);
-        }
-        else
-        {
-            /* Cleanup the value cache */
-            CmpCleanUpKcbValueCache(Kcb);
+        /* The value list may have moved */
+        CmpCleanUpKcbValueCache(Kcb);
+        Kcb->ValueCache.Count = KeyNode->ValueList.Count;
+        Kcb->ValueCache.ValueList = KeyNode->ValueList.List;
 
-            /* Sanity checks */
-            ASSERT(!CMP_IS_CELL_CACHED(Kcb->ValueCache.ValueList));
-            ASSERT(!(Kcb->ExtFlags & CM_KCB_SYM_LINK_FOUND));
-
-            /* Set the value cache */
-            Kcb->ValueCache.Count = Parent->ValueList.Count;
-            Kcb->ValueCache.ValueList = Parent->ValueList.List;
-        }
-
-        /* Notify registered callbacks */
-        CmpReportNotify(Kcb,
-                        Hive,
-                        Kcb->KeyCell,
-                        REG_NOTIFY_CHANGE_LAST_SET);
+        CmpReportNotify(Kcb, Hive, KeyCell, REG_NOTIFY_CHANGE_LAST_SET);
     }
 
-    /* Release the cells */
-Quickie:
-    if ((ParentCell != HCELL_NIL) && Hive) HvReleaseCell(Hive, ParentCell);
-    if ((ChildCell != HCELL_NIL) && Hive) HvReleaseCell(Hive, ChildCell);
+    HvReleaseCell(Hive, KeyCell);
+    return Status;
+}
 
-    /* Release the locks */
-    if (FlusherLocked) CmpUnlockHiveFlusher((PCMHIVE)Hive);
+/**
+ * @brief
+ * Sets a value of a key, new or not.
+ *
+ * @param[in] ValueName
+ * @param[in] Data
+ * Both captured by the caller, so no access to them can fault.
+ */
+NTSTATUS
+NTAPI
+CmSetValueKey(
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ PUNICODE_STRING ValueName,
+    _In_ ULONG Type,
+    _In_reads_bytes_opt_(DataSize) PVOID Data,
+    _In_ ULONG DataSize)
+{
+    VALUE_SEARCH_RETURN_TYPE Result = SearchFail;
+    PCMHIVE CmHive;
+    NTSTATUS Status;
+
+    PAGED_CODE();
+
+    CmpLockRegistry();
+    CmpAcquireKcbLockShared(Kcb);
+
+    Status = CmpCheckValueWrite(Kcb, ValueName, Type, DataSize);
+    while (NT_SUCCESS(Status))
+    {
+        /* Nothing to write if the same data is already there */
+        Result = CmpCompareNewValueDataAgainstKCBCache(Kcb,
+                                                       ValueName,
+                                                       Type,
+                                                       Data,
+                                                       DataSize);
+        if (Result == SearchSuccess || CmpIsKcbLockedExclusive(Kcb))
+            break;
+
+        /* This can let go of the lock, so check everything again */
+        CmpConvertKcbSharedToExclusive(Kcb);
+        Status = CmpCheckValueWrite(Kcb, ValueName, Type, DataSize);
+    }
+
+    if (NT_SUCCESS(Status) && Result != SearchSuccess)
+    {
+        CmHive = CONTAINING_RECORD(Kcb->KeyHive, CMHIVE, Hive);
+        CmpLockHiveFlusherShared(CmHive);
+        Status = CmpWriteValue(Kcb, ValueName, Type, Data, DataSize);
+        CmpUnlockHiveFlusher(CmHive);
+    }
+
     CmpReleaseKcbLock(Kcb);
     CmpUnlockRegistry();
     return Status;
@@ -1764,10 +1662,14 @@ CmEnumerateKey(IN PCM_KEY_CONTROL_BLOCK Kcb,
     ASSERT(Parent);
 
     /* Get the child cell */
-    ChildCell = CmpFindSubKeyByNumber(Hive, Parent, Index);
+    Status = CmpFindSubKeyByNumberWithStatus(Hive, Parent, Index, &ChildCell);
 
     /* Release the parent cell */
     HvReleaseCell(Hive, Kcb->KeyCell);
+
+    /* Check if the lookup failed */
+    if (!NT_SUCCESS(Status))
+        goto Quickie;
 
     /* Check if we found the child */
     if (ChildCell == HCELL_NIL)
@@ -2562,15 +2464,18 @@ CmpDeepCopyKeyInternal(IN PHHIVE SourceHive,
     DestNode->SubKeyCounts[Stable] = DestNode->SubKeyCounts[Volatile] = 0;
     DestNode->SubKeyLists[Stable] = DestNode->SubKeyLists[Volatile] = HCELL_NIL;
 
-    /* Calculate the total number of subkeys */
-    SubKeyCount = SrcNode->SubKeyCounts[Stable] + SrcNode->SubKeyCounts[Volatile];
+    /* Volatile subkeys must not become permanent in the copy. They come after the stable ones. */
+    SubKeyCount = SrcNode->SubKeyCounts[Stable];
 
     /* Loop through all the subkeys */
     for (Index = 0; Index < SubKeyCount; Index++)
     {
         /* Get the subkey */
-        SubKey = CmpFindSubKeyByNumber(SourceHive, SrcNode, Index);
-        ASSERT(SubKey != HCELL_NIL);
+        Status = CmpFindSubKeyByNumberWithStatus(SourceHive, SrcNode, Index, &SubKey);
+        if (NT_SUCCESS(Status) && SubKey == HCELL_NIL)
+            Status = STATUS_REGISTRY_CORRUPT;
+        if (!NT_SUCCESS(Status))
+            goto Cleanup;
 
         /* Call the function recursively for the subkey */
         //
@@ -2586,9 +2491,10 @@ CmpDeepCopyKeyInternal(IN PHHIVE SourceHive,
             goto Cleanup;
 
         /* Add the copy of the subkey to the new key */
-        if (!CmpAddSubKey(DestinationHive,
-                          NewKeyCell,
-                          NewSubKey))
+        if (!CmpAddSubKeyEx(DestinationHive,
+                            NewKeyCell,
+                            NewSubKey,
+                            SubKeyCount))
         {
             /* Cleanup allocated cell */
             HvFreeCell(DestinationHive, NewSubKey);
@@ -2644,11 +2550,29 @@ CmpDeepCopyKey(IN PHHIVE SourceHive,
                                   DestKeyCell);
 }
 
+/**
+ * @brief
+ * Saves a key with its values and stable subkeys to a hive file.
+ *
+ * @param[in] Kcb
+ * The key control block of the key to save.
+ *
+ * @param[in] FileHandle
+ * A kernel handle to the file to write.
+ *
+ * @param[in] Flags
+ * REG_STANDARD_FORMAT for a 1.3 hive, REG_LATEST_FORMAT for a 1.5 hive or
+ * REG_NO_COMPRESSION for the version of the hive the key is in.
+ *
+ * @return
+ * STATUS_SUCCESS if the file was written, an error code otherwise.
+ */
 NTSTATUS
 NTAPI
-CmSaveKey(IN PCM_KEY_CONTROL_BLOCK Kcb,
-          IN HANDLE FileHandle,
-          IN ULONG Flags)
+CmSaveKey(
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ HANDLE FileHandle,
+    _In_ ULONG Flags)
 {
 #if DBG
     CM_CHECK_REGISTRY_STATUS CheckStatus;
@@ -2656,6 +2580,8 @@ CmSaveKey(IN PCM_KEY_CONTROL_BLOCK Kcb,
 #endif
     NTSTATUS Status = STATUS_SUCCESS;
     PCMHIVE KeyHive = NULL;
+    ULONG Version;
+
     PAGED_CODE();
 
     DPRINT("CmSaveKey(0x%08X, 0x%08X, %lu)\n", Kcb, FileHandle, Flags);
@@ -2703,6 +2629,17 @@ CmSaveKey(IN PCM_KEY_CONTROL_BLOCK Kcb,
                                CM_CHECK_REGISTRY_DONT_PURGE_VOLATILES);
     if (!NT_SUCCESS(Status)) goto Cleanup;
 
+    if (Flags == REG_LATEST_FORMAT)
+        Version = HSYS_WHISTLER;
+    else if (Flags == REG_NO_COMPRESSION)
+        Version = Kcb->KeyHive->Version;
+    else
+        Version = HSYS_MINOR;
+
+    /* The copy picks its leaf types and value layout by version, so set it first */
+    KeyHive->Hive.Version = Version;
+    KeyHive->Hive.BaseBlock->Minor = Version;
+
     /* Copy the key recursively into the new hive */
     Status = CmpDeepCopyKey(Kcb->KeyHive,
                             Kcb->KeyCell,
@@ -2715,7 +2652,8 @@ CmSaveKey(IN PCM_KEY_CONTROL_BLOCK Kcb,
     KeyHive->FileHandles[HFILE_TYPE_PRIMARY] = FileHandle;
 
     /* Dump the hive into the file */
-    HvWriteHive(&KeyHive->Hive);
+    if (!HvWriteHive(&KeyHive->Hive))
+        Status = STATUS_REGISTRY_IO_FAILED;
 
 Cleanup:
 
@@ -2819,7 +2757,8 @@ CmSaveMergedKeys(IN PCM_KEY_CONTROL_BLOCK HighKcb,
     KeyHive->FileHandles[HFILE_TYPE_PRIMARY] = FileHandle;
 
     /* Dump the hive into the file */
-    HvWriteHive(&KeyHive->Hive);
+    if (!HvWriteHive(&KeyHive->Hive))
+        Status = STATUS_REGISTRY_IO_FAILED;
 
 done:
     /* Free the hive */

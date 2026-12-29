@@ -150,9 +150,9 @@ CmpGetValueDataFromCache(IN PCM_KEY_CONTROL_BLOCK Kcb,
     PHHIVE Hive;
     ULONG Length;
 
-    /* Sanity checks */
-    ASSERT(MAXIMUM_CACHED_DATA < CM_KEY_VALUE_BIG);
-    ASSERT((ValueKey->u.KeyValue.DataLength & CM_KEY_VALUE_SPECIAL_SIZE) == 0);
+    /* Small data is in the value cell and big data never gets cached */
+    ASSERT(!CmpIsKeyValueSmall(&Length, ValueKey->u.KeyValue.DataLength));
+    C_ASSERT(MAXIMUM_CACHED_DATA < CM_KEY_VALUE_BIG);
 
     /* Set defaults */
     *DataPointer = NULL;
@@ -322,6 +322,71 @@ Quickie:
     return SearchResult;
 }
 
+/**
+ * @brief
+ * Copies a value's data into the caller's buffer.
+ *
+ * @param[in] Size
+ * How much to copy. With 0 the data isn't read at all.
+ *
+ * @remarks
+ * The caller's buffer can fault. The caller handles that, but the data
+ * has to be freed here.
+ */
+static
+VALUE_SEARCH_RETURN_TYPE
+CmpCopyValueDataFromCache(
+    _In_ PCM_KEY_CONTROL_BLOCK Kcb,
+    _In_ PCM_CACHED_VALUE *CachedValue,
+    _In_ PCELL_DATA ValueKey,
+    _In_ BOOLEAN ValueIsCached,
+    _Out_writes_bytes_(Size) PVOID Destination,
+    _In_ ULONG Size)
+{
+    HCELL_INDEX CellToRelease;
+    VALUE_SEARCH_RETURN_TYPE Result;
+    BOOLEAN BufferAllocated;
+    PVOID Buffer;
+    ULONG Length;
+
+    if (Size == 0)
+        return SearchSuccess;
+
+    if (CmpIsKeyValueSmall(&Length, ValueKey->u.KeyValue.DataLength))
+    {
+        if (Size > CM_KEY_VALUE_SMALL)
+            return SearchFail;
+
+        RtlCopyMemory(Destination, &ValueKey->u.KeyValue.Data, Size);
+        return SearchSuccess;
+    }
+
+    Result = CmpGetValueDataFromCache(Kcb,
+                                      CachedValue,
+                                      ValueKey,
+                                      ValueIsCached,
+                                      &Buffer,
+                                      &BufferAllocated,
+                                      &CellToRelease);
+    if (Result != SearchSuccess)
+        return Result;
+
+    _SEH2_TRY
+    {
+        RtlCopyMemory(Destination, Buffer, Size);
+    }
+    _SEH2_FINALLY
+    {
+        if (BufferAllocated)
+            Kcb->KeyHive->Free(Buffer, Length);
+        if (CellToRelease != HCELL_NIL)
+            HvReleaseCell(Kcb->KeyHive, CellToRelease);
+    }
+    _SEH2_END;
+
+    return SearchSuccess;
+}
+
 VALUE_SEARCH_RETURN_TYPE
 NTAPI
 CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
@@ -339,8 +404,6 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
     USHORT NameSize;
     ULONG Size, MinimumSize, SizeLeft, KeySize, AlignedData = 0, DataOffset;
     PVOID Buffer;
-    BOOLEAN IsSmall, BufferAllocated = FALSE;
-    HCELL_INDEX CellToRelease = HCELL_NIL;
     VALUE_SEARCH_RETURN_TYPE Result = SearchSuccess;
 
     /* Get the value data */
@@ -424,9 +487,8 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
         case KeyValueFullInformation:
         case KeyValueFullInformationAlign64:
 
-            /* Check if this is a small key and compute key size */
-            IsSmall = CmpIsKeyValueSmall(&KeySize,
-                                         CellData->u.KeyValue.DataLength);
+            /* Compute the size of the data */
+            CmpIsKeyValueSmall(&KeySize, CellData->u.KeyValue.DataLength);
 
             /* Calculate the total size required */
             Size = FIELD_OFFSET(KEY_VALUE_FULL_INFORMATION, Name) +
@@ -510,31 +572,6 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
             /* Now check if the key had any data */
             if (KeySize > 0)
             {
-                /* Was it a small key? */
-                if (IsSmall)
-                {
-                    /* Then the data is directly into the cell */
-                    Buffer = &CellData->u.KeyValue.Data;
-                }
-                else
-                {
-                    /* Otherwise, we must retrieve it from the value cache */
-                    Result = CmpGetValueDataFromCache(Kcb,
-                                                      CachedValue,
-                                                      CellData,
-                                                      ValueIsCached,
-                                                      &Buffer,
-                                                      &BufferAllocated,
-                                                      &CellToRelease);
-                    if (Result != SearchSuccess)
-                    {
-                        /* We failed, nothing should be allocated */
-                        ASSERT(Buffer == NULL);
-                        ASSERT(BufferAllocated == FALSE);
-                        *Status = STATUS_INSUFFICIENT_RESOURCES;
-                    }
-                }
-
                 /* Now that we know we truly have data, set its offset */
                 Info->KeyValueFullInformation.DataOffset = AlignedData;
 
@@ -551,16 +588,19 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
                     *Status = STATUS_BUFFER_OVERFLOW;
                 }
 
-                /* Sanity check */
-                ASSERT(IsSmall ? (Size <= CM_KEY_VALUE_SMALL) : TRUE);
-
-                /* Make sure we have a valid buffer */
-                if (Buffer)
+                /* Copy the data into the aligned offset */
+                Buffer = (PVOID)((ULONG_PTR)Info + AlignedData);
+                Result = CmpCopyValueDataFromCache(Kcb,
+                                                   CachedValue,
+                                                   CellData,
+                                                   ValueIsCached,
+                                                   Buffer,
+                                                   Size);
+                if (Result != SearchSuccess)
                 {
-                    /* Copy the data into the aligned offset */
-                    RtlCopyMemory((PVOID)((ULONG_PTR)Info + AlignedData),
-                                  Buffer,
-                                  Size);
+                    /* The data couldn't be read */
+                    *Status = STATUS_INSUFFICIENT_RESOURCES;
+                    break;
                 }
             }
             else
@@ -576,9 +616,8 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
         case KeyValuePartialInformation:
         case KeyValuePartialInformationAlign64:
 
-            /* Check if this is a small key and compute key size */
-            IsSmall = CmpIsKeyValueSmall(&KeySize,
-                                         CellData->u.KeyValue.DataLength);
+            /* Compute the size of the data */
+            CmpIsKeyValueSmall(&KeySize, CellData->u.KeyValue.DataLength);
 
             /* Calculate the total size required and the least we can work with */
             if (KeyValueInformationClass == KeyValuePartialInformationAlign64)
@@ -620,31 +659,6 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
             /* Now check if the key had any data */
             if (KeySize > 0)
             {
-                /* Was it a small key? */
-                if (IsSmall)
-                {
-                    /* Then the data is directly into the cell */
-                    Buffer = &CellData->u.KeyValue.Data;
-                }
-                else
-                {
-                    /* Otherwise, we must retrieve it from the value cache */
-                    Result = CmpGetValueDataFromCache(Kcb,
-                                                      CachedValue,
-                                                      CellData,
-                                                      ValueIsCached,
-                                                      &Buffer,
-                                                      &BufferAllocated,
-                                                      &CellToRelease);
-                    if (Result != SearchSuccess)
-                    {
-                        /* We failed, nothing should be allocated */
-                        ASSERT(Buffer == NULL);
-                        ASSERT(BufferAllocated == FALSE);
-                        *Status = STATUS_INSUFFICIENT_RESOURCES;
-                    }
-                }
-
                 /* Only the data remains to be copied */
                 SizeLeft = Length - MinimumSize;
                 Size = KeySize;
@@ -657,25 +671,23 @@ CmpQueryKeyValueData(IN PCM_KEY_CONTROL_BLOCK Kcb,
                     *Status = STATUS_BUFFER_OVERFLOW;
                 }
 
-                /* Sanity check */
-                ASSERT(IsSmall ? (Size <= CM_KEY_VALUE_SMALL) : TRUE);
+                /* Copy the data right after the header */
+                if (KeyValueInformationClass == KeyValuePartialInformationAlign64)
+                    Buffer = Info->KeyValuePartialInformationAlign64.Data;
+                else
+                    Buffer = Info->KeyValuePartialInformation.Data;
 
-                /* Make sure we have a valid buffer */
-                if (Buffer)
+                Result = CmpCopyValueDataFromCache(Kcb,
+                                                   CachedValue,
+                                                   CellData,
+                                                   ValueIsCached,
+                                                   Buffer,
+                                                   Size);
+                if (Result != SearchSuccess)
                 {
-                    /* Copy the data into the aligned offset */
-                    if (KeyValueInformationClass == KeyValuePartialInformationAlign64)
-                    {
-                        RtlCopyMemory(Info->KeyValuePartialInformationAlign64.Data,
-                                      Buffer,
-                                      Size);
-                    }
-                    else
-                    {
-                        RtlCopyMemory(Info->KeyValuePartialInformation.Data,
-                                      Buffer,
-                                      Size);
-                    }
+                    /* The data couldn't be read */
+                    *Status = STATUS_INSUFFICIENT_RESOURCES;
+                    break;
                 }
             }
 
@@ -823,13 +835,13 @@ CmpCompareNewValueDataAgainstKCBCache(IN PCM_KEY_CONTROL_BLOCK Kcb,
 
 Quickie:
     /* Release the value cell */
-    if (ValueCellToRelease) HvReleaseCell(Kcb->KeyHive, ValueCellToRelease);
+    if (ValueCellToRelease != HCELL_NIL) HvReleaseCell(Kcb->KeyHive, ValueCellToRelease);
 
     /* Free the buffer */
     if (BufferAllocated) CmpFree(Buffer, 0);
 
     /* Free the cell */
-    if (CellToRelease) HvReleaseCell(Kcb->KeyHive, CellToRelease);
+    if (CellToRelease != HCELL_NIL) HvReleaseCell(Kcb->KeyHive, CellToRelease);
 
     /* Return the search result */
     return SearchResult;

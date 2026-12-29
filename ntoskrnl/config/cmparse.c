@@ -1034,8 +1034,24 @@ CmpCreateLinkNode(IN PHHIVE Hive,
         /* Now add the subkey */
         if (!CmpAddSubKey(Hive, Cell, LinkCell))
         {
-            /* Failure! We don't handle this yet! */
-            ASSERT(FALSE);
+            HvReleaseCell(Hive, Cell);
+            HvFreeCell(Hive, LinkCell);
+
+            /* The caller destroys the child hive, so its KCB must go right now */
+            KeyBody = (PCM_KEY_BODY)*Object;
+            Kcb = KeyBody->KeyControlBlock;
+            CmpReferenceKeyControlBlock(Kcb);
+            Kcb->Delete = TRUE;
+            CmpRemoveKeyControlBlock(Kcb);
+
+            /* Drop the key object while we still hold the KCB lock */
+            KeyBody->KcbLocked = TRUE;
+            ObDereferenceObject(*Object);
+            *Object = NULL;
+            CmpDereferenceKeyControlBlockWithLock(Kcb, FALSE);
+
+            Status = STATUS_INSUFFICIENT_RESOURCES;
+            goto Exit;
         }
 
         /* Get the key body */

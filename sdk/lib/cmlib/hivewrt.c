@@ -444,6 +444,35 @@ HvpWriteHive(
     return TRUE;
 }
 
+#if !defined(_BLDR_)
+/**
+ * @brief
+ * Sets the time stamp of the base block and of the first bin. The one in
+ * the bin tells which log belongs to the hive if the base block is lost.
+ */
+static
+VOID
+HvpUpdateTimeStamp(
+    _Inout_ PHHIVE Hive)
+{
+    PHBIN FirstBin;
+
+    KeQuerySystemTime(&Hive->BaseBlock->TimeStamp);
+
+    if (Hive->Storage[Stable].Length == 0)
+        return;
+
+    FirstBin = (PHBIN)Hive->Storage[Stable].BlockList[0].BinAddress;
+    FirstBin->TimeStamp = Hive->BaseBlock->TimeStamp;
+
+    if (!RtlCheckBit(&Hive->DirtyVector, 0))
+    {
+        RtlSetBits(&Hive->DirtyVector, 0, 1);
+        Hive->DirtyCount++;
+    }
+}
+#endif
+
 /* PUBLIC FUNCTIONS ***********************************************************/
 
 /**
@@ -499,8 +528,7 @@ HvSyncHive(
 #endif
 
 #if !defined(_BLDR_)
-    /* Update hive header modification time */
-    KeQuerySystemTime(&RegistryHive->BaseBlock->TimeStamp);
+    HvpUpdateTimeStamp(RegistryHive);
 #endif
 #if (NTDDI_VERSION < NTDDI_VISTA)
     /* Update the hive log file if present */
@@ -602,8 +630,7 @@ HvWriteHive(
     ASSERT(RegistryHive->Signature == HV_HHIVE_SIGNATURE);
 
 #if !defined(_BLDR_)
-    /* Update hive header modification time */
-    KeQuerySystemTime(&RegistryHive->BaseBlock->TimeStamp);
+    HvpUpdateTimeStamp(RegistryHive);
 #endif
 
     /* Update hive file */
@@ -643,8 +670,7 @@ HvWriteAlternateHive(
 #endif
 
 #if !defined(_BLDR_)
-    /* Update hive header modification time */
-    KeQuerySystemTime(&RegistryHive->BaseBlock->TimeStamp);
+    HvpUpdateTimeStamp(RegistryHive);
 #endif
 
     /* Update hive file */

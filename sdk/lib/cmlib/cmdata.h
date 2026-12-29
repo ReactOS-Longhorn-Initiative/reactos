@@ -78,7 +78,7 @@ typedef struct _CHILD_LIST
 //
 // Node Key Reference to Parents
 //
-typedef struct  _CM_KEY_REFERENCE
+typedef struct _CM_KEY_REFERENCE
 {
     HCELL_INDEX KeyCell;
     PHHIVE KeyHive;

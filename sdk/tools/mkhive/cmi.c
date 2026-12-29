@@ -315,10 +315,9 @@ CmiAddSubKey(
 
     if (!CmpAddSubKey(&RegistryHive->Hive, ParentKeyCellOffset, NKBOffset))
     {
-        /* FIXME: delete newly created cell */
-        // CmpFreeKeyByCell(&RegistryHive->Hive, NewCell /*NKBOffset*/, FALSE);
-        ASSERT(FALSE);
-        return STATUS_UNSUCCESSFUL;
+        /* This also drops the reference on the parent's security cell */
+        CmpFreeKeyByCell(&RegistryHive->Hive, NKBOffset, FALSE);
+        return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     /* Get the parent node */

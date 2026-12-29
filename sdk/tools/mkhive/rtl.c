@@ -51,10 +51,11 @@ RtlCompareUnicodeString(
     IN PCUNICODE_STRING String2,
     IN BOOLEAN CaseInSensitive)
 {
-    USHORT i;
+    USHORT i, Length;
     WCHAR c1, c2;
 
-    for (i = 0; i <= String1->Length / sizeof(WCHAR) && i <= String2->Length / sizeof(WCHAR); i++)
+    Length = min(String1->Length, String2->Length) / sizeof(WCHAR);
+    for (i = 0; i < Length; i++)
     {
         if (CaseInSensitive)
         {
@@ -73,7 +74,8 @@ RtlCompareUnicodeString(
             return 1;
     }
 
-    return 0;
+    /* One name is the start of the other, the shorter one comes first */
+    return (LONG)String1->Length - (LONG)String2->Length;
 }
 
 WCHAR NTAPI
