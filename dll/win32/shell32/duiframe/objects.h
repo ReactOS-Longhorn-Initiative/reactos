@@ -9,6 +9,8 @@
 
 #include "tasks.h"
 #include "../shresdef.h"
+#include <shlwapi.h>
+#include <strsafe.h>
 
 class CFolderLayout :
     public CComCoClass<CFolderLayout, &CLSID_CommonLayoutDefinition>,
@@ -180,12 +182,35 @@ public:
     STDMETHOD(GetLayoutType)(_Out_ int *Type) override;
     STDMETHOD(OnSelectionChanged)(_In_ int Type) override;
     STDMETHOD(GetShellView)(_COM_Outptr_ IShellView **View) override;
+    /* Inline because shell32 and this library mangle WCHAR differently with MSVC */
     STDMETHOD(GetPersistStream)(
         _In_ int Scope,
         _In_ PCWSTR Module,
         _In_opt_ PCWSTR Name,
         _In_ DWORD Mode,
-        _COM_Outptr_ IStream **Stream) override;
+        _COM_Outptr_ IStream **Stream) override
+    {
+        if (!Stream)
+            return E_POINTER;
+        *Stream = NULL;
+        if (!Module)
+            return E_INVALIDARG;
+
+        static const WCHAR Base[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Modules";
+        WCHAR Key[MAX_PATH];
+        HRESULT hr;
+        if (Scope == 1)
+            hr = StringCchPrintfW(Key, _countof(Key), L"%s\\PerExplorerSettings\\%d\\%s", Base, m_Type, Module);
+        else if (Scope == 2)
+            hr = StringCchPrintfW(Key, _countof(Key), L"%s\\GlobalSettings\\%s", Base, Module);
+        else
+            return E_FAIL;
+        if (FAILED(hr))
+            return hr;
+
+        *Stream = SHOpenRegStream2W(HKEY_CURRENT_USER, Key, Name, Mode);
+        return *Stream ? S_OK : E_FAIL;
+    }
     STDMETHOD(SetSite)(_In_opt_ IUnknown *Site) override;
     STDMETHOD(GetSite)(_In_ REFIID Iid, _COM_Outptr_ void **Object) override;
 };

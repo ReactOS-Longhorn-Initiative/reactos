@@ -617,36 +617,6 @@ CFolderFrame::GetShellView(
 }
 
 STDMETHODIMP
-CFolderFrame::GetPersistStream(
-    _In_ int Scope,
-    _In_ PCWSTR Module,
-    _In_opt_ PCWSTR Name,
-    _In_ DWORD Mode,
-    _COM_Outptr_ IStream **Stream)
-{
-    if (!Stream)
-        return E_POINTER;
-    *Stream = NULL;
-    if (!Module)
-        return E_INVALIDARG;
-
-    static const WCHAR Base[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Modules";
-    WCHAR Key[MAX_PATH];
-    HRESULT hr;
-    if (Scope == 1)
-        hr = StringCchPrintfW(Key, _countof(Key), L"%s\\PerExplorerSettings\\%d\\%s", Base, m_Type, Module);
-    else if (Scope == 2)
-        hr = StringCchPrintfW(Key, _countof(Key), L"%s\\GlobalSettings\\%s", Base, Module);
-    else
-        return E_FAIL;
-    if (FAILED(hr))
-        return hr;
-
-    *Stream = SHOpenRegStream2W(HKEY_CURRENT_USER, Key, Name, Mode);
-    return *Stream ? S_OK : E_FAIL;
-}
-
-STDMETHODIMP
 CFolderFrame::SetSite(
     _In_opt_ IUnknown *Site)
 {
