@@ -299,6 +299,28 @@ WmipQueryProviders(
     _Inout_ PULONG BufferSize,
     _Out_writes_bytes_to_opt_(*BufferSize, *BufferSize) PVOID Buffer);
 
+VOID
+NTAPI
+WmipInitializeMofSources(VOID);
+
+VOID
+NTAPI
+WmipAddMofSource(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ PCUNICODE_STRING RegistryPath,
+    _In_ PCUNICODE_STRING ResourceName);
+
+VOID
+NTAPI
+WmipRemoveMofSources(
+    _In_ PWMIP_PROVIDER Provider);
+
+NTSTATUS
+NTAPI
+WmipListMofSources(
+    _Out_writes_bytes_(*OutputLength) PWMI_MOF_SOURCES List,
+    _Inout_ PULONG OutputLength);
+
 NTSTATUS
 NTAPI
 WmipHandleSMBiosRequest(

@@ -63,6 +63,7 @@ WmiInitialize(
 
     ExInitializeFastMutex(&InstanceCounterLock);
     WmipInitializeProviders();
+    WmipInitializeMofSources();
     WmipInitializeEvents();
 
     /* Create the WMI driver */
