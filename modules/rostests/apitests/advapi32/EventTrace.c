@@ -440,6 +440,9 @@ Test_ReadFile(VOID)
     ok_long(OutOfOrder, 0);
     ok_long(BufferCallbacks, Logfile.LogfileHeader.BuffersWritten);
     ok(LastTime >= (ULONG64)Logfile.LogfileHeader.StartTime.QuadPart, "Events before the start\n");
+
+    /* The end comes from the system time, which only changes with each clock tick */
+    LastTime -= Logfile.LogfileHeader.TimerResolution;
     ok(LastTime <= (ULONG64)Logfile.LogfileHeader.EndTime.QuadPart, "Events after the end\n");
     ok_long(CloseTrace(Handle), ERROR_SUCCESS);
 
