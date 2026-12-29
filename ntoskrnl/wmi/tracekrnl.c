@@ -213,6 +213,10 @@ WmipCaptureCommandLine(
         if (!String.Length || !String.Buffer)
             _SEH2_LEAVE;
 
+        /* A process that didn't run yet still has offsets there */
+        if (!(Parameters->Flags & RTL_USER_PROCESS_PARAMETERS_NORMALIZED))
+            String.Buffer = (PWCHAR)((ULONG_PTR)Parameters + (ULONG_PTR)String.Buffer);
+
         ProbeForRead(String.Buffer, String.Length, sizeof(WCHAR));
         CommandLine = ExAllocatePoolWithTag(PagedPool, String.Length, TAG_WMI_TRACE);
         if (!CommandLine)
