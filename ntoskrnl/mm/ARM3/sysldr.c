@@ -1047,6 +1047,8 @@ MmUnloadSystemImage(IN PVOID ImageHandle)
     /* Check if the entry needs to go away */
     if (HadEntry)
     {
+        WmiReportDriverUnload(LdrEntry);
+
         /* Check if it had a name */
         if (LdrEntry->FullDllName.Buffer)
         {

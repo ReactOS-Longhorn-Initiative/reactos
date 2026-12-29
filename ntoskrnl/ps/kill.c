@@ -535,7 +535,7 @@ PspExitThread(IN NTSTATUS ExitStatus)
     PopCleanupPowerState((PPOWER_STATE)&Thread->Tcb.PowerState);
 
     /* Call the WMI Callback for Threads */
-    //WmiTraceThread(Thread, NULL, FALSE);
+    WmiReportThread(Thread, NULL, FALSE);
 
     /* Run Thread Notify Routines before we desintegrate the thread */
     PspRunCreateThreadNotifyRoutines(Thread, FALSE);
@@ -1116,7 +1116,7 @@ PspExitProcess(IN BOOLEAN LastThread,
     if (LastThread)
     {
         /* Notify the WMI Process Callback */
-        //WmiTraceProcess(Process, FALSE);
+        WmiReportProcess(Process, FALSE);
 
         /* Run the Notification Routines */
         PspRunCreateProcessNotifyRoutines(Process, FALSE);

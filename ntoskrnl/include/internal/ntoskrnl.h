@@ -80,6 +80,7 @@
 #include "arch/intrin_i.h"
 #include <arbiter.h>
 #include "kse.h"
+#include "wmi.h"
 
 /*
  * Use IsPointerOffset to test whether a pointer should be interpreted as an offset
