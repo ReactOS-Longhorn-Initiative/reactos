@@ -10,6 +10,7 @@
 #include <ndk/ldrfuncs.h>
 #include <wmium.h>
 #include <wmiioctl.h>
+#include "wmi.h"
 
 #define EVENT_BUFFER_SIZE 0x1000
 
@@ -35,7 +36,6 @@ static HANDLE RegistrationsChanged;
 static BOOL IsEventThreadRunning;
 static ULONG CurrentEvent;
 
-static
 ULONG
 GetWmiDevice(
     _Out_ PHANDLE Device)
@@ -131,13 +131,12 @@ SendWmiRequest(
     return Error;
 }
 
-static
 ULONG
 OpenDataBlock(
     _In_ ULONG IoControlCode,
     _In_ const GUID *Guid,
     _In_ ULONG DesiredAccess,
-    _Out_ PWMIHANDLE DataBlockHandle)
+    _Out_ HANDLE *DataBlockHandle)
 {
     WCHAR NameBuffer[RTL_NUMBER_OF(L"\\WmiGuid\\00000000-0000-0000-0000-000000000000")];
     OBJECT_ATTRIBUTES ObjectAttributes;
