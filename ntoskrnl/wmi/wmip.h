@@ -23,6 +23,17 @@ extern PDEVICE_OBJECT WmipDataDevice;
 /* Set in the action when a kernel component registers a callback instead of a device */
 #define WMIP_ACTION_CALLBACK 0x80000000
 
+/* Gets the same requests as a device, but as a function call */
+typedef
+NTSTATUS
+(NTAPI *PWMIP_PROVIDER_CALLBACK)(
+    _In_ UCHAR MinorFunction,
+    _In_opt_ PVOID DataPath,
+    _In_ ULONG BufferSize,
+    _Inout_updates_bytes_(BufferSize) PVOID Buffer,
+    _In_ PVOID Context,
+    _Out_ PULONG ReturnSize);
+
 #define GUID_STRING_LENGTH 36
 
 /* \WmiGuid\ followed by the GUID string */
