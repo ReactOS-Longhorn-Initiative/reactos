@@ -688,12 +688,12 @@
 @ stub WmiConvertTimestamp
 @ stdcall WmiDevInstToInstanceNameA(ptr long str long)
 @ stdcall WmiDevInstToInstanceNameW(ptr long wstr long)
-@ stub WmiEnumerateGuids
+@ stdcall WmiEnumerateGuids(ptr ptr)
 @ stdcall WmiExecuteMethodA(ptr str long long ptr ptr ptr)
 @ stdcall WmiExecuteMethodW(ptr wstr long long ptr ptr ptr)
 @ stdcall WmiFileHandleToInstanceNameA(ptr ptr ptr ptr)
 @ stdcall WmiFileHandleToInstanceNameW(ptr ptr ptr ptr)
-@ stub WmiFreeBuffer
+@ stdcall WmiFreeBuffer(ptr)
 @ stub WmiGetFirstTraceOffset
 @ stub WmiGetNextEvent
 @ stub WmiGetTraceHeader
@@ -708,7 +708,7 @@
 @ stdcall WmiQueryAllDataMultipleA(ptr long ptr ptr)
 @ stdcall WmiQueryAllDataMultipleW(ptr long ptr ptr)
 @ stdcall WmiQueryAllDataW(ptr ptr ptr)
-@ stub WmiQueryGuidInformation
+@ stdcall WmiQueryGuidInformation(ptr ptr)
 @ stdcall WmiQuerySingleInstanceA(ptr str ptr ptr)
 @ stdcall WmiQuerySingleInstanceMultipleA(ptr ptr long ptr ptr)
 @ stdcall WmiQuerySingleInstanceMultipleW(ptr ptr long ptr ptr)

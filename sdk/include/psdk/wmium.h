@@ -230,6 +230,30 @@ WmiDevInstToInstanceNameW(
     _In_ PWSTR DevInst,
     _In_ ULONG InstanceIndex);
 
+typedef struct _WMIGUIDINFORMATION
+{
+    ULONG Size;
+    BOOLEAN IsExpensive;
+    BOOLEAN IsEventOnly;
+} WMIGUIDINFORMATION, *PWMIGUIDINFORMATION;
+
+ULONG
+WMIAPI
+WmiEnumerateGuids(
+    _Out_writes_opt_(*GuidCount) LPGUID GuidList,
+    _Inout_ ULONG *GuidCount);
+
+ULONG
+WMIAPI
+WmiQueryGuidInformation(
+    _In_ WMIHANDLE GuidHandle,
+    _Out_ PWMIGUIDINFORMATION GuidInfo);
+
+VOID
+WMIAPI
+WmiFreeBuffer(
+    _In_ PVOID Buffer);
+
 #ifdef UNICODE
 #define WmiQueryAllData WmiQueryAllDataW
 #define WmiQuerySingleInstance WmiQuerySingleInstanceW
