@@ -676,7 +676,7 @@ WmipStartSession(
     if (!NT_SUCCESS(Status))
         goto Failed;
 
-    /* Not getting the names back doesn't stop the session. The thread waits, so it is still there */
+    /* The session goes on even if the caller can't get the names back */
     WmipFillSessionInfo(Session, Info);
     InterlockedExchangePointer((PVOID*)&SessionSlots[SessionId].Session, Session);
     InterlockedExchange(&Session->IsCollecting, TRUE);

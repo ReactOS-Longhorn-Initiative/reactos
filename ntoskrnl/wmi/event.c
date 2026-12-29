@@ -395,7 +395,7 @@ WmipSetEventCallback(
  */
 _Requires_lock_held_(ListenerLock)
 static
-VOID
+BOOLEAN
 WmipQueueEvent(
     _Inout_ PWMIP_GUID_OBJECT GuidObject,
     _In_ PWNODE_HEADER Wnode)
@@ -407,7 +407,7 @@ WmipQueueEvent(
     if (Wnode->BufferSize > WMIP_EVENT_QUEUE_LIMIT - Queue->Used)
     {
         Queue->LostCount++;
-        return;
+        return FALSE;
     }
 
     NewUsed = ALIGN_UP_BY(Queue->Used + Wnode->BufferSize, sizeof(ULONG64));
@@ -418,7 +418,7 @@ WmipQueueEvent(
         if (!NewBuffer)
         {
             Queue->LostCount++;
-            return;
+            return FALSE;
         }
 
         RtlZeroMemory(NewBuffer, NewSize);
@@ -435,6 +435,7 @@ WmipQueueEvent(
     RtlCopyMemory(Queue->Buffer + Queue->Used, Wnode, Wnode->BufferSize);
     Queue->Used = NewUsed;
     KeSetEvent(&GuidObject->Event, IO_NO_INCREMENT, FALSE);
+    return TRUE;
 }
 
 /**
@@ -457,12 +458,13 @@ WmipSetTooSmall(
  * @brief Gives an event to the IRP that waits for it, or queues it.
  */
 static
-VOID
+BOOLEAN
 WmipDeliverEvent(
     _Inout_ PWMIP_GUID_OBJECT GuidObject,
     _In_ PWNODE_HEADER Wnode)
 {
     WMI_NOTIFICATION_CALLBACK Callback;
+    BOOLEAN IsDelivered = TRUE;
     ULONG OutputLength;
     PVOID Context;
     PIRP Irp;
@@ -478,7 +480,7 @@ WmipDeliverEvent(
         if (Callback)
             Callback(Wnode, Context);
 
-        return;
+        return TRUE;
     }
 
     Irp = WmipTakeEventIrp(GuidObject);
@@ -496,7 +498,7 @@ WmipDeliverEvent(
         {
             Irp->IoStatus.Information = WmipSetTooSmall(Irp->AssociatedIrp.SystemBuffer,
                                                         Wnode->BufferSize);
-            WmipQueueEvent(GuidObject, Wnode);
+            IsDelivered = WmipQueueEvent(GuidObject, Wnode);
         }
 
         Irp->IoStatus.Status = STATUS_SUCCESS;
@@ -504,10 +506,11 @@ WmipDeliverEvent(
     }
     else
     {
-        WmipQueueEvent(GuidObject, Wnode);
+        IsDelivered = WmipQueueEvent(GuidObject, Wnode);
     }
 
     ExReleaseFastMutex(&ListenerLock);
+    return IsDelivered;
 }
 
 /**
@@ -723,6 +726,8 @@ Exit:
 
 /**
  * @brief Hands a node to the trace providers or to the listeners of its GUID.
+ *
+ * Returns FALSE if nobody got it.
  */
 BOOLEAN
 NTAPI
@@ -732,18 +737,17 @@ WmipSendTraceNode(
 {
     PLIST_ENTRY ListHead = IsForProviders ? &TraceProviderList : &ListenerList;
     PWMIP_GUID_OBJECT GuidObject = NULL;
-    BOOLEAN IsSent = FALSE;
+    BOOLEAN IsDelivered = FALSE;
 
     while ((GuidObject = WmipNextListener(ListHead, &Wnode->Guid, GuidObject)))
     {
         if (IsForProviders)
             ((PWMI_TRACE_CONTROL_EVENT)Wnode)->Cookie = GuidObject->ProviderCookie;
 
-        WmipDeliverEvent(GuidObject, Wnode);
-        IsSent = TRUE;
+        IsDelivered |= WmipDeliverEvent(GuidObject, Wnode);
     }
 
-    return IsSent;
+    return IsDelivered;
 }
 
 /**

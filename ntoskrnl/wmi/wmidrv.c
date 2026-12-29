@@ -221,6 +221,7 @@ WmipOpenDataBlock(
     WCHAR LocalObjectNameBuffer[WMI_GUID_OBJECT_NAME_LENGTH + 1];
     KPROCESSOR_MODE PreviousMode;
     HANDLE GuidObjectHandle;
+    ACCESS_MASK DesiredAccess;
     PVOID GuidObject;
     NTSTATUS Status;
     GUID Guid;
@@ -255,8 +256,13 @@ WmipOpenDataBlock(
         return STATUS_WMI_GUID_NOT_FOUND;
     }
 
+    /* The buffers of a session can hold the events of anybody */
+    DesiredAccess = OpenBlock->DesiredAccess;
+    if ((IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_EVENTS) && WmipIsSessionGuid(&Guid))
+        DesiredAccess |= TRACELOG_ACCESS_REALTIME;
+
     Status = WmipOpenGuid(&Guid,
-                          OpenBlock->DesiredAccess,
+                          DesiredAccess,
                           PreviousMode,
                           &GuidObjectHandle,
                           &GuidObject);
