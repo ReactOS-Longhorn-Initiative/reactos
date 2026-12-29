@@ -511,6 +511,19 @@ HRESULT get_object( enum wbm_namespace ns, const WCHAR *object_path, IWbemClassO
     hr = parse_path( ns, object_path, &path );
     if (hr != S_OK) return hr;
 
+    /* a query for a class that doesn't exist only returns nothing */
+    if (ns != WBEMPROX_NAMESPACE_WMI && !path->filter)
+    {
+        struct table *table = grab_table( ns, path->class );
+
+        if (!table)
+        {
+            free_path( path );
+            return WBEM_E_NOT_FOUND;
+        }
+        release_table( table );
+    }
+
     /* root\wmi hands out real class definitions and reports missing instances */
     if (ns == WBEMPROX_NAMESPACE_WMI && !path->filter)
         hr = exec_class_enum( ns, path->class, NULL, 0, &iter );
