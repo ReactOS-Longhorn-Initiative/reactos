@@ -1482,6 +1482,81 @@ Exit:
     ExFreePoolWithTag(Listener, 'WtmK');
 }
 
+/* The null GUID can have a default, but a data block may also have its own descriptor */
+static
+VOID
+TestSecurity(VOID)
+{
+    static const WCHAR ValueName[] = L"3b0d1c52-7e44-4f19-9a26-51c80e7d43b2";
+    SECURITY_DESCRIPTOR Descriptor;
+    PSECURITY_DESCRIPTOR ObjectDescriptor;
+    BOOLEAN IsAllocated, IsPresent, IsDefaulted;
+    HANDLE Handle = NULL;
+    PVOID Object;
+    PACL Dacl;
+    NTSTATUS Status;
+
+    RtlDeleteRegistryValue(RTL_REGISTRY_CONTROL, L"WMI\\Security", ValueName);
+
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_NOTIFICATION, &Object);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (!NT_SUCCESS(Status))
+        return;
+
+    /* System, users, administrators and both services */
+    Dacl = NULL;
+    Status = ObGetObjectSecurity(Object, &ObjectDescriptor, &IsAllocated);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        Status = RtlGetDaclSecurityDescriptor(ObjectDescriptor, &IsPresent, &Dacl, &IsDefaulted);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        ok(IsPresent && Dacl, "No DACL\n");
+        if (Dacl)
+            ok_eq_uint(Dacl->AceCount, 5);
+        ObReleaseObjectSecurity(ObjectDescriptor, IsAllocated);
+    }
+
+    /* A new descriptor is kept for objects that are opened later */
+    Status = ObOpenObjectByPointer(Object,
+                                   OBJ_KERNEL_HANDLE,
+                                   NULL,
+                                   WRITE_DAC,
+                                   NULL,
+                                   KernelMode,
+                                   &Handle);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        RtlCreateSecurityDescriptor(&Descriptor, SECURITY_DESCRIPTOR_REVISION);
+        RtlSetDaclSecurityDescriptor(&Descriptor, TRUE, NULL, FALSE);
+        Status = ZwSetSecurityObject(Handle, DACL_SECURITY_INFORMATION, &Descriptor);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        ZwClose(Handle);
+    }
+    ObDereferenceObject(Object);
+
+    Status = IoWMIOpenBlock(&TestGuid, WMIGUID_NOTIFICATION, &Object);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        Status = ObGetObjectSecurity(Object, &ObjectDescriptor, &IsAllocated);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        if (NT_SUCCESS(Status))
+        {
+            Dacl = (PACL)-1;
+            RtlGetDaclSecurityDescriptor(ObjectDescriptor, &IsPresent, &Dacl, &IsDefaulted);
+            ok(IsPresent, "No DACL\n");
+            ok_eq_pointer(Dacl, NULL);
+            ObReleaseObjectSecurity(ObjectDescriptor, IsAllocated);
+        }
+        ObDereferenceObject(Object);
+    }
+
+    Status = RtlDeleteRegistryValue(RTL_REGISTRY_CONTROL, L"WMI\\Security", ValueName);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+}
+
 START_TEST(IoWmi)
 {
     PDEVICE_OBJECT DeviceObject;
@@ -1535,6 +1610,7 @@ START_TEST(IoWmi)
     TestRequests(DeviceObject);
     TestCallbackProvider();
     TestChangeEvents();
+    TestSecurity();
 
     IoDeleteDevice(DeviceObject);
 }
