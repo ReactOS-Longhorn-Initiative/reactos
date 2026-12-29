@@ -1,4 +1,5 @@
 add_subdirectory(ctm)
+add_subdirectory(etwlog)
 add_subdirectory(fontsub)
 add_subdirectory(gettype)
 add_subdirectory(kill)
