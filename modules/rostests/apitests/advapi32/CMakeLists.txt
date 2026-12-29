@@ -20,6 +20,7 @@ list(APPEND SOURCE
     ServiceEnv.c
     ServiceNetwork.c
     svchlp.c
+    WmiAcpi.c
     WmiDataBlock.c
     WmiDevice.c
     WmiGuids.c
