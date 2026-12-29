@@ -174,7 +174,7 @@ TraceReturnName(
     ULONG Room, Size, End = OtherOffset;
     PUCHAR Output = (PUCHAR)Properties + *Offset;
 
-    Size = IsAnsi ? RtlUnicodeStringToAnsiSize(Name) : Name->Length + sizeof(UNICODE_NULL);
+    Size = IsAnsi ? RtlxUnicodeStringToAnsiSize(Name) : Name->Length + sizeof(UNICODE_NULL);
     *NextOffset = *Offset + Size;
     if (*Offset > End)
         End = Properties->Wnode.BufferSize;
