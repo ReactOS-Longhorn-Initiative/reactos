@@ -727,10 +727,74 @@ Test_Receive(VOID)
     CloseHandle(Receiver.Event);
 }
 
+static
+ULONG
+CountGuid(
+    _In_ const GUID *Guid)
+{
+    ULONG Count = 0, Found = 0, Error, i;
+    LPGUID Guids;
+
+    /* A few more in case that somebody opens a data block in the meantime */
+    Error = WmiEnumerateGuids(NULL, &Count);
+    if (Error != ERROR_SUCCESS)
+        ok_eq_ulong(Error, (ULONG)ERROR_MORE_DATA);
+    Count += 16;
+
+    Guids = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, Count * sizeof(*Guids));
+    if (!Guids)
+        return MAXULONG;
+
+    Error = WmiEnumerateGuids(Guids, &Count);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    for (i = 0; (i < Count) && (Error == ERROR_SUCCESS); i++)
+    {
+        if (IsEqualGUID(&Guids[i], Guid))
+            Found++;
+    }
+
+    HeapFree(GetProcessHeap(), 0, Guids);
+    return Found;
+}
+
+static
+VOID
+CheckExpensive(
+    _In_ WMIHANDLE Handle,
+    _In_ BOOLEAN Expected)
+{
+    WMIGUIDINFORMATION Information;
+    ULONG Error;
+
+    FillMemory(&Information, sizeof(Information), 0x55);
+    Error = WmiQueryGuidInformation(Handle, &Information);
+    ok_eq_ulong(Error, (ULONG)ERROR_SUCCESS);
+    ok_eq_uint(Information.IsExpensive, Expected);
+    ok_eq_uint(Information.IsEventOnly, 0x55);
+}
+
+static
+VOID
+Test_Guids(
+    _In_ WMIHANDLE Handle)
+{
+    WMIHANDLE EventHandle;
+    ULONG Error;
+
+    ok_eq_ulong(CountGuid(&TestDataGuid), 1UL);
+    ok_eq_ulong(CountGuid(&TestEventGuid), 1UL);
+
+    CheckExpensive(Handle, TRUE);
+
+    /* Events have no data to query */
+    Error = WmiOpenBlock((LPGUID)&TestEventGuid, WMIGUID_QUERY, &EventHandle);
+    ok_eq_ulong(Error, (ULONG)ERROR_WMI_GUID_NOT_FOUND);
+}
+
 START_TEST(IoWmiUser)
 {
     static const ULONG AllAccess = WMIGUID_QUERY | WMIGUID_SET | WMIGUID_EXECUTE;
-    WMIHANDLE Handle;
+    WMIHANDLE Handle, LastHandle = NULL;
     DWORD Error;
 
     Error = KmtLoadAndOpenDriver(L"IoWmiUser", FALSE);
@@ -745,13 +809,25 @@ START_TEST(IoWmiUser)
         Test_Changes(Handle);
         Test_Method(Handle);
         Test_Multiple(Handle);
+        Test_Guids(Handle);
         WmiCloseBlock(Handle);
 
         Test_Collection();
         Test_Registration();
         Test_Receive();
+        LastHandle = OpenBlock(&TestDataGuid, WMIGUID_QUERY);
     }
 
     KmtCloseDriver();
     KmtUnloadDriver();
+
+    /* The data block is known until the last handle is closed, but nobody provides it */
+    ok_eq_ulong(CountGuid(&TestEventGuid), 0UL);
+    if (LastHandle)
+    {
+        ok_eq_ulong(CountGuid(&TestDataGuid), 1UL);
+        CheckExpensive(LastHandle, FALSE);
+        WmiCloseBlock(LastHandle);
+    }
+    ok_eq_ulong(CountGuid(&TestDataGuid), 0UL);
 }
