@@ -90,6 +90,17 @@ typedef struct _WMI_TRACE_SYSTEM_EVENT
 
 C_ASSERT(sizeof(WMI_TRACE_SYSTEM_EVENT) == 32);
 
+/* An event of an instance starts like an EVENT_TRACE_HEADER. The GUIDs replace the RegHandles */
+typedef struct _WMI_TRACE_INSTANCE_EVENT
+{
+    WNODE_HEADER Header;
+    ULONG InstanceId;
+    ULONG ParentInstanceId;
+    GUID ParentGuid;
+} WMI_TRACE_INSTANCE_EVENT, *PWMI_TRACE_INSTANCE_EVENT;
+
+C_ASSERT(sizeof(WMI_TRACE_INSTANCE_EVENT) == 72);
+
 /* Followed by the fields that Flags asks for, and the arguments */
 typedef struct _WMI_TRACE_MESSAGE
 {

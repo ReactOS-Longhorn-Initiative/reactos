@@ -23,16 +23,6 @@
 #define NDEBUG
 #include <debug.h>
 
-typedef enum _WMI_CLOCK_TYPE
-{
-    WMICT_DEFAULT,
-    WMICT_SYSTEMTIME,
-    WMICT_PERFCOUNTER,
-    WMICT_PROCESS,
-    WMICT_THREAD,
-    WMICT_CPUCYCLE
-} WMI_CLOCK_TYPE;
-
 /* Drivers with the same data block use this to number their instances */
 typedef struct _WMIP_INSTANCE_COUNTER
 {
@@ -365,6 +355,28 @@ Exit:
     return Status;
 }
 
+/**
+ * @brief Writes a WNODE_HEADER event to its session, with the marker that belongs there.
+ */
+static
+NTSTATUS
+WmipWriteTracedEvent(
+    _Inout_ PWNODE_HEADER Wnode)
+{
+    ULONG Size = Wnode->BufferSize;
+    NTSTATUS Status;
+
+    if (Size < sizeof(*Wnode))
+        return STATUS_BUFFER_TOO_SMALL;
+    if (Size > MAXUSHORT)
+        return STATUS_BUFFER_OVERFLOW;
+
+    Wnode->BufferSize |= (WMI_TRACE_IS_EVENT | WMI_TRACE_HEADER_FULL) << 16;
+    Status = WmipWriteEvent(0, Wnode, KernelMode);
+    Wnode->BufferSize = Size;
+    return Status;
+}
+
 /*
  * @implemented
  */
@@ -378,9 +390,13 @@ IoWMIWriteEvent(
     if (!WmipDataDevice)
         return STATUS_UNSUCCESSFUL;
 
-    /* FIXME: These go to the event log, the caller keeps the buffer */
+    /* Trace events only go to a session, and the caller keeps the buffer */
     if (Wnode->Flags & WNODE_FLAG_TRACED_GUID)
-        return STATUS_SUCCESS;
+        return WmipWriteTracedEvent(Wnode);
+
+    /* Some events are wanted in both places */
+    if (Wnode->Flags & WNODE_FLAG_LOG_WNODE)
+        WmipWriteEvent(0, Wnode, KernelMode);
 
     return WmipAddPendingEvent(Wnode);
 }
@@ -429,7 +445,7 @@ IoWMIOpenBlock(
 }
 
 /*
- * @unimplemented
+ * @implemented
  */
 NTSTATUS
 NTAPI
@@ -927,51 +943,6 @@ IoWMIDeviceObjectToInstanceName(
 }
 
 /*
- * @unimplemented
- */
-NTSTATUS
-NTAPI
-WmiQueryTraceInformation(IN TRACE_INFORMATION_CLASS TraceInformationClass,
-                         OUT PVOID TraceInformation,
-                         IN ULONG TraceInformationLength,
-                         OUT PULONG RequiredLength OPTIONAL,
-                         IN PVOID Buffer OPTIONAL)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
-}
-
-/*
- * @unimplemented
- */
-NTSTATUS
-__cdecl
-WmiTraceMessage(IN TRACEHANDLE LoggerHandle,
-                IN ULONG MessageFlags,
-                IN LPGUID MessageGuid,
-                IN USHORT MessageNumber,
-                IN ...)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
-}
-
-/*
- * @unimplemented
- */
-NTSTATUS
-NTAPI
-WmiTraceMessageVa(IN TRACEHANDLE LoggerHandle,
-                  IN ULONG MessageFlags,
-                  IN LPGUID MessageGuid,
-                  IN USHORT MessageNumber,
-                  IN va_list MessageArgList)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
-}
-
-/*
  * @implemented
  */
 NTSTATUS
@@ -980,15 +951,6 @@ WmiFlushTrace(
     _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
     return WmipControlSession(IOCTL_WMI_FLUSH_TRACE, SessionInfo);
-}
-
-LONG64
-FASTCALL
-WmiGetClock(IN WMI_CLOCK_TYPE ClockType,
-            IN PVOID Context)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
 }
 
 /*
@@ -1024,14 +986,6 @@ WmiStopTrace(
     return WmipControlSession(IOCTL_WMI_STOP_TRACE, SessionInfo);
 }
 
-NTSTATUS
-FASTCALL
-WmiTraceFastEvent(IN PWNODE_HEADER Wnode)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
-}
-
 /*
  * @implemented
  */
@@ -1041,20 +995,6 @@ WmiUpdateTrace(
     _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
     return WmipControlSession(IOCTL_WMI_UPDATE_TRACE, SessionInfo);
-}
-
-/*
- * @unimplemented
- */
-NTSTATUS
-NTAPI
-NtTraceEvent(IN ULONG TraceHandle,
-             IN ULONG Flags,
-             IN ULONG TraceHeaderLength,
-             IN struct _EVENT_TRACE_HEADER* TraceHeader)
-{
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
 }
 
 /*Eof*/
