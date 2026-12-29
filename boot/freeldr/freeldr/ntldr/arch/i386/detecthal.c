@@ -235,8 +235,8 @@ WinLdrpAcpiCountApicUnits(
 /**
  * @brief Picks the HAL (and kernel for MP) that matches the firmware ACPI tables.
  *
- * The ACPI PIC HAL is only chosen for firmware newer than ACPI 1.0. When
- * CheckApic is set the MADT is also used to choose the APIC or MP HAL.
+ * When CheckApic is set the MADT is used to choose the APIC or MP HAL. The UP
+ * HALs are only chosen for firmware newer than ACPI 1.0, the MP one for any.
  *
  * @return TRUE if HalFileName (and maybe KernelFileName) were updated.
  */
@@ -276,15 +276,6 @@ WinLdrDetectHal(
         return FALSE;
     }
 
-    /* An XSDT means an ACPI 2.0+ RSDP, otherwise trust the FADT revision */
-    if ((Root->Signature != XSDT_SIGNATURE) &&
-        (Fadt->Header.Revision < WLDR_FADT_REVISION_ACPI2))
-    {
-        WARN("ACPI 1.0 firmware (FADT revision %u), keeping '%s'\n",
-             Fadt->Header.Revision, HalFileName);
-        return FALSE;
-    }
-
     HalName = "halacpi.dll";
     KernelName = NULL;
 
@@ -311,11 +302,21 @@ WinLdrDetectHal(
         }
     }
 
+    /* An XSDT means an ACPI 2.0+ RSDP, otherwise trust the FADT revision */
+    if (!KernelName &&
+        (Root->Signature != XSDT_SIGNATURE) &&
+        (Fadt->Header.Revision < WLDR_FADT_REVISION_ACPI2))
+    {
+        WARN("ACPI 1.0 firmware (FADT revision %u), keeping '%s'\n",
+             Fadt->Header.Revision, HalFileName);
+        return FALSE;
+    }
+
     RtlStringCbCopyA(HalFileName, HalFileNameSize, HalName);
     if (KernelName)
         RtlStringCbCopyA(KernelFileName, KernelFileNameSize, KernelName);
 
-    TRACE("ACPI 2.0+ firmware (FADT revision %u), selected '%s'\n",
+    TRACE("ACPI firmware (FADT revision %u), selected '%s'\n",
           Fadt->Header.Revision, HalFileName);
     return TRUE;
 }
