@@ -27,6 +27,7 @@ extern void func_WmiGuids(void);
 extern void func_WmiInstance(void);
 extern void func_WmiMultiple(void);
 extern void func_WmiNotification(void);
+extern void func_WmiThermalZone(void);
 
 const struct test winetest_testlist[] =
 {
@@ -55,6 +56,7 @@ const struct test winetest_testlist[] =
     { "WmiInstance", func_WmiInstance },
     { "WmiMultiple", func_WmiMultiple },
     { "WmiNotification", func_WmiNotification },
+    { "WmiThermalZone", func_WmiThermalZone },
     { 0, 0 }
 };
 
