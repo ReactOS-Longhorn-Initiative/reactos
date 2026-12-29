@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fragment>
+    <define name="DefaultFontFamily"
+            value="Tahoma" />
+    <define name="DefaultFontSize"
+            value="9" />
+</fragment>

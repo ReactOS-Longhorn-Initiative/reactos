@@ -1,0 +1,2339 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<visualstyle language="1033" machine="amd64" mincolordepth="15" classranges="true">
+    <documentation>
+        <Name>Lautus</Name>
+        <DisplayName>Lautus</DisplayName>
+        <ToolTip>Lautus Visual Style</ToolTip>
+        <Company>ReactOS Project</Company>
+        <Author>Pisarz, based on Luna Inspirat</Author>
+        <Copyright>Released under GNU/GPL 2.0, 2011</Copyright>
+        <Url>https://reactos.org/</Url>
+        <Version>1.0</Version>
+        <Description>Visual Style for ReactOS</Description>
+        <LastUpdated>12-15-2026</LastUpdated>
+    </documentation>
+
+
+    <!-- COLORS -->
+    <color name="NormalColor">
+        <DisplayName>Ater</DisplayName>
+        <ToolTip>Ater</ToolTip>
+    </color>
+
+
+    <!-- SIZES -->
+    <size name="NormalSize">
+        <DisplayName>Normal</DisplayName>
+        <ToolTip>Normal</ToolTip>
+    </size>
+    <size name="LargeSize">
+        <DisplayName>Large Fonts</DisplayName>
+        <ToolTip>Large</ToolTip>
+    </size>
+    <size name="ExtraLargeSize">
+        <DisplayName>Extra Large Fonts</DisplayName>
+        <ToolTip>Extra Large Fonts</ToolTip>
+    </size>
+
+
+    <!-- VARIANT COMBINATIONS -->
+    <variant name="Normal"
+            color="NormalColor"
+            size="NormalSize">
+        <include file="size/normal.xml" />
+    </variant>
+    <variant name="Large"
+            color="NormalColor"
+            size="LargeSize">
+        <include file="size/large.xml" />
+    </variant>
+    <variant name="ExtraLarge"
+            color="NormalColor"
+            size="ExtraLargeSize">
+        <include file="size/extra-large.xml" />
+    </variant>
+
+
+    <!-- EVERYTHING ELSE -->
+    <globals>
+        <EdgeLightColor>#F1EFE2</EdgeLightColor>
+        <EdgeHighlightColor>#F9F9F9</EdgeHighlightColor>
+        <EdgeShadowColor>#A5AFB9</EdgeShadowColor>
+        <EdgeDkShadowColor>#716F64</EdgeDkShadowColor>
+        <EdgeFillColor>#EFEEF3</EdgeFillColor>
+    </globals>
+    <sysmetrics>
+        <CaptionFont>$(DefaultFontFamily), $(DefaultFontSize), bold</CaptionFont>
+        <SmallCaptionFont>$(DefaultFontFamily), $(DefaultFontSize), bold</SmallCaptionFont>
+        <MenuFont>$(DefaultFontFamily), $(DefaultFontSize)</MenuFont>
+        <StatusFont>$(DefaultFontFamily), $(DefaultFontSize)</StatusFont>
+        <MsgBoxFont>$(DefaultFontFamily), $(DefaultFontSize)</MsgBoxFont>
+        <IconTitleFont>$(DefaultFontFamily), $(DefaultFontSize)</IconTitleFont>
+        <FlatMenus>true</FlatMenus>
+        <ScrollBarWidth>15</ScrollBarWidth>
+        <ScrollBarHeight>15</ScrollBarHeight>
+        <CaptionBarHeight>24</CaptionBarHeight>
+        <SmCaptionBarWidth>21</SmCaptionBarWidth>
+        <SmCaptionBarHeight>19</SmCaptionBarHeight>
+        <MinColorDepth>15</MinColorDepth>
+        <CssName>cpwebvw.css</CssName>
+        <XmlName>default.xml</XmlName>
+        <Background>#494949</Background>
+        <ActiveCaption>#151515</ActiveCaption>
+        <InactiveCaption>#414141</InactiveCaption>
+        <Menu>#FFFFFF</Menu>
+        <Window>#FFFFFF</Window>
+        <MenuText>#4B4B4B</MenuText>
+        <CaptionText>#FFFFFF</CaptionText>
+        <Highlight>#4B4B4B</Highlight>
+        <HighlightText>#FFFFFF</HighlightText>
+        <BtnFace>#EFEEF3</BtnFace>
+        <BtnShadow>#A2A2A2</BtnShadow>
+        <GrayText>#ACA899</GrayText>
+        <InactiveCaptionText>#B4B4B4</InactiveCaptionText>
+        <BtnHighlight>#FFFFFF</BtnHighlight>
+        <DkShadow3D>#A2A2A2</DkShadow3D>
+        <Light3D>#F1EFE2</Light3D>
+        <HotTracking>#000080</HotTracking>
+        <GradientActiveCaption>#3A3A3A</GradientActiveCaption>
+        <GradientInactiveCaption>#515151</GradientInactiveCaption>
+        <MenuHilight>#646464</MenuHilight>
+        <MenuBar>#EFEEF3</MenuBar>
+    </sysmetrics>
+    <class name="Button">
+        <part name="Pushbutton">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="5">bitmaps/NORMAL_BUTTON.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <MinSize>10, 5</MinSize>
+            <SizingMargins>8, 8, 9, 9</SizingMargins>
+            <ContentMargins>3, 3, 3, 3</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#DDDDDD</TextShadowColor>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#003C74</BorderColorHint>
+            <AccentColorHint>#FAC458</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+            <state name="Normal">
+                <TextColor>#4B4B4B</TextColor>
+            </state>
+            <state name="Hot">
+                <TextColor>#4B4B4B</TextColor>
+            </state>
+            <state name="Pressed">
+                <TextColor>#4B4B4B</TextColor>
+            </state>
+            <state name="Disabled">
+                <TextColor>#999999</TextColor>
+            </state>
+            <state name="Defaulted">
+                <AccentColorHint>#00FF00</AccentColorHint>
+            </state>
+        </part>
+        <part name="Radiobutton">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1 id="6">bitmaps/NORMAL_RADIOBUTTON13.bmp</ImageFile1>
+            <ImageFile2 id="6">bitmaps/NORMAL_RADIOBUTTON13.bmp</ImageFile2>
+            <ImageFile3 id="6">bitmaps/NORMAL_RADIOBUTTON13.bmp</ImageFile3>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#21A121</FillColorHint>
+            <BorderColorHint>#1D5281</BorderColorHint>
+            <AccentColorHint>#FAC458</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="UncheckedDisabled">
+                <TextColor>#999999</TextColor>
+            </state>
+            <state name="CheckedDisabled">
+                <TextColor>#999999</TextColor>
+            </state>
+        </part>
+        <part name="Checkbox">
+            <MirrorImage>false</MirrorImage>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>12</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1 id="1">bitmaps/NORMAL_CHECKBOX13.bmp</ImageFile1>
+            <ImageFile2 id="2">bitmaps/NORMAL_CHECKBOX16.bmp</ImageFile2>
+            <ImageFile3 id="3">bitmaps/NORMAL_CHECKBOX25.bmp</ImageFile3>
+            <SizingMargins>0, 0, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#21A121</FillColorHint>
+            <BorderColorHint>#1D5281</BorderColorHint>
+            <AccentColorHint>#FAC458</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+            <state name="UncheckedDisabled">
+                <TextColor>#999999</TextColor>
+            </state>
+            <state name="CheckedDisabled">
+                <TextColor>#999999</TextColor>
+            </state>
+            <state name="MixedDisabled">
+                <TextColor>#999999</TextColor>
+            </state>
+        </part>
+        <part name="Groupbox">
+            <Transparent>true</Transparent>
+            <BorderOnly>true</BorderOnly>
+            <ImageFile id="4">bitmaps/NORMAL_GROUPBOX.bmp</ImageFile>
+            <NormalSize>9999, 9999</NormalSize>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <TextColor>#4B4B4B</TextColor>
+            <BorderColorHint>#D0D0BF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+    </class>
+    <class name="Combobox">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#E1E1E1</BorderColor>
+        <BorderColor repeat="true">#C9C7BA</BorderColor>
+        <BorderColor repeat="true">#E1E1E1</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <FillColor repeat="true">#EBEBE4</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="8">bitmaps/NORMAL_COMBOBUTTON.bmp</ImageFile>
+            <GlyphImageFile id="7">bitmaps/NORMAL_COMBOBUTTONGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>2, 2, 3, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#C8D6FB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+    <class name="Edit">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#E1E1E1</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="Edittext">
+            <state name="Disabled">
+                <FillColor>#EBEBE4</FillColor>
+                <TextColor>#999999</TextColor>
+            </state>
+            <state name="ReadOnly">
+                <FillColor>#EBEBE4</FillColor>
+                <TextColor>#4B4B4B</TextColor>
+            </state>
+        </part>
+    </class>
+    <class name="ExplorerBar">
+        <BorderSize>0</BorderSize>
+        <GradientRatio1>0</GradientRatio1>
+        <GradientRatio2>255</GradientRatio2>
+        <ContentMargins>12, 12, 12, 12</ContentMargins>
+        <GradientColor1>#8CAAE6</GradientColor1>
+        <GradientColor2>#6487DC</GradientColor2>
+        <BgType>BorderFill</BgType>
+        <FillType>VertGradient</FillType>
+        <part name="HeaderBackground">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize), bold</Font>
+            <ImageFile id="9">bitmaps/NORMAL_EXPLORERBARHEADERBACKGROUND.bmp</ImageFile>
+            <SizingMargins>17, 1, 0, 0</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <FillColorHint>#5E87D9</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="HeaderClose">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile id="10">bitmaps/NORMAL_EXPLORERBARHEADERCLOSE.bmp</ImageFile>
+            <Offset>4, 4</Offset>
+            <FillColorHint>#8AA8E5</FillColorHint>
+            <AccentColorHint>#FF795F</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="HeaderPin">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <Offset>6, 4</Offset>
+            <FillColorHint>#BDCEEF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="IEBarMenu">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <Offset>3, 1</Offset>
+            <FillColorHint>#ECF0F9</FillColorHint>
+            <BorderColorHint>#A5BBE4</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="NormalGroupBackground">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <ImageFile id="11">bitmaps/NORMAL_NORMALGROUPBACKGROUND.bmp</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <BorderColor>#FFFFFF</BorderColor>
+            <FillColor>#D6DFF7</FillColor>
+            <TextColor>#525252</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="NormalGroupCollapse">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <Offset>3, 1</Offset>
+            <FillColorHint>#ECF0F9</FillColorHint>
+            <BorderColorHint>#A5BBE4</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="NormalGroupExpand">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <Offset>3, 1</Offset>
+            <FillColorHint>#ECF0F9</FillColorHint>
+            <BorderColorHint>#A5BBE4</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="NormalGroupHead">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize), bold</Font>
+            <Transparent>true</Transparent>
+            <ImageFile id="12">bitmaps/NORMAL_NORMALGROUPHEAD.bmp</ImageFile>
+            <SizingMargins>3, 15, 3, 1</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <TextColor>#525252</TextColor>
+            <FillColorHint>#F0F3FB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SpecialGroupBackground">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <ImageFile id="13">bitmaps/NORMAL_SPECIALGROUPBACKGROUND.bmp</ImageFile>
+            <SizingMargins>3, 3, 3, 3</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <TextColor>#525252</TextColor>
+            <FillColorHint>#EFF3FF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SpecialGroupCollapse">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <Offset>3, 1</Offset>
+            <FillColorHint>#2459C3</FillColorHint>
+            <BorderColorHint>#4672CD</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SpecialGroupExpand">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <Offset>3, 1</Offset>
+            <FillColorHint>#2459C3</FillColorHint>
+            <BorderColorHint>#4672CD</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SpecialGroupHead">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize), bold</Font>
+            <Transparent>true</Transparent>
+            <ImageFile id="14">bitmaps/NORMAL_SPECIALGROUPHEAD.bmp</ImageFile>
+            <SizingMargins>3, 6, 5, 16</SizingMargins>
+            <ContentMargins>8, 8, 7, 7</ContentMargins>
+            <FillColor>#0248B2</FillColor>
+            <TextColor>#525252</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="ExplorerBar::Rebar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <ImageFile id="120">bitmaps/NORMAL_EXPLORERBARTOOLBARBACKGROUND.bmp</ImageFile>
+        <SizingMargins>0, 0, 34, 0</SizingMargins>
+        <TextColor>#7F7C73</TextColor>
+        <FillColorHint>#F3F7FD</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageFile id="122">bitmaps/NORMAL_GRIPPER.bmp</ImageFile>
+            <SizingMargins>0, 0, 6, 4</SizingMargins>
+            <ContentMargins>3, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#ABA795</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageFile id="123">bitmaps/NORMAL_GRIPPERVERT.bmp</ImageFile>
+            <SizingMargins>9, 8, 0, 0</SizingMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#ABA795</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="Band">
+            <ContentMargins>2, 0, 0, 0</ContentMargins>
+            <BgType>None</BgType>
+        </part>
+        <part name="Chevron">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="121">bitmaps/NORMAL_EXPLORERBARTOOLBARBUTTONS.bmp</ImageFile>
+            <GlyphImageFile id="22">bitmaps/NORMAL_CHEVRON.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#4B4B4B</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ChevronVert">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="121">bitmaps/NORMAL_EXPLORERBARTOOLBARBUTTONS.bmp</ImageFile>
+            <GlyphImageFile id="22">bitmaps/NORMAL_CHEVRON.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#4B4B4B</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+    <class name="ExplorerBar::Toolbar">
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="121">bitmaps/NORMAL_EXPLORERBARTOOLBARBUTTONS.bmp</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#EEF3F8</FillColorHint>
+            <BorderColorHint>#A8BFEA</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="121">bitmaps/NORMAL_EXPLORERBARTOOLBARBUTTONS.bmp</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#EEF3F8</FillColorHint>
+            <BorderColorHint>#A8BFEA</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="124">bitmaps/NORMAL_EXPLORERBARTOOLBARBUTTONSSPLIT.bmp</ImageFile>
+            <SizingMargins>4, 2, 4, 4</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#EEF3F8</FillColorHint>
+            <BorderColorHint>#A8BFEA</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="125">bitmaps/NORMAL_EXPLORERBARTOOLBARBUTTONSSPLITDROPDOWN.bmp</ImageFile>
+            <GlyphImageFile id="80">bitmaps/NORMAL_TOOLBARBUTTONSSPLITDROPDOWNGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>2, 4, 4, 4</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#EEF3F8</FillColorHint>
+            <BorderColorHint>#A8BFEA</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="Separator">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="77">bitmaps/NORMAL_SEPARATOR.bmp</ImageFile>
+            <SizingMargins>5, 2, 2, 1</SizingMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#CAC6AF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="SeparatorVert">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="78">bitmaps/NORMAL_SEPARATORVERT.bmp</ImageFile>
+            <SizingMargins>2, 1, 5, 1</SizingMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#CAC6AF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+    </class>
+    <class name="Header">
+        <ImageFile id="15">bitmaps/NORMAL_LISTVIEWHEADERBACKGROUND.bmp</ImageFile>
+        <SizingMargins>0, 0, 4, 6</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="HeaderItem">
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="16">bitmaps/NORMAL_LISTVIEWHEADER.bmp</ImageFile>
+            <SizingMargins>2, 4, 3, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#FAF8F3</FillColorHint>
+            <AccentColorHint>#FCC247</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="ListView">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#E1E1E1</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+    </class>
+    <class name="Listbox">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#E1E1E1</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+    </class>
+    <class name="Placesbar::Toolbar">
+        <ImageCount>1</ImageCount>
+        <ImageFile id="126">bitmaps/NORMAL_PLACEBARBACKGROUND.bmp</ImageFile>
+        <SizingMargins>4, 4, 4, 4</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <FillColorHint>#F9F8F3</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Tile</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="127">bitmaps/NORMAL_PLACEBARBUTTONS.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 4, 2</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TextShadowColor>#FDFDFD</TextShadowColor>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#7A98AF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="Progress">
+        <BorderSize>1</BorderSize>
+        <ProgressChunkSize>1</ProgressChunkSize>
+        <ProgressSpaceSize>0</ProgressSpaceSize>
+        <BorderColor>#EBEBE4</BorderColor>
+        <FillColor>#2ED331</FillColor>
+        <BgType>BorderFill</BgType>
+        <FillType>RadialGradient</FillType>
+        <part name="Bar">
+            <SourceShrink>false</SourceShrink>
+            <ImageFile id="17">bitmaps/NORMAL_PROGRESSTRACK.bmp</ImageFile>
+            <MinSize>12, 22</MinSize>
+            <NormalSize>100, 22</NormalSize>
+            <SizingMargins>2, 2, 1, 0</SizingMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BarVert">
+            <ImageFile id="18">bitmaps/NORMAL_PROGRESSTRACKVERT.bmp</ImageFile>
+            <SizingMargins>2, 2, 2, 2</SizingMargins>
+            <FillColorHint>#FFFFFF</FillColorHint>
+            <BorderColorHint>#686868</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Chunk">
+            <Transparent>true</Transparent>
+            <ImageFile id="19">bitmaps/NORMAL_PROGRESSCHUNK.bmp</ImageFile>
+            <SizingMargins>2, 2, 12, 0</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#3B9AEA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="ChunkVert">
+            <ImageFile id="20">bitmaps/NORMAL_PROGRESSCHUNKVERT.bmp</ImageFile>
+            <SizingMargins>12, 0, 2, 2</SizingMargins>
+            <FillColorHint>#3B9AEA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="Rebar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <ImageFile id="21">bitmaps/NORMAL_TOOLBARBACKGROUND.bmp</ImageFile>
+        <SizingMargins>1, 1, 1, 2</SizingMargins>
+        <TextColor>#7F7C73</TextColor>
+        <FillColorHint>#F1F3EF</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageFile id="24">bitmaps/NORMAL_TOOLBARGRIPPER.bmp</ImageFile>
+            <SizingMargins>2, 1, 4, 2</SizingMargins>
+            <ContentMargins>2, 1, 0, 0</ContentMargins>
+            <FillColorHint>#ABA795</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageFile id="25">bitmaps/NORMAL_TOOLBARGRIPPERVERT.bmp</ImageFile>
+            <SizingMargins>3, 3, 2, 1</SizingMargins>
+            <ContentMargins>1, 2, 0, 0</ContentMargins>
+            <FillColorHint>#ABA795</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="Band">
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <EdgeShadowColor>#A5AFB9</EdgeShadowColor>
+            <BgType>None</BgType>
+        </part>
+        <part name="Chevron">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="23">bitmaps/NORMAL_TOOLBARBUTTONS.bmp</ImageFile>
+            <GlyphImageFile id="22">bitmaps/NORMAL_CHEVRON.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#4B4B4B</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ChevronVert">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="23">bitmaps/NORMAL_TOOLBARBUTTONS.bmp</ImageFile>
+            <GlyphImageFile id="22">bitmaps/NORMAL_CHEVRON.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#4B4B4B</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+    <class name="ScrollBar">
+        <part name="ArrowBtn">
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>true</UniformSizing>
+            <SourceShrink>true</SourceShrink>
+            <ImageCount>16</ImageCount>
+            <TrueSizeStretchMark>150</TrueSizeStretchMark>
+            <ImageFile id="26">bitmaps/NORMAL_SCROLLARROWS.bmp</ImageFile>
+            <ImageFile1 id="27">bitmaps/NORMAL_SCROLLARROWGLYPHSSMALL.bmp</ImageFile1>
+            <ImageFile2 id="28">bitmaps/NORMAL_SCROLLARROWGLYPHS.bmp</ImageFile2>
+            <MinSize1>7, 7</MinSize1>
+            <MinSize2>9, 9</MinSize2>
+            <NormalSize>7, 10</NormalSize>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 3, 3</ContentMargins>
+            <FillColorHint>#C8D6FB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+            <TrueSizeScalingType>Size</TrueSizeScalingType>
+        </part>
+        <part name="ThumbBtnHorz">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="34">bitmaps/NORMAL_SCROLLTHUMBHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>4, 4, 0, 0</ContentMargins>
+            <FillColorHint>#C6D5FD</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBtnVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="35">bitmaps/NORMAL_SCROLLTHUMBVERTICAL.bmp</ImageFile>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 4, 4</ContentMargins>
+            <FillColorHint>#C6D5FD</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackHorz">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="31">bitmaps/NORMAL_SCROLLSHAFTHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>0, 0, 1, 1</SizingMargins>
+            <FillColorHint>#C6D5FD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackHorz">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="31">bitmaps/NORMAL_SCROLLSHAFTHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>0, 0, 1, 1</SizingMargins>
+            <FillColorHint>#C6D5FD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="32">bitmaps/NORMAL_SCROLLSHAFTVERTICAL.bmp</ImageFile>
+            <SizingMargins>1, 1, 0, 0</SizingMargins>
+            <FillColorHint>#C6D5FD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="32">bitmaps/NORMAL_SCROLLSHAFTVERTICAL.bmp</ImageFile>
+            <SizingMargins>1, 1, 2, 2</SizingMargins>
+            <FillColorHint>#C6D5FD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperHorz">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="29">bitmaps/NORMAL_SCROLLTHUMBGRIPPERHORIZONTAL.bmp</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="30">bitmaps/NORMAL_SCROLLTHUMBGRIPPERVERTICAL.bmp</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SizeBox">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="33">bitmaps/NORMAL_RESIZEGRIP2.bmp</ImageFile>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#969696</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <VAlign>Bottom</VAlign>
+        </part>
+    </class>
+    <class name="ShowDesktop::Button">
+        <MirrorImage>true</MirrorImage>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="155">bitmaps/NORMAL_SHOWDESKTOP.bmp</ImageFile>
+        <SizingMargins>4, 2, 6, 2</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="Spin">
+        <ImageCount>1</ImageCount>
+        <ImageFile id="36">bitmaps/NORMAL_FIELDOUTLINEBLUE.bmp</ImageFile>
+        <SizingMargins>2, 2, 2, 2</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Tile</SizingType>
+        <part name="Up">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="42">bitmaps/NORMAL_SPINBUTTONBACKGROUNDUP.bmp</ImageFile>
+            <GlyphImageFile id="41">bitmaps/NORMAL_SPINUPGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 3</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#C8D6FB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="Down">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="38">bitmaps/NORMAL_SPINBUTTONBACKGROUNDDOWN.bmp</ImageFile>
+            <GlyphImageFile id="37">bitmaps/NORMAL_SPINDOWNGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 3, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#C8D6FB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="UpHorz">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="44">bitmaps/NORMAL_SPINBUTTONBACKGROUNDRIGHT.bmp</ImageFile>
+            <GlyphImageFile id="43">bitmaps/NORMAL_SPINRIGHTGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#C8D6FB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="DownHorz">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="40">bitmaps/NORMAL_SPINBUTTONBACKGROUNDLEFT.bmp</ImageFile>
+            <GlyphImageFile id="39">bitmaps/NORMAL_SPINLEFTGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#C8D6FB</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+    <class name="Start::Button">
+        <Font>Arial, 1</Font>
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="128">bitmaps/NORMAL_STARTBUTTON.bmp</ImageFile>
+        <TextShadowOffset>2, 2</TextShadowOffset>
+        <SizingMargins>1, 1, 1, 1</SizingMargins>
+        <ContentMargins>-82, 95, 1, 1</ContentMargins>
+        <TextColor>#FFFFFF</TextColor>
+        <TransparentColor>#FF00FF</TransparentColor>
+        <TextShadowColor>#454C10</TextShadowColor>
+        <FillColorHint>#4A9949</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <TextShadowType>Continuous</TextShadowType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="StartMenu::MenuBand">
+        <TextColor>#4B4B4B</TextColor>
+        <TextColor repeat="true">#4B4B4B</TextColor>
+        <part name="NewAppButton">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="129">bitmaps/NORMAL_STARTGROUPNEWAPPBUTTON.bmp</ImageFile>
+            <SizingMargins>23, 1, 0, 0</SizingMargins>
+            <ContentMargins>10, 0, 3, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#FEEAB6</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Seperator">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="130">bitmaps/NORMAL_STARTGROUPSEPERATOR.bmp</ImageFile>
+            <SizingMargins>6, 1, 3, 0</SizingMargins>
+            <ContentMargins>10, 0, 3, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#D3D3C8</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="StartMenu::Toolbar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <ImageFile id="131">bitmaps/NORMAL_STARTGROUPBACKGROUND.bmp</ImageFile>
+        <SizingMargins>24, 3, 3, 4</SizingMargins>
+        <ContentMargins>0, 0, 0, 0</ContentMargins>
+        <TextColor>#707070</TextColor>
+        <TextColor repeat="true">#707070</TextColor>
+        <FillColorHint>#FFFFFF</FillColorHint>
+        <AccentColorHint>#307FE5</AccentColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile id="132">bitmaps/NORMAL_STARTGROUPTOOLBARBUTTON.bmp</ImageFile>
+            <SizingMargins>24, 3, 3, 4</SizingMargins>
+            <ContentMargins>2, 2, 3, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#1665CB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="StartPanel">
+        <BgType>None</BgType>
+        <DefaultPaneSize>0, 0, 357, 440</DefaultPaneSize>
+        <part name="UserPane">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize), bold</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="55">bitmaps/NORMAL_STARTUSERPANEL.bmp</ImageFile>
+            <TextShadowOffset>2, 2</TextShadowOffset>
+            <SizingMargins>9, 9, 3, 3</SizingMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <TextShadowColor>#000000</TextShadowColor>
+            <FillColorHint>#1F71D8</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ContentAlignment>Left</ContentAlignment>
+            <TextShadowType>Continuous</TextShadowType>
+            <ImageLayout>Horizontal</ImageLayout>
+            <UserPicture>false</UserPicture>
+            <DefaultPaneSize>0, 0, 357, 28</DefaultPaneSize>
+        </part>
+        <part name="MorePrograms">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize), bold</Font>
+            <HotTracking>#3070D0</HotTracking>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="48">bitmaps/NORMAL_STARTPANELMOREPROGBACKGROUND.bmp</ImageFile>
+            <SizingMargins>11, 0, 0, 1</SizingMargins>
+            <ContentMargins>11, 2, 0, 5</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <SizingType repeat="true">Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 178, 30</DefaultPaneSize>
+        </part>
+        <part name="MoreProgramsArrow">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="49">bitmaps/NORMAL_STARTPANELMOREPROGARROW.bmp</ImageFile>
+            <FillColorHint>#6CCF6C</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <state name="Hot">
+                <ImageCount>1</ImageCount>
+                <ImageFile id="50">bitmaps/NORMAL_STARTPANELMOREPROGARROWHOT.bmp</ImageFile>
+                <FillColorHint>#6BEF6B</FillColorHint>
+                <BgType>ImageFile</BgType>
+                <SizingType>TrueSize</SizingType>
+            </state>
+        </part>
+        <part name="ProgList">
+            <CaptionText>#808080</CaptionText>
+            <HotTracking>#3070D0</HotTracking>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="53">bitmaps/NORMAL_STARTPANELMFUBACKGROUND.bmp</ImageFile>
+            <SizingMargins>11, 0, 3, 0</SizingMargins>
+            <ContentMargins>12, 2, 5, 5</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <FillColorHint>#CCD6EB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 178, 306</DefaultPaneSize>
+        </part>
+        <part name="ProgListSeparator">
+            <Transparent>true</Transparent>
+            <ImageFile id="54">bitmaps/NORMAL_STARTPROGRAMSSEPARATOR.bmp</ImageFile>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part name="PlacesList">
+            <HotTracking>#5096F8</HotTracking>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="51">bitmaps/NORMAL_STARTPANELPLACESBACKGROUND.bmp</ImageFile>
+            <SizingMargins>8, 5, 3, 1</SizingMargins>
+            <ContentMargins>3, 8, 5, 5</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <FillColorHint>#D3E5FA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 179, 336</DefaultPaneSize>
+        </part>
+        <part name="PlacesListSeparator">
+            <Transparent>true</Transparent>
+            <ImageFile id="52">bitmaps/NORMAL_STARTPLACESSEPARATOR.bmp</ImageFile>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+        </part>
+        <part name="Logoff">
+            <HotTracking>#FFFFFF</HotTracking>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="45">bitmaps/NORMAL_STARTPANELLOGOFFBACKGROUND.bmp</ImageFile>
+            <SizingMargins>15, 15, 2, 2</SizingMargins>
+            <ContentMargins>4, 4, 2, 4</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <FillColorHint>#2577DF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <DefaultPaneSize>0, 0, 357, 28</DefaultPaneSize>
+        </part>
+        <part name="LogoffButtons">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="46">bitmaps/NORMAL_STARTPANELLOGOFFBUTTONS.bmp</ImageFile>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <state name="Hot">
+                <Transparent>true</Transparent>
+                <ImageCount>1</ImageCount>
+                <ImageFile id="47">bitmaps/NORMAL_STARTPANELLOGOFFBUTTONSHOT.bmp</ImageFile>
+                <TransparentColor>#FF00FF</TransparentColor>
+                <BgType>ImageFile</BgType>
+                <SizingType>TrueSize</SizingType>
+            </state>
+        </part>
+        <part name="UserPicture">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="56">bitmaps/NORMAL_USERTILEBACKGROUND.bmp</ImageFile>
+            <SizingMargins>6, 10, 6, 10</SizingMargins>
+            <ContentMargins>8, 6, 8, 6</ContentMargins>
+            <FillColorHint>#CCD6EB</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="Status">
+        <ImageCount>1</ImageCount>
+        <ImageFile id="57">bitmaps/NORMAL_STATUSBACKGROUND.bmp</ImageFile>
+        <TextShadowOffset>1, 1</TextShadowOffset>
+        <SizingMargins>13, 7, 2, 1</SizingMargins>
+        <TextColor>#707070</TextColor>
+        <TextShadowColor>#FDFDFD</TextShadowColor>
+        <FillColorHint>#EFEEF3</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Tile</SizingType>
+        <TextShadowType>Single</TextShadowType>
+        <part name="Pane">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="58">bitmaps/NORMAL_STATUSPANE.bmp</ImageFile>
+            <SizingMargins>0, 2, 2, 2</SizingMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="GripperPane">
+            <BgType>None</BgType>
+        </part>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="33">bitmaps/NORMAL_RESIZEGRIP2.bmp</ImageFile>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#B8B4A3</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <VAlign>Bottom</VAlign>
+        </part>
+    </class>
+    <class name="Tab">
+        <BorderSize>0</BorderSize>
+        <FillColor>#EFEEF3</FillColor>
+        <BgType>BorderFill</BgType>
+        <FillType>Solid</FillType>
+        <part name="TabItem">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="61">bitmaps/NORMAL_TABITEM.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TabItemLeftEdge">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="63">bitmaps/NORMAL_TABITEMLEFT.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TabItemRightEdge">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="64">bitmaps/NORMAL_TABITEMRIGHT.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TabItemBothEdge">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="62">bitmaps/NORMAL_TABITEMBOTH.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TopTabItem">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="65">bitmaps/NORMAL_TABITEMTOPRIGHT.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TopTabItemLeftEdge">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="67">bitmaps/NORMAL_TABITEMTOPRIGHT.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TopTabItemRightEdge">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="68">bitmaps/NORMAL_TABITEMTOPRIGHT.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="TopTabItemBothEdge">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <Transparent>true</Transparent>
+            <ImageCount>5</ImageCount>
+            <ImageFile id="66">bitmaps/NORMAL_TABITEMTOPRIGHT.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>6, 6, 6, 6</SizingMargins>
+            <ContentMargins>3, 3, 0, 0</ContentMargins>
+            <TextColor>#707070</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#FFFFFF</TextShadowColor>
+            <FillColorHint>#F8F8F6</FillColorHint>
+            <BorderColorHint>#91A7B4</BorderColorHint>
+            <AccentColorHint>#FFC83C</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="Pane">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="60">bitmaps/NORMAL_TABPANEEDGE.bmp</ImageFile>
+            <SizingMargins>2, 4, 2, 4</SizingMargins>
+            <FillColorHint>#FBFBFD</FillColorHint>
+            <BorderColorHint>#919B9C</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Body">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>164</MinDpi2>
+            <ImageFile1 id="59">bitmaps/NORMAL_TABBACKGROUND.bmp</ImageFile1>
+            <ImageFile2 id="59">bitmaps/NORMAL_TABBACKGROUND.bmp</ImageFile2>
+            <TextColor>#707070</TextColor>
+            <FillColorHint>#EFEFF3</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+    </class>
+    <class name="TaskBand">
+        <part name="GroupCount">
+            <Font>$(DefaultFontFamily), $(DefaultFontSize), bold</Font>
+            <TextColor>#FFFFFF</TextColor>
+        </part>
+        <part name="FlashButton">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="69">bitmaps/NORMAL_TASKBANDFLASHBUTTON.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>4, 4, 16, 4</SizingMargins>
+            <ContentMargins>0, 0, 2, 2</ContentMargins>
+            <TextColor>#FFFFFF</TextColor>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <TextShadowColor>#B85F29</TextShadowColor>
+            <FillColorHint>#3882EA</FillColorHint>
+            <AccentColorHint>#FFC05B</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FlashButtonGroupMenu">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="70">bitmaps/NORMAL_TASKBANDFLASHBUTTONGROUPMENU.bmp</ImageFile>
+            <SizingMargins>9, 9, 5, 5</SizingMargins>
+            <ContentMargins>6, -6, 7, 7</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#3882EA</FillColorHint>
+            <AccentColorHint>#FFC05B</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="TaskBand::ScrollBar">
+        <part name="ArrowBtn">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>16</ImageCount>
+            <ImageFile id="134">bitmaps/NORMAL_TASKBANDSCROLLARROWS.bmp</ImageFile>
+            <GlyphImageFile id="133">bitmaps/NORMAL_TASKBANDSCROLLARROWGLYPHS.bmp</GlyphImageFile>
+            <SizingMargins>4, 4, 6, 5</SizingMargins>
+            <ContentMargins>0, 0, 3, 3</ContentMargins>
+            <FillColorHint>#1942CD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ThumbBtnHorz">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="139">bitmaps/NORMAL_TASKBANDSCROLLTHUMBHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>4, 4, 0, 0</ContentMargins>
+            <FillColorHint>#1942CD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBtnVert">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="140">bitmaps/NORMAL_TASKBANDSCROLLTHUMBVERTICAL.bmp</ImageFile>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>0, 0, 4, 4</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#1942CD</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackHorz">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="137">bitmaps/NORMAL_TASKBANDSCROLLSHAFTHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>0, 0, 1, 1</SizingMargins>
+            <FillColorHint>#255AE1</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackHorz">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="137">bitmaps/NORMAL_TASKBANDSCROLLSHAFTHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>0, 0, 1, 1</SizingMargins>
+            <FillColorHint>#255AE1</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="LowerTrackVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="138">bitmaps/NORMAL_TASKBANDSCROLLSHAFTVERTICAL.bmp</ImageFile>
+            <SizingMargins>1, 1, 0, 0</SizingMargins>
+            <FillColorHint>#255AE1</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="UpperTrackVert">
+            <ImageCount>4</ImageCount>
+            <ImageFile id="138">bitmaps/NORMAL_TASKBANDSCROLLSHAFTVERTICAL.bmp</ImageFile>
+            <SizingMargins>1, 1, 0, 0</SizingMargins>
+            <FillColorHint>#255AE1</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperHorz">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="135">bitmaps/NORMAL_TASKBANDSCROLLTHUMBGRIPPERHORIZONTAL.bmp</ImageFile>
+            <FillColorHint>#2C60E2</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="136">bitmaps/NORMAL_TASKBANDSCROLLTHUMBGRIPPERVERTICAL.bmp</ImageFile>
+            <FillColorHint>#2C60E2</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="TaskBand::Toolbar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <TextShadowOffset>1, 1</TextShadowOffset>
+        <TextShadowOffset repeat="true">1, 1</TextShadowOffset>
+        <TextShadowOffset repeat="true">1, 1</TextShadowOffset>
+        <TextShadowOffset repeat="true">1, 1</TextShadowOffset>
+        <TextShadowOffset repeat="true">1, 1</TextShadowOffset>
+        <TextColor>#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <TextShadowColor>#000000</TextShadowColor>
+        <TextShadowColor repeat="true">#000000</TextShadowColor>
+        <TextShadowColor repeat="true">#000000</TextShadowColor>
+        <TextShadowColor repeat="true">#000000</TextShadowColor>
+        <TextShadowColor repeat="true">#000000</TextShadowColor>
+        <BgType>None</BgType>
+        <TextShadowType>Single</TextShadowType>
+        <TextShadowType repeat="true">Single</TextShadowType>
+        <TextShadowType repeat="true">Single</TextShadowType>
+        <TextShadowType repeat="true">Single</TextShadowType>
+        <TextShadowType repeat="true">Single</TextShadowType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="141">bitmaps/NORMAL_TASKBANDBUTTON.bmp</ImageFile>
+            <TextShadowOffset>1, 1</TextShadowOffset>
+            <SizingMargins>10, 7, 15, 8</SizingMargins>
+            <ContentMargins>0, 4, 2, 2</ContentMargins>
+            <TextShadowColor>#000000</TextShadowColor>
+            <FillColorHint>#367FEF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <TextShadowType>Single</TextShadowType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="141">bitmaps/NORMAL_TASKBANDBUTTON.bmp</ImageFile>
+            <SizingMargins>17, 5, 15, 8</SizingMargins>
+            <ContentMargins>0, 4, 2, 2</ContentMargins>
+            <FillColorHint>#367FEF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="TaskBandGroupMenu::Toolbar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <Transparent>true</Transparent>
+        <ImageFile id="142">bitmaps/NORMAL_TASKBANDBACKGROUND.bmp</ImageFile>
+        <SizingMargins>6, 6, 6, 6</SizingMargins>
+        <ContentMargins>6, 11, 6, 6</ContentMargins>
+        <TextColor>#707070</TextColor>
+        <TransparentColor>#FF00FF</TransparentColor>
+        <FillColorHint>#2157D5</FillColorHint>
+        <AccentColorHint>#FFC73C</AccentColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>3</ImageCount>
+            <ImageFile id="143">bitmaps/NORMAL_TASKBANDHOVER.bmp</ImageFile>
+            <SizingMargins>8, 8, 5, 5</SizingMargins>
+            <ContentMargins>6, -6, 7, 7</ContentMargins>
+            <AccentColorHint>#4F96FF</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="TaskBandVert::Toolbar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="144">bitmaps/NORMAL_TASKBANDBUTTONVERTICAL.bmp</ImageFile>
+            <SizingMargins>16, 7, 12, 6</SizingMargins>
+            <ContentMargins>0, 4, 4, 4</ContentMargins>
+            <FillColorHint>#367FEF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="144">bitmaps/NORMAL_TASKBANDBUTTONVERTICAL.bmp</ImageFile>
+            <SizingMargins>16, 7, 12, 6</SizingMargins>
+            <ContentMargins>0, 4, 4, 4</ContentMargins>
+            <FillColorHint>#367FEF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="TaskBar">
+        <part name="BackgroundBottom">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="71">bitmaps/NORMAL_TASKBARBACKGROUND.bmp</ImageFile>
+            <SizingMargins>1, 0, 6, 2</SizingMargins>
+            <FillColorHint>#245EDC</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BackgroundRight">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="72">bitmaps/NORMAL_TASKBARBACKGROUNDVERTICAL.bmp</ImageFile>
+            <SizingMargins>6, 2, 0, 0</SizingMargins>
+            <FillColorHint>#245EDC</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BackgroundTop">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="71">bitmaps/NORMAL_TASKBARBACKGROUND.bmp</ImageFile>
+            <SizingMargins>1, 0, 6, 2</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <FillColorHint>#245EDC</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="BackgroundLeft">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="72">bitmaps/NORMAL_TASKBARBACKGROUNDVERTICAL.bmp</ImageFile>
+            <SizingMargins>6, 2, 0, 0</SizingMargins>
+            <FillColorHint>#245EDC</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SizingBarBottom">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="73">bitmaps/NORMAL_TASKBARSIZINGBARBOTTOM.bmp</ImageFile>
+            <FillColorHint>#3280E7</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="SizingBarRight">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="75">bitmaps/NORMAL_TASKBARSIZINGBARRIGHT.bmp</ImageFile>
+            <FillColorHint>#3280E7</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="SizingBarTop">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="76">bitmaps/NORMAL_TASKBARSIZINGBARTOP.bmp</ImageFile>
+            <FillColorHint>#3280E7</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="SizingBarLeft">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="74">bitmaps/NORMAL_TASKBARSIZINGBARLEFT.bmp</ImageFile>
+            <FillColorHint>#3280E7</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+    </class>
+    <class name="TaskBar::Rebar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <TextColor>#7BB6E8</TextColor>
+        <BgType>None</BgType>
+        <part name="Gripper">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="148">bitmaps/NORMAL_TASKBARGRIPPER.bmp</ImageFile>
+            <SizingMargins>1, 1, 5, 5</SizingMargins>
+            <ContentMargins>2, 1, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#062D9F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="GripperVert">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="149">bitmaps/NORMAL_TASKBARGRIPPERVERTICAL.bmp</ImageFile>
+            <SizingMargins>4, 6, 0, 0</SizingMargins>
+            <ContentMargins>0, 0, 2, 1</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#062D9F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="Band">
+            <BgType>None</BgType>
+        </part>
+        <part name="Chevron">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="146">bitmaps/NORMAL_TASKBANDBUTTONNOEDGE.bmp</ImageFile>
+            <GlyphImageFile id="145">bitmaps/NORMAL_TASKBARCHEVRON.bmp</GlyphImageFile>
+            <SizingMargins>8, 3, 21, 5</SizingMargins>
+            <ContentMargins>0, 0, 0, 7</ContentMargins>
+            <FillColorHint>#062D9F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <VAlign>Top</VAlign>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="ChevronVert">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="144">bitmaps/NORMAL_TASKBANDBUTTONVERTICAL.bmp</ImageFile>
+            <GlyphImageFile id="147">bitmaps/NORMAL_TASKBARCHEVRONVERT.bmp</GlyphImageFile>
+            <SizingMargins>15, 5, 6, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#062D9F</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+    </class>
+    <class name="TaskBar::Toolbar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="146">bitmaps/NORMAL_TASKBANDBUTTONNOEDGE.bmp</ImageFile>
+            <SizingMargins>8, 3, 18, 8</SizingMargins>
+            <ContentMargins>0, 0, 2, 2</ContentMargins>
+            <FillColorHint>#357AEE</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="146">bitmaps/NORMAL_TASKBANDBUTTONNOEDGE.bmp</ImageFile>
+            <SizingMargins>8, 3, 18, 8</SizingMargins>
+            <ContentMargins>2, 0, 4, 4</ContentMargins>
+            <FillColorHint>#357AEE</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="TaskBarVert::Toolbar">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <TextColor>#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <TextColor repeat="true">#FFFFFF</TextColor>
+        <BgType>None</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="150">bitmaps/NORMAL_TASKBANDBUTTONNOEDGEVERTICAL.bmp</ImageFile>
+            <SizingMargins>15, 5, 6, 4</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <FillColorHint>#357AEE</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="150">bitmaps/NORMAL_TASKBANDBUTTONNOEDGEVERTICAL.bmp</ImageFile>
+            <SizingMargins>15, 5, 6, 4</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <FillColorHint>#357AEE</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="Toolbar">
+        <BorderSize>0</BorderSize>
+        <FillColor>#EFEEF3</FillColor>
+        <TextColor>#4B4B4B</TextColor>
+        <TextColor repeat="true">#707070</TextColor>
+        <BgType>BorderFill</BgType>
+        <part name="Button">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="23">bitmaps/NORMAL_TOOLBARBUTTONS.bmp</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F1F3EF</FillColorHint>
+            <BorderColorHint>#CECEC3</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="DropDownButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="23">bitmaps/NORMAL_TOOLBARBUTTONS.bmp</ImageFile>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F1F3EF</FillColorHint>
+            <BorderColorHint>#CECEC3</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButton">
+            <Transparent>true</Transparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="79">bitmaps/NORMAL_TOOLBARBUTTONSSPLIT.bmp</ImageFile>
+            <SizingMargins>4, 2, 4, 4</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F1F3EF</FillColorHint>
+            <BorderColorHint>#CECEC3</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SplitButtonDropdown">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>6</ImageCount>
+            <ImageFile id="81">bitmaps/NORMAL_TOOLBARBUTTONSSPLITDROPDOWN.bmp</ImageFile>
+            <GlyphImageFile id="80">bitmaps/NORMAL_TOOLBARBUTTONSSPLITDROPDOWNGLYPH.bmp</GlyphImageFile>
+            <SizingMargins>2, 4, 4, 4</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F1F3EF</FillColorHint>
+            <BorderColorHint>#CECEC3</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="Separator">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="77">bitmaps/NORMAL_SEPARATOR.bmp</ImageFile>
+            <SizingMargins>5, 2, 2, 2</SizingMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#CAC6AF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+        <part name="SeparatorVert">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="78">bitmaps/NORMAL_SEPARATORVERT.bmp</ImageFile>
+            <SizingMargins>2, 1, 5, 1</SizingMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#CAC6AF</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+        </part>
+    </class>
+    <class name="Tooltip">
+        <part name="Close">
+            <ImageCount>3</ImageCount>
+            <ImageFile id="82">bitmaps/NORMAL_BALLOONCLOSE.bmp</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="TrackBar">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#EBEBE4</BorderColor>
+        <FillColor>#EBEBE4</FillColor>
+        <BgType>BorderFill</BgType>
+        <FillType>Solid</FillType>
+        <part name="Track">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="97">bitmaps/NORMAL_SLIDERTRACK.bmp</ImageFile>
+            <SizingMargins>3, 3, 2, 2</SizingMargins>
+            <FillColorHint>#F2F1E9</FillColorHint>
+            <BorderColorHint>#9D9C99</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="TrackVert">
+            <ImageCount>1</ImageCount>
+            <ImageFile id="98">bitmaps/NORMAL_SLIDERTRACKVERT.bmp</ImageFile>
+            <SizingMargins>2, 2, 3, 3</SizingMargins>
+            <FillColorHint>#F2F1E9</FillColorHint>
+            <BorderColorHint>#9D9C99</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+        <part name="Thumb">
+            <ImageCount>5</ImageCount>
+            <ImageFile id="83">bitmaps/NORMAL_TRACKBARHORIZONTAL.bmp</ImageFile>
+            <SizingMargins>3, 4, 3, 4</SizingMargins>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#B5C4CD</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbBottom">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1 id="84">bitmaps/NORMAL_TRACKBARDOWN13.bmp</ImageFile1>
+            <ImageFile2 id="85">bitmaps/NORMAL_TRACKBARDOWN16.bmp</ImageFile2>
+            <ImageFile3 id="86">bitmaps/NORMAL_TRACKBARDOWN25.bmp</ImageFile3>
+            <SizingMargins>4, 4, 6, 10</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#B5C4CD</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ThumbTop">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1 id="93">bitmaps/NORMAL_TRACKBARUP13.bmp</ImageFile1>
+            <ImageFile2 id="94">bitmaps/NORMAL_TRACKBARUP16.bmp</ImageFile2>
+            <ImageFile3 id="95">bitmaps/NORMAL_TRACKBARUP25.bmp</ImageFile3>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#B5C4CD</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ThumbVert">
+            <ImageCount>5</ImageCount>
+            <ImageFile id="96">bitmaps/NORMAL_TRACKBARVERTICAL.bmp</ImageFile>
+            <SizingMargins>3, 4, 3, 4</SizingMargins>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#B5C4CD</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="ThumbLeft">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile1 id="87">bitmaps/NORMAL_TRACKBARLEFT13.bmp</ImageFile1>
+            <ImageFile2 id="88">bitmaps/NORMAL_TRACKBARLEFT16.bmp</ImageFile2>
+            <ImageFile3 id="89">bitmaps/NORMAL_TRACKBARLEFT25.bmp</ImageFile3>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#B5C4CD</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="ThumbRight">
+            <Transparent>true</Transparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>5</ImageCount>
+            <TrueSizeStretchMark>50</TrueSizeStretchMark>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>118</MinDpi2>
+            <MinDpi3>185</MinDpi3>
+            <ImageFile id="90">bitmaps/NORMAL_TRACKBARRIGHT13.bmp</ImageFile>
+            <ImageFile1 id="90">bitmaps/NORMAL_TRACKBARRIGHT13.bmp</ImageFile1>
+            <ImageFile2 id="91">bitmaps/NORMAL_TRACKBARRIGHT16.bmp</ImageFile2>
+            <ImageFile3 id="92">bitmaps/NORMAL_TRACKBARRIGHT25.bmp</ImageFile3>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#F3F3EF</FillColorHint>
+            <BorderColorHint>#B5C4CD</BorderColorHint>
+            <AccentColorHint>#47C446</AccentColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+            <ImageSelectType>Dpi</ImageSelectType>
+            <TrueSizeScalingType>Dpi</TrueSizeScalingType>
+        </part>
+        <part name="Tics">
+            <Color>#999999</Color>
+        </part>
+        <part name="TicsVert">
+            <Color>#999999</Color>
+        </part>
+    </class>
+    <class name="TrayNotify::Clock">
+        <Font>$(DefaultFontFamily), $(DefaultFontSize)</Font>
+        <ContentMargins>5, 4, 0, 0</ContentMargins>
+        <TextColor>#FFFFFF</TextColor>
+    </class>
+    <class name="TrayNotify::Toolbar">
+        <BgType>None</BgType>
+        <part name="Button">
+            <BgType>None</BgType>
+        </part>
+    </class>
+    <class name="TrayNotifyHoriz::Button">
+        <Transparent>false</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="151">bitmaps/NORMAL_TRAYCHEVRONHORIZONTAL.bmp</ImageFile>
+        <TransparentColor>#FF00FF</TransparentColor>
+        <FillColorHint>#38ADF3</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="TrayNotifyHoriz::TrayNotify">
+        <part name="Background">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="152">bitmaps/NORMAL_TASKBARTRAY.bmp</ImageFile>
+            <SizingMargins>20, 0, 6, 2</SizingMargins>
+            <ContentMargins>29, 7, 0, 0</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#0D8DEA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="TrayNotifyHorizOpen::Button">
+        <Transparent>false</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="153">bitmaps/NORMAL_TRAYCHEVRONHORIZONTALOPEN.bmp</ImageFile>
+        <TransparentColor>#FF00FF</TransparentColor>
+        <FillColorHint>#38ADF3</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="TrayNotifyVert::Button">
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="151">bitmaps/NORMAL_TRAYCHEVRONHORIZONTAL.bmp</ImageFile>
+        <FillColorHint>#38ADF3</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="TrayNotifyVert::TrayNotify">
+        <part name="Background">
+            <Transparent>true</Transparent>
+            <ImageCount>1</ImageCount>
+            <ImageFile id="154">bitmaps/NORMAL_TASKBARTRAYVERTICAL.bmp</ImageFile>
+            <SizingMargins>6, 2, 20, 0</SizingMargins>
+            <ContentMargins>0, 0, 19, 7</ContentMargins>
+            <TransparentColor>#FF0000</TransparentColor>
+            <FillColorHint>#0D8DEA</FillColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+        </part>
+    </class>
+    <class name="TrayNotifyVertOpen::Button">
+        <Transparent>true</Transparent>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="153">bitmaps/NORMAL_TRAYCHEVRONHORIZONTALOPEN.bmp</ImageFile>
+        <FillColorHint>#38ADF3</FillColorHint>
+        <BgType>ImageFile</BgType>
+        <SizingType>TrueSize</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="TreeView">
+        <BorderSize>1</BorderSize>
+        <BorderColor>#E1E1E1</BorderColor>
+        <FillColor>#FFFFFF</FillColor>
+        <BgType>BorderFill</BgType>
+        <part name="Glyph">
+            <ImageCount>2</ImageCount>
+            <ImageFile id="99">bitmaps/NORMAL_TREEEXPANDCOLLAPSE.bmp</ImageFile>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+    <class name="VerticalShowDesktop::Button">
+        <MirrorImage>true</MirrorImage>
+        <ImageCount>3</ImageCount>
+        <ImageFile id="156">bitmaps/NORMAL_SHOWDESKTOPVERTICAL.bmp</ImageFile>
+        <SizingMargins>6, 2, 4, 2</SizingMargins>
+        <BgType>ImageFile</BgType>
+        <SizingType>Stretch</SizingType>
+        <ImageLayout>Vertical</ImageLayout>
+    </class>
+    <class name="Window">
+        <Transparent>true</Transparent>
+        <TextShadowOffset>1, 1</TextShadowOffset>
+        <TextShadowColor>#000000</TextShadowColor>
+        <BgType>ImageFile</BgType>
+        <part name="Caption">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="100">bitmaps/NORMAL_FRAMECAPTION.bmp</ImageFile>
+            <SizingMargins>6, 6, 4, 2</SizingMargins>
+            <ContentMargins>7, 7, 2, 0</ContentMargins>
+            <CaptionMargins>7, 7, 2, 0</CaptionMargins>
+            <FillColorHint>#000000</FillColorHint>
+            <SizingType>Stretch</SizingType>
+            <ContentAlignment>Left</ContentAlignment>
+            <ImageLayout>Vertical</ImageLayout>
+            <state name="Active">
+                <IconEffect>Shadow</IconEffect>
+                <TextShadowType>Continuous</TextShadowType>
+            </state>
+            <state name="Inactive">
+                <IconEffect>Alpha</IconEffect>
+                <TextShadowType>Continuous</TextShadowType>
+            </state>
+            <state name="Disabled">
+                <TextColor>#EBEBEB</TextColor>
+                <IconEffect>Glow</IconEffect>
+                <TextShadowType>Continuous</TextShadowType>
+            </state>
+        </part>
+        <part name="SmallCaption">
+            <ImageCount>2</ImageCount>
+            <ImageFile id="117">bitmaps/NORMAL_SMALLFRAMECAPTION.bmp</ImageFile>
+            <SizingMargins>24, 37, 9, 8</SizingMargins>
+            <ContentMargins>7, 7, 1, 1</ContentMargins>
+            <FillColorHint>#0054E5</FillColorHint>
+            <SizingType>Stretch</SizingType>
+            <ContentAlignment>Left</ContentAlignment>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="MinCaption">
+            <ImageCount>2</ImageCount>
+            <ImageFile id="115">bitmaps/NORMAL_FRAMECAPTIONMIN.bmp</ImageFile>
+            <SizingMargins>23, 26, 12, 8</SizingMargins>
+            <ContentMargins>3, 3, 0, 3</ContentMargins>
+            <CaptionMargins>4, 3, 0, 0</CaptionMargins>
+            <FillColorHint>#0054E5</FillColorHint>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="MaxCaption">
+            <ImageCount>2</ImageCount>
+            <ImageFile id="109">bitmaps/NORMAL_FRAMEMAXIMIZED.bmp</ImageFile>
+            <SizingMargins>46, 75, 16, 4</SizingMargins>
+            <ContentMargins>1, 1, 1, 1</ContentMargins>
+            <CaptionMargins>4, 3, 4, 2</CaptionMargins>
+            <FillColorHint>#0054E5</FillColorHint>
+            <SizingType>Stretch</SizingType>
+            <SizingType repeat="true">Tile</SizingType>
+            <ContentAlignment>Left</ContentAlignment>
+            <ImageLayout>Vertical</ImageLayout>
+            <state name="Active">
+                <TextShadowType>Continuous</TextShadowType>
+            </state>
+        </part>
+        <part name="FrameLeft">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="105">bitmaps/NORMAL_FRAMELEFT.bmp</ImageFile>
+            <SizingMargins>2, 1, 0, 0</SizingMargins>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FrameRight">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="106">bitmaps/NORMAL_FRAMERIGHT.bmp</ImageFile>
+            <SizingMargins>1, 2, 0, 0</SizingMargins>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="FrameBottom">
+            <Transparent>true</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="104">bitmaps/NORMAL_FRAMEBOTTOM.bmp</ImageFile>
+            <SizingMargins>6, 6, 1, 2</SizingMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallFrameLeft">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="105">bitmaps/NORMAL_FRAMELEFT.bmp</ImageFile>
+            <SizingMargins>2, 1, 0, 0</SizingMargins>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallFrameRight">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="106">bitmaps/NORMAL_FRAMERIGHT.bmp</ImageFile>
+            <SizingMargins>1, 2, 0, 0</SizingMargins>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallFrameBottom">
+            <Transparent>false</Transparent>
+            <BorderOnly>false</BorderOnly>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="104">bitmaps/NORMAL_FRAMEBOTTOM.bmp</ImageFile>
+            <SizingMargins>6, 6, 1, 2</SizingMargins>
+            <SizingType>Stretch</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SysButton">
+            <Offset>10, 3</Offset>
+            <OffsetType>TopLeft</OffsetType>
+        </part>
+        <part name="MinButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>126</MinDpi2>
+            <MinDpi3>170</MinDpi3>
+            <ImageFile id="102">bitmaps/NORMAL_CLOSEGLYPH9.bmp</ImageFile>
+            <ImageFile1 id="114">bitmaps/NORMAL_MINBUTTON.bmp</ImageFile1>
+            <ImageFile2 id="114">bitmaps/NORMAL_MINBUTTON.bmp</ImageFile2>
+            <ImageFile3 id="114">bitmaps/NORMAL_MINBUTTON.bmp</ImageFile3>
+            <ImageFile4 id="114">bitmaps/NORMAL_MINBUTTON.bmp</ImageFile4>
+            <ImageFile5 id="114">bitmaps/NORMAL_MINBUTTON.bmp</ImageFile5>
+            <Offset>73, 5</Offset>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>7, -5, 2, 2</ContentMargins>
+            <FillColorHint>#4A79F6</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="MDIMinButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="111">bitmaps/NORMAL_MDICAPTIONBUTTON.bmp</ImageFile>
+            <GlyphImageFile id="112">bitmaps/NORMAL_MDIGLYPHMINIMIZE.bmp</GlyphImageFile>
+            <Offset>53, 1</Offset>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F1EFE5</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="MaxButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>126</MinDpi2>
+            <MinDpi3>170</MinDpi3>
+            <ImageFile id="102">bitmaps/NORMAL_CLOSEGLYPH9.bmp</ImageFile>
+            <ImageFile1 id="108">bitmaps/NORMAL_MAXBUTTON.bmp</ImageFile1>
+            <ImageFile2 id="108">bitmaps/NORMAL_MAXBUTTON.bmp</ImageFile2>
+            <ImageFile3 id="108">bitmaps/NORMAL_MAXBUTTON.bmp</ImageFile3>
+            <ImageFile4 id="108">bitmaps/NORMAL_MAXBUTTON.bmp</ImageFile4>
+            <ImageFile5 id="108">bitmaps/NORMAL_MAXBUTTON.bmp</ImageFile5>
+            <Offset>49, 5</Offset>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>3, -2, 2, 2</ContentMargins>
+            <FillColorHint>#4A79F6</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="CloseButton">
+            <Transparent>true</Transparent>
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>126</MinDpi2>
+            <MinDpi3>170</MinDpi3>
+            <ImageFile id="102">bitmaps/NORMAL_CLOSEGLYPH9.bmp</ImageFile>
+            <ImageFile1 id="103">bitmaps/NORMAL_CLOSEBUTTON.bmp</ImageFile1>
+            <ImageFile2 id="103">bitmaps/NORMAL_CLOSEBUTTON.bmp</ImageFile2>
+            <ImageFile3 id="103">bitmaps/NORMAL_CLOSEBUTTON.bmp</ImageFile3>
+            <ImageFile4 id="103">bitmaps/NORMAL_CLOSEBUTTON.bmp</ImageFile4>
+            <ImageFile5 id="103">bitmaps/NORMAL_CLOSEBUTTON.bmp</ImageFile5>
+            <Offset>25, 5</Offset>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>1, 0, 2, 2</ContentMargins>
+            <TransparentColor>#FF00FF</TransparentColor>
+            <FillColorHint>#E45D3D</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="SmallCloseButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>8</ImageCount>
+            <ImageFile id="102">bitmaps/NORMAL_CLOSEGLYPH9.bmp</ImageFile>
+            <GlyphImageFile id="119">bitmaps/NORMAL_SMALLCLOSEBUTTON.bmp</GlyphImageFile>
+            <Offset>16, 3</Offset>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>-1, -2, -2, -2</ContentMargins>
+            <FillColorHint>#E45D3D</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="MDICloseButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="111">bitmaps/NORMAL_MDICAPTIONBUTTON.bmp</ImageFile>
+            <GlyphImageFile id="110">bitmaps/NORMAL_MDIGLYPHCLOSE.bmp</GlyphImageFile>
+            <Offset>19, 1</Offset>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F1EFE5</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="RestoreButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>126</MinDpi2>
+            <MinDpi3>170</MinDpi3>
+            <ImageFile id="102">bitmaps/NORMAL_CLOSEGLYPH9.bmp</ImageFile>
+            <ImageFile1 id="116">bitmaps/NORMAL_RESTOREBUTTON.bmp</ImageFile1>
+            <ImageFile2 id="116">bitmaps/NORMAL_RESTOREBUTTON.bmp</ImageFile2>
+            <ImageFile3 id="116">bitmaps/NORMAL_RESTOREBUTTON.bmp</ImageFile3>
+            <ImageFile4 id="116">bitmaps/NORMAL_RESTOREBUTTON.bmp</ImageFile4>
+            <ImageFile5 id="116">bitmaps/NORMAL_RESTOREBUTTON.bmp</ImageFile5>
+            <Offset>49, 5</Offset>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>3, -2, 2, 2</ContentMargins>
+            <FillColorHint>#4A79F6</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="MDIRestoreButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <ImageCount>4</ImageCount>
+            <ImageFile id="111">bitmaps/NORMAL_MDICAPTIONBUTTON.bmp</ImageFile>
+            <GlyphImageFile id="113">bitmaps/NORMAL_MDIGLYPHRESTORE.bmp</GlyphImageFile>
+            <Offset>37, 1</Offset>
+            <SizingMargins>4, 4, 4, 4</SizingMargins>
+            <ContentMargins>0, 0, 0, 0</ContentMargins>
+            <FillColorHint>#F1EFE5</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>TrueSize</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+        </part>
+        <part name="HelpButton">
+            <GlyphTransparent>true</GlyphTransparent>
+            <MirrorImage>true</MirrorImage>
+            <UniformSizing>true</UniformSizing>
+            <ImageCount>8</ImageCount>
+            <MinDpi1>96</MinDpi1>
+            <MinDpi2>126</MinDpi2>
+            <MinDpi3>170</MinDpi3>
+            <ImageFile id="102">bitmaps/NORMAL_CLOSEGLYPH9.bmp</ImageFile>
+            <ImageFile1 id="107">bitmaps/NORMAL_HELPBUTTON.bmp</ImageFile1>
+            <ImageFile2 id="107">bitmaps/NORMAL_HELPBUTTON.bmp</ImageFile2>
+            <ImageFile3 id="107">bitmaps/NORMAL_HELPBUTTON.bmp</ImageFile3>
+            <ImageFile4 id="107">bitmaps/NORMAL_HELPBUTTON.bmp</ImageFile4>
+            <ImageFile5 id="107">bitmaps/NORMAL_HELPBUTTON.bmp</ImageFile5>
+            <Offset>73, 5</Offset>
+            <SizingMargins>5, 5, 5, 5</SizingMargins>
+            <ContentMargins>3, -2, 2, 2</ContentMargins>
+            <FillColorHint>#4A79F6</FillColorHint>
+            <BorderColorHint>#FFFFFF</BorderColorHint>
+            <BgType>ImageFile</BgType>
+            <SizingType>Stretch</SizingType>
+            <OffsetType>TopRight</OffsetType>
+            <ImageLayout>Vertical</ImageLayout>
+            <GlyphType>ImageGlyph</GlyphType>
+            <ImageSelectType>Size</ImageSelectType>
+        </part>
+        <part name="Dialog">
+            <BorderColor>#EFEEF3</BorderColor>
+            <FillColor>#EFEEF3</FillColor>
+            <BgType>BorderFill</BgType>
+        </part>
+        <part name="CaptionSizingTemplate">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="101">bitmaps/NORMAL_FRAMECAPTIONSIZING.bmp</ImageFile>
+            <SizingMargins>28, 35, 9, 17</SizingMargins>
+            <ContentMargins>18, 18, 26, 0</ContentMargins>
+            <TransparentColor>#000000</TransparentColor>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+        <part name="SmallCaptionSizingTemplate">
+            <Transparent>true</Transparent>
+            <ImageCount>2</ImageCount>
+            <ImageFile id="118">bitmaps/NORMAL_SMALLFRAMECAPTIONSIZING.bmp</ImageFile>
+            <SizingMargins>24, 37, 9, 8</SizingMargins>
+            <ContentMargins>14, 14, 16, 0</ContentMargins>
+            <TransparentColor>#000000</TransparentColor>
+            <SizingType>Tile</SizingType>
+            <ImageLayout>Vertical</ImageLayout>
+        </part>
+    </class>
+</visualstyle>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fragment>
+    <!-- These values don't make sense, but correctly reflect the contents of `../textfiles/ExtraLargeNormal.INI` - possible bug/oversight? -->
+    <define name="DefaultFontFamily"
+            value="Trebuchet MS" />
+    <define name="DefaultFontSize"
+            value="8" />
+</fragment>
