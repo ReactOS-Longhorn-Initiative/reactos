@@ -11,180 +11,131 @@
 #define NDEBUG
 #include <debug.h>
 
-/* GLOBALS ***/
+/* GLOBALS ********************************************************************/
 
-KSPIN_LOCK KiIpiSpinLock;
+extern KSPIN_LOCK KiReverseStallIpiLock;
 
-/* FUNCTIONS *****************************************************************/
+/* PRIVATE FUNCTIONS **********************************************************/
 
-static PKIPI_BROADCAST_WORKER KiIpiBroadcastWorkerTable[] =
+VOID
+KiIpiInterruptHandler(VOID)
 {
-    NULL, // IPI_APC
-    NULL, // IPI_DPC
-    NULL, // IPI_FREEZE
-};
+    PKPRCB Prcb = KeGetCurrentPrcb();
+    KREQUEST_PACKET RequestPacket;
+    PKIPI_WORKER WorkerRoutine;
+    ULONG SenderIndex;
+
+    /* Process all request packets */
+    while (BitScanForwardAffinity(&SenderIndex,
+                                  ReadULong64NoFence(&Prcb->SenderSummary)))
+    {
+        ASSERT(SenderIndex < (ULONG)KeNumberProcessors);
+
+        /* Take the packet out of the mailbox before freeing the slot */
+        RequestPacket = Prcb->RequestMailbox[SenderIndex].RequestPacket;
+        InterlockedAnd64((PLONG64)&Prcb->SenderSummary,
+                         ~AFFINITY_MASK(SenderIndex));
+
+        /* The worker is responsible for signaling the packet done */
+        WorkerRoutine = (PKIPI_WORKER)RequestPacket.WorkerRoutine;
+        WorkerRoutine((PKIPI_CONTEXT)KiProcessorBlock[SenderIndex],
+                      RequestPacket.CurrentPacket[0],
+                      RequestPacket.CurrentPacket[1],
+                      RequestPacket.CurrentPacket[2]);
+    }
+}
 
 VOID
 FASTCALL
-KiIpiInterruptHandler(
-    _In_ PKTRAP_FRAME TrapFrame)
+KiIpiSignalPacketDone(
+    _In_opt_ PKIPI_CONTEXT PacketContext)
+{
+    PKPRCB SenderPrcb = (PKPRCB)PacketContext;
+
+    /* Worker was called locally, there is no sender to report to */
+    if (SenderPrcb == NULL)
+        return;
+
+    InterlockedAnd64((PLONG64)&SenderPrcb->TargetSet,
+                     ~KeGetCurrentPrcb()->SetMember);
+}
+
+/**
+ * @brief
+ * Posts a packet to every remote target and sends the IPI. The caller must hold
+ * KiReverseStallIpiLock at SYNCH_LEVEL.
+ **/
+static
+VOID
+KiIpiPublishPacket(
+    _In_ KAFFINITY RemoteSet,
+    _In_ PKREQUEST_PACKET RequestPacket)
 {
     PKPRCB Prcb = KeGetCurrentPrcb();
-    PKPRCB SenderPrcb;
-    ULONG SenderIndex;
-    PKREQUEST_PACKET RequestPacket;
-    PKIPI_WORKER WorkerRoutine;
-    //__debugbreak();
-    /* Process all request packets */
-    while (Prcb->SenderSummary != 0)
+    PKPRCB TargetPrcb;
+    KAFFINITY RemainingSet;
+    ULONG Processor;
+
+    /* HalRequestIpi would broadcast an empty set if only one CPU is active */
+    ASSERT(RemoteSet != 0);
+    ASSERT((RemoteSet & Prcb->SetMember) == 0);
+    ASSERT(Prcb->TargetSet == 0);
+
+    Prcb->TargetSet = RemoteSet;
+
+    RemainingSet = RemoteSet;
+    while (RemainingSet != 0)
     {
-        /* Get the sender index */
-        NT_VERIFY(BitScanForwardAffinity(&SenderIndex, Prcb->SenderSummary) != 0);
-        ASSERT(SenderIndex < KeNumberProcessors);
+        NT_VERIFY(BitScanForwardAffinity(&Processor, RemainingSet) != FALSE);
+        ASSERT(Processor < (ULONG)KeNumberProcessors);
+        RemainingSet &= ~AFFINITY_MASK(Processor);
 
-        /* Get the request packet */
-        RequestPacket = &Prcb->RequestMailbox[SenderIndex].RequestPacket;
-        WorkerRoutine = RequestPacket->WorkerRoutine;
+        /* TODO: Pick a free slot instead, to support more than 64 CPUs */
+        TargetPrcb = KiProcessorBlock[Processor];
+        ASSERT((TargetPrcb->SenderSummary & Prcb->SetMember) == 0);
+        TargetPrcb->RequestMailbox[Prcb->Number].RequestPacket = *RequestPacket;
 
-        /* Call the worker routine */
-        WorkerRoutine(NULL,
-                      RequestPacket->CurrentPacket[0],
-                      RequestPacket->CurrentPacket[1],
-                      RequestPacket->CurrentPacket[2]);
+        /* The target may read the packet as soon as it sees this bit */
+        InterlockedOr64((PLONG64)&TargetPrcb->SenderSummary, Prcb->SetMember);
+    }
 
-        /* Clear the request summary bit */
-        //InterlockedAnd64(&Prcb->RequestMailbox[SenderIndex].RequestSummary, 0);
+    HalRequestIpi(RemoteSet);
+}
 
-        /* Clear the sender summary bit */
-        InterlockedBitTestAndReset64(&Prcb->SenderSummary, SenderIndex);
+static
+VOID
+KiIpiWaitForTargets(VOID)
+{
+    PKPRCB Prcb = KeGetCurrentPrcb();
 
-        /* Clear the sender's target set */
-        SenderPrcb = KiProcessorBlock[SenderIndex];
-        InterlockedBitTestAndReset64(&SenderPrcb->TargetSet, Prcb->Number);
+    while (ReadULong64NoFence(&Prcb->TargetSet) != 0)
+    {
+        YieldProcessor();
+        KeMemoryBarrier();
     }
 }
 
 static
 VOID
 NTAPI
-KiIpiGenericCallWorker(
-    _In_ PKIPI_CONTEXT PacketContext,
-    _In_ PVOID Parameter1,
-    _In_ PVOID Parameter2,
-    _In_ PVOID Parameter3)
+KiIpiGenericCallTarget(
+    _In_opt_ PKIPI_CONTEXT PacketContext,
+    _In_ PVOID BroadcastFunction,
+    _In_opt_ PVOID Argument,
+    _In_ PVOID Count)
 {
-    PKIPI_BROADCAST_WORKER BroadcastWorker = Parameter1;
-    ULONG_PTR Argument = (ULONG_PTR)Parameter2;
-    PULONG Count = (PULONG)Parameter3;
+    PKIPI_BROADCAST_WORKER Worker = (PKIPI_BROADCAST_WORKER)BroadcastFunction;
 
-    /* Acknowledge receival by decrementing the count */
-    InterlockedDecrementUL(Count);
-
-    /* Call the broadcast function */
-    BroadcastWorker(Argument);
-}
-
-VOID
-KiRequestIpi(
-    _In_ KAFFINITY TargetSet)
-{
-    KIRQL OldIrql;
-
-    /* Raise to sync level */
-    KeRaiseIrql(SYNCH_LEVEL, &OldIrql);
-
-    /* Acquire the spinlock */
-    KeAcquireSpinLockAtDpcLevel(&KiIpiSpinLock);
-
-    /* Request the IPI */
-    HalRequestIpi(TargetSet);
-
-    /* Lower to IRQL */
-    KeReleaseSpinLockFromDpcLevel(&KiIpiSpinLock);
-    KeLowerIrql(OldIrql);
-}
-
-static
-VOID
-KiIpiSendRequestPacket(
-    _In_ KAFFINITY TargetSet,
-    _In_ PKREQUEST_PACKET RequestPacket)
-{
-    PKPRCB CurrentPrcb = KeGetCurrentPrcb();
-    KAFFINITY RemainingSet, SetMember;
-    PKPRCB TargetPrcb;
-    KIRQL OldIrql;
-    ULONG ProcessorIndex;
-    ULONG SenderIndex;
-
-    /* Sanitize the target set */
-    TargetSet &= KeActiveProcessors;
-
-    /* Remove the current processor from the target set */
-    CurrentPrcb->TargetSet = TargetSet & ~CurrentPrcb->SetMember;
-
-    SenderIndex = CurrentPrcb->Number;
-
-    /* Raise to sync level */
-    KeRaiseIrql(SYNCH_LEVEL, &OldIrql);
-
-    /* Acquire the IPI spinlock */
-    KeAcquireSpinLockAtDpcLevel(&KiIpiSpinLock);
-
-    /* Raise to IPI level, so we don't get interrupted */
-
-    /* Loop while we have more processors */
-    RemainingSet = CurrentPrcb->TargetSet;
-    while (RemainingSet != 0)
+    /* Check in and wait for every processor so the function runs everywhere at once */
+    InterlockedDecrementUL((PULONG)Count);
+    while (*(volatile ULONG *)Count != 0)
     {
-        NT_VERIFY(BitScanForwardAffinity(&ProcessorIndex, RemainingSet) != 0);
-        ASSERT(ProcessorIndex < KeNumberProcessors);
-        SetMember = AFFINITY_MASK(ProcessorIndex);
-        RemainingSet &= ~SetMember;
-
-        /* Get the target PRCB */
-        TargetPrcb = KiProcessorBlock[ProcessorIndex];
-
-        // TODO: Don't use the current processor's index, but find a free one,
-        // so we can support more than 64 CPUs.
-
-        /* Wait for the mailbox slot to be available */
-        while (TargetPrcb->SenderSummary & CurrentPrcb->SetMember)
-        {
-            KeMemoryBarrier();
-        }
-
-        /* Set up the request packet in the request mailbox */
-        TargetPrcb->RequestMailbox[SenderIndex].RequestPacket = *RequestPacket;
-        TargetPrcb->RequestMailbox[SenderIndex].RequestSummary = 1;
-
-        /* Set the sender summary bit */
-        InterlockedOr64(&TargetPrcb->SenderSummary, CurrentPrcb->SetMember);
-    }
-
-    /* Request an IPI with hal for all processors, except ourselves */
-    HalRequestIpi(TargetSet & ~CurrentPrcb->SetMember);
-
-    /* Run on the current processor, if requested */
-    if (TargetSet & CurrentPrcb->SetMember)
-    {
-        PKIPI_WORKER WorkerRoutine = RequestPacket->WorkerRoutine;
-
-        WorkerRoutine(NULL,
-                      RequestPacket->CurrentPacket[0],
-                      RequestPacket->CurrentPacket[1],
-                      RequestPacket->CurrentPacket[2]);
-    }
-
-    /* Wait for acknowledgement */
-    while (CurrentPrcb->TargetSet != 0)
-    {
+        YieldProcessor();
         KeMemoryBarrier();
     }
 
-    /* Lower to IRQL */
-    KeReleaseSpinLockFromDpcLevel(&KiIpiSpinLock);
-    KeLowerIrql(OldIrql);
+    Worker((ULONG_PTR)Argument);
+    KiIpiSignalPacketDone(PacketContext);
 }
 
 VOID
@@ -192,17 +143,44 @@ NTAPI
 KiIpiSendRequest(
     _In_ KAFFINITY TargetSet,
     _In_ PKIPI_WORKER WorkerRoutine,
-    _In_ PVOID Parameter1,
-    _In_ PVOID Parameter2,
-    _In_ PVOID Parameter3)
+    _In_opt_ PVOID Parameter1,
+    _In_opt_ PVOID Parameter2,
+    _In_opt_ PVOID Parameter3)
 {
     KREQUEST_PACKET RequestPacket;
+    KAFFINITY SetMember, RemoteSet;
+    KIRQL OldIrql;
 
-    RequestPacket.WorkerRoutine = WorkerRoutine;
-    RequestPacket.CurrentPacket[0] = Parameter1;
-    RequestPacket.CurrentPacket[1] = Parameter2;
-    RequestPacket.CurrentPacket[2] = Parameter3;
-    KiIpiSendRequestPacket(TargetSet, &RequestPacket);
+    /* Raise first so the thread cannot migrate away from this PRCB */
+    KeRaiseIrql(SYNCH_LEVEL, &OldIrql);
+    SetMember = KeGetCurrentPrcb()->SetMember;
+
+    TargetSet &= KeActiveProcessors;
+    RemoteSet = TargetSet & ~SetMember;
+
+    if (RemoteSet != 0)
+    {
+        RequestPacket.WorkerRoutine = (PVOID)WorkerRoutine;
+        RequestPacket.CurrentPacket[0] = Parameter1;
+        RequestPacket.CurrentPacket[1] = Parameter2;
+        RequestPacket.CurrentPacket[2] = Parameter3;
+
+        KeAcquireSpinLockAtDpcLevel(&KiReverseStallIpiLock);
+        KiIpiPublishPacket(RemoteSet, &RequestPacket);
+    }
+
+    /* Run on the current processor, if requested */
+    if (TargetSet & SetMember)
+        WorkerRoutine(NULL, Parameter1, Parameter2, Parameter3);
+
+    if (RemoteSet != 0)
+    {
+        /* Do not return until every target has finished */
+        KiIpiWaitForTargets();
+        KeReleaseSpinLockFromDpcLevel(&KiReverseStallIpiLock);
+    }
+
+    KeLowerIrql(OldIrql);
 }
 
 VOID
@@ -231,6 +209,8 @@ KiIpiSend(
     }
 }
 
+/* PUBLIC FUNCTIONS ***********************************************************/
+
 ULONG_PTR
 NTAPI
 KeIpiGenericCall(
@@ -238,14 +218,53 @@ KeIpiGenericCall(
     _In_ ULONG_PTR Argument)
 {
     KREQUEST_PACKET RequestPacket;
-    KAFFINITY TargetSet = KeActiveProcessors & ~KeGetCurrentPrcb()->SetMember;
+    KAFFINITY RemoteSet, RemainingSet;
+    KIRQL OldIrql, SynchIrql;
+    ULONG_PTR Status;
+    volatile ULONG Count;
 
-    __debugbreak();
-    RequestPacket.WorkerRoutine = KiIpiGenericCallWorker;
-    RequestPacket.CurrentPacket[0] = BroadcastFunction;
-    RequestPacket.CurrentPacket[1] = (PVOID)Argument;
-    RequestPacket.CurrentPacket[2] = 0;
-    KiIpiSendRequestPacket(TargetSet, &RequestPacket);
+    /* Raise to synchronization level if required */
+    OldIrql = KeGetCurrentIrql();
+    if (OldIrql < SYNCH_LEVEL)
+        KeRaiseIrql(SYNCH_LEVEL, &OldIrql);
 
-    return 0;
+    KeAcquireSpinLockAtDpcLevel(&KiReverseStallIpiLock);
+
+    RemoteSet = KeActiveProcessors & ~KeGetCurrentPrcb()->SetMember;
+    if (RemoteSet != 0)
+    {
+        /* Count the targets from the set itself, so both always agree */
+        Count = 1;
+        for (RemainingSet = RemoteSet; RemainingSet != 0; RemainingSet &= RemainingSet - 1)
+            Count++;
+
+        RequestPacket.WorkerRoutine = (PVOID)KiIpiGenericCallTarget;
+        RequestPacket.CurrentPacket[0] = (PVOID)BroadcastFunction;
+        RequestPacket.CurrentPacket[1] = (PVOID)Argument;
+        RequestPacket.CurrentPacket[2] = (PVOID)&Count;
+        KiIpiPublishPacket(RemoteSet, &RequestPacket);
+
+        /* Spin until the other processors are ready */
+        while (Count != 1)
+        {
+            YieldProcessor();
+            KeMemoryBarrier();
+        }
+    }
+
+    KeRaiseIrql(IPI_LEVEL, &SynchIrql);
+
+    /* Let the other processors know it is time */
+    Count = 0;
+
+    Status = BroadcastFunction(Argument);
+
+    if (RemoteSet != 0)
+        KiIpiWaitForTargets();
+
+    /* Drop back to the previous level before releasing the lock */
+    KeLowerIrql(SynchIrql);
+    KeReleaseSpinLockFromDpcLevel(&KiReverseStallIpiLock);
+    KeLowerIrql(OldIrql);
+    return Status;
 }
