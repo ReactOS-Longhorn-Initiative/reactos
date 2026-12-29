@@ -197,3 +197,9 @@ LONG
 WmiBlockFindItem(
     _In_ const WMI_CLASS_DEF *Class,
     _In_ PCWSTR Name);
+
+/* wmistd.c */
+VOID
+WmiStdEnumerateClasses(
+    _In_ PBMOF_CLASS_ROUTINE Routine,
+    _In_opt_ PVOID Context);
