@@ -17,7 +17,7 @@ extern "C" {
 #define WMIAPI __stdcall
 #endif
 
-typedef PVOID WMIHANDLE, *PWMIHANDLE;
+typedef PVOID WMIHANDLE, *PWMIHANDLE, MOFHANDLE, *PMOFHANDLE;
 
 typedef void
 (WINAPI *NOTIFICATIONCALLBACK)(
@@ -258,7 +258,46 @@ WMIAPI
 WmiFreeBuffer(
     _In_ PVOID Buffer);
 
+/* Have an event for each MOF resource that comes or goes */
+DEFINE_GUID(GUID_MOF_RESOURCE_ADDED_NOTIFICATION,
+    0xb48d49a2, 0xe777, 0x11d0, 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10);
+DEFINE_GUID(GUID_MOF_RESOURCE_REMOVED_NOTIFICATION,
+    0xb48d49a3, 0xe777, 0x11d0, 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10);
+
+typedef struct
+{
+    LPSTR ImagePath;
+    LPSTR ResourceName;
+    ULONG ResourceSize;
+    PUCHAR ResourceBuffer;
+} MOFRESOURCEINFOA, *PMOFRESOURCEINFOA;
+
+typedef struct
+{
+    LPWSTR ImagePath;
+    LPWSTR ResourceName;
+    ULONG ResourceSize;
+    PUCHAR ResourceBuffer;
+} MOFRESOURCEINFOW, *PMOFRESOURCEINFOW;
+
+ULONG
+WMIAPI
+WmiMofEnumerateResourcesA(
+    _In_ MOFHANDLE MofResourceHandle,
+    _Out_ ULONG *MofResourceCount,
+    _Outptr_result_buffer_(*MofResourceCount) PMOFRESOURCEINFOA *MofResourceInfo);
+
+ULONG
+WMIAPI
+WmiMofEnumerateResourcesW(
+    _In_ MOFHANDLE MofResourceHandle,
+    _Out_ ULONG *MofResourceCount,
+    _Outptr_result_buffer_(*MofResourceCount) PMOFRESOURCEINFOW *MofResourceInfo);
+
 #ifdef UNICODE
+typedef MOFRESOURCEINFOW MOFRESOURCEINFO;
+typedef PMOFRESOURCEINFOW PMOFRESOURCEINFO;
+#define WmiMofEnumerateResources WmiMofEnumerateResourcesW
 #define WmiQueryAllData WmiQueryAllDataW
 #define WmiQuerySingleInstance WmiQuerySingleInstanceW
 #define WmiSetSingleInstance WmiSetSingleInstanceW
@@ -271,6 +310,9 @@ WmiFreeBuffer(
 #define WmiFileHandleToInstanceName WmiFileHandleToInstanceNameW
 #define WmiDevInstToInstanceName WmiDevInstToInstanceNameW
 #else
+typedef MOFRESOURCEINFOA MOFRESOURCEINFO;
+typedef PMOFRESOURCEINFOA PMOFRESOURCEINFO;
+#define WmiMofEnumerateResources WmiMofEnumerateResourcesA
 #define WmiQueryAllData WmiQueryAllDataA
 #define WmiQuerySingleInstance WmiQuerySingleInstanceA
 #define WmiSetSingleInstance WmiSetSingleInstanceA

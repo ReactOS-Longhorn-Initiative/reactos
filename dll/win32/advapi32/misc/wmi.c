@@ -1927,3 +1927,240 @@ WmiFreeBuffer(
     if (Buffer)
         HeapFree(GetProcessHeap(), 0, Buffer);
 }
+
+/**
+ * @brief Asks the kernel for the MOF resources of all drivers, the caller frees the list.
+ */
+static
+ULONG
+GetMofList(
+    _Outptr_ PWMI_MOF_SOURCES *List,
+    _Out_ PULONG ListSize)
+{
+    ULONG BufferSize = 0x2000, Error;
+    PWMI_MOF_SOURCES NewList;
+
+    for (;;)
+    {
+        NewList = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, BufferSize);
+        if (!NewList)
+            return ERROR_NOT_ENOUGH_MEMORY;
+
+        Error = SendWmiRequest(IOCTL_WMI_LIST_MOF_RESOURCES, NewList, 0, BufferSize, ListSize);
+        if ((Error != ERROR_SUCCESS) ||
+            (*ListSize != sizeof(NewList->SizeNeeded)) ||
+            (NewList->SizeNeeded <= BufferSize))
+        {
+            break;
+        }
+
+        /* Drivers can come at any time, so even this may not be enough */
+        BufferSize = NewList->SizeNeeded;
+        HeapFree(GetProcessHeap(), 0, NewList);
+    }
+
+    if ((Error == ERROR_SUCCESS) &&
+        ((*ListSize < sizeof(*NewList)) ||
+         (NewList->Count > (*ListSize - FIELD_OFFSET(WMI_MOF_SOURCES, Entries)) /
+                           sizeof(NewList->Entries[0]))))
+    {
+        Error = ERROR_INVALID_PARAMETER;
+    }
+
+    if (Error != ERROR_SUCCESS)
+    {
+        HeapFree(GetProcessHeap(), 0, NewList);
+        return Error;
+    }
+
+    *List = NewList;
+    return ERROR_SUCCESS;
+}
+
+/**
+ * @brief Finds the file that has the MOF resource of a service.
+ *
+ * MofImagePath takes precedence, because the resource may be in another file than the driver.
+ */
+static
+BOOL
+GetMofImagePath(
+    _In_ PCWSTR ServiceKey,
+    _Out_writes_(MAX_PATH) PWSTR ImagePath)
+{
+    static const WCHAR ServicesKey[] = L"System\\CurrentControlSet\\Services\\";
+    static const WCHAR SystemRoot[] = L"\\SystemRoot\\";
+    PCWSTR Name, Path = NULL, Prefix = L"", Suffix = L"";
+    WCHAR KeyName[MAX_PATH], Value[MAX_PATH], Unexpanded[MAX_PATH];
+    ULONG Error, Size, Type;
+    HKEY Key;
+
+    Name = wcsrchr(ServiceKey, L'\\');
+    if (!Name)
+        return FALSE;
+    Name++;
+
+    _snwprintf(KeyName, _countof(KeyName), L"%s%s", ServicesKey, Name);
+    KeyName[_countof(KeyName) - 1] = UNICODE_NULL;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, KeyName, 0, KEY_QUERY_VALUE, &Key) == ERROR_SUCCESS)
+    {
+        Size = sizeof(Value) - sizeof(UNICODE_NULL);
+        Error = RegQueryValueExW(Key, L"MofImagePath", NULL, &Type, (PBYTE)Value, &Size);
+        if (Error != ERROR_SUCCESS)
+        {
+            Size = sizeof(Value) - sizeof(UNICODE_NULL);
+            Error = RegQueryValueExW(Key, L"ImagePath", NULL, &Type, (PBYTE)Value, &Size);
+        }
+        RegCloseKey(Key);
+
+        if ((Error == ERROR_SUCCESS) &&
+            ((Type == REG_SZ) || (Type == REG_EXPAND_SZ)) &&
+            (Size >= 2 * sizeof(WCHAR)))
+        {
+            Value[Size / sizeof(WCHAR)] = UNICODE_NULL;
+            Path = Value;
+        }
+    }
+
+    if (!Path)
+    {
+        Prefix = L"%SystemRoot%\\System32\\Drivers\\";
+        Path = Name;
+        Suffix = L".SYS";
+    }
+    else if (!_wcsnicmp(Path, SystemRoot, _countof(SystemRoot) - 1))
+    {
+        Prefix = L"%SystemRoot%\\";
+        Path += _countof(SystemRoot) - 1;
+    }
+    else if (!wcsncmp(Path, L"\\??\\", 4))
+    {
+        Path += 4;
+    }
+    else if ((Path[0] != L'%') && (Path[1] != L':'))
+    {
+        Prefix = L"%SystemRoot%\\";
+    }
+
+    _snwprintf(Unexpanded, _countof(Unexpanded), L"%s%s%s", Prefix, Path, Suffix);
+    Unexpanded[_countof(Unexpanded) - 1] = UNICODE_NULL;
+
+    Size = ExpandEnvironmentStringsW(Unexpanded, ImagePath, MAX_PATH);
+    return Size && (Size <= MAX_PATH);
+}
+
+/**
+ * @brief Lists the MOF resources of drivers, the caller frees them with WmiFreeBuffer.
+ */
+ULONG
+WINAPI
+WmiMofEnumerateResourcesW(
+    _In_ MOFHANDLE MofResourceHandle,
+    _Out_ ULONG *MofResourceCount,
+    _Outptr_result_buffer_(*MofResourceCount) PMOFRESOURCEINFOW *MofResourceInfo)
+{
+    ULONG ListSize, Error, StringSize, Count = 0, i;
+    PMOFRESOURCEINFOW Resources;
+    PCWSTR Path, Name;
+    PWMI_MOF_SOURCES List;
+    PWSTR Strings;
+
+    if (RtlDllShutdownInProgress())
+        return ReturnWmiError(ERROR_PROCESS_ABORTED);
+    if (MofResourceHandle)
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    *MofResourceInfo = NULL;
+
+    Error = GetMofList(&List, &ListSize);
+    if (Error != ERROR_SUCCESS)
+        return ReturnWmiError(Error);
+
+    /* The names together are never longer than the list */
+    StringSize = ListSize + List->Count * MAX_PATH * sizeof(WCHAR);
+    Resources = HeapAlloc(GetProcessHeap(),
+                          HEAP_ZERO_MEMORY,
+                          List->Count * sizeof(*Resources) + StringSize);
+    if (!Resources)
+    {
+        HeapFree(GetProcessHeap(), 0, List);
+        return ReturnWmiError(ERROR_NOT_ENOUGH_MEMORY);
+    }
+
+    Strings = (PWSTR)&Resources[List->Count];
+    for (i = 0; i < List->Count; i++)
+    {
+        Path = (PCWSTR)((PUCHAR)List + List->Entries[i].PathOffset);
+        Name = (PCWSTR)((PUCHAR)List + List->Entries[i].NameOffset);
+        if (!*Name)
+            continue;
+
+        if (List->Entries[i].Flags & WMI_MOF_IS_IMAGE_PATH)
+            lstrcpynW(Strings, Path, MAX_PATH);
+        else if (!GetMofImagePath(Path, Strings))
+            continue;
+
+        Resources[Count].ImagePath = Strings;
+        Strings += wcslen(Strings) + 1;
+        Resources[Count].ResourceName = Strings;
+        wcscpy(Strings, Name);
+        Strings += wcslen(Strings) + 1;
+        Count++;
+    }
+
+    HeapFree(GetProcessHeap(), 0, List);
+    *MofResourceCount = Count;
+    *MofResourceInfo = Resources;
+    return ReturnWmiError(ERROR_SUCCESS);
+}
+
+ULONG
+WINAPI
+WmiMofEnumerateResourcesA(
+    _In_ MOFHANDLE MofResourceHandle,
+    _Out_ ULONG *MofResourceCount,
+    _Outptr_result_buffer_(*MofResourceCount) PMOFRESOURCEINFOA *MofResourceInfo)
+{
+    PMOFRESOURCEINFOW Resources;
+    PMOFRESOURCEINFOA AnsiResources;
+    ULONG Error, Count, Size, i;
+    PSTR Strings;
+
+    Error = WmiMofEnumerateResourcesW(MofResourceHandle, &Count, &Resources);
+    if (Error != ERROR_SUCCESS)
+        return Error;
+
+    Size = Count * sizeof(*AnsiResources);
+    for (i = 0; i < Count; i++)
+    {
+        Size += WideCharToMultiByte(CP_ACP, 0, Resources[i].ImagePath, -1, NULL, 0, NULL, NULL);
+        Size += WideCharToMultiByte(CP_ACP, 0, Resources[i].ResourceName, -1, NULL, 0, NULL, NULL);
+    }
+
+    AnsiResources = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, Size);
+    if (!AnsiResources)
+    {
+        WmiFreeBuffer(Resources);
+        return ReturnWmiError(ERROR_NOT_ENOUGH_MEMORY);
+    }
+
+    Strings = (PSTR)&AnsiResources[Count];
+    Size -= Count * sizeof(*AnsiResources);
+    for (i = 0; i < Count; i++)
+    {
+        AnsiResources[i].ImagePath = Strings;
+        WideCharToMultiByte(CP_ACP, 0, Resources[i].ImagePath, -1, Strings, Size, NULL, NULL);
+        Size -= (ULONG)strlen(Strings) + 1;
+        Strings += strlen(Strings) + 1;
+
+        AnsiResources[i].ResourceName = Strings;
+        WideCharToMultiByte(CP_ACP, 0, Resources[i].ResourceName, -1, Strings, Size, NULL, NULL);
+        Size -= (ULONG)strlen(Strings) + 1;
+        Strings += strlen(Strings) + 1;
+    }
+
+    WmiFreeBuffer(Resources);
+    *MofResourceCount = Count;
+    *MofResourceInfo = AnsiResources;
+    return ReturnWmiError(ERROR_SUCCESS);
+}
