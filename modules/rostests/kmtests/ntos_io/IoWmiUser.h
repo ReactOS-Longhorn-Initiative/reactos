@@ -14,6 +14,7 @@ static const GUID TestEventGuid =
 
 #define TEST_INSTANCES 3
 #define TEST_BASE_NAME L"KmtWmiUser"
+#define TEST_MOF_NAME L"IoWmiUserMof"
 #define TEST_VERSION 2
 #define TEST_ITEM_ID 1
 

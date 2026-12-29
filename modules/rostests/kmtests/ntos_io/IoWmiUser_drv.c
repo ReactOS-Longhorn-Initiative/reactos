@@ -15,6 +15,7 @@ static KMT_IRP_HANDLER TestSystemControl;
 static KMT_MESSAGE_HANDLER TestMessageHandler;
 
 static PDEVICE_OBJECT ProviderDevice;
+static UNICODE_STRING DriverPath;
 static ULONG InstanceValues[TEST_INSTANCES];
 static TEST_COUNTS Counts;
 
@@ -30,7 +31,11 @@ TestEntry(
 
     PAGED_CODE();
 
-    UNREFERENCED_PARAMETER(RegistryPath);
+    DriverPath.Buffer = ExAllocatePoolWithTag(NonPagedPool, RegistryPath->Length, TEST_POOL_TAG);
+    if (!DriverPath.Buffer)
+        return STATUS_INSUFFICIENT_RESOURCES;
+    DriverPath.MaximumLength = RegistryPath->Length;
+    RtlCopyUnicodeString(&DriverPath, RegistryPath);
 
     *DeviceName = L"IoWmiUser";
     *Flags = TESTENTRY_NO_EXCLUSIVE_DEVICE;
@@ -72,6 +77,7 @@ TestUnload(
     Status = IoWMIRegistrationControl(ProviderDevice, WMIREG_ACTION_DEREGISTER);
     ok_eq_hex(Status, STATUS_SUCCESS);
     IoDeleteDevice(ProviderDevice);
+    ExFreePoolWithTag(DriverPath.Buffer, TEST_POOL_TAG);
 }
 
 static
@@ -93,9 +99,12 @@ FillRegInfo(
     _In_ ULONG BufferSize)
 {
     static const WCHAR BaseName[] = TEST_BASE_NAME;
+    static const WCHAR MofName[] = TEST_MOF_NAME;
     const USHORT NameLength = sizeof(BaseName) - sizeof(UNICODE_NULL);
     ULONG NameOffset = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid[2]);
-    ULONG Size = NameOffset + sizeof(USHORT) + NameLength;
+    ULONG MofOffset = NameOffset + sizeof(USHORT) + NameLength;
+    ULONG PathOffset = MofOffset + sizeof(USHORT) + sizeof(MofName);
+    ULONG Size = PathOffset + sizeof(USHORT) + DriverPath.Length;
     PUSHORT Name;
     ULONG i;
 
@@ -122,6 +131,17 @@ FillRegInfo(
     Name = (PUSHORT)((PUCHAR)RegInfo + NameOffset);
     *Name = NameLength;
     RtlCopyMemory(Name + 1, BaseName, NameLength);
+
+    /* The length may include the terminator */
+    RegInfo->MofResourceName = MofOffset;
+    Name = (PUSHORT)((PUCHAR)RegInfo + MofOffset);
+    *Name = sizeof(MofName);
+    RtlCopyMemory(Name + 1, MofName, sizeof(MofName));
+
+    RegInfo->RegistryPath = PathOffset;
+    Name = (PUSHORT)((PUCHAR)RegInfo + PathOffset);
+    *Name = DriverPath.Length;
+    RtlCopyMemory(Name + 1, DriverPath.Buffer, DriverPath.Length);
     return Size;
 }
 

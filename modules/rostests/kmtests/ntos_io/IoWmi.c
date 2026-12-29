@@ -1274,6 +1274,22 @@ TestRequests(
     KmtDriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = OldDispatch;
 }
 
+/* Counted strings, in the way that drivers report them and events return them */
+typedef struct _TEST_MOF_NAMES
+{
+    USHORT PathSize;
+    WCHAR Path[sizeof("\\Test\\KmtMof")];
+    USHORT NameSize;
+    WCHAR Name[sizeof("MofName")];
+} TEST_MOF_NAMES, *PTEST_MOF_NAMES;
+
+static const TEST_MOF_NAMES TestMofNames =
+{
+    sizeof(TestMofNames.Path), L"\\Test\\KmtMof",
+    sizeof(TestMofNames.Name), L"MofName"
+};
+static BOOLEAN CallbackHasMof;
+
 /* A provider without a device, the kernel calls this function instead */
 static
 NTSTATUS
@@ -1299,7 +1315,7 @@ TestProviderCallback(
 
     if (MinorFunction == IRP_MN_REGINFO_EX)
     {
-        Size = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid[1]);
+        Size = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid[1]) + sizeof(TestMofNames);
         ok(BufferSize >= Size, "BufferSize = %lu\n", BufferSize);
         RtlZeroMemory(RegInfo, Size);
         RegInfo->BufferSize = Size;
@@ -1307,6 +1323,15 @@ TestProviderCallback(
         RegInfo->WmiRegGuid[0].Guid = CallbackGuid;
         RegInfo->WmiRegGuid[0].Flags = CallbackFlags;
         RegInfo->WmiRegGuid[0].InstanceCount = 1;
+        if (CallbackHasMof)
+        {
+            RegInfo->RegistryPath = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid[1]);
+            RegInfo->MofResourceName = RegInfo->RegistryPath +
+                                       FIELD_OFFSET(TEST_MOF_NAMES, NameSize);
+            RtlCopyMemory((PUCHAR)RegInfo + RegInfo->RegistryPath,
+                          &TestMofNames,
+                          sizeof(TestMofNames));
+        }
         *ReturnSize = Size;
         return STATUS_SUCCESS;
     }
@@ -1482,6 +1507,62 @@ Exit:
     ExFreePoolWithTag(Listener, 'WtmK');
 }
 
+static
+VOID
+TestMofEvent(
+    _In_ BOOLEAN IsAdded)
+{
+    static const GUID AddedGuid =
+        { 0xb48d49a2, 0xe777, 0x11d0, { 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10 } };
+    static const GUID RemovedGuid =
+        { 0xb48d49a3, 0xe777, 0x11d0, { 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10 } };
+    PDEVICE_OBJECT Provider = (PDEVICE_OBJECT)(ULONG_PTR)TestProviderCallback;
+    PWNODE_SINGLE_INSTANCE Event;
+    PTEST_LISTENER Listener;
+    PVOID Object;
+    NTSTATUS Status;
+
+    Listener = ExAllocatePoolWithTag(NonPagedPool, sizeof(*Listener), 'WtmK');
+    if (skip(Listener != NULL, "Out of memory\n"))
+        return;
+
+    RtlZeroMemory(Listener, sizeof(*Listener));
+    KeInitializeEvent(&Listener->Event, SynchronizationEvent, FALSE);
+    Status = IoWMIOpenBlock(IsAdded ? &AddedGuid : &RemovedGuid, WMIGUID_NOTIFICATION, &Object);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (!NT_SUCCESS(Status))
+        goto Exit;
+    Status = IoWMISetNotificationCallback(Object, TestListenerCallback, Listener);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+
+    CallbackStatus = STATUS_SUCCESS;
+    CallbackFlags = 0;
+    CallbackHasMof = TRUE;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_REGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_DEREGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CallbackHasMof = FALSE;
+
+    if (!skip(WaitForListener(Listener, 5000), "No event\n"))
+    {
+        Event = (PWNODE_SINGLE_INSTANCE)Listener->Buffer;
+        ok_eq_ulong(Event->WnodeHeader.ProviderId, 1UL);
+        ok_eq_hex(Event->WnodeHeader.Flags,
+                  WNODE_FLAG_SINGLE_INSTANCE | WNODE_FLAG_EVENT_ITEM | WNODE_FLAG_INTERNAL);
+        ok_eq_ulong(Event->OffsetInstanceName, 64UL);
+        ok_eq_ulong(Event->DataBlockOffset, 72UL);
+        ok_eq_ulong(Event->SizeDataBlock, (ULONG)sizeof(TestMofNames));
+        ok(RtlCompareMemory((PUCHAR)Event + 72, &TestMofNames, sizeof(TestMofNames)) ==
+           sizeof(TestMofNames), "Wrong names\n");
+    }
+
+    ObDereferenceObject(Object);
+
+Exit:
+    ExFreePoolWithTag(Listener, 'WtmK');
+}
+
 /* The null GUID can have a default, but a data block may also have its own descriptor */
 static
 VOID
@@ -1610,6 +1691,8 @@ START_TEST(IoWmi)
     TestRequests(DeviceObject);
     TestCallbackProvider();
     TestChangeEvents();
+    TestMofEvent(TRUE);
+    TestMofEvent(FALSE);
     TestSecurity();
 
     IoDeleteDevice(DeviceObject);
