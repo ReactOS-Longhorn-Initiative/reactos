@@ -20,8 +20,8 @@
  * Commit use of a process and the commit still open to it. A process in a job is measured
  * against the job limits, any other against the system commit limit.
  */
-static
 NTSTATUS
+NTAPI
 KbpQueryAppMemoryInformation(
     _In_ HANDLE hProcess,
     _Out_ PAPP_MEMORY_INFORMATION MemoryInfo)
@@ -161,74 +161,6 @@ SetProcessInformation(
 
         default:
         {
-            DPRINT1("Unsupported class %d\n", ProcessInformationClass);
-            SetLastError(ERROR_INVALID_PARAMETER);
-            return FALSE;
-        }
-    }
-
-    if (!NT_SUCCESS(Status))
-    {
-        SetLastError(RtlNtStatusToDosError(Status));
-        return FALSE;
-    }
-
-    return TRUE;
-}
-
-/*
- * @implemented
- */
-BOOL
-WINAPI
-DECLSPEC_HOTPATCH
-GetProcessInformation(
-    _In_ HANDLE hProcess,
-    _In_ PROCESS_INFORMATION_CLASS ProcessInformationClass,
-    _Out_writes_bytes_(ProcessInformationSize) LPVOID ProcessInformation,
-    _In_ DWORD ProcessInformationSize)
-{
-    NTSTATUS Status;
-
-    if (ProcessInformation == NULL)
-    {
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return FALSE;
-    }
-
-    switch (ProcessInformationClass)
-    {
-        case ProcessMemoryPriority:
-        {
-            if (ProcessInformationSize != sizeof(MEMORY_PRIORITY_INFORMATION))
-            {
-                SetLastError(ERROR_BAD_LENGTH);
-                return FALSE;
-            }
-
-            Status = NtQueryInformationProcess(hProcess,
-                                               ProcessPagePriority,
-                                               ProcessInformation,
-                                               ProcessInformationSize,
-                                               NULL);
-            break;
-        }
-
-        case ProcessAppMemoryInfo:
-        {
-            if (ProcessInformationSize != sizeof(APP_MEMORY_INFORMATION))
-            {
-                SetLastError(ERROR_BAD_LENGTH);
-                return FALSE;
-            }
-
-            Status = KbpQueryAppMemoryInformation(hProcess, ProcessInformation);
-            break;
-        }
-
-        default:
-        {
-            /* Windows does not answer the throttling state either */
             DPRINT1("Unsupported class %d\n", ProcessInformationClass);
             SetLastError(ERROR_INVALID_PARAMETER);
             return FALSE;

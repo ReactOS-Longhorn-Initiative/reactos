@@ -1072,6 +1072,12 @@ BOOL WINAPI DECLSPEC_HOTPATCH IsWow64Process( HANDLE process, PBOOL wow64 )
  *           GetProcessInformation   (kernelbase.@)
  */
 #ifdef __REACTOS__
+NTSTATUS
+NTAPI
+KbpQueryAppMemoryInformation(
+    _In_ HANDLE hProcess,
+    _Out_ PAPP_MEMORY_INFORMATION MemoryInfo);
+
 BOOL
 WINAPI
 GetProcessInformation(
@@ -1087,6 +1093,13 @@ GetProcessInformation(
         case ProcessMemoryPriority:
             NativeClass = ProcessPagePriority;
             break;
+
+        case ProcessAppMemoryInfo:
+            if (!Information)
+                return set_ntstatus(STATUS_INVALID_PARAMETER);
+            if (Size != sizeof(APP_MEMORY_INFORMATION))
+                return set_ntstatus(STATUS_INFO_LENGTH_MISMATCH);
+            return set_ntstatus(KbpQueryAppMemoryInformation(Process, Information));
 
         case ProcessInPrivateInfo:
             if (Size != sizeof(BOOLEAN))
