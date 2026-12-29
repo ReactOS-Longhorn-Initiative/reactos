@@ -3,6 +3,7 @@ list(APPEND SOURCE
     CreateService.c
     DuplicateTokenEx.c
     eventlog.c
+    EventProvider.c
     EventTrace.c
     Hash.c
     HKEY_CLASSES_ROOT.c
