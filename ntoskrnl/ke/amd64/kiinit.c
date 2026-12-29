@@ -500,7 +500,7 @@ KiSystemStartup(IN PLOADER_PARAMETER_BLOCK LoaderBlock)
     //FrLdrDbgPrint("Hello from KiSystemStartup!!!\n");
 
     /* Get the current CPU number */
-    Cpu = KeNumberProcessors++; // FIXME
+    Cpu = KeNumberProcessors;
 
     /* LoaderBlock initialization for Cpu 0 */
     if (Cpu == 0)
@@ -558,6 +558,7 @@ KiSystemStartup(IN PLOADER_PARAMETER_BLOCK LoaderBlock)
 
     /* Set processor as active */
     KeActiveProcessors |= 1ULL << Cpu;
+    KeNumberProcessors++;
 
     /* We are running the initial system process now */
     InterlockedOr64(&KiInitialProcess.Pcb.ActiveProcessors, 1ULL << Cpu);

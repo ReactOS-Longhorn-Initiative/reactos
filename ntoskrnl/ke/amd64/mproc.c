@@ -16,12 +16,9 @@ typedef struct _APINFO
 {
     DECLSPEC_ALIGN(PAGE_SIZE) KIDTENTRY64 Idt[256];
     DECLSPEC_ALIGN(PAGE_SIZE) KGDTENTRY64 Gdt[128];
-    //DECLSPEC_ALIGN(16) UINT8 NMIStackData[DOUBLE_FAULT_STACK_SIZE];
     KIPCR Pcr;
     ETHREAD Thread;
     KTSS64 Tss;
-    //KTSS64 TssDoubleFault;
-    //KTSS64 TssNMI;
 } APINFO, *PAPINFO;
 
 VOID
@@ -35,24 +32,25 @@ VOID
 NTAPI
 KeStartAllProcessors(VOID)
 {
-    PVOID KernelStack, DpcStack, DoubleFaultStack, NmiStack;
-    ULONG ProcessorCount = 0;
-    PAPINFO APInfo;
+    PVOID KernelStack = NULL, DpcStack = NULL;
+    PVOID DoubleFaultStack = NULL, NmiStack = NULL;
+    ULONG ProcessorCount;
+    ULONG MaximumProcessors;
+    PAPINFO APInfo = NULL;
     PKPROCESSOR_STATE ProcessorState;
 
-    //__debugbreak();
-    //if (KeNumberProcessors <= 2) return;
+    /* Honor the run-time and boot-time processor limits */
+    MaximumProcessors = KeMaximumProcessors;
+    if (KeNumprocSpecified)
+        MaximumProcessors = min(MaximumProcessors, KeNumprocSpecified);
+    if (KeBootprocSpecified)
+        MaximumProcessors = min(MaximumProcessors, KeBootprocSpecified);
 
-    while (TRUE)
+    /* Start at 1 because the boot CPU is already running */
+    for (ProcessorCount = 1; ProcessorCount < MaximumProcessors; ProcessorCount++)
     {
-        ProcessorCount++;
-        KernelStack = NULL;
-        DpcStack = NULL;
-        DoubleFaultStack = NULL;
-        NmiStack = NULL;
-
         /* Allocate structures for a new CPU. */
-        APInfo = ExAllocatePoolZero(NonPagedPool, sizeof(APINFO), '  eK');
+        APInfo = ExAllocatePoolZero(NonPagedPool, sizeof(*APInfo), TAG_KERNEL);
         if (APInfo == NULL)
         {
             DPRINT1("Failed to allocate APInfo\n");
@@ -91,9 +89,6 @@ KeStartAllProcessors(VOID)
             DPRINT1("Failed to allocate NMI stack\n");
             break;
         }
-
-        /* Zero the APInfo */
-        RtlZeroMemory(APInfo, sizeof(APINFO));
 
         /* Copy the GDT and IDT */
         PKIPCR CurrentPcr = (PKIPCR)KeGetPcr();
@@ -148,6 +143,13 @@ KeStartAllProcessors(VOID)
             KeMemoryBarrier();
             YieldProcessor();
         }
+
+        /* The running processor owns these now */
+        APInfo = NULL;
+        KernelStack = NULL;
+        DpcStack = NULL;
+        DoubleFaultStack = NULL;
+        NmiStack = NULL;
     }
 
     if (KernelStack != NULL)
@@ -172,6 +174,6 @@ KeStartAllProcessors(VOID)
 
     if (APInfo != NULL)
     {
-        ExFreePoolWithTag(APInfo, '  eK');
+        ExFreePoolWithTag(APInfo, TAG_KERNEL);
     }
 }
