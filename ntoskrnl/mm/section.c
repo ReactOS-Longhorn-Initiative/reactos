@@ -3624,6 +3624,40 @@ MmUnmapViewOfSegment(PMMSUPPORT AddressSpace,
     return Status;
 }
 
+/**
+ * @brief Tells the notify routines about an image that was mapped into the current process.
+ *
+ * The images that a process starts with are mapped before it has an id, DbgkCreateThread
+ * reports those.
+ */
+static
+VOID
+MiNotifyImageMap(
+    _In_ PEPROCESS Process,
+    _In_ PSECTION Section,
+    _In_ PVOID ImageBase,
+    _In_ SIZE_T ImageSize)
+{
+    PFILE_OBJECT FileObject;
+    IMAGE_INFO ImageInfo;
+
+    if (!PsImageNotifyEnabled ||
+        !Process->UniqueProcessId ||
+        (Process == PsInitialSystemProcess) ||
+        (ImageBase >= MmHighestUserAddress))
+    {
+        return;
+    }
+
+    RtlZeroMemory(&ImageInfo, sizeof(ImageInfo));
+    ImageInfo.ImageAddressingMode = IMAGE_ADDRESSING_MODE_32BIT;
+    ImageInfo.ImageBase = ImageBase;
+    ImageInfo.ImageSize = ImageSize;
+
+    FileObject = ((PMM_IMAGE_SECTION_OBJECT)Section->Segment)->FileObject;
+    PspRunLoadImageNotifyRoutines(&FileObject->FileName, Process->UniqueProcessId, &ImageInfo);
+}
+
 /* This functions must be called with a locked address space */
 NTSTATUS
 NTAPI
@@ -4295,6 +4329,9 @@ MmMapViewOfSection(
 Exit:
 
     MmUnlockAddressSpace(AddressSpace);
+
+    if (NT_SUCCESS(Status) && Section->u.Flags.Image)
+        MiNotifyImageMap(Process, Section, *BaseAddress, *ViewSize);
 
     if (IsAttached)
     {
