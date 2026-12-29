@@ -198,6 +198,7 @@ typedef struct _UACPINT_SECONDARY_TRIGGER
 
 static UACPINT_SECONDARY_TRIGGER UacpiNtSecondaryTrigger[UACPINT_SECONDARY_VECTOR_COUNT];
 static ULONG UacpiNtSecondaryTriggerCount;
+/* Taken at HIGH_LEVEL because the HAL asks for overrides above DISPATCH_LEVEL */
 static KSPIN_LOCK UacpiNtSecondaryTriggerLock;
 
 /* MADT interrupt source overrides, ISA IRQ to GSIV */
@@ -371,7 +372,8 @@ UacpiNtFindSecondaryTrigger(
     KIRQL OldIrql;
     ULONG Index;
 
-    KeAcquireSpinLock(&UacpiNtSecondaryTriggerLock, &OldIrql);
+    KeRaiseIrql(HIGH_LEVEL, &OldIrql);
+    KeAcquireSpinLockAtDpcLevel(&UacpiNtSecondaryTriggerLock);
     for (Index = 0; Index < UacpiNtSecondaryTriggerCount; Index++)
     {
         if (UacpiNtSecondaryTrigger[Index].Gsiv != Gsiv)
@@ -384,7 +386,8 @@ UacpiNtFindSecondaryTrigger(
         Found = TRUE;
         break;
     }
-    KeReleaseSpinLock(&UacpiNtSecondaryTriggerLock, OldIrql);
+    KeReleaseSpinLockFromDpcLevel(&UacpiNtSecondaryTriggerLock);
+    KeLowerIrql(OldIrql);
 
     return Found;
 }
@@ -402,7 +405,8 @@ UacpiNtIrqLibNoteGsivTrigger(
 
     if (Gsiv >= UACPINT_MAX_GSIV)
     {
-        KeAcquireSpinLock(&UacpiNtSecondaryTriggerLock, &OldIrql);
+        KeRaiseIrql(HIGH_LEVEL, &OldIrql);
+        KeAcquireSpinLockAtDpcLevel(&UacpiNtSecondaryTriggerLock);
         for (Index = 0; Index < UacpiNtSecondaryTriggerCount; Index++)
         {
             if (UacpiNtSecondaryTrigger[Index].Gsiv == Gsiv)
@@ -417,7 +421,8 @@ UacpiNtIrqLibNoteGsivTrigger(
             if (Index == UacpiNtSecondaryTriggerCount)
                 UacpiNtSecondaryTriggerCount++;
         }
-        KeReleaseSpinLock(&UacpiNtSecondaryTriggerLock, OldIrql);
+        KeReleaseSpinLockFromDpcLevel(&UacpiNtSecondaryTriggerLock);
+        KeLowerIrql(OldIrql);
         return;
     }
 
