@@ -1387,6 +1387,101 @@ TestCallbackProvider(VOID)
     ok_eq_hex(Status, STATUS_WMI_GUID_NOT_FOUND);
 }
 
+/* Drivers in the background may raise the same event, so skip theirs */
+static
+VOID
+CheckChange(
+    _Inout_ PTEST_LISTENER Listener,
+    _In_ ULONG Expected)
+{
+    PWNODE_SINGLE_INSTANCE Event = (PWNODE_SINGLE_INSTANCE)Listener->Buffer;
+    PULONG Data;
+    ULONG i;
+
+    for (i = 0; i < 10; i++)
+    {
+        if (!WaitForListener(Listener, 5000))
+            break;
+
+        Data = (PULONG)((PUCHAR)Event + Event->DataBlockOffset);
+        if (!IsEqualGUID((LPGUID)&Data[2], &CallbackGuid))
+            continue;
+
+        ok_eq_ulong(Data[0], Expected);
+        ok_eq_ulong(Data[1], 1UL);
+        ok_eq_ulong(Event->SizeDataBlock, (ULONG)(2 * sizeof(ULONG) + sizeof(GUID)));
+        ok_eq_hex(Event->WnodeHeader.Flags, WNODE_FLAG_SINGLE_INSTANCE | WNODE_FLAG_EVENT_ITEM);
+        ok_eq_ulong(Event->OffsetInstanceName, 64UL);
+        ok_eq_ulong(Event->DataBlockOffset, 96UL);
+        CheckEventName(Listener, Event->OffsetInstanceName, L"REGUPDATEINFO");
+        return;
+    }
+
+    ok(FALSE, "No event for change %lu\n", Expected);
+}
+
+static
+VOID
+TestChangeEvents(VOID)
+{
+    static const GUID ChangeGuid =
+        { 0xb48d49a1, 0xe777, 0x11d0, { 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10 } };
+    PDEVICE_OBJECT Provider = (PDEVICE_OBJECT)(ULONG_PTR)TestProviderCallback;
+    PTEST_LISTENER Listener;
+    PVOID Object;
+    NTSTATUS Status;
+
+    Listener = ExAllocatePoolWithTag(NonPagedPool, sizeof(*Listener), 'WtmK');
+    if (skip(Listener != NULL, "Out of memory\n"))
+        return;
+
+    RtlZeroMemory(Listener, sizeof(*Listener));
+    KeInitializeEvent(&Listener->Event, SynchronizationEvent, FALSE);
+    Status = IoWMIOpenBlock(&ChangeGuid, WMIGUID_NOTIFICATION, &Object);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (!NT_SUCCESS(Status))
+        goto Exit;
+    Status = IoWMISetNotificationCallback(Object, TestListenerCallback, Listener);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+
+    CallbackStatus = STATUS_SUCCESS;
+    CallbackFlags = 0;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_REGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CheckChange(Listener, 1);
+
+    /* The same data block again is no change */
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_UPDATE_GUIDS | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok(!WaitForListener(Listener, 1000) ||
+       !IsEqualGUID((PUCHAR)Listener->Buffer + 96 + 2 * sizeof(ULONG), &CallbackGuid),
+       "Unexpected event\n");
+
+    CallbackFlags = WMIREG_FLAG_EXPENSIVE;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_UPDATE_GUIDS | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CheckChange(Listener, 4);
+
+    CallbackFlags = WMIREG_FLAG_REMOVE_GUID;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_UPDATE_GUIDS | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CheckChange(Listener, 2);
+
+    CallbackFlags = 0;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_UPDATE_GUIDS | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CheckChange(Listener, 1);
+
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_DEREGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    CheckChange(Listener, 2);
+
+    ObDereferenceObject(Object);
+
+Exit:
+    ExFreePoolWithTag(Listener, 'WtmK');
+}
+
 START_TEST(IoWmi)
 {
     PDEVICE_OBJECT DeviceObject;
@@ -1439,6 +1534,7 @@ START_TEST(IoWmi)
 
     TestRequests(DeviceObject);
     TestCallbackProvider();
+    TestChangeEvents();
 
     IoDeleteDevice(DeviceObject);
 }
