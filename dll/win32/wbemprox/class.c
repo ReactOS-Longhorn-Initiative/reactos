@@ -118,6 +118,7 @@ static HRESULT WINAPI enum_class_object_Next(
     struct view *view = ec->query->view;
     struct table *table;
     static int once = 0;
+    ULONG count;
     HRESULT hr;
 
     TRACE("%p, %d, %u, %p, %p\n", iface, lTimeout, uCount, apObjects, puReturned);
@@ -127,17 +128,20 @@ static HRESULT WINAPI enum_class_object_Next(
     if (lTimeout != WBEM_INFINITE && !once++) FIXME("timeout not supported\n");
 
     *puReturned = 0;
-    if (ec->index >= view->result_count) return WBEM_S_FALSE;
+    for (count = 0; count < uCount && ec->index < view->result_count; count++)
+    {
+        table = get_view_table( view, ec->index );
+        hr = create_class_object( ec->query->ns, table->name, iface, ec->index, NULL, &apObjects[count] );
+        if (hr != S_OK)
+        {
+            while (count--) IWbemClassObject_Release( apObjects[count] );
+            return hr;
+        }
+        ec->index++;
+    }
 
-    table = get_view_table( view, ec->index );
-    hr = create_class_object( ec->query->ns, table->name, iface, ec->index, NULL, apObjects );
-    if (hr != S_OK) return hr;
-
-    ec->index++;
-    *puReturned = 1;
-    if (ec->index == view->result_count && uCount > 1) return WBEM_S_FALSE;
-    if (uCount > 1) return WBEM_S_TIMEDOUT;
-    return WBEM_S_NO_ERROR;
+    *puReturned = count;
+    return (count == uCount) ? WBEM_S_NO_ERROR : WBEM_S_FALSE;
 }
 
 static HRESULT WINAPI enum_class_object_NextAsync(
