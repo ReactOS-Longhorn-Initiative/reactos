@@ -28,6 +28,7 @@ add_dependencies(rtl_um psdk)
 add_library(etwtrace
     etw/device.c
     etw/event.c
+    etw/notify.c
     etw/provider.c
     etw/trace.c)
 target_link_libraries(etwtrace ${PSEH_LIB})

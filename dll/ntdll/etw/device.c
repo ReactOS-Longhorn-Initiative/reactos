@@ -6,6 +6,7 @@
  */
 
 #include "etw.h"
+#include <stdio.h>
 
 #define NDEBUG
 #include <debug.h>
@@ -25,6 +26,22 @@ TraceSetError(
         RtlSetLastWin32Error(Error);
 
     return Error;
+}
+
+VOID
+NTAPI
+TraceMakeGuidName(
+    _In_ LPCGUID Guid,
+    _Out_writes_(TRACE_GUID_NAME_LENGTH) PWCHAR Buffer,
+    _Out_ PUNICODE_STRING Name)
+{
+    _snwprintf(Buffer,
+               TRACE_GUID_NAME_LENGTH,
+               L"\\WmiGuid\\%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+               Guid->Data1, Guid->Data2, Guid->Data3,
+               Guid->Data4[0], Guid->Data4[1], Guid->Data4[2], Guid->Data4[3],
+               Guid->Data4[4], Guid->Data4[5], Guid->Data4[6], Guid->Data4[7]);
+    RtlInitUnicodeString(Name, Buffer);
 }
 
 NTSTATUS
@@ -88,22 +105,25 @@ TraceSendRequest(
     if (!NT_SUCCESS(Status))
         return Status;
 
-    IoStatus.Information = 0;
-    Status = NtDeviceIoControlFile(Device,
-                                   Event,
-                                   NULL,
-                                   NULL,
-                                   &IoStatus,
-                                   IoControlCode,
-                                   Input,
-                                   InputSize,
-                                   Output,
-                                   OutputSize);
-    if (Status == STATUS_PENDING)
+    do
     {
-        NtWaitForSingleObject(Event, FALSE, NULL);
-        Status = IoStatus.Status;
-    }
+        IoStatus.Information = 0;
+        Status = NtDeviceIoControlFile(Device,
+                                       Event,
+                                       NULL,
+                                       NULL,
+                                       &IoStatus,
+                                       IoControlCode,
+                                       Input,
+                                       InputSize,
+                                       Output,
+                                       OutputSize);
+        if (Status == STATUS_PENDING)
+        {
+            NtWaitForSingleObject(Event, FALSE, NULL);
+            Status = IoStatus.Status;
+        }
+    } while (Status == STATUS_WMI_TRY_AGAIN);
 
     NtClose(Event);
 

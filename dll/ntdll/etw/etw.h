@@ -11,16 +11,28 @@
 #include <winioctl.h>
 #include <wmistr.h>
 #include <evntrace.h>
+#include <csr/csr.h>
 #include <wmiioctl.h>
 #include <wmitrace.h>
 
 /* The number of sessions that the kernel can run */
 #define TRACE_MAX_SESSIONS 64
 
+/* The name of the object of a GUID, with the terminator */
+#define TRACE_GUID_NAME_LENGTH \
+    RTL_NUMBER_OF(L"\\WmiGuid\\00000000-0000-0000-0000-000000000000")
+
 ULONG
 NTAPI
 TraceSetError(
     _In_ ULONG Error);
+
+VOID
+NTAPI
+TraceMakeGuidName(
+    _In_ LPCGUID Guid,
+    _Out_writes_(TRACE_GUID_NAME_LENGTH) PWCHAR Buffer,
+    _Out_ PUNICODE_STRING Name);
 
 NTSTATUS
 NTAPI
