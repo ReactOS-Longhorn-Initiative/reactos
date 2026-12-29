@@ -21,6 +21,16 @@
 #define WMIP_SESSION_ID_FROM_HANDLE(Handle) \
     (((USHORT)(Handle) == WMI_KERNEL_SESSION_HANDLE) ? WMIP_KERNEL_SESSION_ID : (USHORT)(Handle))
 
+typedef enum _WMI_CLOCK_TYPE
+{
+    WMICT_DEFAULT,
+    WMICT_SYSTEMTIME,
+    WMICT_PERFCOUNTER,
+    WMICT_PROCESS,
+    WMICT_THREAD,
+    WMICT_CPUCYCLE
+} WMI_CLOCK_TYPE;
+
 /* What the control functions ask of the thread of a session */
 #define WMIP_TRACE_REQUEST_FLUSH 1
 #define WMIP_TRACE_REQUEST_NEW_FILE 2
@@ -226,3 +236,12 @@ WmipMakeTraceFileName(
     _Out_ PUNICODE_STRING FileName);
 
 KSTART_ROUTINE WmipSessionThread;
+
+/* traceev.c */
+
+NTSTATUS
+NTAPI
+WmipWriteEvent(
+    _In_ TRACEHANDLE TraceHandle,
+    _In_ PWNODE_HEADER Wnode,
+    _In_ KPROCESSOR_MODE AccessMode);
