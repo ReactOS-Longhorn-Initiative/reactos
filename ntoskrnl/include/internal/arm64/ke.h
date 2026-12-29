@@ -211,9 +211,12 @@ KeRestoreInterrupts(
         _enable();
 }
 
+static const ULONG KxFlushIndividualProcessPagesMaximum = 1024;
+static const ULONG KxFlushIndividualGlobalPagesMaximum = 1024;
+
 FORCEINLINE
 VOID
-KeInvalidateTlbEntry(
+KxFlushSingleCurrentTb(
     _In_ PVOID Address)
 {
     KeArm64FlushTbEntry(Address);
@@ -221,7 +224,24 @@ KeInvalidateTlbEntry(
 
 FORCEINLINE
 VOID
-KeFlushProcessTb(VOID)
+KxFlushRangeCurrentTb(
+    _In_ PVOID Address,
+    _In_ ULONG NumberOfPages)
+{
+    for (ULONG i = 0; i < NumberOfPages; i++)
+        KeArm64FlushTbEntry(Add2Ptr(Address, i * PAGE_SIZE));
+}
+
+FORCEINLINE
+VOID
+KxFlushProcessCurrentTb(VOID)
+{
+    KeArm64FlushTbAll();
+}
+
+FORCEINLINE
+VOID
+KxFlushEntireCurrentTb(VOID)
 {
     KeArm64FlushTbAll();
 }

@@ -9,9 +9,31 @@
 
 #include <ntoskrnl.h>
 
+/* GLOBALS ********************************************************************/
+
+volatile LONG KiTbFlushTimeStamp;
+
 /* FUNCTIONS ******************************************************************/
 
 #ifdef CONFIG_SMP
+/**
+ * @brief
+ * Picks the processors that need a TB flush. The barrier orders the caller's
+ * PTE writes before the read of the processor set.
+ **/
+static
+KAFFINITY
+KiGetTbFlushTargetSet(
+    _In_ BOOLEAN AllProcessors)
+{
+    KeMemoryBarrier();
+
+    if (AllProcessors)
+        return KeActiveProcessors;
+
+    return KeGetCurrentThread()->ApcState.Process->ActiveProcessors;
+}
+
 static
 VOID
 NTAPI
@@ -22,6 +44,7 @@ KiFlushSingleTbIpiWorker(
     _In_ PVOID Parameter3)
 {
     KxFlushSingleCurrentTb(Parameter1);
+    KiIpiSignalPacketDone(PacketContext);
 }
 #endif
 
@@ -32,9 +55,7 @@ KeFlushSingleTb(
     _In_ BOOLEAN AllProcessors)
 {
 #ifdef CONFIG_SMP
-    KAFFINITY TargetSet = AllProcessors ?
-        KeActiveProcessors : KeGetCurrentProcess()->ActiveProcessors;
-    KiIpiSendRequest(TargetSet,
+    KiIpiSendRequest(KiGetTbFlushTargetSet(AllProcessors),
                      KiFlushSingleTbIpiWorker,
                      Address,
                      NULL,
@@ -55,6 +76,7 @@ KiFlushRangeTbIpiWorker(
     _In_ PVOID Parameter3)
 {
     KxFlushRangeCurrentTb(Parameter1, PtrToUlong(Parameter2));
+    KiIpiSignalPacketDone(PacketContext);
 }
 #endif
 
@@ -87,9 +109,7 @@ KeFlushRangeTb(
     }
 
 #ifdef CONFIG_SMP
-    KAFFINITY TargetSet = Global ?
-        KeActiveProcessors : KeGetCurrentProcess()->ActiveProcessors;
-    KiIpiSendRequest(TargetSet,
+    KiIpiSendRequest(KiGetTbFlushTargetSet(Global),
                      KiFlushRangeTbIpiWorker,
                      Address,
                      ULongToPtr(NumberOfPages),
@@ -110,6 +130,7 @@ KiFlushProcessTbIpiWorker(
     _In_ PVOID Parameter3)
 {
     KxFlushProcessCurrentTb();
+    KiIpiSignalPacketDone(PacketContext);
 }
 #endif
 
@@ -118,7 +139,7 @@ NTAPI
 KeFlushProcessTb(VOID)
 {
 #ifdef CONFIG_SMP
-    KiIpiSendRequest(KeGetCurrentProcess()->ActiveProcessors,
+    KiIpiSendRequest(KiGetTbFlushTargetSet(FALSE),
                      KiFlushProcessTbIpiWorker,
                      NULL,
                      NULL,
@@ -140,6 +161,7 @@ KiFlushEntireTbIpiWorker(
 {
     /* Flush the current TB */
     KxFlushEntireCurrentTb();
+    KiIpiSignalPacketDone(PacketContext);
 }
 #endif
 
@@ -150,9 +172,7 @@ KeFlushEntireTb(
     _In_ BOOLEAN AllProcessors)
 {
 #ifdef CONFIG_SMP
-    KAFFINITY TargetSet = AllProcessors ?
-        KeActiveProcessors : KeGetCurrentProcess()->ActiveProcessors;
-    KiIpiSendRequest(TargetSet,
+    KiIpiSendRequest(KiGetTbFlushTargetSet(AllProcessors),
                      KiFlushEntireTbIpiWorker,
                      NULL,
                      NULL,
@@ -160,4 +180,6 @@ KeFlushEntireTb(
 #else
     KxFlushEntireCurrentTb();
 #endif
+
+    InterlockedIncrement(&KiTbFlushTimeStamp);
 }

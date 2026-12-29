@@ -31,7 +31,6 @@ ULONG KiDmaIoCoherency = 0;
 BOOLEAN KiSMTProcessorsPresent;
 
 /* Flush data */
-volatile LONG KiTbFlushTimeStamp;
 
 /* FUNCTIONS *****************************************************************/
 

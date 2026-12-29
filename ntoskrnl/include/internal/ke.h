@@ -400,9 +400,9 @@ NTAPI
 KiIpiSendRequest(
     _In_ KAFFINITY TargetSet,
     _In_ PKIPI_WORKER WorkerRoutine,
-    _In_ PVOID Parameter1,
-    _In_ PVOID Parameter2,
-    _In_ PVOID Parameter3);
+    _In_opt_ PVOID Parameter1,
+    _In_opt_ PVOID Parameter2,
+    _In_opt_ PVOID Parameter3);
 
 /* next file ***************************************************************/
 

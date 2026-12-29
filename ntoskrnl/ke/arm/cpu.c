@@ -42,16 +42,6 @@ KeFlushTb(VOID)
 }
 
 VOID
-NTAPI
-KeFlushCurrentTb(VOID)
-{
-    //
-    // Rename?
-    //
-    KeFlushTb();
-}
-
-VOID
 FASTCALL
 KeZeroPages(IN PVOID Address,
             IN ULONG Size)
@@ -112,32 +102,6 @@ KeGetRecommendedSharedDataAlignment(VOID)
 {
     /* Return the global variable */
     return KeLargestCacheLine;
-}
-
-/*
- * @implemented
- */
-VOID
-NTAPI
-KeFlushEntireTb(IN BOOLEAN Invalid,
-                IN BOOLEAN AllProcessors)
-{
-    KIRQL OldIrql;
-
-    //
-    // Raise the IRQL for the TB Flush
-    //
-    OldIrql = KeRaiseIrqlToSynchLevel();
-
-    //
-    // Flush the TB for the Current CPU
-    //
-    KeFlushCurrentTb();
-
-    //
-    // Return to Original IRQL
-    //
-    KeLowerIrql(OldIrql);
 }
 
 /*

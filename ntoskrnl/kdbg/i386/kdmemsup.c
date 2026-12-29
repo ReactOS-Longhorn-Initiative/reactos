@@ -52,14 +52,14 @@ KdpPhysMap(ULONG_PTR PhysAddr, LONG Len)
         PointerPte = MiAddressToPte((PVOID)MI_KDBG_TMP_PAGE_1);
         *PointerPte = TempPte;
         VirtAddr = (ULONG_PTR)PointerPte << 10;
-        KeInvalidateTlbEntry((PVOID)VirtAddr);
+        KxFlushSingleCurrentTb((PVOID)VirtAddr);
     }
 
     TempPte.u.Hard.PageFrameNumber = PhysAddr >> PAGE_SHIFT;
     PointerPte = MiAddressToPte((PVOID)MI_KDBG_TMP_PAGE_0);
     *PointerPte = TempPte;
     VirtAddr = (ULONG_PTR)PointerPte << 10;
-    KeInvalidateTlbEntry((PVOID)VirtAddr);
+    KxFlushSingleCurrentTb((PVOID)VirtAddr);
 
     return VirtAddr + (PhysAddr & (PAGE_SIZE - 1));
 }

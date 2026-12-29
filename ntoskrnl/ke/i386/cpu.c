@@ -52,7 +52,6 @@ UCHAR KiSystemCallExitAdjusted;
 BOOLEAN KiFastCallCopyDoneOnce;
 
 /* Flush data */
-volatile LONG KiTbFlushTimeStamp;
 extern KSPIN_LOCK KiReverseStallIpiLock;
 
 /* FX area alignment size */
@@ -589,43 +588,6 @@ Ki386InitializeTss(IN PKTSS Tss,
     TssEntry->HighWord.Bytes.BaseMid = (UCHAR)((ULONG_PTR)Tss >> 16);
     TssEntry->HighWord.Bytes.BaseHi = (UCHAR)((ULONG_PTR)Tss >> 24);
     TssEntry->LimitLow = KTSS_IO_MAPS;
-}
-
-VOID
-NTAPI
-KeFlushCurrentTb(VOID)
-{
-
-#if !defined(_GLOBAL_PAGES_ARE_AWESOME_)
-
-    /* Flush the TLB by resetting CR3 */
-    __writecr3(__readcr3());
-
-#else
-
-    /* Check if global pages are enabled */
-    if (KeFeatureBits & KF_GLOBAL_PAGE)
-    {
-        ULONG Cr4;
-
-        /* Disable PGE (Note: may not have been enabled yet) */
-        Cr4 = __readcr4();
-        __writecr4(Cr4 & ~CR4_PGE);
-
-        /* Flush everything */
-        __writecr3(__readcr3());
-
-        /* Re-enable PGE */
-        __writecr4(Cr4);
-    }
-    else
-    {
-        /* No global pages, resetting CR3 is enough */
-        __writecr3(__readcr3());
-    }
-
-#endif
-
 }
 
 VOID

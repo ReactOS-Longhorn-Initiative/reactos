@@ -2387,10 +2387,8 @@ MiProtectVirtualMemory(IN PEPROCESS Process,
                     // FIXME: remove the page from the WS
                     MI_WRITE_INVALID_PTE(PointerPte, PteContents);
 
-#ifndef CONFIG_SMP
-                    /* Invalidate the TLB entry. On SMP we flush the process TLB below */
-                    KxFlushSingleCurrentTb(MiPteToAddress(PointerPte));
-#endif
+                    /* Flush before the PFN lock is dropped and the page can be reused */
+                    KeFlushSingleTb(MiPteToAddress(PointerPte), FALSE);
 
                     /* We are done for this PTE */
                     MiReleasePfnLock(OldIrql);
@@ -2421,12 +2419,6 @@ MiProtectVirtualMemory(IN PEPROCESS Process,
             /* Move to the next PTE */
             PointerPte++;
         }
-
-#ifdef CONFIG_SMP
-        KeFlushRangeTb((PVOID)StartingAddress,
-                       (EndingAddress + 1 - StartingAddress) / PAGE_SIZE,
-                       FALSE);
-#endif
 
         /* Unlock the working set */
         MiUnlockProcessWorkingSetUnsafe(Process, Thread);

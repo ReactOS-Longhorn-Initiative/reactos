@@ -293,8 +293,8 @@ MmDeleteVirtualMappingEx(
         PointerPte = MiAddressToPte(Address);
         OldPte.u.Long = InterlockedExchangePte(PointerPte, 0);
 
-        /* Flush the TLB entry for this process */
-        KeFlushSingleTb(Address, FALSE);
+        /* Kernel mappings can be cached by every processor */
+        KeFlushSingleTb(Address, Process == NULL);
 
         if (OldPte.u.Long != 0)
         {

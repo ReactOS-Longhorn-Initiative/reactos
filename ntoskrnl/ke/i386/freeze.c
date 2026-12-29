@@ -70,7 +70,7 @@ KiProcessorFreezeHandler(
     KiFreezeWaitForThaw(CurrentPrcb);
 
     KiRestoreProcessorState(TrapFrame, ExceptionFrame);
-    KeFlushCurrentTb();
+    KxFlushEntireCurrentTb();
 
     CurrentPrcb->IpiFrozen = IPI_FROZEN_STATE_RUNNING;
     return TRUE;
@@ -106,7 +106,7 @@ KxFreezeExecution(
             {
                 CurrentPrcb->IpiFrozen = IPI_FROZEN_STATE_FROZEN;
                 KiFreezeWaitForThaw(CurrentPrcb);
-                KeFlushCurrentTb();
+                KxFlushEntireCurrentTb();
                 CurrentPrcb->IpiFrozen = IPI_FROZEN_STATE_RUNNING;
             }
 

@@ -64,11 +64,11 @@ MiFlushTlbIpiRoutine(ULONG_PTR Address)
 {
    if (Address == (ULONGLONG)-1)
    {
-      KeFlushCurrentTb();
+      KxFlushEntireCurrentTb();
    }
    else if (Address == (ULONGLONG)-2)
    {
-      KeFlushCurrentTb();
+      KxFlushEntireCurrentTb();
    }
    else
    {

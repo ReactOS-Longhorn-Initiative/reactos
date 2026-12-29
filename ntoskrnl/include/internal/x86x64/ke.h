@@ -94,21 +94,21 @@ VOID
 KxFlushEntireCurrentTb(
     VOID)
 {
-#ifdef _GLOBAL_PAGES_ARE_AWESOME_
-    /* Check if global pages are enabled in CR4 */
+    ULONG_PTR Cr4;
+
+    /* PGE may still be off early during boot, toggling it flushes nothing then */
     if (KeFeatureBits & KF_GLOBAL_PAGE)
     {
-        /* Disable and restore PGE. This will flush the entire TLB */
-        ULONG64 oldCr4 = __readcr4();
-        __writecr4(oldCr4 & ~CR4_PGE);
-        __writecr4(oldCr4);
+        Cr4 = __readcr4();
+        if (Cr4 & CR4_PGE)
+        {
+            __writecr4(Cr4 & ~CR4_PGE);
+            __writecr4(Cr4);
+            return;
+        }
     }
-    else
-#endif
-    {
-        /* We don't use global pages, reset CR3 instead */
-        __writecr3(__readcr3());
-    }
+
+    __writecr3(__readcr3());
 }
 
 #ifdef __cplusplus
