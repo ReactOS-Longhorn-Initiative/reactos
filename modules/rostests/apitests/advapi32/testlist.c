@@ -21,6 +21,7 @@ extern void func_SaferIdentifyLevel(void);
 extern void func_ServiceArgs(void);
 extern void func_ServiceEnv(void);
 extern void func_ServiceNetwork(void);
+extern void func_WmiAcpi(void);
 extern void func_WmiDataBlock(void);
 extern void func_WmiDevice(void);
 extern void func_WmiGuids(void);
@@ -50,6 +51,7 @@ const struct test winetest_testlist[] =
     { "ServiceArgs", func_ServiceArgs },
     { "ServiceEnv", func_ServiceEnv },
     { "ServiceNetwork", func_ServiceNetwork },
+    { "WmiAcpi", func_WmiAcpi },
     { "WmiDataBlock", func_WmiDataBlock },
     { "WmiDevice", func_WmiDevice },
     { "WmiGuids", func_WmiGuids },
