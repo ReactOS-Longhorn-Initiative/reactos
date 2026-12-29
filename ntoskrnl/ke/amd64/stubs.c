@@ -132,6 +132,17 @@ KiIdleLoop(VOID)
             /* Enable interrupts */
             _enable();
 
+#ifdef CONFIG_SMP
+            /* Do the swap at SYNCH_LEVEL */
+            KfRaiseIrql(SYNCH_LEVEL);
+#endif
+
+            /* This thread is about to be swapped away */
+            KiSetThreadSwapBusy(Prcb->IdleThread);
+
+            /* NextThread is written by other processors under the PRCB lock */
+            KiAcquirePrcbLock(Prcb);
+
             /* Capture current thread data */
             OldThread = Prcb->CurrentThread;
             NewThread = Prcb->NextThread;
@@ -143,10 +154,9 @@ KiIdleLoop(VOID)
             /* The thread is now running */
             NewThread->State = Running;
 
-#ifdef CONFIG_SMP
-            /* Do the swap at SYNCH_LEVEL */
-            KfRaiseIrql(SYNCH_LEVEL);
-#endif
+            /* Release the PRCB lock */
+            KiReleasePrcbLock(Prcb);
+
             /* Check if we're actually running a different thread */
             if (NewThread != OldThread)
             {
@@ -155,6 +165,7 @@ KiIdleLoop(VOID)
             }
             else
             {
+                /* Nothing was swapped, so drop the claim taken above */
                 NewThread->SwapBusy = FALSE;
             }
 
@@ -189,11 +200,9 @@ KiSwapProcess(IN PKPROCESS NewProcess,
     PKIPCR Pcr = (PKIPCR)KeGetPcr();
 
 #ifdef CONFIG_SMP
-    /* Update active processor mask */
-    InterlockedXor64((PLONG64)&NewProcess->ActiveProcessors, Pcr->Prcb.SetMember);
-    NT_ASSERT((NewProcess->ActiveProcessors & Pcr->Prcb.SetMember) != 0);
-    InterlockedXor64((PLONG64)&OldProcess->ActiveProcessors, Pcr->Prcb.SetMember);
-    NT_ASSERT((OldProcess->ActiveProcessors & Pcr->Prcb.SetMember) == 0);
+    /* Set and clear, so an unbalanced switch cannot invert the mask */
+    InterlockedOr64((PLONG64)&NewProcess->ActiveProcessors, Pcr->Prcb.SetMember);
+    InterlockedAnd64((PLONG64)&OldProcess->ActiveProcessors, ~Pcr->Prcb.SetMember);
 #endif
 
     /* Update CR3 */

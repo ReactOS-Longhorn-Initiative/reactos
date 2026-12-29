@@ -66,12 +66,9 @@ KiDpcInterruptHandler(VOID)
         /* Acquire the PRCB lock */
         KiAcquirePrcbLock(Prcb);
 
+        /* Another processor may have picked the thread already running here */
         if (Prcb->NextThread == Prcb->CurrentThread)
         {
-            __debugbreak();
-            /* This can happen, when the idle thread is running and a different
-               processor reschedules the thread */
-            ASSERT(Prcb->NextThread == Prcb->IdleThread);
             Prcb->NextThread = NULL;
             KiReleasePrcbLock(Prcb);
             goto Exit;
@@ -80,6 +77,9 @@ KiDpcInterruptHandler(VOID)
         /* Capture current thread data */
         OldThread = Prcb->CurrentThread;
         NewThread = Prcb->NextThread;
+
+        /* Keep other processors off the old thread until its context is saved */
+        KiSetThreadSwapBusy(OldThread);
 
         /* Set new thread data */
         Prcb->NextThread = NULL;
