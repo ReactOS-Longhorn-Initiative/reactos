@@ -312,7 +312,7 @@ WmipTakeFreeBuffer(
 /**
  * @brief Finds room for an event in the buffer of this processor.
  *
- * The caller fills in the event and then calls WmipFinishEvent. Events that don't fit count as lost.
+ * The caller fills in the event and calls WmipFinishEvent. Events that don't fit count as lost.
  */
 _IRQL_requires_max_(HIGH_LEVEL)
 _Success_(return != NULL)
@@ -1065,10 +1065,46 @@ WmipPrepareBuffer(
     Data->UsedSize = Buffer->UsedSize;
     Data->Flags = IsFlushed ? WMI_TRACE_BUFFER_FLUSHED : 0;
     Data->Type = WMI_TRACE_BUFFER_EVENTS;
+    Data->StartTime = Session->StartTime;
+    Data->StartClock = Session->StartClock;
 
     RtlFillMemory((PUCHAR)Data + Buffer->UsedSize,
                   Session->BufferSize - Buffer->UsedSize,
                   0xFF);
+}
+
+/**
+ * @brief Sends the used part of a buffer to everybody who watches the session.
+ */
+static
+VOID
+WmipSendBuffer(
+    _Inout_ PWMIP_TRACE_SESSION Session,
+    _Inout_ PWMI_TRACE_BUFFER Data)
+{
+    Data->Wnode.BufferSize = Data->UsedSize;
+    if (WmipSendTraceNode(&Data->Wnode, FALSE))
+        Session->RealTimeBuffersSent++;
+    else
+        Session->RealTimeBuffersLost++;
+}
+
+/**
+ * @brief Tells everybody who watches the session that it is over, with a buffer without events.
+ */
+static
+VOID
+WmipSendLastBuffer(
+    _In_ PWMIP_TRACE_SESSION Session)
+{
+    WMI_TRACE_BUFFER Data = { { 0 } };
+
+    Data.Wnode.BufferSize = sizeof(Data);
+    Data.Wnode.TimeStamp.QuadPart = WmipReadTraceClock(Session->ClockType);
+    Data.Wnode.Guid = Session->InstanceGuid;
+    Data.Wnode.ClientContext = WmipGetBufferContext(Session, 0);
+    Data.UsedSize = sizeof(Data);
+    WmipSendTraceNode(&Data.Wnode, FALSE);
 }
 
 /**
@@ -1080,12 +1116,13 @@ WmipFlushBuffers(
     _Inout_ PWMIP_TRACE_SESSION Session,
     _In_ BOOLEAN FlushAll)
 {
+    BOOLEAN IsRealTime = !!(Session->Mode & EVENT_TRACE_REAL_TIME_MODE);
     NTSTATUS Status = STATUS_SUCCESS;
     PWMIP_TRACE_BUFFER Buffer;
     BOOLEAN IsLast;
 
     /* The file may come later, until then the events stay where they are */
-    if (!Session->FileHandle)
+    if (!Session->FileHandle && !IsRealTime)
         return STATUS_SUCCESS;
 
     if (FlushAll)
@@ -1094,7 +1131,10 @@ WmipFlushBuffers(
     while (NT_SUCCESS(Status) && (Buffer = WmipTakeFullBuffer(Session, &IsLast)))
     {
         WmipPrepareBuffer(Session, Buffer, FlushAll && IsLast);
-        Status = WmipWriteBuffer(Session, Buffer->Data);
+        if (Session->FileHandle)
+            Status = WmipWriteBuffer(Session, Buffer->Data);
+        if (IsRealTime)
+            WmipSendBuffer(Session, Buffer->Data);
         WmipReturnBuffer(Session, Buffer);
     }
 
@@ -1229,6 +1269,9 @@ WmipSessionThread(
         Status = WmipFlushBuffers(Session, TRUE);
 
     WmipCloseTraceFile(Session);
+
+    if (Session->Mode & EVENT_TRACE_REAL_TIME_MODE)
+        WmipSendLastBuffer(Session);
 
     Session->Status = Status;
     WmipEndSession(Session);
