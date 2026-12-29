@@ -13,6 +13,8 @@
 
 static const GUID TestGuid =
     { 0x3b0d1c52, 0x7e44, 0x4f19, { 0x9a, 0x26, 0x51, 0xc8, 0x0e, 0x7d, 0x43, 0xb2 } };
+static const GUID CallbackGuid =
+    { 0x3b0d1c53, 0x7e44, 0x4f19, { 0x9a, 0x26, 0x51, 0xc8, 0x0e, 0x7d, 0x43, 0xb2 } };
 static const WCHAR TestBaseName[] = L"KmtWmi";
 
 /* The base name follows the only GUID, and one number for each instance follows the node */
@@ -33,6 +35,9 @@ static ULONG InstanceRequests;
 static BOOLEAN IsDynamic;
 static LONG EventsOn;
 static LONG CollectionsOn;
+static NTSTATUS CallbackStatus;
+static ULONG CallbackFlags;
+static ULONG CallbackRequests;
 
 /* What the last event looked like to a listener */
 typedef struct _TEST_LISTENER
@@ -1269,6 +1274,119 @@ TestRequests(
     KmtDriverObject->MajorFunction[IRP_MJ_SYSTEM_CONTROL] = OldDispatch;
 }
 
+/* A provider without a device, the kernel calls this function instead */
+static
+NTSTATUS
+NTAPI
+TestProviderCallback(
+    _In_ UCHAR MinorFunction,
+    _In_opt_ PVOID DataPath,
+    _In_ ULONG BufferSize,
+    _Inout_updates_bytes_(BufferSize) PVOID Buffer,
+    _In_ PVOID Context,
+    _Out_ PULONG ReturnSize)
+{
+    PWMIREGINFOW RegInfo = Buffer;
+    PWNODE_ALL_DATA Node = Buffer;
+    ULONG Size;
+
+    ok_irql(PASSIVE_LEVEL);
+    ok_eq_pointer(Context, (PVOID)(ULONG_PTR)TestProviderCallback);
+    CallbackRequests++;
+
+    if (!NT_SUCCESS(CallbackStatus))
+        return CallbackStatus;
+
+    if (MinorFunction == IRP_MN_REGINFO_EX)
+    {
+        Size = FIELD_OFFSET(WMIREGINFOW, WmiRegGuid[1]);
+        ok(BufferSize >= Size, "BufferSize = %lu\n", BufferSize);
+        RtlZeroMemory(RegInfo, Size);
+        RegInfo->BufferSize = Size;
+        RegInfo->GuidCount = 1;
+        RegInfo->WmiRegGuid[0].Guid = CallbackGuid;
+        RegInfo->WmiRegGuid[0].Flags = CallbackFlags;
+        RegInfo->WmiRegGuid[0].InstanceCount = 1;
+        *ReturnSize = Size;
+        return STATUS_SUCCESS;
+    }
+
+    if ((MinorFunction == IRP_MN_QUERY_ALL_DATA) && IsEqualGUID(DataPath, &CallbackGuid))
+    {
+        Size = sizeof(*Node) + sizeof(ULONG);
+        if (BufferSize < Size)
+        {
+            Node->WnodeHeader.BufferSize = sizeof(WNODE_TOO_SMALL);
+            Node->WnodeHeader.Flags |= WNODE_FLAG_TOO_SMALL;
+            ((PWNODE_TOO_SMALL)Node)->SizeNeeded = Size;
+            *ReturnSize = sizeof(WNODE_TOO_SMALL);
+            return STATUS_SUCCESS;
+        }
+
+        Node->WnodeHeader.BufferSize = Size;
+        Node->WnodeHeader.Flags |= WNODE_FLAG_FIXED_INSTANCE_SIZE;
+        Node->DataBlockOffset = sizeof(*Node);
+        Node->InstanceCount = 1;
+        Node->FixedInstanceSize = sizeof(ULONG);
+        *(PULONG)(Node + 1) = 0xca11bac;
+        *ReturnSize = Size;
+        return STATUS_SUCCESS;
+    }
+
+    return STATUS_INVALID_DEVICE_REQUEST;
+}
+
+static
+VOID
+TestCallbackProvider(VOID)
+{
+    PDEVICE_OBJECT Provider = (PDEVICE_OBJECT)(ULONG_PTR)TestProviderCallback;
+    ULONG64 Buffer[32];
+    PWNODE_ALL_DATA Node = (PWNODE_ALL_DATA)Buffer;
+    ULONG Size = sizeof(Buffer);
+    PVOID DataBlock;
+    NTSTATUS Status;
+
+    /* The answer comes before the registration returns, and an error undoes it */
+    CallbackFlags = 0;
+    CallbackRequests = 0;
+    CallbackStatus = STATUS_DEVICE_NOT_READY;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_REGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_DEVICE_NOT_READY);
+    ok_eq_ulong(CallbackRequests, 2UL);
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_DEREGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
+
+    CallbackRequests = 0;
+    CallbackStatus = STATUS_SUCCESS;
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_REGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    ok_eq_ulong(CallbackRequests, 1UL);
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_REGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_OBJECT_NAME_EXISTS);
+    ok_eq_ulong(CallbackRequests, 1UL);
+
+    Status = IoWMIOpenBlock(&CallbackGuid, WMIGUID_QUERY, &DataBlock);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        Status = IoWMIQueryAllData(DataBlock, &Size, Buffer);
+        ok_eq_hex(Status, STATUS_SUCCESS);
+        if (NT_SUCCESS(Status))
+        {
+            ok(IsEqualGUID(&Node->WnodeHeader.Guid, &CallbackGuid), "Wrong GUID\n");
+            ok_eq_ulong(Node->InstanceCount, 1UL);
+            ok_eq_hex(*(PULONG)((PUCHAR)Node + Node->DataBlockOffset), 0xca11bacUL);
+        }
+        ObDereferenceObject(DataBlock);
+    }
+
+    Status = IoWMIRegistrationControl(Provider, WMIREG_ACTION_DEREGISTER | 0x80000000);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    Status = IoWMIOpenBlock(&CallbackGuid, WMIGUID_QUERY, &DataBlock);
+    ok_eq_hex(Status, STATUS_WMI_GUID_NOT_FOUND);
+}
+
 START_TEST(IoWmi)
 {
     PDEVICE_OBJECT DeviceObject;
@@ -1320,6 +1438,7 @@ START_TEST(IoWmi)
     ok_eq_hex(Status, STATUS_INVALID_PARAMETER);
 
     TestRequests(DeviceObject);
+    TestCallbackProvider();
 
     IoDeleteDevice(DeviceObject);
 }
