@@ -131,6 +131,17 @@ typedef struct _WMI_TRACE_MESSAGE_REQUEST
 
 C_ASSERT(sizeof(WMI_TRACE_MESSAGE_REQUEST) == 48);
 
+/* An application that registered a provider gets this when a session turns it on or off */
+typedef struct _WMI_TRACE_CONTROL_EVENT
+{
+    WNODE_HEADER Wnode;
+
+    /* From the registration of the provider */
+    ULONG64 Cookie;
+    ULONG64 TraceHandle;
+    ULONG Enable;
+} WMI_TRACE_CONTROL_EVENT, *PWMI_TRACE_CONTROL_EVENT;
+
 /* Used to start, stop, query, update and flush sessions */
 typedef struct _WMI_TRACE_SESSION_INFO
 {

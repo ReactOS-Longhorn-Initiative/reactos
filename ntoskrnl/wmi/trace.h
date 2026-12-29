@@ -245,3 +245,28 @@ WmipWriteEvent(
     _In_ TRACEHANDLE TraceHandle,
     _In_ PWNODE_HEADER Wnode,
     _In_ KPROCESSOR_MODE AccessMode);
+
+/* traceprov.c */
+
+TRACEHANDLE
+NTAPI
+WmipGetProviderTraceHandle(
+    _In_ LPCGUID Guid);
+
+NTSTATUS
+NTAPI
+WmipEnableTraceProvider(
+    _In_ PWMI_ENABLE_TRACE_PROVIDER Request,
+    _In_ ULONG InputLength,
+    _Out_ PULONG OutputLength);
+
+VOID
+NTAPI
+WmipDisableSessionProviders(
+    _In_ PWMIP_TRACE_SESSION Session);
+
+VOID
+NTAPI
+WmipListTraceProviders(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount);

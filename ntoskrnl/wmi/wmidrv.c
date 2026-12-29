@@ -17,27 +17,7 @@
 #define NDEBUG
 #include <debug.h>
 
-// FIXME: these should go to a shared header
-typedef struct _WMIP_REGISTER_GUIDS
-{
-    POBJECT_ATTRIBUTES ObjectAttributes;
-    ULONG Unknown04;
-    ULONG Unknown08;
-    ULONG Unknown0C;
-    ULONG Unknown10;
-    ULONG Unknown14;
-
-    WMIREGINFOW RegInfo;
-} WMIP_REGISTER_GUIDS, *PWMIP_REGISTER_GUIDS;
-
-typedef struct _WMIP_RESULT
-{
-    HANDLE Handle;
-    ULONG Unknown04;
-    TRACEHANDLE TraceHandle;
-    BOOLEAN Unknown10;
-} WMIP_RESULT, *PWMIP_RESULT;
-
+// FIXME: this should go to a shared header
 typedef struct _WMI_UNREGISTER_GUID
 {
     GUID Guid;
@@ -148,20 +128,22 @@ WmipAddProvider(
     _In_ ULONG InputLength,
     _Inout_ PULONG OutputLength)
 {
-    PWMIP_REGISTER_GUIDS RegisterGuids = (PWMIP_REGISTER_GUIDS)Buffer;
-    PWMIP_RESULT Result = (PWMIP_RESULT)Buffer;
+    PWMI_ADD_PROVIDER_REQUEST RegisterGuids = Buffer;
+    PWMI_ADD_PROVIDER_RESULT Result = Buffer;
     OBJECT_ATTRIBUTES LocalObjectAttributes;
     UNICODE_STRING LocalObjectName;
     WCHAR LocalObjectNameBuffer[WMI_GUID_OBJECT_NAME_LENGTH + 1];
     KPROCESSOR_MODE PreviousMode;
     HANDLE GuidObjectHandle;
-    PVOID GuidObject;
+    PWMIP_GUID_OBJECT GuidObject;
+    TRACEHANDLE TraceHandle;
     NTSTATUS Status;
 
     /* Make sure the input buffer is large enough */
-    if ((InputLength < sizeof(WMIP_REGISTER_GUIDS)) ||
+    if ((InputLength < sizeof(*RegisterGuids)) ||
+        (*OutputLength < sizeof(*Result)) ||
         (RegisterGuids->RegInfo.BufferSize >
-         (InputLength - FIELD_OFFSET(WMIP_REGISTER_GUIDS, RegInfo))))
+         (InputLength - FIELD_OFFSET(WMI_ADD_PROVIDER_REQUEST, RegInfo))))
     {
         return STATUS_UNSUCCESSFUL;
     }
@@ -188,23 +170,24 @@ WmipAddProvider(
 
     /* Open a new GUID object */
     Status = WmipOpenGuidByName(&LocalObjectAttributes,
-                                SPECIFIC_RIGHTS_ALL,
+                                TRACELOG_REGISTER_GUIDS,
                                 PreviousMode,
                                 &GuidObjectHandle,
-                                &GuidObject);
+                                (PVOID*)&GuidObject);
     if (!NT_SUCCESS(Status))
     {
         DPRINT1("WmipOpenGuidByName failed: 0x%lx\n", Status);
         return Status;
     }
 
-    /* Dereference the GUID object */
+    /* Return the handle, closing it removes the provider */
+    TraceHandle = WmipAttachTraceProvider(GuidObject, RegisterGuids->Cookie);
     ObDereferenceObject(GuidObject);
 
-    /* Return the handle (user mode will close it) */
+    RtlZeroMemory(Result, sizeof(*Result));
     Result->Handle = GuidObjectHandle;
-    Result->TraceHandle = 0;
-    *OutputLength = 24;
+    Result->TraceHandle = TraceHandle;
+    *OutputLength = sizeof(*Result);
 
     return STATUS_SUCCESS;
 }
@@ -740,6 +723,7 @@ WmipListDataBlocks(
     MaximumCount = (*OutputLength - FIELD_OFFSET(WMI_GUID_LIST, Entries)) / sizeof(*List->Entries);
     WmipListProvidedGuids(List, MaximumCount);
     WmipListOpenGuids(List, MaximumCount);
+    WmipListTraceProviders(List, MaximumCount);
 
     *OutputLength = FIELD_OFFSET(WMI_GUID_LIST, Entries) +
                     List->ReturnedCount * sizeof(*List->Entries);
@@ -916,6 +900,12 @@ WmipDeviceControlDispatch(
         case IOCTL_WMI_FLUSH_TRACE:
         {
             Status = WmipHandleSessionRequest(IoControlCode, Buffer, InputLength, &OutputLength);
+            break;
+        }
+
+        case IOCTL_WMI_ENABLE_TRACE_PROVIDER:
+        {
+            Status = WmipEnableTraceProvider(Buffer, InputLength, &OutputLength);
             break;
         }
 

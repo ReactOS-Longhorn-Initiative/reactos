@@ -9,6 +9,7 @@
 #include <wmistr.h>
 #include <wmiioctl.h>
 #include "wmip.h"
+#include "trace.h"
 
 #define NDEBUG
 #include <debug.h>
@@ -163,6 +164,43 @@ WmipControlProvider(
     Wnode.Guid = *Guid;
     WmipCallProvider(Provider,
                      MinorFunction,
+                     &Wnode.Guid,
+                     &Wnode,
+                     sizeof(Wnode),
+                     &Information);
+}
+
+/**
+ * @brief Tells a driver which session wants its events, or that none does anymore.
+ */
+static
+VOID
+WmipControlTraceProvider(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid,
+    _In_ TRACEHANDLE TraceHandle,
+    _In_ BOOLEAN Enable)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    WNODE_HEADER Wnode = { 0 };
+    ULONG_PTR Information;
+    BOOLEAN IsTraceProvider;
+
+    ExAcquireFastMutex(&Provider->DataBlocksLock);
+    DataBlock = WmipFindDataBlock(Provider, Guid, 0);
+    IsTraceProvider = DataBlock && (DataBlock->Flags & WMIREG_FLAG_TRACE_CONTROL_GUID);
+    ExReleaseFastMutex(&Provider->DataBlocksLock);
+
+    if (!IsTraceProvider)
+        return;
+
+    Wnode.BufferSize = sizeof(Wnode);
+    Wnode.ProviderId = Provider->ProviderId;
+    Wnode.HistoricalContext = TraceHandle;
+    Wnode.Guid = *Guid;
+    Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+    WmipCallProvider(Provider,
+                     Enable ? IRP_MN_ENABLE_EVENTS : IRP_MN_DISABLE_EVENTS,
                      &Wnode.Guid,
                      &Wnode,
                      sizeof(Wnode),
@@ -714,6 +752,7 @@ WmipParseRegInfo(
 {
     UNICODE_STRING RegistryPath, ResourceName;
     PWMIREGGUIDW RegGuid;
+    TRACEHANDLE TraceHandle;
     LPCGUID Guid;
     NTSTATUS Status;
     ULONG Next, i;
@@ -743,6 +782,10 @@ WmipParseRegInfo(
                 WmipControlProvider(Provider, Guid, FALSE, TRUE);
             if (WmipHasListener(Guid, TRUE))
                 WmipControlProvider(Provider, Guid, TRUE, TRUE);
+
+            TraceHandle = WmipGetProviderTraceHandle(Guid);
+            if (TraceHandle)
+                WmipControlTraceProvider(Provider, Guid, TraceHandle, TRUE);
         }
 
         WmipUnlockEventControl();
@@ -1637,6 +1680,47 @@ WmipControlProviders(
 
     while ((Provider = WmipNextProvider(Guid, WMIP_FLAGS_WITHOUT_EVENTS, Provider)))
         WmipControlProvider(Provider, Guid, IsCollection, Enable);
+}
+
+BOOLEAN
+NTAPI
+WmipIsKernelTraceProvider(
+    _In_ LPCGUID Guid)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    PWMIP_PROVIDER Provider;
+    BOOLEAN IsFound = FALSE;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink; !IsFound && (Entry != &ProviderList); Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        DataBlock = Provider->IsDetached ? NULL : WmipFindDataBlock(Provider, Guid, 0);
+        IsFound = DataBlock && (DataBlock->Flags & WMIREG_FLAG_TRACE_CONTROL_GUID);
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return IsFound;
+}
+
+/**
+ * @brief Has all drivers with this trace provider start or stop to write events.
+ *
+ * The caller holds the event control lock.
+ */
+VOID
+NTAPI
+WmipControlTraceProviders(
+    _In_ LPCGUID Guid,
+    _In_ TRACEHANDLE TraceHandle,
+    _In_ BOOLEAN Enable)
+{
+    PWMIP_PROVIDER Provider = NULL;
+
+    while ((Provider = WmipNextProvider(Guid, 0, Provider)))
+        WmipControlTraceProvider(Provider, Guid, TraceHandle, Enable);
 }
 
 /**
