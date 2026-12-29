@@ -16,6 +16,7 @@
 #include <initguid.h>
 #include <wmistr.h>
 #include <evntrace.h>
+#include <evntcons.h>
 
 #include <conutils.h>
 
@@ -515,43 +516,62 @@ ShowImage(
 static
 VOID
 ShowRawEvent(
-    _In_ PEVENT_TRACE Event)
+    _In_ PEVENT_RECORD Event)
 {
-    const UCHAR *Data = Event->MofData;
-    const GUID *Guid = &Event->Header.Guid;
+    PEVENT_DESCRIPTOR Descriptor = &Event->EventHeader.EventDescriptor;
+    const GUID *Guid = &Event->EventHeader.ProviderId;
+    USHORT Flags = Event->EventHeader.Flags;
+    READER Reader = { Event->UserData, Event->UserDataLength, FALSE };
+    const UCHAR *Data = Event->UserData;
+    WCHAR Text[MAX_NAME];
     ULONG i;
 
     ConPrintf(StdOut,
-              L"{%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x} type %u, level %u, %lu bytes",
+              L"{%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x} ",
               Guid->Data1, Guid->Data2, Guid->Data3,
               Guid->Data4[0], Guid->Data4[1], Guid->Data4[2], Guid->Data4[3],
-              Guid->Data4[4], Guid->Data4[5], Guid->Data4[6], Guid->Data4[7],
-              Event->Header.Class.Type,
-              Event->Header.Class.Level,
-              Event->MofLength);
-    for (i = 0; i < min(Event->MofLength, MAX_RAW_BYTES); i++)
+              Guid->Data4[4], Guid->Data4[5], Guid->Data4[6], Guid->Data4[7]);
+
+    if (Flags & EVENT_HEADER_FLAG_STRING_ONLY)
+    {
+        ReadString(&Reader, Text, FALSE);
+        ConPrintf(StdOut, L"level %u: %s\n", Descriptor->Level, Text);
+        return;
+    }
+
+    /* The type of a classic event is its opcode */
+    if (Flags & EVENT_HEADER_FLAG_TRACE_MESSAGE)
+        ConPrintf(StdOut, L"message %u", Descriptor->Id);
+    else if (Flags & EVENT_HEADER_FLAG_CLASSIC_HEADER)
+        ConPrintf(StdOut, L"type %u, level %u", Descriptor->Opcode, Descriptor->Level);
+    else
+        ConPrintf(StdOut, L"event %u, level %u", Descriptor->Id, Descriptor->Level);
+
+    ConPrintf(StdOut, L", %u bytes", Event->UserDataLength);
+    for (i = 0; i < min(Event->UserDataLength, MAX_RAW_BYTES); i++)
         ConPrintf(StdOut, i ? L" %02x" : L": %02x", Data[i]);
-    ConPuts(StdOut, (Event->MofLength > MAX_RAW_BYTES) ? L" ...\n" : L"\n");
+    ConPuts(StdOut, (Event->UserDataLength > MAX_RAW_BYTES) ? L" ...\n" : L"\n");
 }
 
 static
 VOID
 WINAPI
 ShowEvent(
-    _In_ PEVENT_TRACE Event)
+    _In_ PEVENT_RECORD Event)
 {
-    READER Reader = { Event->MofData, Event->MofLength, FALSE };
-    UCHAR Type = Event->Header.Class.Type;
+    READER Reader = { Event->UserData, Event->UserDataLength, FALSE };
+    PEVENT_HEADER Header = &Event->EventHeader;
+    UCHAR Type = Header->EventDescriptor.Opcode;
     BOOL IsShown = FALSE;
     FILETIME LocalTime;
     SYSTEMTIME Time;
 
     /* The header of a file is shown before the events */
-    if (IsEqualGUID(&Event->Header.Guid, &EventTraceGuid) && (Type == EVENT_TRACE_TYPE_INFO))
+    if (IsEqualGUID(&Header->ProviderId, &EventTraceGuid) && (Type == EVENT_TRACE_TYPE_INFO))
         return;
 
     EventCount++;
-    FileTimeToLocalFileTime((LPFILETIME)&Event->Header.TimeStamp, &LocalTime);
+    FileTimeToLocalFileTime((LPFILETIME)&Header->TimeStamp, &LocalTime);
     FileTimeToSystemTime(&LocalTime, &Time);
     ConPrintf(StdOut,
               L"%02u:%02u:%02u.%03u [%lu.%lu] ",
@@ -559,16 +579,16 @@ ShowEvent(
               Time.wMinute,
               Time.wSecond,
               Time.wMilliseconds,
-              Event->Header.ProcessId,
-              Event->Header.ThreadId);
+              Header->ProcessId,
+              Header->ThreadId);
 
-    if (Event->Header.Class.Version == KERNEL_EVENT_VERSION)
+    if (Header->EventDescriptor.Version == KERNEL_EVENT_VERSION)
     {
-        if (IsEqualGUID(&Event->Header.Guid, &ProcessEventGuid))
+        if (IsEqualGUID(&Header->ProviderId, &ProcessEventGuid))
             IsShown = ShowProcess(Type, &Reader);
-        else if (IsEqualGUID(&Event->Header.Guid, &ThreadEventGuid))
+        else if (IsEqualGUID(&Header->ProviderId, &ThreadEventGuid))
             IsShown = ShowThread(Type, &Reader);
-        else if (IsEqualGUID(&Event->Header.Guid, &ImageEventGuid))
+        else if (IsEqualGUID(&Header->ProviderId, &ImageEventGuid))
             IsShown = ShowImage(Type, &Reader);
     }
 
@@ -600,9 +620,10 @@ ShowEvents(
     ZeroMemory(&Logfile, sizeof(Logfile));
     Logfile.LogFileName = FileName;
     Logfile.LoggerName = SessionName;
-    Logfile.EventCallback = ShowEvent;
+    Logfile.EventRecordCallback = ShowEvent;
+    Logfile.ProcessTraceMode = PROCESS_TRACE_MODE_EVENT_RECORD;
     if (SessionName)
-        Logfile.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+        Logfile.ProcessTraceMode |= PROCESS_TRACE_MODE_REAL_TIME;
 
     WatchedTrace = OpenTraceW(&Logfile);
     if (WatchedTrace == INVALID_PROCESSTRACE_HANDLE)
