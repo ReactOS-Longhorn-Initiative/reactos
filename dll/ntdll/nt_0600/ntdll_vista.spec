@@ -34,7 +34,6 @@
 @ stdcall NtGetCurrentProcessorNumberEx(ptr)
 @ stdcall NtGetNlsSectionPtr(long long ptr ptr ptr)
 @ stdcall NtInitializeNlsFiles(ptr ptr ptr ptr)
-@ stdcall NtCancelIoFileEx(long ptr ptr)
 @ stdcall NtTraceControl(long ptr long ptr long ptr)
 
 @ stdcall RtlGetProductInfo(long long long long ptr)
