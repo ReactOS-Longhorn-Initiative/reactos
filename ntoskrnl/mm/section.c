@@ -3658,6 +3658,63 @@ MiNotifyImageMap(
     PspRunLoadImageNotifyRoutines(&FileObject->FileName, Process->UniqueProcessId, &ImageInfo);
 }
 
+/**
+ * @brief Finds the first image that ends above an address, and returns where it starts.
+ *
+ * Returns the file of the image with a reference, or NULL if there are no more images.
+ */
+PFILE_OBJECT
+NTAPI
+MmReferenceNextImage(
+    _In_ PEPROCESS Process,
+    _Inout_ PVOID *Address,
+    _Out_ PSIZE_T ImageSize)
+{
+    PMM_IMAGE_SECTION_OBJECT ImageSectionObject;
+    PFILE_OBJECT FileObject = NULL;
+    PMM_SECTION_SEGMENT Segment;
+    PMEMORY_AREA MemoryArea;
+    PMMADDRESS_NODE Node;
+    ULONG_PTR ImageBase;
+
+    MmLockAddressSpace(&Process->Vm);
+
+    Node = Process->VadRoot.BalancedRoot.RightChild;
+    while (Node && Node->LeftChild)
+        Node = Node->LeftChild;
+
+    for (; Node; Node = MiGetNextNode(Node))
+    {
+        MemoryArea = (PMEMORY_AREA)Node;
+        if (!MI_IS_MEMORY_AREA_VAD(&MemoryArea->VadNode) ||
+            (MemoryArea->Type != MEMORY_AREA_SECTION_VIEW) ||
+            (MemoryArea->VadNode.u.VadFlags.VadType != VadImageMap) ||
+            MemoryArea->DeleteInProgress)
+        {
+            continue;
+        }
+
+        /* Every segment has its own memory area, the first one stands for the image */
+        Segment = MemoryArea->SectionData.Segment;
+        ImageSectionObject = ImageSectionObjectFromSegment(Segment);
+        if (Segment != ImageSectionObject->Segments)
+            continue;
+
+        ImageBase = MA_GetStartingAddress(MemoryArea) - Segment->Image.VirtualAddress;
+        *ImageSize = ImageSectionObject->ImageInformation.ImageFileSize;
+        if (ImageBase + *ImageSize <= (ULONG_PTR)*Address)
+            continue;
+
+        FileObject = ImageSectionObject->FileObject;
+        ObReferenceObject(FileObject);
+        *Address = (PVOID)ImageBase;
+        break;
+    }
+
+    MmUnlockAddressSpace(&Process->Vm);
+    return FileObject;
+}
+
 /* This functions must be called with a locked address space */
 NTSTATUS
 NTAPI

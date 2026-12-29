@@ -824,6 +824,9 @@ MiUnmapViewOfSection(IN PEPROCESS Process,
     PEPROCESS CurrentProcess = PsGetCurrentProcess();
     PAGED_CODE();
 
+    /* Event tracing reads the headers of images, so they still have to be there */
+    if (!Flags) WmiReportImageUnmap(Process, BaseAddress);
+
     /* Check if we need to lock the address space */
     if (!Flags) MmLockAddressSpace(&Process->Vm);
 

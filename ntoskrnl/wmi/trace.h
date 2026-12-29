@@ -246,6 +246,23 @@ WmipWriteEvent(
     _In_ PWNODE_HEADER Wnode,
     _In_ KPROCESSOR_MODE AccessMode);
 
+/* tracekrnl.c */
+
+VOID
+NTAPI
+WmipInitializeSystemEvents(VOID);
+
+VOID
+NTAPI
+WmipClearSystemFlags(VOID);
+
+_Requires_lock_held_(Session->ControlMutex)
+VOID
+NTAPI
+WmipSetSystemFlags(
+    _Inout_ PWMIP_TRACE_SESSION Session,
+    _In_ ULONG NewFlags);
+
 /* traceprov.c */
 
 TRACEHANDLE

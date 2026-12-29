@@ -214,7 +214,7 @@ PspCreateThread(OUT PHANDLE ThreadHandle,
     ACCESS_STATE LocalAccessState;
     PACCESS_STATE AccessState = &LocalAccessState;
     AUX_ACCESS_DATA AuxData;
-    BOOLEAN Result, SdAllocated;
+    BOOLEAN Result, SdAllocated, IsFirstThread;
     PSECURITY_DESCRIPTOR SecurityDescriptor;
     SECURITY_SUBJECT_CONTEXT SubjectContext;
     PAGED_CODE();
@@ -416,7 +416,7 @@ PspCreateThread(OUT PHANDLE ThreadHandle,
      * ps/kill.c!PspExitThread.
      */
     InsertTailList(&Process->ThreadListHead, &Thread->ThreadListEntry);
-    Process->ActiveThreads++;
+    IsFirstThread = !Process->ActiveThreads++;
 
     /* Start the thread */
     KeStartThread(&Thread->Tcb);
@@ -429,8 +429,9 @@ PspCreateThread(OUT PHANDLE ThreadHandle,
     ExReleaseRundownProtection(&Process->RundownProtect);
 
     /* Notify WMI */
-    //WmiTraceProcess(Process, TRUE);
-    //WmiTraceThread(Thread, InitialTeb, TRUE);
+    if (IsFirstThread)
+        WmiReportProcess(Process, TRUE);
+    WmiReportThread(Thread, InitialTeb, TRUE);
 
     /* Notify Thread Creation */
     PspRunCreateThreadNotifyRoutines(Thread, TRUE);

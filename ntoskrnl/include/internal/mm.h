@@ -1398,6 +1398,13 @@ NTAPI
 MmGetFileObjectForSection(
     IN PVOID Section
 );
+PFILE_OBJECT
+NTAPI
+MmReferenceNextImage(
+    _In_ PEPROCESS Process,
+    _Inout_ PVOID *Address,
+    _Out_ PSIZE_T ImageSize
+);
 NTSTATUS
 NTAPI
 MmGetFileNameForAddress(

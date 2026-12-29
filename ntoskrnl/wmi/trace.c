@@ -390,6 +390,8 @@ WmipEndSession(
 
     InterlockedExchange(&Session->IsCollecting, FALSE);
     WmipDisableSessionProviders(Session);
+    if (Session->Id == WMIP_KERNEL_SESSION_ID)
+        WmipClearSystemFlags();
 
     Session->HasEnded = TRUE;
     KeMemoryBarrier();
@@ -681,6 +683,17 @@ WmipStartSession(
     InterlockedExchangePointer((PVOID*)&SessionSlots[SessionId].Session, Session);
     InterlockedExchange(&Session->IsCollecting, TRUE);
     KeSetEvent(&Session->WakeEvent, IO_NO_INCREMENT, FALSE);
+
+    /* The session may already end again, so it needs a reference */
+    if (IsKernelSession && (Session = WmipReferenceSession(SessionId)))
+    {
+        KeWaitForSingleObject(&Session->ControlMutex, Executive, KernelMode, FALSE, NULL);
+        if (Session->IsCollecting)
+            WmipSetSystemFlags(Session, Session->EnableFlags);
+        KeReleaseMutex(&Session->ControlMutex, FALSE);
+        WmipDereferenceSession(Session);
+    }
+
     return STATUS_SUCCESS;
 
 Failed:
@@ -768,6 +781,8 @@ WmipStopSession(
 
     /* While the session still takes the last events of its providers */
     WmipDisableSessionProviders(Session);
+    if ((Session->Id == WMIP_KERNEL_SESSION_ID) && Session->IsCollecting)
+        WmipSetSystemFlags(Session, 0);
 
     /* Somebody else, or the session itself, may have been faster */
     if (!InterlockedExchange(&Session->IsCollecting, FALSE))
@@ -923,7 +938,10 @@ WmipUpdateSession(
     }
 
     if (Session->Id == WMIP_KERNEL_SESSION_ID)
+    {
         Session->EnableFlags = Info->EnableFlags;
+        WmipSetSystemFlags(Session, Info->EnableFlags);
+    }
 
     if (Info->MaximumBuffers)
     {
@@ -1043,4 +1061,5 @@ NTAPI
 WmipInitializeTracing(VOID)
 {
     KeInitializeMutex(&SessionStartMutex, 0);
+    WmipInitializeSystemEvents();
 }
