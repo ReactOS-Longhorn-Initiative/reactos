@@ -22,6 +22,7 @@ list(APPEND SOURCE
     svchlp.c
     WmiDataBlock.c
     WmiDevice.c
+    WmiGuids.c
     WmiInstance.c
     WmiMultiple.c
     WmiNotification.c)
