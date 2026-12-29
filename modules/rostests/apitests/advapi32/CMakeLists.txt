@@ -25,7 +25,8 @@ list(APPEND SOURCE
     WmiGuids.c
     WmiInstance.c
     WmiMultiple.c
-    WmiNotification.c)
+    WmiNotification.c
+    WmiThermalZone.c)
 
 list(APPEND PCH_SKIP_SOURCE
     testlist.c)
