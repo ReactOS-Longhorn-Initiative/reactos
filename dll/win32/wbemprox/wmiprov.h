@@ -155,3 +155,45 @@ BmofFindQualifier(
     _In_ ULONG Count,
     _In_reads_(Count) const WMI_QUALIFIER_DEF *Qualifiers,
     _In_ PCWSTR Name);
+
+/* wmiblock.c */
+HRESULT
+WmiBlockResolveClass(
+    _Inout_ PWMI_CLASS_DEF Class,
+    _In_ PWMI_CLASS_LOOKUP Lookup,
+    _In_opt_ PVOID Context);
+
+HRESULT
+WmiBlockDecode(
+    _In_ const WMI_CLASS_DEF *Class,
+    _In_reads_bytes_(Size) const BYTE *Data,
+    _In_ ULONG Size,
+    _Out_writes_(Class->ItemCount) VARIANT *Values);
+
+HRESULT
+WmiBlockEncode(
+    _In_ const WMI_CLASS_DEF *Class,
+    _In_reads_(Class->ItemCount) const VARIANT *Values,
+    _Outptr_result_bytebuffer_(*Size) BYTE **Data,
+    _Out_ ULONG *Size);
+
+ULONG
+WmiBlockWalk(
+    _In_reads_bytes_(Size) const BYTE *Buffer,
+    _In_ ULONG Size,
+    _In_ PWMI_INSTANCE_ROUTINE Routine,
+    _In_opt_ PVOID Context);
+
+VARTYPE
+WmiBlockVarType(
+    _In_ CIMTYPE Type);
+
+VOID
+WmiBlockClearValues(
+    _In_ ULONG Count,
+    _Inout_updates_(Count) VARIANT *Values);
+
+LONG
+WmiBlockFindItem(
+    _In_ const WMI_CLASS_DEF *Class,
+    _In_ PCWSTR Name);

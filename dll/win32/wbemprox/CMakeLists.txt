@@ -19,7 +19,8 @@ list(APPEND SOURCE
     service.c
     services.c
     table.c
-    wbemlocator.c)
+    wbemlocator.c
+    wmiblock.c)
 
 BISON_TARGET(wql wql.y ${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c COMPILE_FLAGS "-p wql_")
 
