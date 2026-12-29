@@ -697,8 +697,8 @@
 @ stub WmiGetFirstTraceOffset
 @ stub WmiGetNextEvent
 @ stub WmiGetTraceHeader
-@ stub WmiMofEnumerateResourcesA
-@ stub WmiMofEnumerateResourcesW
+@ stdcall WmiMofEnumerateResourcesA(ptr ptr ptr)
+@ stdcall WmiMofEnumerateResourcesW(ptr ptr ptr)
 @ stdcall WmiNotificationRegistrationA(ptr long ptr ptr long)
 @ stdcall WmiNotificationRegistrationW(ptr long ptr ptr long)
 @ stdcall WmiOpenBlock(ptr long ptr)
