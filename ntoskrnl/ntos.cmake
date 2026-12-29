@@ -452,4 +452,6 @@ if(NOT _WINKD_)
 
 else()
     add_definitions(-D_WINKD_)
+    list(APPEND SOURCE
+        ${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/kddll.c)
 endif()
