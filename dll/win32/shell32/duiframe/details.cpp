@@ -115,9 +115,11 @@ void
 CDetailsEditor::SetChanged(
     _In_ bool Changed)
 {
+    static const int Buttons[] = { IDOK, IDCANCEL };
+
     m_Changed = Changed;
     EnableWindow(GetDlgItem(m_Dialog, IDC_PREVIEW_PROPERTY), !Changed);
-    for (int Id : { IDOK, IDCANCEL })
+    for (int Id : Buttons)
     {
         HWND Button = GetDlgItem(m_Dialog, Id);
         EnableWindow(Button, Changed);
