@@ -479,6 +479,112 @@ WmipNameInstances(
     return STATUS_SUCCESS;
 }
 
+/* The data of a registration change event */
+typedef struct _WMIP_REGISTRATION_CHANGE
+{
+    ULONG Change;
+    ULONG GuidCount;
+    GUID Guids[1];
+} WMIP_REGISTRATION_CHANGE, *PWMIP_REGISTRATION_CHANGE;
+
+/**
+ * @brief Compares a data block with the one that has the same GUID in another list.
+ */
+static
+BOOLEAN
+WmipIsChangeOf(
+    _In_ ULONG Change,
+    _In_ PWMIP_DATA_BLOCK DataBlock,
+    _In_reads_(OtherCount) PWMIP_DATA_BLOCK OtherBlocks,
+    _In_ ULONG OtherCount)
+{
+    PWMIP_DATA_BLOCK Other;
+    ULONG i;
+
+    for (i = 0; i < OtherCount; i++)
+    {
+        Other = &OtherBlocks[i];
+        if (!IsEqualGUID(&Other->Guid, &DataBlock->Guid))
+            continue;
+
+        if (Change != WMIP_CHANGE_UPDATED)
+            return FALSE;
+
+        return (Other->Flags != DataBlock->Flags) ||
+               (Other->InstanceCount != DataBlock->InstanceCount) ||
+               (Other->NamesSize != DataBlock->NamesSize) ||
+               (DataBlock->Names &&
+                !RtlEqualMemory(Other->Names, DataBlock->Names, DataBlock->NamesSize));
+    }
+
+    return Change != WMIP_CHANGE_UPDATED;
+}
+
+/**
+ * @brief Raises an event for the data blocks that are only in the first list, or that differ.
+ */
+static
+VOID
+WmipReportChange(
+    _In_ ULONG Change,
+    _In_reads_(Count) PWMIP_DATA_BLOCK Blocks,
+    _In_ ULONG Count,
+    _In_reads_(OtherCount) PWMIP_DATA_BLOCK OtherBlocks,
+    _In_ ULONG OtherCount)
+{
+    static const GUID ChangeGuid =
+        { 0xb48d49a1, 0xe777, 0x11d0, { 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10 } };
+    static const WCHAR InstanceName[] = L"REGUPDATEINFO";
+    PWMIP_REGISTRATION_CHANGE Data;
+    PWNODE_SINGLE_INSTANCE Wnode;
+    ULONG NameOffset, DataOffset, Size, i;
+    ULONG ChangeCount = 0;
+    PUSHORT Counted;
+
+    for (i = 0; i < Count; i++)
+    {
+        if (WmipIsChangeOf(Change, &Blocks[i], OtherBlocks, OtherCount))
+            ChangeCount++;
+    }
+
+    if (!ChangeCount)
+        return;
+
+    NameOffset = sizeof(*Wnode);
+    DataOffset = ALIGN_UP_BY(NameOffset + sizeof(USHORT) + sizeof(InstanceName), sizeof(ULONG64));
+    Size = DataOffset + FIELD_OFFSET(WMIP_REGISTRATION_CHANGE, Guids[ChangeCount]);
+
+    /* The event worker frees it */
+    Wnode = ExAllocatePoolWithTag(NonPagedPool, Size, TAG_WMI_PROVIDER);
+    if (!Wnode)
+        return;
+
+    RtlZeroMemory(Wnode, Size);
+    Wnode->WnodeHeader.BufferSize = Size;
+    Wnode->WnodeHeader.Guid = ChangeGuid;
+    Wnode->WnodeHeader.Flags = WNODE_FLAG_SINGLE_INSTANCE | WNODE_FLAG_EVENT_ITEM;
+    KeQuerySystemTime(&Wnode->WnodeHeader.TimeStamp);
+    Wnode->OffsetInstanceName = NameOffset;
+    Wnode->DataBlockOffset = DataOffset;
+    Wnode->SizeDataBlock = Size - DataOffset;
+
+    /* The length of the name includes the terminator, like on Windows */
+    Counted = (PUSHORT)((PUCHAR)Wnode + NameOffset);
+    *Counted = sizeof(InstanceName);
+    RtlCopyMemory(Counted + 1, InstanceName, sizeof(InstanceName));
+
+    Data = (PWMIP_REGISTRATION_CHANGE)((PUCHAR)Wnode + DataOffset);
+    Data->Change = Change;
+    for (i = 0; i < Count; i++)
+    {
+        if (WmipIsChangeOf(Change, &Blocks[i], OtherBlocks, OtherCount))
+            Data->Guids[Data->GuidCount++] = Blocks[i].Guid;
+    }
+
+    if (!NT_SUCCESS(WmipAddPendingEvent(&Wnode->WnodeHeader)))
+        ExFreePoolWithTag(Wnode, TAG_WMI_PROVIDER);
+}
+
 /**
  * @brief Applies one checked answer to the data blocks of a provider.
  *
@@ -584,6 +690,10 @@ WmipMergeDataBlocks(
     Provider->DataBlockCount = Count;
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
     ExReleaseFastMutex(&Provider->DataBlocksLock);
+
+    WmipReportChange(WMIP_CHANGE_REMOVED, OldBlocks, OldCount, NewBlocks, Count);
+    WmipReportChange(WMIP_CHANGE_UPDATED, NewBlocks, Count, OldBlocks, OldCount);
+    WmipReportChange(WMIP_CHANGE_ADDED, NewBlocks, Count, OldBlocks, OldCount);
 
     WmipFreeDataBlocks(OldBlocks, OldCount, NewBlocks, Count);
     return STATUS_SUCCESS;
@@ -927,6 +1037,7 @@ WmipDetachProvider(
     if (!Provider->IsCallback)
         ObDereferenceObject(DeviceObject);
 
+    WmipReportChange(WMIP_CHANGE_REMOVED, Provider->DataBlocks, Provider->DataBlockCount, NULL, 0);
     WmipFreeDataBlocks(Provider->DataBlocks, Provider->DataBlockCount, NULL, 0);
 
     ExFreePoolWithTag(Provider, TAG_WMI_PROVIDER);

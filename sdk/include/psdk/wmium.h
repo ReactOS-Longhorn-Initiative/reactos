@@ -230,6 +230,10 @@ WmiDevInstToInstanceNameW(
     _In_ PWSTR DevInst,
     _In_ ULONG InstanceIndex);
 
+/* Has an event for all data blocks that come, go or change */
+DEFINE_GUID(GUID_REGISTRATION_CHANGE_NOTIFICATION,
+    0xb48d49a1, 0xe777, 0x11d0, 0xa5, 0x0c, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0x10);
+
 typedef struct _WMIGUIDINFORMATION
 {
     ULONG Size;
