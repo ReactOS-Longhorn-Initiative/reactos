@@ -265,8 +265,11 @@ WmipOpenDataBlock(
         return Status;
 
     /* Events can be waited for before a provider shows up, queries need one */
-    if ((IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_QUERY) && !WmipIsDataBlockProvided(&Guid))
+    if ((IoControlCode == IOCTL_WMI_OPEN_DATA_BLOCK_FOR_QUERY) &&
+        !WmipIsDataBlockProvided(&Guid, WMIP_FLAGS_WITHOUT_DATA))
+    {
         return STATUS_WMI_GUID_NOT_FOUND;
+    }
 
     Status = WmipOpenGuid(&Guid,
                           OpenBlock->DesiredAccess,
@@ -718,6 +721,71 @@ Exit:
     return Status;
 }
 
+/**
+ * @brief Handles IOCTL_WMI_LIST_DATA_BLOCKS. A short buffer gets as many GUIDs as fit.
+ */
+static
+NTSTATUS
+WmipListDataBlocks(
+    _Out_ PWMI_GUID_LIST List,
+    _Inout_ PULONG OutputLength)
+{
+    ULONG MaximumCount;
+
+    if (*OutputLength < FIELD_OFFSET(WMI_GUID_LIST, Entries))
+        return STATUS_BUFFER_TOO_SMALL;
+
+    RtlZeroMemory(List, *OutputLength);
+    MaximumCount = (*OutputLength - FIELD_OFFSET(WMI_GUID_LIST, Entries)) / sizeof(*List->Entries);
+    WmipListProvidedGuids(List, MaximumCount);
+    WmipListOpenGuids(List, MaximumCount);
+
+    *OutputLength = FIELD_OFFSET(WMI_GUID_LIST, Entries) +
+                    List->ReturnedCount * sizeof(*List->Entries);
+    return STATUS_SUCCESS;
+}
+
+static
+NTSTATUS
+WmipDescribeDataBlock(
+    _Inout_ PWMI_DESCRIBE_DATA_BLOCK Request,
+    _In_ ULONG InputLength,
+    _Inout_ PULONG OutputLength)
+{
+    PWMIP_GUID_OBJECT GuidObject;
+    NTSTATUS Status;
+
+    if (*OutputLength < sizeof(*Request))
+        return STATUS_BUFFER_TOO_SMALL;
+    if (InputLength < RTL_SIZEOF_THROUGH_FIELD(WMI_DESCRIBE_DATA_BLOCK, Block))
+        return STATUS_INVALID_HANDLE;
+
+    Status = ObReferenceObjectByHandle(Request->Block,
+                                       WMIGUID_QUERY,
+                                       WmipGuidObjectType,
+                                       ExGetPreviousMode(),
+                                       (PVOID*)&GuidObject,
+                                       NULL);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    /* Objects that were opened for neither queries nor events don't belong to a data block */
+    if (GuidObject->ListenerLink.Flink)
+    {
+        RtlZeroMemory(&Request->IsExpensive,
+                      sizeof(*Request) - FIELD_OFFSET(WMI_DESCRIBE_DATA_BLOCK, IsExpensive));
+        Request->IsExpensive = WmipIsDataBlockExpensive(&GuidObject->Guid);
+        *OutputLength = sizeof(*Request);
+    }
+    else
+    {
+        Status = STATUS_WMI_GUID_DISCONNECTED;
+    }
+
+    ObDereferenceObject(GuidObject);
+    return Status;
+}
+
 static
 NTSTATUS
 WmiSetMark(
@@ -819,6 +887,18 @@ WmipDeviceControlDispatch(
         case IOCTL_WMI_FILE_TO_INSTANCE_NAME:
         {
             Status = WmipTranslateFile(Buffer, InputLength, &OutputLength);
+            break;
+        }
+
+        case IOCTL_WMI_LIST_DATA_BLOCKS:
+        {
+            Status = WmipListDataBlocks(Buffer, &OutputLength);
+            break;
+        }
+
+        case IOCTL_WMI_DESCRIBE_DATA_BLOCK:
+        {
+            Status = WmipDescribeDataBlock(Buffer, InputLength, &OutputLength);
             break;
         }
 

@@ -241,6 +241,63 @@ WmipAttachListener(
 }
 
 /**
+ * @brief Adds the open GUIDs of one list that no driver provides, each GUID once.
+ */
+_Requires_lock_held_(ListenerLock)
+static
+VOID
+WmipListUnprovidedGuids(
+    _In_ PLIST_ENTRY ListHead,
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount)
+{
+    PWMIP_GUID_OBJECT GuidObject, Other;
+    PLIST_ENTRY Entry, OtherEntry;
+    BOOLEAN IsListed;
+
+    for (Entry = ListHead->Flink; Entry != ListHead; Entry = Entry->Flink)
+    {
+        GuidObject = CONTAINING_RECORD(Entry, WMIP_GUID_OBJECT, ListenerLink);
+        IsListed = WmipIsDataBlockProvided(&GuidObject->Guid, 0);
+
+        /* The listeners are listed first, so readers have to check both lists */
+        for (OtherEntry = ListenerList.Flink;
+             !IsListed && (OtherEntry != &ListenerList) && (OtherEntry != Entry);
+             OtherEntry = OtherEntry->Flink)
+        {
+            Other = CONTAINING_RECORD(OtherEntry, WMIP_GUID_OBJECT, ListenerLink);
+            IsListed = IsEqualGUID(&Other->Guid, &GuidObject->Guid);
+        }
+
+        for (OtherEntry = ListHead->Flink;
+             !IsListed && (OtherEntry != Entry);
+             OtherEntry = OtherEntry->Flink)
+        {
+            Other = CONTAINING_RECORD(OtherEntry, WMIP_GUID_OBJECT, ListenerLink);
+            IsListed = IsEqualGUID(&Other->Guid, &GuidObject->Guid);
+        }
+
+        if (!IsListed)
+            WmipAddGuidToList(List, MaximumCount, &GuidObject->Guid);
+    }
+}
+
+/**
+ * @brief Lists the GUIDs that are only known because somebody has them open.
+ */
+VOID
+NTAPI
+WmipListOpenGuids(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount)
+{
+    ExAcquireFastMutex(&ListenerLock);
+    WmipListUnprovidedGuids(&ListenerList, List, MaximumCount);
+    WmipListUnprovidedGuids(&ReaderList, List, MaximumCount);
+    ExReleaseFastMutex(&ListenerLock);
+}
+
+/**
  * @brief Cleans up an object that is about to go away. Does nothing if it never was attached.
  */
 VOID

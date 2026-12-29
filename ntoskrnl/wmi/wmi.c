@@ -397,7 +397,7 @@ IoWMIOpenBlock(
 
     /* Events can be waited for before a provider shows up, queries need one */
     if (!(DesiredAccess & (WMIGUID_NOTIFICATION | WRITE_DAC)) &&
-        !WmipIsDataBlockProvided(DataBlockGuid))
+        !WmipIsDataBlockProvided(DataBlockGuid, WMIP_FLAGS_WITHOUT_DATA))
     {
         return STATUS_WMI_GUID_NOT_FOUND;
     }

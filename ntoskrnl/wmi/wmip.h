@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <wmiioctl.h>
+
 extern POBJECT_TYPE WmipGuidObjectType;
 extern PDEVICE_OBJECT WmipDataDevice;
 
@@ -247,7 +249,32 @@ WmipAddPendingEvent(
 BOOLEAN
 NTAPI
 WmipIsDataBlockProvided(
+    _In_ LPCGUID Guid,
+    _In_ ULONG IgnoredFlags);
+
+BOOLEAN
+NTAPI
+WmipIsDataBlockExpensive(
     _In_ LPCGUID Guid);
+
+VOID
+NTAPI
+WmipAddGuidToList(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount,
+    _In_ LPCGUID Guid);
+
+VOID
+NTAPI
+WmipListProvidedGuids(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount);
+
+VOID
+NTAPI
+WmipListOpenGuids(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount);
 
 NTSTATUS
 NTAPI
