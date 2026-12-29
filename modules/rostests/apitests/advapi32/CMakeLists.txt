@@ -25,6 +25,7 @@ list(APPEND SOURCE
     WmiDevice.c
     WmiGuids.c
     WmiInstance.c
+    WmiMof.c
     WmiMultiple.c
     WmiNotification.c
     WmiThermalZone.c)
