@@ -1030,9 +1030,9 @@ ObpIncrementHandleCount(IN PVOID Object,
         /* Check if the open procedure failed */
         if (!NT_SUCCESS(Status))
         {
-            /* FIXME: This should never happen for now */
-            DPRINT1("Unhandled case\n");
-            ASSERT(FALSE);
+            /* The caller doesn't get the handle. FIXME: Also undo the handle database */
+            ASSERT(!ObjectType->TypeInfo.MaintainHandleCount);
+            InterlockedDecrementSizeT(&ObjectHeader->HandleCount);
             goto Quickie;
         }
     }
