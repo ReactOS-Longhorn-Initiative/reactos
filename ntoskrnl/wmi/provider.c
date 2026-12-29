@@ -938,12 +938,13 @@ WmipUpdateProvider(
 }
 
 /**
- * @brief Tells if a driver answers queries for a data block. Event GUIDs hold no data.
+ * @brief Tells if a driver has a data block that carries none of the ignored flags.
  */
 BOOLEAN
 NTAPI
 WmipIsDataBlockProvided(
-    _In_ LPCGUID Guid)
+    _In_ LPCGUID Guid,
+    _In_ ULONG IgnoredFlags)
 {
     PWMIP_PROVIDER Provider;
     BOOLEAN IsProvided = FALSE;
@@ -956,12 +957,115 @@ WmipIsDataBlockProvided(
          Entry = Entry->Flink)
     {
         Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
-        IsProvided = !Provider->IsDetached &&
-                     WmipFindDataBlock(Provider, Guid, WMIP_FLAGS_WITHOUT_DATA);
+        IsProvided = !Provider->IsDetached && WmipFindDataBlock(Provider, Guid, IgnoredFlags);
     }
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
     return IsProvided;
+}
+
+/**
+ * @brief Tells if one of the drivers that have a data block says it is slow to collect.
+ */
+BOOLEAN
+NTAPI
+WmipIsDataBlockExpensive(
+    _In_ LPCGUID Guid)
+{
+    BOOLEAN IsExpensive = FALSE;
+    PWMIP_DATA_BLOCK DataBlock;
+    PWMIP_PROVIDER Provider;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink;
+         !IsExpensive && (Entry != &ProviderList);
+         Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if (Provider->IsDetached)
+            continue;
+
+        DataBlock = WmipFindDataBlock(Provider, Guid, 0);
+        IsExpensive = DataBlock && (DataBlock->Flags & WMIREG_FLAG_EXPENSIVE);
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
+
+    return IsExpensive;
+}
+
+/**
+ * @brief Counts a GUID and adds it to the list if there is room. The list must be nonpaged.
+ */
+VOID
+NTAPI
+WmipAddGuidToList(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount,
+    _In_ LPCGUID Guid)
+{
+    List->TotalCount++;
+    if (List->ReturnedCount < MaximumCount)
+        List->Entries[List->ReturnedCount++].Guid = *Guid;
+}
+
+/**
+ * @brief Tells if no provider before this one has the same data block.
+ */
+_Requires_lock_held_(ProviderListLock)
+static
+BOOLEAN
+WmipIsFirstProvider(
+    _In_ PWMIP_PROVIDER Provider,
+    _In_ LPCGUID Guid)
+{
+    PWMIP_PROVIDER Other;
+    PLIST_ENTRY Entry;
+
+    for (Entry = ProviderList.Flink; Entry != &Provider->ListEntry; Entry = Entry->Flink)
+    {
+        Other = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if (!Other->IsDetached && WmipFindDataBlock(Other, Guid, 0))
+            return FALSE;
+    }
+
+    return TRUE;
+}
+
+/**
+ * @brief Lists the data blocks and events of all drivers, each GUID once.
+ */
+VOID
+NTAPI
+WmipListProvidedGuids(
+    _Inout_ PWMI_GUID_LIST List,
+    _In_ ULONG MaximumCount)
+{
+    PWMIP_DATA_BLOCK DataBlock;
+    PWMIP_PROVIDER Provider;
+    PLIST_ENTRY Entry;
+    KIRQL OldIrql;
+    ULONG i;
+
+    KeAcquireSpinLock(&ProviderListLock, &OldIrql);
+    for (Entry = ProviderList.Flink; Entry != &ProviderList; Entry = Entry->Flink)
+    {
+        Provider = CONTAINING_RECORD(Entry, WMIP_PROVIDER, ListEntry);
+        if (Provider->IsDetached)
+            continue;
+
+        for (i = 0; i < Provider->DataBlockCount; i++)
+        {
+            DataBlock = &Provider->DataBlocks[i];
+            if ((WmipFindDataBlock(Provider, &DataBlock->Guid, 0) == DataBlock) &&
+                WmipIsFirstProvider(Provider, &DataBlock->Guid))
+            {
+                WmipAddGuidToList(List, MaximumCount, &DataBlock->Guid);
+            }
+        }
+    }
+    KeReleaseSpinLock(&ProviderListLock, OldIrql);
 }
 
 /**
@@ -1295,7 +1399,7 @@ WmipSendInstanceRequest(
 
     *ReturnSize = 0;
 
-    if (!WmipIsDataBlockProvided(Guid))
+    if (!WmipIsDataBlockProvided(Guid, WMIP_FLAGS_WITHOUT_DATA))
         return STATUS_WMI_GUID_DISCONNECTED;
 
     if (Wnode->OffsetInstanceName)
