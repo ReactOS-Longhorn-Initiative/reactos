@@ -18,16 +18,22 @@ DefaultDestDir = 12
 %GenericMfg% = GenericMfg
 
 [GenericMfg]
-%*PNP0C14.DeviceDesc% = NO_DRV,,*PNP0C14
+%*PNP0C14.DeviceDesc% = WmiAcpi,*PNP0C14
 
-;------------------- WE DO NOT HAVE WMIACPI.SYS YET---------------------
+[WmiAcpi]
+CopyFiles = WmiAcpi_CopyFiles
 
-[NO_DRV]
+[WmiAcpi_CopyFiles]
+wmiacpi.sys
 
-[NO_DRV.Services]
-AddService = , 0x00000002
+[WmiAcpi.Services]
+AddService = WmiAcpi, 0x00000002, WmiAcpi_Service_Install
 
-[NO_DRV.HW]
+[WmiAcpi_Service_Install]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\wmiacpi.sys
 
 ;-------------------------------- STRINGS -------------------------------
 

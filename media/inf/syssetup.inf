@@ -25,6 +25,7 @@ scsi.inf
 unknown.inf
 usbport.inf
 volume.inf
+wmiacpi.inf
 audio.inf
 ks.inf
 c_image.inf
