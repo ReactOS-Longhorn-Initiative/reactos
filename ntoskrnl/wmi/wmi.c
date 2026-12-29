@@ -13,14 +13,15 @@
 #include <wmiguid.h>
 #include <wmidata.h>
 #include <wmistr.h>
+#define _WMIKM_
+#include <evntrace.h>
 #include <ntstrsafe.h>
 
 #include "wmip.h"
+#include "trace.h"
 
 #define NDEBUG
 #include <debug.h>
-
-typedef PVOID PWMI_LOGGER_INFORMATION; // FIXME
 
 typedef enum _WMI_CLOCK_TYPE
 {
@@ -63,6 +64,7 @@ WmiInitialize(
 
     ExInitializeFastMutex(&InstanceCounterLock);
     WmipInitializeProviders();
+    WmipInitializeTracing();
     WmipInitializeMofSources();
     WmipInitializeEvents();
 
@@ -969,12 +971,15 @@ WmiTraceMessageVa(IN TRACEHANDLE LoggerHandle,
     return STATUS_NOT_IMPLEMENTED;
 }
 
+/*
+ * @implemented
+ */
 NTSTATUS
 NTAPI
-WmiFlushTrace(IN OUT PWMI_LOGGER_INFORMATION LoggerInfo)
+WmiFlushTrace(
+    _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    return WmipControlSession(IOCTL_WMI_FLUSH_TRACE, SessionInfo);
 }
 
 LONG64
@@ -986,28 +991,37 @@ WmiGetClock(IN WMI_CLOCK_TYPE ClockType,
     return STATUS_NOT_IMPLEMENTED;
 }
 
+/*
+ * @implemented
+ */
 NTSTATUS
 NTAPI
-WmiQueryTrace(IN OUT PWMI_LOGGER_INFORMATION LoggerInfo)
+WmiQueryTrace(
+    _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    return WmipControlSession(IOCTL_WMI_QUERY_TRACE, SessionInfo);
 }
 
+/*
+ * @implemented
+ */
 NTSTATUS
 NTAPI
-WmiStartTrace(IN OUT PWMI_LOGGER_INFORMATION LoggerInfo)
+WmiStartTrace(
+    _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    return WmipControlSession(IOCTL_WMI_START_TRACE, SessionInfo);
 }
 
+/*
+ * @implemented
+ */
 NTSTATUS
 NTAPI
-WmiStopTrace(IN PWMI_LOGGER_INFORMATION LoggerInfo)
+WmiStopTrace(
+    _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    return WmipControlSession(IOCTL_WMI_STOP_TRACE, SessionInfo);
 }
 
 NTSTATUS
@@ -1018,12 +1032,15 @@ WmiTraceFastEvent(IN PWNODE_HEADER Wnode)
     return STATUS_NOT_IMPLEMENTED;
 }
 
+/*
+ * @implemented
+ */
 NTSTATUS
 NTAPI
-WmiUpdateTrace(IN OUT PWMI_LOGGER_INFORMATION LoggerInfo)
+WmiUpdateTrace(
+    _Inout_ PWMI_TRACE_SESSION_INFO SessionInfo)
 {
-    UNIMPLEMENTED;
-    return STATUS_NOT_IMPLEMENTED;
+    return WmipControlSession(IOCTL_WMI_UPDATE_TRACE, SessionInfo);
 }
 
 /*

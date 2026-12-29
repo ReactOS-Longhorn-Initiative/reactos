@@ -304,6 +304,8 @@ list(APPEND SOURCE
     ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/mof.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/provider.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/smbios.c
+    ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/trace.c
+    ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/tracebuf.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/wmi.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/wmidrv.c)
 

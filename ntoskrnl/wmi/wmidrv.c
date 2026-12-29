@@ -12,6 +12,7 @@
 #include <wmistr.h>
 #include <wmiioctl.h>
 #include "wmip.h"
+#include "trace.h"
 
 #define NDEBUG
 #include <debug.h>
@@ -908,6 +909,16 @@ WmipDeviceControlDispatch(
             break;
         }
 
+        case IOCTL_WMI_START_TRACE:
+        case IOCTL_WMI_STOP_TRACE:
+        case IOCTL_WMI_QUERY_TRACE:
+        case IOCTL_WMI_UPDATE_TRACE:
+        case IOCTL_WMI_FLUSH_TRACE:
+        {
+            Status = WmipHandleSessionRequest(IoControlCode, Buffer, InputLength, &OutputLength);
+            break;
+        }
+
         case IOCTL_WMI_LOG_MARK:
         {
             if (InputLength < FIELD_OFFSET(WMI_SET_MARK, Mark))
@@ -961,6 +972,8 @@ WmipShutdownDispatch(
   _Inout_  PDEVICE_OBJECT DeviceObject,
   _Inout_  PIRP Irp)
 {
+    WmipStopAllSessions();
+
     Irp->IoStatus.Status = STATUS_SUCCESS;
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
     return STATUS_SUCCESS;
