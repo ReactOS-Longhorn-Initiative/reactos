@@ -60,13 +60,28 @@ WmipCallProvider(
     _In_ ULONG BufferSize,
     _Out_ PULONG_PTR Information)
 {
+    PWMIP_PROVIDER_CALLBACK Callback;
     IO_STACK_LOCATION Stack;
+    ULONG ReturnSize = 0;
+    NTSTATUS Status;
 
     *Information = 0;
 
-    /* FIXME: Call the callback */
-    if (Provider->IsCallback || Provider->IsBlocked)
+    if (Provider->IsBlocked)
         return STATUS_NOT_SUPPORTED;
+
+    if (Provider->IsCallback)
+    {
+        Callback = (PWMIP_PROVIDER_CALLBACK)(ULONG_PTR)Provider->DeviceObject;
+        Status = Callback(MinorFunction,
+                          DataPath,
+                          BufferSize,
+                          Buffer,
+                          Provider->DeviceObject,
+                          &ReturnSize);
+        *Information = ReturnSize;
+        return Status;
+    }
 
     RtlZeroMemory(&Stack, sizeof(Stack));
     Stack.MajorFunction = IRP_MJ_SYSTEM_CONTROL;
@@ -641,7 +656,7 @@ WmipParseRegInfo(
  * @brief Asks a driver which data blocks it provides.
  */
 static
-VOID
+NTSTATUS
 WmipRefreshProvider(
     _Inout_ PWMIP_PROVIDER Provider,
     _In_ BOOLEAN IsUpdate)
@@ -658,7 +673,7 @@ WmipRefreshProvider(
     {
         RegInfo = ExAllocatePoolWithTag(NonPagedPool, BufferSize, TAG_WMI_PROVIDER);
         if (!RegInfo)
-            return;
+            return STATUS_INSUFFICIENT_RESOURCES;
 
         /* Drivers for Windows 2000 only know the older request */
         MinorFunction = IRP_MN_REGINFO_EX;
@@ -691,7 +706,7 @@ WmipRefreshProvider(
         SizeNeeded = RegInfo->BufferSize;
         ExFreePoolWithTag(RegInfo, TAG_WMI_PROVIDER);
         if (SizeNeeded <= BufferSize)
-            return;
+            return STATUS_UNSUCCESSFUL;
 
         BufferSize = SizeNeeded;
     }
@@ -709,6 +724,7 @@ WmipRefreshProvider(
     }
 
     ExFreePoolWithTag(RegInfo, TAG_WMI_PROVIDER);
+    return Status;
 }
 
 /**
@@ -820,6 +836,7 @@ WmipAttachProvider(
     _In_ BOOLEAN IsCallback)
 {
     PWMIP_PROVIDER Provider;
+    NTSTATUS Status;
     BOOLEAN IsKnown;
     KIRQL OldIrql;
 
@@ -847,18 +864,37 @@ WmipAttachProvider(
         Provider->ProviderId = (ULONG)DeviceObject;
 #endif
         InsertTailList(&ProviderList, &Provider->ListEntry);
-        WmipQueueRefresh(Provider);
+        if (IsCallback)
+        {
+            ExAcquireRundownProtection(&Provider->Rundown);
+            Provider->IsUpdate = TRUE;
+        }
+        else
+        {
+            WmipQueueRefresh(Provider);
+        }
     }
     KeReleaseSpinLock(&ProviderListLock, OldIrql);
 
-    if (!IsKnown)
-        return STATUS_SUCCESS;
+    if (IsKnown)
+    {
+        if (!IsCallback)
+            ObDereferenceObject(DeviceObject);
+
+        ExFreePoolWithTag(Provider, TAG_WMI_PROVIDER);
+        return STATUS_OBJECT_NAME_EXISTS;
+    }
 
     if (!IsCallback)
-        ObDereferenceObject(DeviceObject);
+        return STATUS_SUCCESS;
 
-    ExFreePoolWithTag(Provider, TAG_WMI_PROVIDER);
-    return STATUS_OBJECT_NAME_EXISTS;
+    /* A callback is ready right away, so its answer decides about the registration */
+    Status = WmipRefreshProvider(Provider, FALSE);
+    ExReleaseRundownProtection(&Provider->Rundown);
+    if (!NT_SUCCESS(Status))
+        WmipDetachProvider(DeviceObject);
+
+    return Status;
 }
 
 /**
