@@ -960,16 +960,6 @@ WmipShutdownDispatch(
     return STATUS_SUCCESS;
 }
 
-NTSTATUS
-NTAPI
-WmipDockUndockEventCallback(
-    _In_ PVOID NotificationStructure,
-    _Inout_opt_ PVOID Context)
-{
-    UNIMPLEMENTED_DBGBREAK();
-    return STATUS_NOT_IMPLEMENTED;
-}
-
 _Function_class_(DRIVER_INITIALIZE)
 _IRQL_requires_same_
 NTSTATUS
