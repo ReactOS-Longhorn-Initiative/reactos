@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fragment>
+    <define name="DefaultFontFamily"
+            value="Tahoma" />
+    <define name="DefaultFontSize"
+            value="8" />
+
+
+    <!--
+    <define name="SYSMETRICS_CaptionFont_Size"
+            value="8" />
+    <define name="SYSMETRICS_IconTitleFont_Size"
+            value="8" />
+    <define name="SYSMETRICS_MenuFont_Size"
+            value="8" />
+    <define name="SYSMETRICS_MsgBoxFont_Size"
+            value="8" />
+    <define name="SYSMETRICS_SmallCaptionFont_Size"
+            value="8" />
+    <define name="SYSMETRICS_StatusFont_Size"
+            value="8" />
+    -->
+</fragment>
