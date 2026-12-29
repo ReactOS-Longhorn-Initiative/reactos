@@ -563,6 +563,340 @@ WmipWriteUserMessage(
                             &Arguments);
 }
 
+/* PROVIDERS ******************************************************************/
+
+/* An event that has its place in a buffer, but isn't complete */
+typedef struct _WMIP_OPEN_EVENT
+{
+    PWMIP_TRACE_SESSION Session;
+    PWMIP_TRACE_BUFFER Buffer;
+    PEVENT_HEADER Header;
+} WMIP_OPEN_EVENT, *PWMIP_OPEN_EVENT;
+
+/* What an application writes, all of it already is in the kernel except for the data itself */
+typedef struct _WMIP_PROVIDER_EVENT
+{
+    PWMI_TRACE_EVENT_REQUEST Request;
+    PEVENT_DATA_DESCRIPTOR Data;
+    ULONG64 DataSize;
+    PTOKEN_USER User;
+} WMIP_PROVIDER_EVENT, *PWMIP_PROVIDER_EVENT;
+
+/**
+ * @brief Tells if a session wants an event with this level and these keywords.
+ */
+static
+BOOLEAN
+WmipIsEventWanted(
+    _In_ PTRACE_ENABLE_INFO Settings,
+    _In_ PCEVENT_DESCRIPTOR Event)
+{
+    if (!Settings->IsEnabled || (Settings->Level && (Event->Level > Settings->Level)))
+        return FALSE;
+
+    return !Event->Keyword ||
+           ((Event->Keyword & Settings->MatchAnyKeyword) &&
+            ((Event->Keyword & Settings->MatchAllKeyword) == Settings->MatchAllKeyword));
+}
+
+static
+PTOKEN_USER
+WmipQueryCurrentUser(VOID)
+{
+    SECURITY_SUBJECT_CONTEXT SubjectContext;
+    PTOKEN_USER User = NULL;
+    NTSTATUS Status;
+
+    SeCaptureSubjectContext(&SubjectContext);
+    Status = SeQueryInformationToken(SeQuerySubjectContextToken(&SubjectContext),
+                                     TokenUser,
+                                     (PVOID*)&User);
+    SeReleaseSubjectContext(&SubjectContext);
+
+    return NT_SUCCESS(Status) ? User : NULL;
+}
+
+/**
+ * @brief Adds an extension to an event, and links it to the one before.
+ */
+static
+PUCHAR
+WmipAddExtension(
+    _Inout_ PEVENT_HEADER Header,
+    _Inout_ PWMI_TRACE_EVENT_EXTENSION *Previous,
+    _Out_ PUCHAR Output,
+    _In_ USHORT Type,
+    _In_reads_bytes_(DataSize) const VOID *Data,
+    _In_ ULONG DataSize)
+{
+    PWMI_TRACE_EVENT_EXTENSION Extension = (PWMI_TRACE_EVENT_EXTENSION)Output;
+    ULONG AlignedSize = ALIGN_UP_BY(DataSize, WMI_TRACE_ALIGNMENT);
+
+    Extension->Size = (USHORT)(sizeof(*Extension) + AlignedSize);
+    Extension->Type = Type;
+    Extension->HasNext = FALSE;
+    Extension->DataSize = (USHORT)DataSize;
+    RtlZeroMemory(Extension + 1, AlignedSize);
+    RtlCopyMemory(Extension + 1, Data, DataSize);
+
+    Header->Flags |= EVENT_HEADER_FLAG_EXTENDED_INFO;
+    if (*Previous)
+        (*Previous)->HasNext = TRUE;
+    *Previous = Extension;
+
+    return Output + Extension->Size;
+}
+
+/**
+ * @brief Writes an event to one session, but leaves it open.
+ */
+static
+NTSTATUS
+WmipOpenProviderEvent(
+    _In_ LPCGUID Guid,
+    _In_ PTRACE_ENABLE_INFO Settings,
+    _Inout_ PWMIP_PROVIDER_EVENT Event,
+    _In_ KPROCESSOR_MODE AccessMode,
+    _Out_ PWMIP_OPEN_EVENT OpenEvent)
+{
+    PWMI_TRACE_EVENT_EXTENSION Extension = NULL;
+    BOOLEAN HasSid = FALSE, HasSessionId;
+    PETHREAD Thread = PsGetCurrentThread();
+    LARGE_INTEGER TimeStamp;
+    ULONG64 Size = sizeof(EVENT_HEADER) + Event->DataSize;
+    ULONG SessionId, SidLength = 0, i;
+    NTSTATUS Status = STATUS_SUCCESS;
+    PEVENT_HEADER Header;
+    PUCHAR Output;
+    PVOID Data;
+
+    if (Event->Request->HasRelatedActivityId == TRUE)
+        Size += sizeof(*Extension) + sizeof(GUID);
+
+    if (Settings->EnableProperty & EVENT_ENABLE_PROPERTY_SID)
+    {
+        if (!Event->User)
+            Event->User = WmipQueryCurrentUser();
+        HasSid = (Event->User != NULL);
+    }
+    if (HasSid)
+    {
+        SidLength = RtlLengthSid(Event->User->User.Sid);
+        Size += sizeof(*Extension) + ALIGN_UP_BY(SidLength, WMI_TRACE_ALIGNMENT);
+    }
+
+    HasSessionId = !!(Settings->EnableProperty & EVENT_ENABLE_PROPERTY_TS_ID);
+    if (HasSessionId)
+        Size += sizeof(*Extension) + ALIGN_UP_BY(sizeof(SessionId), WMI_TRACE_ALIGNMENT);
+
+    /* No buffer has room for this, but the session should count it as lost */
+    if (Size > MAXUSHORT)
+        Size = MAXUSHORT + 1;
+
+    OpenEvent->Session = WmipReferenceSession(Settings->LoggerId);
+    if (!OpenEvent->Session)
+        return STATUS_INVALID_HANDLE;
+
+    Header = WmipReserveEvent(OpenEvent->Session, (ULONG)Size, &OpenEvent->Buffer, &TimeStamp);
+    if (!Header)
+    {
+        Status = WmipGetLostStatus(OpenEvent->Session, (ULONG)Size);
+        WmipDereferenceSession(OpenEvent->Session);
+        OpenEvent->Session = NULL;
+        return Status;
+    }
+
+    OpenEvent->Header = Header;
+    *Header = Event->Request->Header;
+    Header->Size = (USHORT)Size;
+    Header->ThreadId = HandleToUlong(Thread->Cid.UniqueThread);
+    Header->ProcessId = HandleToUlong(Thread->Cid.UniqueProcess);
+    Header->TimeStamp = TimeStamp;
+    Header->ProviderId = *Guid;
+    Header->KernelTime = Thread->Tcb.KernelTime;
+    Header->UserTime = Thread->Tcb.UserTime;
+
+    Output = (PUCHAR)(Header + 1);
+    if (Event->Request->HasRelatedActivityId == TRUE)
+    {
+        Output = WmipAddExtension(Header,
+                                  &Extension,
+                                  Output,
+                                  EVENT_HEADER_EXT_TYPE_RELATED_ACTIVITYID,
+                                  &Event->Request->RelatedActivityId,
+                                  sizeof(GUID));
+    }
+    if (HasSid)
+    {
+        Output = WmipAddExtension(Header,
+                                  &Extension,
+                                  Output,
+                                  EVENT_HEADER_EXT_TYPE_SID,
+                                  Event->User->User.Sid,
+                                  SidLength);
+    }
+    if (HasSessionId)
+    {
+        SessionId = MmGetSessionId(PsGetCurrentProcess());
+        Output = WmipAddExtension(Header,
+                                  &Extension,
+                                  Output,
+                                  EVENT_HEADER_EXT_TYPE_TS_ID,
+                                  &SessionId,
+                                  sizeof(SessionId));
+    }
+
+    _SEH2_TRY
+    {
+        for (i = 0; i < Event->Request->DataCount; i++)
+        {
+            Data = (PVOID)(ULONG_PTR)Event->Data[i].Ptr;
+            if (AccessMode != KernelMode)
+                ProbeForRead(Data, Event->Data[i].Size, sizeof(UCHAR));
+
+            RtlCopyMemory(Output, Data, Event->Data[i].Size);
+            Output += Event->Data[i].Size;
+        }
+    }
+    _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+    {
+        Status = _SEH2_GetExceptionCode();
+    }
+    _SEH2_END;
+
+    return Status;
+}
+
+/**
+ * @brief Writes an event to all sessions that want it, or to none if one of them fails.
+ */
+static
+NTSTATUS
+WmipWriteProviderEvent(
+    _In_ PWMIP_TRACE_PROVIDER Provider,
+    _In_ UCHAR SessionMask,
+    _In_ PWMI_TRACE_EVENT_REQUEST Request,
+    _In_ KPROCESSOR_MODE AccessMode)
+{
+    WMIP_OPEN_EVENT OpenEvents[WMIP_MAX_PROVIDER_SESSIONS];
+    EVENT_DATA_DESCRIPTOR Data[MAX_EVENT_DATA_DESCRIPTORS];
+    WMIP_PROVIDER_EVENT Event = { Request, Data };
+    PVOID UserData = (PVOID)(ULONG_PTR)Request->Data;
+    ULONG i, OpenCount = 0;
+    TRACE_ENABLE_INFO Settings;
+    NTSTATUS Status = STATUS_SUCCESS;
+
+    if ((!UserData != !Request->DataCount) || (Request->DataCount > RTL_NUMBER_OF(Data)))
+        return STATUS_INVALID_PARAMETER;
+
+    _SEH2_TRY
+    {
+        if (AccessMode != KernelMode)
+            ProbeForRead(UserData, Request->DataCount * sizeof(Data[0]), sizeof(ULONG));
+        RtlCopyMemory(Data, UserData, Request->DataCount * sizeof(Data[0]));
+    }
+    _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+    {
+        Status = _SEH2_GetExceptionCode();
+    }
+    _SEH2_END;
+
+    for (i = 0; i < Request->DataCount; i++)
+        Event.DataSize += Data[i].Size;
+
+    for (i = 0; NT_SUCCESS(Status) && (i < WMIP_MAX_PROVIDER_SESSIONS); i++)
+    {
+        /* Somebody may turn off the session right now */
+        Settings = Provider->Sessions[i];
+        if (!(SessionMask & (1 << i)) ||
+            !WmipIsEventWanted(&Settings, &Request->Header.EventDescriptor))
+        {
+            continue;
+        }
+
+        Status = WmipOpenProviderEvent(&Provider->Guid,
+                                       &Settings,
+                                       &Event,
+                                       AccessMode,
+                                       &OpenEvents[OpenCount]);
+        if (OpenEvents[OpenCount].Session)
+            OpenCount++;
+    }
+
+    while (OpenCount--)
+    {
+        /* Readers skip events with this header */
+        if (!NT_SUCCESS(Status))
+            OpenEvents[OpenCount].Header->HeaderType = WMI_TRACE_IS_EVENT | WMI_TRACE_HEADER_FAILED;
+
+        WmipFinishEvent(OpenEvents[OpenCount].Buffer);
+        WmipDereferenceSession(OpenEvents[OpenCount].Session);
+    }
+
+    if (Event.User)
+        ExFreePool(Event.User);
+    return Status;
+}
+
+/**
+ * @brief Writes an event of a registered provider, or of the security log.
+ */
+static
+NTSTATUS
+WmipWriteRequestedEvent(
+    _In_ HANDLE Handle,
+    _In_ PVOID UserRequest,
+    _In_ BOOLEAN IsSecurityEvent,
+    _In_ KPROCESSOR_MODE AccessMode)
+{
+    PWMIP_TRACE_PROVIDER Provider;
+    WMI_TRACE_EVENT_REQUEST Request;
+    PVOID Object = NULL;
+    UCHAR SessionMask;
+    NTSTATUS Status;
+
+    if (IsSecurityEvent && !WmipIsSecurityProcess())
+        return STATUS_ACCESS_DENIED;
+
+    _SEH2_TRY
+    {
+        if (AccessMode != KernelMode)
+            ProbeForRead(UserRequest, sizeof(Request), sizeof(ULONG));
+        RtlCopyMemory(&Request, UserRequest, sizeof(Request));
+    }
+    _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+    {
+        _SEH2_YIELD(return _SEH2_GetExceptionCode());
+    }
+    _SEH2_END;
+
+    if (Request.Header.Size != sizeof(Request))
+        return STATUS_INVALID_PARAMETER;
+
+    if (IsSecurityEvent)
+    {
+        Request.HasRelatedActivityId = FALSE;
+        Provider = WmipGetSecurityProvider();
+        return WmipWriteProviderEvent(Provider, MAXUCHAR, &Request, AccessMode);
+    }
+
+    if ((Request.Header.HeaderType != (WMI_TRACE_IS_EVENT | WMI_TRACE_HEADER_PROVIDER32)) &&
+        (Request.Header.HeaderType != (WMI_TRACE_IS_EVENT | WMI_TRACE_HEADER_PROVIDER64)))
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    Status = WmipReferenceRegistration(Handle, AccessMode, &Object, &Provider, &SessionMask);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    if (Provider->Combined.IsEnabled)
+        Status = WmipWriteProviderEvent(Provider, SessionMask, &Request, AccessMode);
+
+    ObDereferenceObject(Object);
+    return Status;
+}
+
 /* EXPORTS ********************************************************************/
 
 /*
@@ -697,6 +1031,19 @@ NtTraceEvent(
             Status = WmipWriteUserMessage(TraceHandle,
                                           (PWMI_TRACE_MESSAGE_REQUEST)TraceHeader);
         }
+    }
+    else if (((USHORT)Flags == WMI_TRACE_WRITE_PROVIDER_EVENT) ||
+             ((USHORT)Flags == WMI_TRACE_WRITE_SECURITY_EVENT))
+    {
+        Status = WmipWriteRequestedEvent(UlongToHandle(TraceHandle),
+                                         TraceHeader,
+                                         (USHORT)Flags == WMI_TRACE_WRITE_SECURITY_EVENT,
+                                         PreviousMode);
+    }
+    else if (((USHORT)Flags == WMI_TRACE_WRITE_MARK) &&
+             (WMIP_SESSION_ID_FROM_HANDLE(TraceHandle) == WMIP_KERNEL_SESSION_ID))
+    {
+        Status = WmipWriteMark((PWMI_TRACE_MARK)TraceHeader, TraceHeaderLength, PreviousMode);
     }
 
     KeLeaveCriticalRegion();

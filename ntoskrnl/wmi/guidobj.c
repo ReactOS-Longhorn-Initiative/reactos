@@ -498,6 +498,50 @@ WmipOpenGuid(
     return Status;
 }
 
+/**
+ * @brief Checks if a process, which doesn't have to be the current one, has access to a GUID.
+ */
+NTSTATUS
+NTAPI
+WmipCheckProcessAccess(
+    _In_ LPCGUID Guid,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ PEPROCESS Process)
+{
+    SECURITY_SUBJECT_CONTEXT SubjectContext;
+    PSECURITY_DESCRIPTOR Descriptor;
+    PWMIP_GUID_OBJECT GuidObject;
+    ACCESS_MASK GrantedAccess;
+    BOOLEAN IsAllocated;
+    NTSTATUS Status, AccessStatus = STATUS_ACCESS_DENIED;
+
+    Status = WmipAllocateGuidObject(Guid, &GuidObject);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    Status = ObGetObjectSecurity(GuidObject, &Descriptor, &IsAllocated);
+    if (NT_SUCCESS(Status))
+    {
+        SeCaptureSubjectContextEx(NULL, Process, &SubjectContext);
+        SeAccessCheck(Descriptor,
+                      &SubjectContext,
+                      FALSE,
+                      DesiredAccess,
+                      0,
+                      NULL,
+                      &WmipGuidAccessMapping,
+                      UserMode,
+                      &GrantedAccess,
+                      &AccessStatus);
+        SeReleaseSubjectContext(&SubjectContext);
+        ObReleaseObjectSecurity(Descriptor, IsAllocated);
+        Status = AccessStatus;
+    }
+
+    ObDereferenceObject(GuidObject);
+    return Status;
+}
+
 NTSTATUS
 NTAPI
 WmipGuidFromObjectName(

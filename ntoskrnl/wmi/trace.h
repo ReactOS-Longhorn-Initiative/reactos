@@ -8,6 +8,7 @@
 #pragma once
 
 #include <wmitrace.h>
+#include <wmitracectl.h>
 
 #define TAG_WMI_TRACE 'TimW'
 
@@ -108,6 +109,40 @@ typedef struct _WMIP_TRACE_SESSION
     KDPC WakeDpc;
     NTSTATUS Status;
 } WMIP_TRACE_SESSION, *PWMIP_TRACE_SESSION;
+
+/* The number of sessions that can get the events of a provider at the same time */
+#define WMIP_MAX_PROVIDER_SESSIONS 8
+
+typedef struct _WMIP_TRACE_REGISTRATION *PWMIP_TRACE_REGISTRATION;
+
+/* Exists while the provider is on or registered. Protected by the event control lock */
+typedef struct _WMIP_TRACE_PROVIDER
+{
+    LIST_ENTRY ListEntry;
+    GUID Guid;
+
+    /* The same GUID can stand for a provider of events and for a receiver of messages */
+    BOOLEAN IsForMessages;
+    BOOLEAN IsPermanent;
+    LIST_ENTRY Registrations;
+
+    /* Whoever writes an event reads these without the lock */
+    TRACE_ENABLE_INFO Sessions[WMIP_MAX_PROVIDER_SESSIONS];
+    TRACE_ENABLE_INFO Combined;
+
+    /* What the last session asked for, the only thing that classic providers know */
+    TRACE_ENABLE_INFO Last;
+} WMIP_TRACE_PROVIDER, *PWMIP_TRACE_PROVIDER;
+
+/* Collects the instances of a provider. Used counts on even if the buffer is full */
+typedef struct _WMIP_PROVIDER_REPORT
+{
+    PUCHAR Buffer;
+    ULONG Size;
+    ULONG Used;
+    ULONG InstanceCount;
+    PTRACE_PROVIDER_INSTANCE_INFO LastInstance;
+} WMIP_PROVIDER_REPORT, *PWMIP_PROVIDER_REPORT;
 
 /* trace.c */
 
@@ -246,11 +281,25 @@ WmipWriteEvent(
     _In_ PWNODE_HEADER Wnode,
     _In_ KPROCESSOR_MODE AccessMode);
 
+VOID
+NTAPI
+WmipDescribeClassicProviders(
+    _In_ LPCGUID Guid,
+    _In_opt_ PWMIP_TRACE_PROVIDER Provider,
+    _Inout_ PWMIP_PROVIDER_REPORT Report);
+
 /* tracekrnl.c */
 
 VOID
 NTAPI
 WmipInitializeSystemEvents(VOID);
+
+NTSTATUS
+NTAPI
+WmipWriteMark(
+    _In_reads_bytes_(Size) PWMI_TRACE_MARK Mark,
+    _In_ ULONG Size,
+    _In_ KPROCESSOR_MODE AccessMode);
 
 VOID
 NTAPI
@@ -263,7 +312,134 @@ WmipSetSystemFlags(
     _Inout_ PWMIP_TRACE_SESSION Session,
     _In_ ULONG NewFlags);
 
+/* tracereg.c */
+
+NTSTATUS
+NTAPI
+WmipInitializeRegistrations(VOID);
+
+ULONG
+NTAPI
+WmipSendProviderSettings(
+    _In_ PWMIP_TRACE_PROVIDER Provider,
+    _In_ PWMI_TRACE_ENABLE_MESSAGE Message,
+    _In_ UCHAR SessionMask,
+    _In_opt_ LPCGUID SecureSession);
+
+NTSTATUS
+NTAPI
+WmipAddTraceProvider(
+    _Inout_ PWMI_TRACE_ADD_PROVIDER_REQUEST Request);
+
+VOID
+NTAPI
+WmipDescribeRegistrations(
+    _In_ PWMIP_TRACE_PROVIDER Provider,
+    _Inout_ PWMIP_PROVIDER_REPORT Report);
+
+NTSTATUS
+NTAPI
+WmipReferenceRegistration(
+    _In_ HANDLE Handle,
+    _In_ KPROCESSOR_MODE AccessMode,
+    _Outptr_ PVOID *Object,
+    _Outptr_ PWMIP_TRACE_PROVIDER *Provider,
+    _Out_ PUCHAR SessionMask);
+
+NTSTATUS
+NTAPI
+WmipSendTraceMessage(
+    _Inout_ PWMI_TRACE_MESSAGE_HEADER Message);
+
+NTSTATUS
+NTAPI
+WmipGetTraceMessage(
+    _Out_writes_bytes_to_(BufferSize, *ReturnSize) PVOID Buffer,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG ReturnSize);
+
+NTSTATUS
+NTAPI
+WmipSendTraceReply(
+    _Inout_ PWMI_TRACE_MESSAGE_HEADER Message);
+
+NTSTATUS
+NTAPI
+WmipGetTraceReply(
+    _In_ HANDLE Handle,
+    _Out_writes_bytes_to_(BufferSize, *ReturnSize) PVOID Buffer,
+    _In_ ULONG BufferSize,
+    _Out_ PULONG ReturnSize);
+
+/* tracectl.c */
+
+BOOLEAN
+NTAPI
+WmipIsSecurityProcess(VOID);
+
 /* traceprov.c */
+
+VOID
+NTAPI
+WmipInitializeTraceProviders(VOID);
+
+BOOLEAN
+NTAPI
+WmipIsSecurityProvider(
+    _In_ LPCGUID Guid);
+
+PWMIP_TRACE_PROVIDER
+NTAPI
+WmipGetSecurityProvider(VOID);
+
+PWMIP_TRACE_PROVIDER
+NTAPI
+WmipGetProvider(
+    _In_ LPCGUID Guid,
+    _In_ BOOLEAN IsForMessages,
+    _In_ BOOLEAN Create);
+
+VOID
+NTAPI
+WmipReleaseProvider(
+    _In_ PWMIP_TRACE_PROVIDER Provider);
+
+VOID
+NTAPI
+WmipFillProviderSettings(
+    _In_ PWMIP_TRACE_PROVIDER Provider,
+    _Inout_ PWMI_TRACE_ENABLE_MESSAGE Message);
+
+NTSTATUS
+NTAPI
+WmipSwitchTraceProvider(
+    _Inout_ PWMI_TRACE_ENABLE_MESSAGE Message,
+    _In_ BOOLEAN IsClassic);
+
+VOID
+NTAPI
+WmipReportInstance(
+    _Inout_ PWMIP_PROVIDER_REPORT Report,
+    _In_ PWMIP_TRACE_PROVIDER Provider,
+    _In_ ULONG Flags,
+    _In_ ULONG ProcessId,
+    _In_ UCHAR SessionMask);
+
+VOID
+NTAPI
+WmipReportClassicInstance(
+    _Inout_ PWMIP_PROVIDER_REPORT Report,
+    _In_opt_ PWMIP_TRACE_PROVIDER Provider,
+    _In_ ULONG Flags,
+    _In_ ULONG ProcessId);
+
+NTSTATUS
+NTAPI
+WmipDescribeTraceProvider(
+    _In_ LPCGUID Guid,
+    _Out_writes_bytes_(Size) PVOID Buffer,
+    _In_ ULONG Size,
+    _Out_ PULONG ReturnSize);
 
 TRACEHANDLE
 NTAPI

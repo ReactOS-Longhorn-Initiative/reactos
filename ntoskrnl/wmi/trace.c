@@ -1061,5 +1061,7 @@ NTAPI
 WmipInitializeTracing(VOID)
 {
     KeInitializeMutex(&SessionStartMutex, 0);
+    WmipInitializeTraceProviders();
+    WmipInitializeRegistrations();
     WmipInitializeSystemEvents();
 }

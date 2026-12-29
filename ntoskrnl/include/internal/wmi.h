@@ -7,6 +7,9 @@
 
 #pragma once
 
+/* The routine in ntdll that waits for the messages to event providers, optional */
+extern PVOID WmipMessageThreadRoutine;
+
 VOID
 NTAPI
 WmiReportProcess(

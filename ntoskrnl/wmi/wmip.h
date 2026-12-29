@@ -73,6 +73,7 @@ typedef struct _WMIP_GUID_OBJECT
     /* The object registers a trace provider and gets told when a session turns it on or off */
     BOOLEAN IsTraceProvider;
     ULONG64 ProviderCookie;
+    ULONG ProcessId;
 
     /* Only used if the object was opened for events */
     BOOLEAN IsKernelObject;
@@ -140,6 +141,13 @@ WmipOpenGuid(
     _In_ KPROCESSOR_MODE AccessMode,
     _Out_ PHANDLE OutGuidObjectHandle,
     _Outptr_ PVOID *OutGuidObject);
+
+NTSTATUS
+NTAPI
+WmipCheckProcessAccess(
+    _In_ LPCGUID Guid,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_ PEPROCESS Process);
 
 NTSTATUS
 NTAPI

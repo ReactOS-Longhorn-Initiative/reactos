@@ -659,6 +659,18 @@ NtTraceEvent(
     _In_ PEVENT_TRACE_HEADER TraceHeader
 );
 
+NTSYSCALLAPI
+NTSTATUS
+NTAPI
+NtTraceControl(
+    _In_ ULONG FunctionCode,
+    _In_reads_bytes_opt_(InBufferLen) PVOID InBuffer,
+    _In_ ULONG InBufferLen,
+    _Out_writes_bytes_opt_(OutBufferLen) PVOID OutBuffer,
+    _In_ ULONG OutBufferLen,
+    _Out_ PULONG ReturnLength
+);
+
 NTSYSAPI
 NTSTATUS
 NTAPI
@@ -1088,6 +1100,18 @@ ZwTraceEvent(
     _In_ ULONG Flags,
     _In_ ULONG TraceHeaderLength,
     _In_ PEVENT_TRACE_HEADER TraceHeader
+);
+
+NTSYSAPI
+NTSTATUS
+NTAPI
+ZwTraceControl(
+    _In_ ULONG FunctionCode,
+    _In_reads_bytes_opt_(InBufferLen) PVOID InBuffer,
+    _In_ ULONG InBufferLen,
+    _Out_writes_bytes_opt_(OutBufferLen) PVOID OutBuffer,
+    _In_ ULONG OutBufferLen,
+    _Out_ PULONG ReturnLength
 );
 
 #ifdef __cplusplus

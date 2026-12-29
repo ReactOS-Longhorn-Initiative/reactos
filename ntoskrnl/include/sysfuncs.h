@@ -305,4 +305,5 @@
     SVC_(GetNlsSectionPtr, 5)
     SVC_(CancelIoFileEx, 3)
     SVC_(QueryLicenseValue, 5)
+    SVC_(TraceControl, 6)
 #endif
