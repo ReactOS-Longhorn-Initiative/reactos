@@ -19,6 +19,8 @@
 #include "wbemprox_private.h"
 #include "wmiprov.h"
 
+#include <wmiguid.h>
+
 WINE_DEFAULT_DEBUG_CHANNEL(wbemprox);
 
 #define WMIPROV_QUERY_ATTEMPTS  8
@@ -85,6 +87,8 @@ static ULONG WmiProvClassCount;
 static ULONG WmiProvClassCapacity;
 static BOOLEAN WmiProvIsInitialized;
 static struct list WmiProvSources = LIST_INIT(WmiProvSources);
+
+static const GUID WmiProvBinaryMofGuid = BINARY_MOF_GUID;
 
 static const WCHAR WmiProvInstanceName[] = {'I','n','s','t','a','n','c','e','N','a','m','e',0};
 static const WCHAR WmiProvActive[] = {'A','c','t','i','v','e',0};
@@ -1054,8 +1058,59 @@ WmiProvIsNewSource(
     return TRUE;
 }
 
+/* Every instance of the binary MOF block is one file, such as the MOF of an ACPI device */
+static
+BOOLEAN
+WmiProvLoadBlockRoutine(
+    _In_opt_ PVOID Context,
+    _In_reads_opt_(NameLength) PCWSTR Name,
+    _In_ ULONG NameLength,
+    _In_ ULONG Index,
+    _In_reads_bytes_(DataSize) const BYTE *Data,
+    _In_ ULONG DataSize)
+{
+    MOFRESOURCEINFOW Info;
+    PWSTR InstanceName;
+
+    UNREFERENCED_PARAMETER(Index);
+
+    if (!Name || !DataSize)
+        return TRUE;
+
+    InstanceName = heap_alloc_zero((NameLength + 1) * sizeof(*InstanceName));
+    if (!InstanceName)
+        return FALSE;
+    memcpy(InstanceName, Name, NameLength * sizeof(*InstanceName));
+
+    ZeroMemory(&Info, sizeof(Info));
+    Info.ImagePath = InstanceName;
+    Info.ResourceName = L"{05901221-D566-11d1-B2F0-00A0C9062910}";
+    Info.ResourceSize = DataSize;
+    Info.ResourceBuffer = (PUCHAR)Data;
+    if (WmiProvIsNewSource(&Info))
+        WmiProvLoadResource(&Info, Context);
+
+    heap_free(InstanceName);
+    return TRUE;
+}
+
+static
+VOID
+WmiProvLoadBlocks(
+    _Inout_ PULONG Added)
+{
+    BYTE *Buffer;
+    ULONG Size;
+
+    if (WmiProvQueryAllData(&WmiProvBinaryMofGuid, &Buffer, &Size) != ERROR_SUCCESS)
+        return;
+
+    WmiBlockWalk(Buffer, Size, WmiProvLoadBlockRoutine, Added);
+    heap_free(Buffer);
+}
+
 /**
- * @brief Picks up classes from newly registered MOF resources and builds their tables.
+ * @brief Picks up classes from new MOF blocks and resources and builds their tables.
  */
 HRESULT
 WmiProvRefresh(VOID)
@@ -1088,6 +1143,8 @@ WmiProvRefresh(VOID)
     }
 
     First = WmiProvClassCount;
+
+    WmiProvLoadBlocks(&Added);
 
     Error = WmiMofEnumerateResourcesW(NULL, &Count, &Info);
     if (Error == ERROR_SUCCESS && Info)
