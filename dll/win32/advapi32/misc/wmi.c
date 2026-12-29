@@ -1840,3 +1840,86 @@ WmiReceiveNotificationsA(
 {
     return ReturnWmiError(ReceiveEvents(HandleCount, HandleList, Callback, DeliveryContext, TRUE));
 }
+
+/**
+ * @brief Lists the GUIDs of all data blocks and events. A short list gets as many as fit.
+ *
+ * @return ERROR_MORE_DATA if there are more, *GuidCount then is the count of all of them.
+ */
+ULONG
+WINAPI
+WmiEnumerateGuids(
+    _Out_writes_opt_(*GuidCount) LPGUID GuidList,
+    _Inout_ PULONG GuidCount)
+{
+    ULONG BufferSize, ReturnSize, Error, i;
+    PWMI_GUID_LIST List;
+
+    if (!GuidList && *GuidCount)
+        return ReturnWmiError(ERROR_INVALID_PARAMETER);
+
+    BufferSize = FIELD_OFFSET(WMI_GUID_LIST, Entries) + *GuidCount * sizeof(*List->Entries);
+    List = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, BufferSize);
+    if (!List)
+        return ReturnWmiError(ERROR_NOT_ENOUGH_MEMORY);
+
+    Error = SendWmiRequest(IOCTL_WMI_LIST_DATA_BLOCKS, List, BufferSize, BufferSize, &ReturnSize);
+    if (Error != ERROR_SUCCESS)
+        goto Exit;
+
+    if ((ReturnSize < FIELD_OFFSET(WMI_GUID_LIST, Entries)) ||
+        (ReturnSize > BufferSize) ||
+        (List->ReturnedCount > *GuidCount) ||
+        (List->ReturnedCount >
+         (ReturnSize - FIELD_OFFSET(WMI_GUID_LIST, Entries)) / sizeof(*List->Entries)))
+    {
+        Error = ERROR_WMI_DP_FAILED;
+        goto Exit;
+    }
+
+    for (i = 0; i < List->ReturnedCount; i++)
+        GuidList[i] = List->Entries[i].Guid;
+
+    *GuidCount = List->TotalCount;
+    if (List->ReturnedCount != List->TotalCount)
+        Error = ERROR_MORE_DATA;
+
+Exit:
+    HeapFree(GetProcessHeap(), 0, List);
+    return ReturnWmiError(Error);
+}
+
+/**
+ * @brief Tells if a data block is expensive to collect. Windows leaves the other fields alone.
+ */
+ULONG
+WINAPI
+WmiQueryGuidInformation(
+    _In_ WMIHANDLE GuidHandle,
+    _Out_ PWMIGUIDINFORMATION GuidInfo)
+{
+    WMI_DESCRIBE_DATA_BLOCK Request = { { 0 } };
+    ULONG ReturnSize, Error;
+
+    Request.Block = GuidHandle;
+    Error = SendWmiRequest(IOCTL_WMI_DESCRIBE_DATA_BLOCK,
+                           &Request,
+                           sizeof(Request),
+                           sizeof(Request),
+                           &ReturnSize);
+    if ((Error == ERROR_SUCCESS) && (ReturnSize != sizeof(Request)))
+        Error = ERROR_WMI_DP_FAILED;
+    if (Error == ERROR_SUCCESS)
+        GuidInfo->IsExpensive = Request.IsExpensive;
+
+    return ReturnWmiError(Error);
+}
+
+VOID
+WINAPI
+WmiFreeBuffer(
+    _In_ PVOID Buffer)
+{
+    if (Buffer)
+        HeapFree(GetProcessHeap(), 0, Buffer);
+}
