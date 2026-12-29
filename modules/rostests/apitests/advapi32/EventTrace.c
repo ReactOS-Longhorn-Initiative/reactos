@@ -19,6 +19,9 @@
 /* Extra data in the events of the test provider */
 #define EVENT_MARK 0x54534554
 
+/* What the child process of the kernel session test runs */
+#define CHILD_COMMAND L"cmd.exe /c exit 42"
+
 static GUID ProviderGuid =
     { 0x6c1f3b52, 0x9d07, 0x4a8e, { 0xb3, 0x61, 0x0e, 0x5a, 0x77, 0xc8, 0x12, 0xf4 } };
 static GUID EventGuid =
@@ -617,6 +620,14 @@ KernelCallback(
             return;
 
         ok_long(Process->ParentId, GetCurrentProcessId());
+
+        /* The command line is the last part */
+        ok((Event->MofLength > sizeof(*Process) + sizeof(CHILD_COMMAND)) &&
+           !memcmp((PUCHAR)Process + Event->MofLength - sizeof(CHILD_COMMAND),
+                   CHILD_COMMAND,
+                   sizeof(CHILD_COMMAND)),
+           "Event type %u has another command line\n", Type);
+
         if (Type == EVENT_TRACE_TYPE_START)
             ChildStarts++;
         if (Type == EVENT_TRACE_TYPE_END)
@@ -655,7 +666,7 @@ static
 VOID
 Test_Kernel(VOID)
 {
-    WCHAR CommandLine[] = L"cmd.exe /c exit 42";
+    WCHAR CommandLine[] = CHILD_COMMAND;
     STARTUPINFOW StartupInfo = { sizeof(StartupInfo) };
     PROCESS_INFORMATION ProcessInfo;
     SESSION_PROPERTIES Session, Query;
