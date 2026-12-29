@@ -712,6 +712,7 @@ WmipParseRegInfo(
     _In_ ULONG Size,
     _In_ BOOLEAN HasReferences)
 {
+    UNICODE_STRING RegistryPath, ResourceName;
     PWMIREGGUIDW RegGuid;
     LPCGUID Guid;
     NTSTATUS Status;
@@ -745,6 +746,13 @@ WmipParseRegInfo(
         }
 
         WmipUnlockEventControl();
+
+        if (RegInfo->RegistryPath && RegInfo->MofResourceName)
+        {
+            WmipReadRegString(RegInfo, RegInfo->RegistryPath, &RegistryPath);
+            WmipReadRegString(RegInfo, RegInfo->MofResourceName, &ResourceName);
+            WmipAddMofSource(Provider, &RegistryPath, &ResourceName);
+        }
 
         for (i = 0; HasReferences && (i < RegInfo->GuidCount); i++)
         {
@@ -1037,6 +1045,7 @@ WmipDetachProvider(
     if (!Provider->IsCallback)
         ObDereferenceObject(DeviceObject);
 
+    WmipRemoveMofSources(Provider);
     WmipReportChange(WMIP_CHANGE_REMOVED, Provider->DataBlocks, Provider->DataBlockCount, NULL, 0);
     WmipFreeDataBlocks(Provider->DataBlocks, Provider->DataBlockCount, NULL, 0);
 

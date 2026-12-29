@@ -902,6 +902,12 @@ WmipDeviceControlDispatch(
             break;
         }
 
+        case IOCTL_WMI_LIST_MOF_RESOURCES:
+        {
+            Status = WmipListMofSources(Buffer, &OutputLength);
+            break;
+        }
+
         case IOCTL_WMI_LOG_MARK:
         {
             if (InputLength < FIELD_OFFSET(WMI_SET_MARK, Mark))
