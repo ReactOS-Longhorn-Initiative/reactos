@@ -92,8 +92,8 @@ SendWmiRequest(
     _Out_ PULONG ReturnSize)
 {
     OVERLAPPED Overlapped = { 0 };
-    ULONG Error = ERROR_SUCCESS;
     HANDLE Device;
+    ULONG Error;
 
     *ReturnSize = 0;
 
@@ -105,23 +105,27 @@ SendWmiRequest(
     if (!Overlapped.hEvent)
         return GetLastError();
 
-    if (!DeviceIoControl(Device,
-                         IoControlCode,
-                         Buffer,
-                         InputSize,
-                         Buffer,
-                         OutputSize,
-                         ReturnSize,
-                         &Overlapped))
+    do
     {
-        Error = GetLastError();
-        if (Error == ERROR_IO_PENDING)
+        Error = ERROR_SUCCESS;
+        if (!DeviceIoControl(Device,
+                             IoControlCode,
+                             Buffer,
+                             InputSize,
+                             Buffer,
+                             OutputSize,
+                             ReturnSize,
+                             &Overlapped))
         {
-            Error = ERROR_SUCCESS;
-            if (!GetOverlappedResult(Device, &Overlapped, ReturnSize, TRUE))
-                Error = GetLastError();
+            Error = GetLastError();
+            if (Error == ERROR_IO_PENDING)
+            {
+                Error = ERROR_SUCCESS;
+                if (!GetOverlappedResult(Device, &Overlapped, ReturnSize, TRUE))
+                    Error = GetLastError();
+            }
         }
-    }
+    } while (Error == ERROR_WMI_TRY_AGAIN);
 
     CloseHandle(Overlapped.hEvent);
     return Error;
