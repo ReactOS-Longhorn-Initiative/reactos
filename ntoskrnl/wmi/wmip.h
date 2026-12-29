@@ -23,6 +23,11 @@ extern PDEVICE_OBJECT WmipDataDevice;
 /* Set in the action when a kernel component registers a callback instead of a device */
 #define WMIP_ACTION_CALLBACK 0x80000000
 
+/* What happened to the data blocks in a registration change event */
+#define WMIP_CHANGE_ADDED 1
+#define WMIP_CHANGE_REMOVED 2
+#define WMIP_CHANGE_UPDATED 4
+
 /* Gets the same requests as a device, but as a function call */
 typedef
 NTSTATUS
