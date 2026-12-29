@@ -115,6 +115,12 @@ PspLookupKernelUserEntryPoints(VOID)
                                           &KeUserPopEntrySListResume);
     if (!NT_SUCCESS(Status)) { DPRINT1("this not found\n"); return Status; }
 
+    /* Only there if ntdll has the event providers of Vista */
+    Status = PspLookupSystemDllEntryPoint("EtwpNotificationThread",
+                                          &WmipMessageThreadRoutine);
+    if (!NT_SUCCESS(Status)) WmipMessageThreadRoutine = NULL;
+    Status = STATUS_SUCCESS;
+
     /* On x86, there are multiple ways to do a system call, find the right stubs */
 #if defined(_X86_)
     /* Check if this is a machine that supports SYSENTER */

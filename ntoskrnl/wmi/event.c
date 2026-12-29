@@ -258,6 +258,7 @@ WmipAttachTraceProvider(
 
     GuidObject->IsTraceProvider = TRUE;
     GuidObject->ProviderCookie = Cookie;
+    GuidObject->ProcessId = HandleToUlong(PsGetCurrentProcessId());
 
     WmipLockEventControl();
 
@@ -286,6 +287,27 @@ WmipIsTraceProvider(
 
     ObDereferenceObject(GuidObject);
     return TRUE;
+}
+
+/**
+ * @brief Lists the applications that registered a classic trace provider.
+ */
+VOID
+NTAPI
+WmipDescribeClassicProviders(
+    _In_ LPCGUID Guid,
+    _In_opt_ PWMIP_TRACE_PROVIDER Provider,
+    _Inout_ PWMIP_PROVIDER_REPORT Report)
+{
+    PWMIP_GUID_OBJECT GuidObject = NULL;
+
+    while ((GuidObject = WmipNextListener(&TraceProviderList, Guid, GuidObject)))
+    {
+        WmipReportClassicInstance(Report,
+                                  Provider,
+                                  TRACE_PROVIDER_FLAG_LEGACY,
+                                  GuidObject->ProcessId);
+    }
 }
 
 /**

@@ -74,6 +74,9 @@ typedef struct _WMIP_EVENT_PARTS
     } Parts[WMIP_MAX_EVENT_PARTS];
 } WMIP_EVENT_PARTS, *PWMIP_EVENT_PARTS;
 
+/* The type of the only event in the group of marks */
+#define WMIP_EVENT_MARK 0x22
+
 /* The events that the kernel session wants, or 0 without one */
 static volatile LONG SystemFlags;
 
@@ -144,6 +147,53 @@ WmipWriteSystemEvent(
     }
 
     WmipDereferenceSession(Session);
+}
+
+/**
+ * @brief Writes the text of an application to the kernel session, so it can be found later.
+ */
+NTSTATUS
+NTAPI
+WmipWriteMark(
+    _In_reads_bytes_(Size) PWMI_TRACE_MARK Mark,
+    _In_ ULONG Size,
+    _In_ KPROCESSOR_MODE AccessMode)
+{
+    WMIP_EVENT_PARTS Parts = { 0 };
+    ULONG TextSize = Size - FIELD_OFFSET(WMI_TRACE_MARK, Text);
+    NTSTATUS Status = STATUS_SUCCESS;
+    PVOID Text;
+
+    if (Size <= FIELD_OFFSET(WMI_TRACE_MARK, Text))
+        return STATUS_INVALID_PARAMETER;
+    if (Size > MAXUSHORT - sizeof(WMI_TRACE_SYSTEM_EVENT) - sizeof(WCHAR))
+        return STATUS_INTEGER_OVERFLOW;
+
+    Text = ExAllocatePoolWithTag(PagedPool, TextSize, TAG_WMI_TRACE);
+    if (!Text)
+        return STATUS_NO_MEMORY;
+
+    _SEH2_TRY
+    {
+        if (AccessMode != KernelMode)
+            ProbeForRead(Mark, Size, sizeof(ULONG));
+        RtlCopyMemory(Text, Mark->Text, TextSize);
+    }
+    _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+    {
+        Status = _SEH2_GetExceptionCode();
+    }
+    _SEH2_END;
+
+    if (NT_SUCCESS(Status))
+    {
+        WmipAddPart(&Parts, Text, TextSize);
+        WmipAddPart(&Parts, &Zero, sizeof(WCHAR));
+        WmipWriteSystemEvent(WMI_TRACE_GROUP_MARK, WMIP_EVENT_MARK, &Parts);
+    }
+
+    ExFreePoolWithTag(Text, TAG_WMI_TRACE);
+    return Status;
 }
 
 /**

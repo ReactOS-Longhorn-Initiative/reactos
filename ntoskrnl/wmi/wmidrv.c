@@ -27,12 +27,6 @@ typedef struct _WMI_UNREGISTER_GUID
     ULONG Unknown1C;
 } WMI_UNREGISTER_GUID, *PWMI_UNREGISTER_GUID;
 
-typedef struct _WMI_SET_MARK
-{
-    ULONG Flags;
-    WCHAR Mark[1];
-} WMI_SET_MARK, *PWMI_SET_MARK;
-
 PDEVICE_OBJECT WmipDataDevice;
 PDEVICE_OBJECT WmipAdminDevice;
 
@@ -777,16 +771,6 @@ WmipDescribeDataBlock(
     return Status;
 }
 
-static
-NTSTATUS
-WmiSetMark(
-    PWMI_SET_MARK Buffer,
-    ULONG Length)
-{
-    UNIMPLEMENTED;
-    return STATUS_SUCCESS;
-}
-
 NTSTATUS
 NTAPI
 WmipDeviceControlDispatch(
@@ -917,13 +901,13 @@ WmipDeviceControlDispatch(
 
         case IOCTL_WMI_LOG_MARK:
         {
-            if (InputLength < FIELD_OFFSET(WMI_SET_MARK, Mark))
+            if (InputLength < FIELD_OFFSET(WMI_TRACE_MARK, Text))
             {
                 Status = STATUS_UNSUCCESSFUL;
                 break;
             }
 
-            Status = WmiSetMark(Buffer, InputLength);
+            Status = WmipWriteMark(Buffer, InputLength, KernelMode);
             break;
         }
 
