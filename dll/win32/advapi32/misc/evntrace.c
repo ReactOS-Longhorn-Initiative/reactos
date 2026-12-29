@@ -13,18 +13,20 @@
 #include <wmistr.h>
 #include <evntrace.h>
 #include <wmiioctl.h>
-#include <wmitrace.h>
+#include <wmitracectl.h>
 #include "wmi.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(advapi);
 
-/* These come from the Vista SDK */
-#define TRACE_MODE_RAW_TIMESTAMP 0x00001000
-#define TRACE_MODE_EVENT_RECORD 0x10000000
-
 #define TRACE_MAX_BUFFER_SIZE (1024 * 1024)
 #define TRACE_REALTIME_BUFFER_SIZE 0x20000
 #define TRACE_MAX_NAME_LENGTH 1024
+
+/* An event record can't have more extended data items than this */
+#define TRACE_MAX_EXTENDED_ITEMS 9
+
+/* Logs of newer systems than Windows 2000 mark events with the size of their pointers */
+#define TRACE_LAST_BUILD_WITHOUT_POINTER_SIZE 5000
 
 DEFINE_GUID(ProcessEventGuid,
             0x3D6FA8D0, 0xFE05, 0x11D0, 0x9D, 0xDA, 0x00, 0xC0, 0x4F, 0xD7, 0xBA, 0x7C);
@@ -58,6 +60,7 @@ typedef struct _TRACE_READER
     PVOID CallerSessionName;
     BOOL IsRealTime;
     BOOL HasRawTime;
+    BOOL WantsRecords;
 
     /* Relates the clock of the session to the system time */
     ULONG ClockType;
@@ -68,6 +71,14 @@ typedef struct _TRACE_READER
     PWMI_TRACE_BUFFER FirstBuffer;
     HANDLE FileHandle;
 } TRACE_READER, *PTRACE_READER;
+
+/* An event record along with the extended data that it points to */
+typedef struct _TRACE_RECORD
+{
+    EVENT_RECORD Record;
+    EVENT_HEADER_EXTENDED_DATA_ITEM Items[TRACE_MAX_EXTENDED_ITEMS];
+    EVENT_EXTENDED_ITEM_INSTANCE Instance;
+} TRACE_RECORD, *PTRACE_RECORD;
 
 /* A buffer of a log file, or one that arrived in real time and has Data */
 typedef struct _TRACE_BUFFER_ENTRY
@@ -188,6 +199,15 @@ GetEventSize(
                 MinimumSize = sizeof(WMI_TRACE_INSTANCE_EVENT);
                 break;
 
+            case WMI_TRACE_HEADER_PROVIDER32:
+            case WMI_TRACE_HEADER_PROVIDER64:
+                MinimumSize = sizeof(EVENT_HEADER);
+                break;
+
+            case WMI_TRACE_HEADER_FAILED:
+                MinimumSize = sizeof(WMI_TRACE_MESSAGE);
+                break;
+
             default:
                 return 0;
         }
@@ -264,9 +284,10 @@ ReadSystemEvent(
 
 /**
  * @brief Reads the fields of a message that the flags announce. The data starts with them.
+ * @return The size of the fields.
  */
 static
-VOID
+ULONG
 ReadMessage(
     _In_ PWMI_TRACE_MESSAGE Message,
     _Out_ PEVENT_TRACE Trace)
@@ -310,6 +331,35 @@ ReadMessage(
         Field += Fields[i].Size;
         Left -= Fields[i].Size;
     }
+
+    return Trace->MofLength - Left;
+}
+
+/**
+ * @brief Reads an event with a descriptor. The data starts with the extended items.
+ */
+static
+VOID
+ReadProviderEvent(
+    _In_ PEVENT_HEADER Event,
+    _Out_ PEVENT_TRACE Trace)
+{
+    Trace->Header.Size = Event->Size;
+    Trace->Header.Class.Type = Event->EventDescriptor.Opcode;
+    Trace->Header.Class.Level = Event->EventDescriptor.Level;
+    Trace->Header.Class.Version = Event->EventDescriptor.Version;
+    Trace->Header.ThreadId = Event->ThreadId;
+    Trace->Header.ProcessId = Event->ProcessId;
+    Trace->Header.TimeStamp = Event->TimeStamp;
+    Trace->Header.Guid = Event->ProviderId;
+    Trace->Header.KernelTime = Event->KernelTime;
+    Trace->Header.UserTime = Event->UserTime;
+
+    if (Event->Size > sizeof(*Event))
+    {
+        Trace->MofData = Event + 1;
+        Trace->MofLength = Event->Size - sizeof(*Event);
+    }
 }
 
 /**
@@ -342,6 +392,12 @@ ReadEvent(
         return;
     }
 
+    if ((HeaderType == WMI_TRACE_HEADER_PROVIDER32) || (HeaderType == WMI_TRACE_HEADER_PROVIDER64))
+    {
+        ReadProviderEvent(Event, Trace);
+        return;
+    }
+
     HeaderSize = sizeof(EVENT_TRACE_HEADER);
     CopyMemory(&Trace->Header, Event, HeaderSize);
     Trace->Header.FieldTypeFlags = 0;
@@ -359,6 +415,208 @@ ReadEvent(
         Trace->MofLength = Size - HeaderSize;
     }
 }
+
+/* EVENT RECORDS **************************************************************/
+
+static
+VOID
+AddExtendedItem(
+    _Inout_ PTRACE_RECORD Record,
+    _In_ USHORT Type,
+    _In_ PVOID Data,
+    _In_ USHORT DataSize)
+{
+    PEVENT_HEADER_EXTENDED_DATA_ITEM Item = &Record->Items[Record->Record.ExtendedDataCount++];
+
+    Item->ExtType = Type;
+    Item->DataSize = DataSize;
+    Item->DataPtr = (ULONG_PTR)Data;
+    Record->Record.ExtendedData = Record->Items;
+    Record->Record.EventHeader.Flags |= EVENT_HEADER_FLAG_EXTENDED_INFO;
+}
+
+static
+VOID
+SetRecordData(
+    _Inout_ PEVENT_RECORD Record,
+    _In_ PVOID Event,
+    _In_ ULONG Offset)
+{
+    /* The extra data isn't part of it, even if there is nothing else */
+    Record->UserData = NULL;
+    Record->UserDataLength = 0;
+    if (Record->EventHeader.Size <= Offset)
+        return;
+
+    Record->UserData = (PUCHAR)Event + Offset;
+    Record->UserDataLength = (USHORT)(Record->EventHeader.Size - Offset);
+}
+
+/**
+ * @brief Reads the extended items and the data of an event with a descriptor.
+ */
+static
+BOOL
+RecordProviderEvent(
+    _In_ PEVENT_HEADER Event,
+    _Inout_ PTRACE_RECORD Record)
+{
+    PWMI_TRACE_EVENT_EXTENSION Extension;
+    ULONG Offset = sizeof(*Event);
+    BOOL HasNext = !!(Event->Flags & EVENT_HEADER_FLAG_EXTENDED_INFO);
+
+    Record->Record.EventHeader = *Event;
+    Record->Record.EventHeader.HeaderType = 0;
+
+    while (HasNext)
+    {
+        if ((Offset + sizeof(*Extension) > Event->Size) ||
+            (Record->Record.ExtendedDataCount >= TRACE_MAX_EXTENDED_ITEMS))
+        {
+            return FALSE;
+        }
+
+        Extension = (PWMI_TRACE_EVENT_EXTENSION)((PUCHAR)Event + Offset);
+        if ((Extension->Size < sizeof(*Extension)) ||
+            (Extension->Size % WMI_TRACE_ALIGNMENT) ||
+            (Extension->Size > Event->Size - Offset) ||
+            (Extension->DataSize > Extension->Size - sizeof(*Extension)))
+        {
+            return FALSE;
+        }
+
+        AddExtendedItem(Record, Extension->Type, Extension + 1, Extension->DataSize);
+        Offset += Extension->Size;
+        HasNext = Extension->HasNext & 1;
+    }
+
+    SetRecordData(&Record->Record, Event, Offset);
+    return TRUE;
+}
+
+static
+VOID
+RecordMessage(
+    _In_ PTRACE_READER Reader,
+    _In_ PWMI_TRACE_MESSAGE Message,
+    _Inout_ PEVENT_RECORD Record)
+{
+    PEVENT_HEADER Header = &Record->EventHeader;
+    EVENT_TRACE Trace = { { 0 } };
+    ULONG FieldsSize;
+
+    FieldsSize = ReadMessage(Message, &Trace);
+    Header->EventDescriptor.Id = Message->Number;
+    Header->EventProperty = Message->Flags;
+    Header->Flags |= EVENT_HEADER_FLAG_TRACE_MESSAGE;
+    if (Message->Flags & TRACE_MESSAGE_POINTER32)
+        Header->Flags |= EVENT_HEADER_FLAG_32_BIT_HEADER;
+    else if (Message->Flags & TRACE_MESSAGE_POINTER64)
+        Header->Flags |= EVENT_HEADER_FLAG_64_BIT_HEADER;
+
+    /* Without a sequence in the session, the number means nothing */
+    if (Reader->Logfile.LogfileHeader.LogFileMode &
+        (EVENT_TRACE_USE_GLOBAL_SEQUENCE | EVENT_TRACE_USE_LOCAL_SEQUENCE))
+    {
+        Header->ActivityId.Data1 = Trace.InstanceId;
+    }
+
+    SetRecordData(Record, Message, sizeof(*Message) + FieldsSize);
+}
+
+/**
+ * @brief Turns the current event into a record. Fails if the event is damaged.
+ */
+static
+BOOL
+ReadRecord(
+    _In_ PTRACE_STREAM Stream,
+    _In_ PEVENT_TRACE Trace,
+    _Out_ PTRACE_RECORD Record)
+{
+    PTRACE_READER Reader = Stream->Reader;
+    PVOID Event = (PUCHAR)Stream->Buffer + Stream->Offset;
+    PEVENT_HEADER Header = &Record->Record.EventHeader;
+    BOOL HasPointerSize = (Reader->Logfile.LogfileHeader.ProviderVersion >
+                           TRACE_LAST_BUILD_WITHOUT_POINTER_SIZE);
+    ULONG HeaderType;
+
+    ZeroMemory(Record, sizeof(*Record));
+    GetEventSize(Stream->Buffer, Stream->Offset, &HeaderType);
+
+    Record->Record.UserContext = Reader->Logfile.Context;
+    CopyMemory(&Record->Record.BufferContext,
+               &Stream->Buffer->Wnode.ClientContext,
+               sizeof(Record->Record.BufferContext));
+
+    Header->Size = Trace->Header.Size;
+    Header->Flags = EVENT_HEADER_FLAG_CLASSIC_HEADER;
+    Header->ThreadId = Trace->Header.ThreadId;
+    Header->ProcessId = Trace->Header.ProcessId;
+    Header->ProviderId = Trace->Header.Guid;
+    Header->EventDescriptor.Version = (UCHAR)Trace->Header.Class.Version;
+    Header->EventDescriptor.Opcode = Trace->Header.Class.Type;
+    Header->EventDescriptor.Level = Trace->Header.Class.Level;
+    Header->KernelTime = Trace->Header.KernelTime;
+    Header->UserTime = Trace->Header.UserTime;
+    Record->Record.UserData = Trace->MofData;
+    Record->Record.UserDataLength = (USHORT)Trace->MofLength;
+
+    switch (HeaderType)
+    {
+        case 0:
+            Header->EventDescriptor.Version = 0;
+            Header->EventDescriptor.Opcode = 0;
+            Header->EventDescriptor.Level = 0;
+            RecordMessage(Reader, Event, &Record->Record);
+            break;
+
+        case WMI_TRACE_HEADER_COMPACT32:
+        case WMI_TRACE_HEADER_COMPACT64:
+            Header->Flags |= EVENT_HEADER_FLAG_NO_CPUTIME;
+            break;
+
+        case WMI_TRACE_HEADER_INSTANCE32:
+        case WMI_TRACE_HEADER_INSTANCE64:
+            Record->Instance.InstanceId = Trace->InstanceId;
+            Record->Instance.ParentInstanceId = Trace->ParentInstanceId;
+            Record->Instance.ParentGuid = Trace->ParentGuid;
+            AddExtendedItem(Record,
+                            EVENT_HEADER_EXT_TYPE_INSTANCE_INFO,
+                            &Record->Instance,
+                            sizeof(Record->Instance));
+            break;
+
+        case WMI_TRACE_HEADER_PROVIDER32:
+        case WMI_TRACE_HEADER_PROVIDER64:
+            if (!RecordProviderEvent(Event, Record))
+                return FALSE;
+            HasPointerSize = TRUE;
+            break;
+    }
+
+    Header->TimeStamp = Trace->Header.TimeStamp;
+    if (Reader->Logfile.LogfileHeader.LogFileMode & EVENT_TRACE_PRIVATE_LOGGER_MODE)
+        Header->Flags |= EVENT_HEADER_FLAG_PRIVATE_SESSION;
+
+    if (!HeaderType || !HasPointerSize)
+        return TRUE;
+
+    if ((HeaderType == WMI_TRACE_HEADER_SYSTEM64) || (HeaderType == WMI_TRACE_HEADER_COMPACT64) ||
+        (HeaderType == WMI_TRACE_HEADER_FULL64) || (HeaderType == WMI_TRACE_HEADER_INSTANCE64) ||
+        (HeaderType == WMI_TRACE_HEADER_PROVIDER64))
+    {
+        Header->Flags |= EVENT_HEADER_FLAG_64_BIT_HEADER;
+    }
+    else
+    {
+        Header->Flags |= EVENT_HEADER_FLAG_32_BIT_HEADER;
+    }
+
+    return TRUE;
+}
+
+/* CALLBACKS ******************************************************************/
 
 static
 PEVENT_CALLBACK
@@ -419,9 +677,17 @@ SelectEvent(
     ULONG Size, HeaderType;
     EVENT_TRACE Trace;
 
-    Size = GetEventSize(Stream->Buffer, Offset, &HeaderType);
-    if (!Size)
-        return FALSE;
+    /* The kernel leaves a mark where it couldn't finish an event */
+    for (;;)
+    {
+        Size = GetEventSize(Stream->Buffer, Offset, &HeaderType);
+        if (!Size)
+            return FALSE;
+        if (HeaderType != WMI_TRACE_HEADER_FAILED)
+            break;
+
+        Offset += ALIGN_UP_BY(Size, WMI_TRACE_ALIGNMENT);
+    }
 
     /* Not every message has a time, those come right after the event before them */
     ReadEvent(Stream->Buffer, Offset, &Trace);
@@ -507,11 +773,19 @@ DeliverEvent(
     PEVENT_TRACE_LOGFILEW Logfile = &Reader->Logfile;
     PEVENT_TRACE Trace = &Logfile->CurrentEvent;
     PEVENT_CALLBACK GuidCallback;
+    TRACE_RECORD Record;
 
     ReadEvent(Stream->Buffer, Stream->Offset, Trace);
     if (!Reader->HasRawTime && Trace->Header.TimeStamp.QuadPart)
         Trace->Header.TimeStamp.QuadPart = Stream->Time;
     Logfile->CurrentTime = Stream->Time;
+
+    if (Reader->WantsRecords)
+    {
+        if (ReadRecord(Stream, Trace, &Record) && Logfile->EventRecordCallback)
+            Logfile->EventRecordCallback(&Record.Record);
+        return;
+    }
 
     GuidCallback = FindGuidCallback(&Trace->Header.Guid);
     if (Logfile->EventCallback)
@@ -1265,10 +1539,6 @@ SetUpReader(
     GUID SessionGuid;
     ULONG Error;
 
-    /* FIXME: Event records are part of the tracing of Vista */
-    if (Logfile->ProcessTraceMode & TRACE_MODE_EVENT_RECORD)
-        return ERROR_INVALID_PARAMETER;
-
     Reader->IsRealTime = !!(Logfile->LogFileMode & EVENT_TRACE_REAL_TIME_MODE);
     if (Reader->IsRealTime && !Logfile->LoggerName)
         return ERROR_INVALID_NAME;
@@ -1276,7 +1546,8 @@ SetUpReader(
     Reader->Logfile = *Logfile;
     Reader->Logfile.BuffersRead = 0;
     Reader->Logfile.CurrentTime = 0;
-    Reader->HasRawTime = !!(Logfile->ProcessTraceMode & TRACE_MODE_RAW_TIMESTAMP);
+    Reader->HasRawTime = !!(Logfile->ProcessTraceMode & PROCESS_TRACE_MODE_RAW_TIMESTAMP);
+    Reader->WantsRecords = !!(Logfile->ProcessTraceMode & PROCESS_TRACE_MODE_EVENT_RECORD);
     if (!CopyName(Logfile->LogFileName, IsAnsi, &Reader->FileName, &Reader->CallerFileName) ||
         !CopyName(Logfile->LoggerName, IsAnsi, &Reader->SessionName, &Reader->CallerSessionName))
     {
