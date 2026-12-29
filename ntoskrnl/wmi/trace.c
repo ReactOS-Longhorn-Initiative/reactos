@@ -223,7 +223,10 @@ WmipReturnTraceString(
     NTSTATUS Status = STATUS_SUCCESS;
 
     if (!Source->Length || !String->MaximumLength)
+    {
+        String->Length = 0;
         return STATUS_SUCCESS;
+    }
 
     _SEH2_TRY
     {
@@ -386,6 +389,8 @@ WmipEndSession(
     LARGE_INTEGER Delay;
 
     InterlockedExchange(&Session->IsCollecting, FALSE);
+    WmipDisableSessionProviders(Session);
+
     Session->HasEnded = TRUE;
     KeMemoryBarrier();
     KeSetEvent(&Session->DoneEvent, IO_NO_INCREMENT, FALSE);
@@ -760,6 +765,9 @@ WmipStopSession(
     NTSTATUS Status = STATUS_SUCCESS;
 
     ObReferenceObject(Thread);
+
+    /* While the session still takes the last events of its providers */
+    WmipDisableSessionProviders(Session);
 
     /* Somebody else, or the session itself, may have been faster */
     if (!InterlockedExchange(&Session->IsCollecting, FALSE))

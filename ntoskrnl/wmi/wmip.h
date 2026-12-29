@@ -70,6 +70,10 @@ typedef struct _WMIP_GUID_OBJECT
     LIST_ENTRY ListenerLink;
     BOOLEAN IsReader;
 
+    /* The object registers a trace provider and gets told when a session turns it on or off */
+    BOOLEAN IsTraceProvider;
+    ULONG64 ProviderCookie;
+
     /* Only used if the object was opened for events */
     BOOLEAN IsKernelObject;
     WMI_NOTIFICATION_CALLBACK Callback;
@@ -197,6 +201,18 @@ WmipControlProviders(
     _In_ BOOLEAN IsCollection,
     _In_ BOOLEAN Enable);
 
+BOOLEAN
+NTAPI
+WmipIsKernelTraceProvider(
+    _In_ LPCGUID Guid);
+
+VOID
+NTAPI
+WmipControlTraceProviders(
+    _In_ LPCGUID Guid,
+    _In_ TRACEHANDLE TraceHandle,
+    _In_ BOOLEAN Enable);
+
 PWNODE_HEADER
 NTAPI
 WmipQueryReferencedEvent(
@@ -235,6 +251,23 @@ NTAPI
 WmipAttachListener(
     _Inout_ PWMIP_GUID_OBJECT GuidObject,
     _In_ BOOLEAN IsKernelObject);
+
+TRACEHANDLE
+NTAPI
+WmipAttachTraceProvider(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject,
+    _In_ ULONG64 Cookie);
+
+BOOLEAN
+NTAPI
+WmipIsTraceProvider(
+    _In_ LPCGUID Guid);
+
+BOOLEAN
+NTAPI
+WmipSendTraceNode(
+    _Inout_ PWNODE_HEADER Wnode,
+    _In_ BOOLEAN IsForProviders);
 
 VOID
 NTAPI

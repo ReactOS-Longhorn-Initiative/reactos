@@ -9,6 +9,7 @@
 #include <wmistr.h>
 #include <wmiioctl.h>
 #include "wmip.h"
+#include "trace.h"
 
 #define NDEBUG
 #include <debug.h>
@@ -35,6 +36,9 @@ static LIST_ENTRY ListenerList = { &ListenerList, &ListenerList };
 /* The objects that were opened for queries, also protected by the listener lock */
 static LIST_ENTRY ReaderList = { &ReaderList, &ReaderList };
 
+/* The trace providers of applications, protected by the same lock */
+static LIST_ENTRY TraceProviderList = { &TraceProviderList, &TraceProviderList };
+
 /* Held while drivers are told to turn events or collection on or off */
 static KMUTEX EventControlMutex;
 
@@ -53,11 +57,12 @@ WmipUnlockEventControl(VOID)
 }
 
 /**
- * @brief Moves on to the next listener of a data block and lets go of the current one.
+ * @brief Moves on to the next object in a list for the same GUID, and lets go of the current one.
  */
 static
 PWMIP_GUID_OBJECT
 WmipNextListener(
+    _In_ PLIST_ENTRY ListHead,
     _In_ LPCGUID Guid,
     _In_opt_ PWMIP_GUID_OBJECT Current)
 {
@@ -65,8 +70,8 @@ WmipNextListener(
     PLIST_ENTRY Entry;
 
     ExAcquireFastMutex(&ListenerLock);
-    for (Entry = Current ? Current->ListenerLink.Flink : ListenerList.Flink;
-         Entry != &ListenerList;
+    for (Entry = Current ? Current->ListenerLink.Flink : ListHead->Flink;
+         Entry != ListHead;
          Entry = Entry->Flink)
     {
         GuidObject = CONTAINING_RECORD(Entry, WMIP_GUID_OBJECT, ListenerLink);
@@ -241,6 +246,49 @@ WmipAttachListener(
 }
 
 /**
+ * @brief Adds an object that registers a trace provider. Returns its handle if it already is on.
+ */
+TRACEHANDLE
+NTAPI
+WmipAttachTraceProvider(
+    _Inout_ PWMIP_GUID_OBJECT GuidObject,
+    _In_ ULONG64 Cookie)
+{
+    TRACEHANDLE TraceHandle;
+
+    GuidObject->IsTraceProvider = TRUE;
+    GuidObject->ProviderCookie = Cookie;
+
+    WmipLockEventControl();
+
+    ExAcquireFastMutex(&ListenerLock);
+    InsertTailList(&TraceProviderList, &GuidObject->ListenerLink);
+    ExReleaseFastMutex(&ListenerLock);
+
+    TraceHandle = WmipGetProviderTraceHandle(&GuidObject->Guid);
+
+    WmipUnlockEventControl();
+    return TraceHandle;
+}
+
+/**
+ * @brief Tells if an application registered this trace provider.
+ */
+BOOLEAN
+NTAPI
+WmipIsTraceProvider(
+    _In_ LPCGUID Guid)
+{
+    PWMIP_GUID_OBJECT GuidObject = WmipNextListener(&TraceProviderList, Guid, NULL);
+
+    if (!GuidObject)
+        return FALSE;
+
+    ObDereferenceObject(GuidObject);
+    return TRUE;
+}
+
+/**
  * @brief Adds the open GUIDs of one list that no driver provides, each GUID once.
  */
 _Requires_lock_held_(ListenerLock)
@@ -251,30 +299,30 @@ WmipListUnprovidedGuids(
     _Inout_ PWMI_GUID_LIST List,
     _In_ ULONG MaximumCount)
 {
+    const PLIST_ENTRY Lists[] = { &ListenerList, &ReaderList, &TraceProviderList };
     PWMIP_GUID_OBJECT GuidObject, Other;
     PLIST_ENTRY Entry, OtherEntry;
     BOOLEAN IsListed;
+    ULONG i;
 
     for (Entry = ListHead->Flink; Entry != ListHead; Entry = Entry->Flink)
     {
         GuidObject = CONTAINING_RECORD(Entry, WMIP_GUID_OBJECT, ListenerLink);
         IsListed = WmipIsDataBlockProvided(&GuidObject->Guid, 0);
 
-        /* The listeners are listed first, so readers have to check both lists */
-        for (OtherEntry = ListenerList.Flink;
-             !IsListed && (OtherEntry != &ListenerList) && (OtherEntry != Entry);
-             OtherEntry = OtherEntry->Flink)
+        /* Look for it in the lists that come first, and in this one up to here */
+        for (i = 0; !IsListed && (i < RTL_NUMBER_OF(Lists)); i++)
         {
-            Other = CONTAINING_RECORD(OtherEntry, WMIP_GUID_OBJECT, ListenerLink);
-            IsListed = IsEqualGUID(&Other->Guid, &GuidObject->Guid);
-        }
+            for (OtherEntry = Lists[i]->Flink;
+                 !IsListed && (OtherEntry != Lists[i]) && (OtherEntry != Entry);
+                 OtherEntry = OtherEntry->Flink)
+            {
+                Other = CONTAINING_RECORD(OtherEntry, WMIP_GUID_OBJECT, ListenerLink);
+                IsListed = IsEqualGUID(&Other->Guid, &GuidObject->Guid);
+            }
 
-        for (OtherEntry = ListHead->Flink;
-             !IsListed && (OtherEntry != Entry);
-             OtherEntry = OtherEntry->Flink)
-        {
-            Other = CONTAINING_RECORD(OtherEntry, WMIP_GUID_OBJECT, ListenerLink);
-            IsListed = IsEqualGUID(&Other->Guid, &GuidObject->Guid);
+            if (Lists[i] == ListHead)
+                break;
         }
 
         if (!IsListed)
@@ -294,6 +342,7 @@ WmipListOpenGuids(
     ExAcquireFastMutex(&ListenerLock);
     WmipListUnprovidedGuids(&ListenerList, List, MaximumCount);
     WmipListUnprovidedGuids(&ReaderList, List, MaximumCount);
+    WmipListUnprovidedGuids(&TraceProviderList, List, MaximumCount);
     ExReleaseFastMutex(&ListenerLock);
 }
 
@@ -314,8 +363,11 @@ WmipDetachListener(
     RemoveEntryList(&GuidObject->ListenerLink);
     ExReleaseFastMutex(&ListenerLock);
 
-    if (!WmipHasListener(&GuidObject->Guid, GuidObject->IsReader))
+    if (!GuidObject->IsTraceProvider &&
+        !WmipHasListener(&GuidObject->Guid, GuidObject->IsReader))
+    {
         WmipControlProviders(&GuidObject->Guid, GuidObject->IsReader, FALSE);
+    }
 
     WmipUnlockEventControl();
 
@@ -583,7 +635,9 @@ WmipWaitForEvents(
     PWMIP_GUID_OBJECT *Objects;
     ULONG HandleCount, Count = 0, SizeNeeded = 0, i, j;
     NTSTATUS Status = STATUS_SUCCESS;
+    OBJECT_HANDLE_INFORMATION HandleInfo;
     PWMIP_GUID_OBJECT GuidObject;
+    ACCESS_MASK NeededAccess;
 
     if ((InputLength < sizeof(*Request)) ||
         (*OutputLength < sizeof(WNODE_TOO_SMALL)) ||
@@ -605,13 +659,22 @@ WmipWaitForEvents(
     for (i = 0; i < HandleCount; i++)
     {
         Status = ObReferenceObjectByHandle(Request->Blocks[i].Handle,
-                                           WMIGUID_NOTIFICATION,
+                                           0,
                                            WmipGuidObjectType,
                                            ExGetPreviousMode(),
                                            (PVOID*)&GuidObject,
-                                           NULL);
+                                           &HandleInfo);
         if (!NT_SUCCESS(Status))
             goto Exit;
+
+        /* Everybody who may register a trace provider also gets told about it */
+        NeededAccess = GuidObject->IsTraceProvider ? TRACELOG_REGISTER_GUIDS : WMIGUID_NOTIFICATION;
+        if ((ExGetPreviousMode() != KernelMode) && !(HandleInfo.GrantedAccess & NeededAccess))
+        {
+            ObDereferenceObject(GuidObject);
+            Status = STATUS_ACCESS_DENIED;
+            goto Exit;
+        }
 
         /* The same object only counts once */
         for (j = 0; j < Count; j++)
@@ -659,6 +722,31 @@ Exit:
 }
 
 /**
+ * @brief Hands a node to the trace providers or to the listeners of its GUID.
+ */
+BOOLEAN
+NTAPI
+WmipSendTraceNode(
+    _Inout_ PWNODE_HEADER Wnode,
+    _In_ BOOLEAN IsForProviders)
+{
+    PLIST_ENTRY ListHead = IsForProviders ? &TraceProviderList : &ListenerList;
+    PWMIP_GUID_OBJECT GuidObject = NULL;
+    BOOLEAN IsSent = FALSE;
+
+    while ((GuidObject = WmipNextListener(ListHead, &Wnode->Guid, GuidObject)))
+    {
+        if (IsForProviders)
+            ((PWMI_TRACE_CONTROL_EVENT)Wnode)->Cookie = GuidObject->ProviderCookie;
+
+        WmipDeliverEvent(GuidObject, Wnode);
+        IsSent = TRUE;
+    }
+
+    return IsSent;
+}
+
+/**
  * @brief Completes an event with the data and the names it lacks, and gives it to all listeners.
  */
 static
@@ -679,7 +767,7 @@ WmipProcessPendingEvent(
     if (Event && WmipHasListener(&Event->Guid, FALSE))
     {
         NamedEvent = WmipAddEventNames(Event);
-        while ((GuidObject = WmipNextListener(&NamedEvent->Guid, GuidObject)))
+        while ((GuidObject = WmipNextListener(&ListenerList, &NamedEvent->Guid, GuidObject)))
             WmipDeliverEvent(GuidObject, NamedEvent);
 
         if (NamedEvent != Event)

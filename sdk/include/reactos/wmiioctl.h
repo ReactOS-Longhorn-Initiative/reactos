@@ -26,7 +26,7 @@
 #define IOCTL_WMI_OPEN_DATA_BLOCK_FOR_QUERY CTL_CODE(FILE_DEVICE_UNKNOWN, 0x4f, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x22413C
 #define IOCTL_WMI_OPEN_DATA_BLOCK_FOR_EVENTS CTL_CODE(FILE_DEVICE_UNKNOWN, 0x50, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x224140
 #define IOCTL_WMI_WAIT_FOR_EVENTS CTL_CODE(FILE_DEVICE_UNKNOWN, 0x51, METHOD_BUFFERED, FILE_WRITE_ACCESS) // 0x228144
-#define IOCTL_WMI_52 CTL_CODE(FILE_DEVICE_UNKNOWN, 0x52, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x224148
+#define IOCTL_WMI_ENABLE_TRACE_PROVIDER CTL_CODE(FILE_DEVICE_UNKNOWN, 0x52, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x224148
 #define IOCTL_WMI_ADD_PROVIDER CTL_CODE(FILE_DEVICE_UNKNOWN, 0x53, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x22414C
 #define IOCTL_WMI_54 CTL_CODE(FILE_DEVICE_UNKNOWN, 0x54, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x224150
 #define IOCTL_WMI_55 CTL_CODE(FILE_DEVICE_UNKNOWN, 0x55, METHOD_BUFFERED, FILE_READ_ACCESS) // 0x224154
@@ -108,9 +108,52 @@ typedef struct _WMI_GUID_LIST
     struct
     {
         GUID Guid;
-        ULONG TraceData[5];
+
+        /* Only set for trace providers */
+        struct
+        {
+            ULONG IsProvider;
+            ULONG SessionId;
+            ULONG EnableLevel;
+            ULONG EnableFlags;
+            ULONG IsEnabled;
+        } Trace;
     } Entries[1];
 } WMI_GUID_LIST, *PWMI_GUID_LIST;
+
+/* Registers a trace provider, the cookie comes back with each event for it */
+typedef struct _WMI_ADD_PROVIDER_REQUEST
+{
+    union
+    {
+        POBJECT_ATTRIBUTES ObjectAttributes;
+        ULONG64 ObjectAttributes64;
+    };
+    ULONG64 Cookie;
+    ULONG64 Reserved;
+    WMIREGINFOW RegInfo;
+} WMI_ADD_PROVIDER_REQUEST, *PWMI_ADD_PROVIDER_REQUEST;
+
+typedef struct _WMI_ADD_PROVIDER_RESULT
+{
+    union
+    {
+        HANDLE Handle;
+        ULONG64 Handle64;
+    };
+
+    /* Not zero if a session already turned on the provider */
+    ULONG64 TraceHandle;
+    ULONG64 Reserved;
+} WMI_ADD_PROVIDER_RESULT, *PWMI_ADD_PROVIDER_RESULT;
+
+/* The handle holds the session, the level and the flags */
+typedef struct _WMI_ENABLE_TRACE_PROVIDER
+{
+    GUID Guid;
+    ULONG64 TraceHandle;
+    BOOLEAN Enable;
+} WMI_ENABLE_TRACE_PROVIDER, *PWMI_ENABLE_TRACE_PROVIDER;
 
 /* The offsets count from the start of the list. If the buffer is short, only SizeNeeded is set */
 typedef struct _WMI_MOF_SOURCES
