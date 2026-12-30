@@ -1320,6 +1320,10 @@ LdrpInitializeTls(VOID)
         LdrEntry = CONTAINING_RECORD(NextEntry, LDR_DATA_TABLE_ENTRY, InLoadOrderLinks);
         NextEntry = NextEntry->Flink;
 
+        /* An EXE mapped for its resources is not relocated and owns no TLS slot */
+        if (LdrEntry != LdrpImageEntry && !(LdrEntry->Flags & LDRP_IMAGE_DLL))
+            continue;
+
         /* Get the TLS directory */
         TlsDirectory = RtlImageDirectoryEntryToData(LdrEntry->DllBase,
                                                     TRUE,
