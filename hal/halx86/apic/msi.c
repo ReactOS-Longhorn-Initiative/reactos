@@ -55,7 +55,6 @@ HalpCpuSupportsMessageInterrupts(VOID)
 }
 
 /* Flat logical mode holds one bit per processor, so it only covers 8 of them */
-static
 HAL_APIC_DESTINATION_MODE
 NTAPI
 HalpGetApicDestinationMode(VOID)

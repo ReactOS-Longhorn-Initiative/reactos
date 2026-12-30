@@ -402,6 +402,10 @@ HalpIsVectorGranted(
     _In_ ULONG Vector);
 
 /* msi.c */
+HAL_APIC_DESTINATION_MODE
+NTAPI
+HalpGetApicDestinationMode(VOID);
+
 NTSTATUS
 NTAPI
 HalpBuildInterruptDestination(

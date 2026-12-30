@@ -55,7 +55,10 @@ ULONG HalpMaxGsi;
  */
 IOAPIC_REDIRECTION_REGISTER HalpIoApicShadow[HALP_MAX_INPUTS];
 
-/* Guards the vector tables, the shadow table and the IOREGSEL/IOWIN window */
+/* Processors that take each input, empty while the input is masked */
+static KAFFINITY HalpInputTargets[HALP_MAX_INPUTS];
+
+/* Guards the vector tables, the target table, the shadow table and the IOREGSEL/IOWIN window */
 static KSPIN_LOCK HalpVectorLock;
 
 /* Vectors handed to the ACPI driver, kept out of the HAL's own allocations */
@@ -1104,6 +1107,119 @@ HalpGetInputPolarity(
     return (Mode == LevelSensitive) ? InterruptActiveLow : InterruptActiveHigh;
 }
 
+/**
+ * @brief
+ * Turns the processors that handle an input into a destination.
+ *
+ * @param[in] Input
+ * The global system interrupt to route.
+ *
+ * @param[in] TargetProcessors
+ * Processors with a handler for the input.
+ *
+ * @param[out] Logical
+ * Receives TRUE when the destination holds logical IDs.
+ *
+ * @param[out] Destination
+ * Receives the destination field of the redirection entry.
+ *
+ * @remarks
+ * Flat mode names even a lone processor by its logical ID. Adding a processor
+ * then only changes the destination, which is safe on a line that is enabled.
+ * Physical mode names one processor, so there the inputs are spread instead.
+ */
+static
+NTSTATUS
+NTAPI
+HalpBuildLineDestination(
+    _In_ ULONG Input,
+    _In_ KAFFINITY TargetProcessors,
+    _Out_ PBOOLEAN Logical,
+    _Out_ PUCHAR Destination)
+{
+    KAFFINITY Remaining;
+    ULONG Count = 0;
+
+    if (TargetProcessors == 0)
+        return STATUS_INVALID_PARAMETER;
+
+    if ((HalpGetApicDestinationMode() == ApicDestinationModeLogicalFlat) &&
+        (TargetProcessors <= 0xFF))
+    {
+        *Logical = TRUE;
+        *Destination = (UCHAR)TargetProcessors;
+        return STATUS_SUCCESS;
+    }
+
+    for (Remaining = TargetProcessors; Remaining != 0; Remaining &= Remaining - 1)
+        Count++;
+
+    /* Drop the processors below the one picked for this input */
+    for (Count = Input % Count; Count != 0; Count--)
+        TargetProcessors &= TargetProcessors - 1;
+
+    TargetProcessors &= (0 - TargetProcessors);
+    return HalpBuildInterruptDestination(TargetProcessors, Logical, Destination);
+}
+
+/**
+ * @brief
+ * Points an I/O APIC input at a vector and unmasks it. The caller holds the
+ * vector lock.
+ *
+ * @param[in] Input
+ * Global system interrupt to program.
+ *
+ * @param[in] Vector
+ * Vector the input delivers.
+ *
+ * @param[in] Mode
+ * Level or edge triggered.
+ *
+ * @param[in] Polarity
+ * Polarity of the input. InterruptPolarityUnknown takes active low for a level
+ * input and active high for an edge one.
+ *
+ * @param[in] Logical
+ * TRUE when Destination holds logical IDs.
+ *
+ * @param[in] Destination
+ * Destination field of the redirection entry.
+ */
+static
+VOID
+NTAPI
+HalpProgramInterruptInput(
+    _In_ ULONG Input,
+    _In_ ULONG Vector,
+    _In_ KINTERRUPT_MODE Mode,
+    _In_ KINTERRUPT_POLARITY Polarity,
+    _In_ BOOLEAN Logical,
+    _In_ UCHAR Destination)
+{
+    IOAPIC_REDIRECTION_REGISTER ReDirReg;
+
+    Polarity = HalpGetInputPolarity(Input, Mode, Polarity);
+
+    ReDirReg = ApicReadIORedirectionEntry(Input);
+    ReDirReg.Vector = Vector;
+    ReDirReg.Destination = Destination;
+    if (Logical)
+    {
+        ReDirReg.MessageType = APIC_MT_LowestPriority;
+        ReDirReg.DestinationMode = APIC_DM_Logical;
+    }
+    else
+    {
+        ReDirReg.MessageType = APIC_MT_Fixed;
+        ReDirReg.DestinationMode = APIC_DM_Physical;
+    }
+    ReDirReg.TriggerMode = (Mode == LevelSensitive) ? APIC_TGM_Level : APIC_TGM_Edge;
+    ReDirReg.Polarity = (Polarity == InterruptActiveLow);
+    ReDirReg.Mask = 0;
+    ApicWriteIORedirectionEntry(Input, ReDirReg);
+}
+
 BOOLEAN
 NTAPI
 HalEnableSystemInterrupt(
@@ -1113,10 +1229,13 @@ HalEnableSystemInterrupt(
 {
     IOAPIC_REDIRECTION_REGISTER ReDirReg;
     KINTERRUPT_POLARITY Polarity;
+    KAFFINITY Targets;
     NTSTATUS Status;
     ULONG Input;
     UCHAR Index;
     UCHAR Previous;
+    UCHAR Destination;
+    BOOLEAN Logical;
     KIRQL OldIrql;
     ASSERT(Irql <= HIGH_LEVEL);
     ASSERT((IrqlToTpr(Irql) & 0xF0) == (Vector & 0xF0));
@@ -1187,28 +1306,43 @@ HalEnableSystemInterrupt(
     /* Read the redirection entry */
     ReDirReg = ApicReadIORedirectionEntry(Index);
 
-    /* Check if the interrupt is already enabled */
-    if (ReDirReg.Mask == FALSE)
+    /* An enabled input that delivers another vector means something is wrong */
+    if (!ReDirReg.Mask && (ReDirReg.Vector != Vector))
     {
-        /* If the vector matches, there is nothing more to do,
-           otherwise something is wrong. */
         HalpReleaseVectorLock(OldIrql);
-        return (ReDirReg.Vector == Vector);
+        return FALSE;
     }
 
-    /* Set up the redirection entry */
-    ReDirReg.Vector = Vector;
-    ReDirReg.MessageType = APIC_MT_Fixed;
-    ReDirReg.DestinationMode = APIC_DM_Physical;
-    ReDirReg.Destination = ApicRead(APIC_ID) >> 24;
-    ReDirReg.TriggerMode = (InterruptMode == LevelSensitive) ?
-        APIC_TGM_Level : APIC_TGM_Edge;
-    ReDirReg.Polarity =
-        (HalpGetInputPolarity(Index, InterruptMode, Polarity) == InterruptActiveLow);
-    ReDirReg.Mask = FALSE;
+    if (Vector == APIC_CLOCK_VECTOR)
+    {
+        /* The clock stays on one processor, which passes it on to the others */
+        Targets = 0;
+        Logical = FALSE;
+        Destination = (UCHAR)(ApicRead(APIC_ID) >> 24);
+    }
+    else
+    {
+        /* Every processor that connects the vector joins the targets */
+        Targets = HalpInputTargets[Index] | ((KAFFINITY)1 << KeGetCurrentProcessorNumber());
+        Status = HalpBuildLineDestination(Index, Targets, &Logical, &Destination);
+        if (!NT_SUCCESS(Status))
+        {
+            HalpReleaseVectorLock(OldIrql);
+            DPRINT1("No destination for vector 0x%lx, status 0x%lx\n", Vector, Status);
+            return FALSE;
+        }
+    }
 
-    /* Write back the entry */
-    ApicWriteIORedirectionEntry(Index, ReDirReg);
+    if (ReDirReg.Mask)
+    {
+        HalpProgramInterruptInput(Index, Vector, InterruptMode, Polarity, Logical, Destination);
+    }
+    else if (Vector != APIC_CLOCK_VECTOR)
+    {
+        ReDirReg.Destination = Destination;
+        ApicWriteIORedirectionEntry(Index, ReDirReg);
+    }
+    HalpInputTargets[Index] = Targets;
 
     HalpReleaseVectorLock(OldIrql);
     return TRUE;
@@ -1221,7 +1355,9 @@ HalDisableSystemInterrupt(
     _In_ KIRQL Irql)
 {
     IOAPIC_REDIRECTION_REGISTER ReDirReg;
-    UCHAR Index;
+    KAFFINITY Targets;
+    UCHAR Index, Destination;
+    BOOLEAN Logical;
     KIRQL OldIrql;
     ASSERT(Irql <= HIGH_LEVEL);
     ASSERT(Vector < RTL_NUMBER_OF(HalpVectorToIndex));
@@ -1233,7 +1369,20 @@ HalDisableSystemInterrupt(
     if (Index < HalpMaxGsi)
     {
         ReDirReg = ApicReadIORedirectionEntry(Index);
-        ReDirReg.Mask = 1;
+
+        /* Only this processor leaves, the input is masked after the last one */
+        Targets = HalpInputTargets[Index] & ~((KAFFINITY)1 << KeGetCurrentProcessorNumber());
+        if (NT_SUCCESS(HalpBuildLineDestination(Index, Targets, &Logical, &Destination)))
+        {
+            ReDirReg.Destination = Destination;
+        }
+        else
+        {
+            Targets = 0;
+            ReDirReg.Mask = 1;
+        }
+
+        HalpInputTargets[Index] = Targets;
         ApicWriteIORedirectionEntry(Index, ReDirReg);
     }
     else
@@ -1316,85 +1465,6 @@ HalEndSystemInterrupt(
 
 /* INTERRUPT CONNECTION *******************************************************/
 
-/* Physical mode names one processor, so a line settles for the lowest of the set */
-static
-NTSTATUS
-NTAPI
-HalpBuildLineDestination(
-    _In_ KAFFINITY TargetProcessors,
-    _Out_ PBOOLEAN Logical,
-    _Out_ PUCHAR Destination)
-{
-    NTSTATUS Status;
-
-    Status = HalpBuildInterruptDestination(TargetProcessors, Logical, Destination);
-    if (!NT_SUCCESS(Status) && (TargetProcessors & (TargetProcessors - 1)))
-    {
-        TargetProcessors &= (0 - TargetProcessors);
-        Status = HalpBuildInterruptDestination(TargetProcessors, Logical, Destination);
-    }
-
-    return Status;
-}
-
-/**
- * @brief
- * Points an I/O APIC input at a vector and unmasks it. The caller holds the
- * vector lock.
- *
- * @param[in] Input
- * Global system interrupt to program.
- *
- * @param[in] Vector
- * Vector the input delivers.
- *
- * @param[in] Mode
- * Level or edge triggered.
- *
- * @param[in] Polarity
- * Polarity of the input. InterruptPolarityUnknown takes active low for a level
- * input and active high for an edge one.
- *
- * @param[in] Logical
- * TRUE when Destination holds logical IDs.
- *
- * @param[in] Destination
- * Destination field of the redirection entry.
- */
-static
-VOID
-NTAPI
-HalpProgramInterruptInput(
-    _In_ ULONG Input,
-    _In_ ULONG Vector,
-    _In_ KINTERRUPT_MODE Mode,
-    _In_ KINTERRUPT_POLARITY Polarity,
-    _In_ BOOLEAN Logical,
-    _In_ UCHAR Destination)
-{
-    IOAPIC_REDIRECTION_REGISTER ReDirReg;
-
-    Polarity = HalpGetInputPolarity(Input, Mode, Polarity);
-
-    ReDirReg = ApicReadIORedirectionEntry(Input);
-    ReDirReg.Vector = Vector;
-    ReDirReg.Destination = Destination;
-    if (Logical)
-    {
-        ReDirReg.MessageType = APIC_MT_LowestPriority;
-        ReDirReg.DestinationMode = APIC_DM_Logical;
-    }
-    else
-    {
-        ReDirReg.MessageType = APIC_MT_Fixed;
-        ReDirReg.DestinationMode = APIC_DM_Physical;
-    }
-    ReDirReg.TriggerMode = (Mode == LevelSensitive) ? APIC_TGM_Level : APIC_TGM_Edge;
-    ReDirReg.Polarity = (Polarity == InterruptActiveLow);
-    ReDirReg.Mask = 0;
-    ApicWriteIORedirectionEntry(Input, ReDirReg);
-}
-
 /**
  * @brief
  * Enables the interrupt a connection data block describes. Only blocks holding
@@ -1467,7 +1537,8 @@ HalEnableInterrupt(
 #endif
 
             /* Settle the destination before anything is committed */
-            Status = HalpBuildLineDestination(Targets, &Logical, &Destination);
+            Targets &= HalpActiveProcessors;
+            Status = HalpBuildLineDestination(Input, Targets, &Logical, &Destination);
             if (!NT_SUCCESS(Status))
                 return Status;
 
@@ -1496,6 +1567,7 @@ HalEnableInterrupt(
                                       VectorData->Polarity,
                                       Logical,
                                       Destination);
+            HalpInputTargets[Input] = Targets;
 
             HalpReleaseVectorLock(OldIrql);
             return STATUS_SUCCESS;
@@ -1560,6 +1632,7 @@ HalDisableInterrupt(
                 ReDirReg = ApicReadIORedirectionEntry(Input);
                 ReDirReg.Mask = 1;
                 ApicWriteIORedirectionEntry(Input, ReDirReg);
+                HalpInputTargets[Input] = 0;
                 Status = STATUS_SUCCESS;
             }
             HalpReleaseVectorLock(OldIrql);
