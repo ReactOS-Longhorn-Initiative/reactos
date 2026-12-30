@@ -24,6 +24,7 @@ struct UXTEXTSTYLE
     int iBorderSize;
     int iGlowSize;
     int iGlowIntensity;
+    BOOL fHasTextColor;
     BOOL fApplyOverlay;
     BOOL fComposited;
     BOOL fItalic;
@@ -116,7 +117,13 @@ LoadTextStyle(
     const CThemeProperty* pProp;
 
     ZeroMemory(pStyle, sizeof(*pStyle));
-    pStyle->crText = TextColorOr(pTheme, iPartId, iStateId, TMT_TEXTCOLOR, RGB(0, 0, 0));
+    pProp = FindTextProperty(pTheme, iPartId, iStateId, TMT_TEXTCOLOR);
+    if (pProp)
+    {
+        pStyle->crText = pProp->value.GetColor();
+        pStyle->fHasTextColor = TRUE;
+    }
+
 
     pProp = FindTextProperty(pTheme, iPartId, iStateId, TMT_TEXTSHADOWOFFSET);
     if (pProp)
@@ -156,7 +163,11 @@ ApplyTextOptions(
     DWORD dwFlags = pOptions->dwFlags;
 
     if (dwFlags & DTT_TEXTCOLOR)
+    {
         pStyle->crText = pOptions->crText;
+        pStyle->fHasTextColor = TRUE;
+    }
+
     if (dwFlags & DTT_BORDERCOLOR)
         pStyle->crBorder = pOptions->crBorder;
     if (dwFlags & DTT_SHADOWCOLOR)
@@ -167,8 +178,17 @@ ApplyTextOptions(
         pStyle->ptShadowOffset = pOptions->ptShadowOffset;
     if (dwFlags & DTT_BORDERSIZE)
         pStyle->iBorderSize = pOptions->iBorderSize;
+
     if (dwFlags & DTT_COLORPROP)
-        pStyle->crText = TextColorOr(pTheme, iPartId, iStateId, pOptions->iColorPropId, pStyle->crText);
+    {
+        const CThemeProperty* pProp = FindTextProperty(pTheme, iPartId, iStateId, pOptions->iColorPropId);
+        if (pProp)
+        {
+            pStyle->crText = pProp->value.GetColor();
+            pStyle->fHasTextColor = TRUE;
+        }
+    }
+
     if (dwFlags & DTT_APPLYOVERLAY)
         pStyle->fApplyOverlay = pOptions->fApplyOverlay;
     if (dwFlags & DTT_GLOWSIZE)
@@ -339,8 +359,10 @@ DrawBorderedText(
     }
 
     hOldPen = SelectObject(pDraw->hdc, hPen);
-    hBrush = CreateSolidBrush(pStyle->fApplyOverlay ? pStyle->crBorder : pStyle->crText);
-    if (hBrush)
+    if (pStyle->fHasTextColor)
+        hBrush = CreateSolidBrush(pStyle->fApplyOverlay ? pStyle->crBorder : pStyle->crText);
+
+    if (pStyle->fHasTextColor && hBrush)
     {
         hOldBrush = SelectObject(pDraw->hdc, hBrush);
         if (DrawTextExW(pDraw->hdc, pDraw->pszText, pDraw->cch, &pDraw->rc, pDraw->uFormat, NULL))
@@ -368,7 +390,10 @@ DrawBorderedText(
 
     /* With an overlay the fill was the border color, so the text goes on top */
     if (pStyle->fApplyOverlay)
-        return DrawTextPass(pDraw, pStyle->crText);
+        return DrawTextPass(pDraw, pStyle->fHasTextColor
+            ? pStyle->crText
+            : GetTextColor(pDraw->hdc)
+        );
 
     return S_OK;
 }
@@ -383,6 +408,11 @@ DrawStyledText(
     const UXCTRLFUNCS* pFuncs;
     HRESULT hr;
 
+    COLORREF crText = pStyle->fHasTextColor
+        ? pStyle->crText
+        : GetTextColor(pDraw->hdc)
+    ;
+
     if (pStyle->iShadowType == TST_CONTINUOUS)
     {
         hr = UxEnsureCtrlLoaded(&pFuncs);
@@ -391,11 +421,11 @@ DrawStyledText(
 
         pDraw->rc = *pBounds;
         pFuncs->pfnDrawShadowText(pDraw->hdc, pDraw->pszText, (UINT)pDraw->cch, &pDraw->rc, pDraw->uFormat,
-                                  pStyle->crText, pStyle->crShadow,
+                                  crText, pStyle->crShadow,
                                   pStyle->ptShadowOffset.x, pStyle->ptShadowOffset.y);
 
         if (pStyle->fApplyOverlay)
-            return DrawTextPass(pDraw, pStyle->crText);
+            return DrawTextPass(pDraw, crText);
         return S_OK;
     }
 
@@ -416,7 +446,7 @@ DrawStyledText(
     if (pStyle->iBorderSize)
         return DrawBorderedText(pDraw, pStyle);
 
-    return DrawTextPass(pDraw, pStyle->crText);
+    return DrawTextPass(pDraw, crText);
 }
 
 static HRESULT
