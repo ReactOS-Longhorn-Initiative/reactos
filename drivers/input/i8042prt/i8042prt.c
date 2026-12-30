@@ -267,12 +267,36 @@ i8042PacketWrite(
 	                  DeviceExtension->Packet.Bytes[DeviceExtension->Packet.CurrentByte]);
 }
 
+/** Locks the controller out of both interrupt routines. */
+KIRQL
+i8042LockPort(
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension)
+{
+	KIRQL OldIrql;
+
+	/* The interrupts may not be connected yet */
+	KeRaiseIrql(MAX(DeviceExtension->HighestDirql, DISPATCH_LEVEL), &OldIrql);
+	KeAcquireSpinLockAtDpcLevel(&DeviceExtension->SpinLock);
+	return OldIrql;
+}
+
+VOID
+i8042UnlockPort(
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension,
+	_In_ KIRQL OldIrql)
+{
+	KeReleaseSpinLockFromDpcLevel(&DeviceExtension->SpinLock);
+	KeLowerIrql(OldIrql);
+}
+
+/** Handles a reply to the current packet. Port is the PacketPort of the device that sent it. */
 BOOLEAN
 i8042PacketIsr(
-	IN PPORT_DEVICE_EXTENSION DeviceExtension,
-	IN UCHAR Output)
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension,
+	_In_ UCHAR Port,
+	_In_ UCHAR Output)
 {
-	if (DeviceExtension->Packet.State == Idle)
+	if (DeviceExtension->Packet.State == Idle || DeviceExtension->PacketPort != Port)
 		return FALSE;
 
 	switch (Output)
@@ -297,8 +321,13 @@ i8042PacketIsr(
 			DeviceExtension->PacketResends = 0;
 			return TRUE;
 
-		default:
+		case KBD_ACK:
 			DeviceExtension->PacketResends = 0;
+			break;
+
+		default:
+			/* Input that was sent before the reply */
+			return FALSE;
 	}
 
 	if (DeviceExtension->Packet.CurrentByte >= DeviceExtension->Packet.ByteCount)
@@ -336,7 +365,7 @@ i8042StartPacket(
 	KIRQL Irql;
 	NTSTATUS Status;
 
-	Irql = KeAcquireInterruptSpinLock(DeviceExtension->HighestDIRQLInterrupt);
+	Irql = i8042LockPort(DeviceExtension);
 
 	if (DeviceExtension->Packet.State != Idle)
 	{
@@ -360,8 +389,6 @@ i8042StartPacket(
 	DeviceExtension->Packet.ByteCount = ByteCount;
 	DeviceExtension->Packet.State = SendingBytes;
 	DeviceExtension->PacketResult = Status = STATUS_PENDING;
-	DeviceExtension->CurrentIrp = Irp;
-	DeviceExtension->CurrentIrpDevice = FdoDeviceExtension->Fdo;
 
 	if (!i8042PacketWrite(DeviceExtension))
 	{
@@ -372,16 +399,17 @@ i8042StartPacket(
 	}
 
 	DeviceExtension->Packet.CurrentByte++;
+	DeviceExtension->CurrentIrp = Irp;
+	DeviceExtension->CurrentIrpDevice = FdoDeviceExtension->Fdo;
 
 done:
-	KeReleaseInterruptSpinLock(DeviceExtension->HighestDIRQLInterrupt, Irql);
+	i8042UnlockPort(DeviceExtension, Irql);
 
 	if (Status != STATUS_PENDING)
 	{
-		DeviceExtension->CurrentIrp = NULL;
-		DeviceExtension->CurrentIrpDevice = NULL;
 		Irp->IoStatus.Status = Status;
 		IoCompleteRequest(Irp, IO_NO_INCREMENT);
+		IoStartNextPacket(FdoDeviceExtension->Fdo, FALSE);
 	}
 	return Status;
 }

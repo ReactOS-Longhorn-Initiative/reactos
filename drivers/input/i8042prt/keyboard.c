@@ -69,7 +69,7 @@ i8042KbdQueuePacket(
 
 	DeviceExtension->KeyComplete = TRUE;
 	DeviceExtension->KeysInBuffer++;
-	if (DeviceExtension->KeysInBuffer > DeviceExtension->Common.PortDeviceExtension->Settings.KeyboardDataQueueSize)
+	if (DeviceExtension->KeysInBuffer >= DeviceExtension->Common.PortDeviceExtension->Settings.KeyboardDataQueueSize)
 	{
 		WARN_(I8042PRT, "Keyboard buffer overflow\n");
 		DeviceExtension->KeysInBuffer--;
@@ -150,42 +150,63 @@ i8042KbdStartIo(
 	}
 }
 
-static VOID
+/** Completes the IRP of a finished packet and starts the next one. */
+VOID
 i8042PacketDpc(
-	IN PPORT_DEVICE_EXTENSION DeviceExtension)
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension)
 {
-	BOOLEAN FinishIrp = FALSE;
+	PDEVICE_OBJECT IrpDevice = NULL;
+	PIRP Irp = NULL;
 	KIRQL Irql;
-	NTSTATUS Result = STATUS_INTERNAL_ERROR; /* Shouldn't happen */
 
-	/* If the interrupt happens before this is setup, the key
-	 * was already in the buffer. Too bad! */
-	if (!DeviceExtension->HighestDIRQLInterrupt)
-		return;
-
-	Irql = KeAcquireInterruptSpinLock(DeviceExtension->HighestDIRQLInterrupt);
-
-	if (DeviceExtension->Packet.State == Idle
-	 && DeviceExtension->PacketComplete)
+	Irql = i8042LockPort(DeviceExtension);
+	if (DeviceExtension->Packet.State == Idle && DeviceExtension->PacketComplete)
 	{
-		FinishIrp = TRUE;
-		Result = DeviceExtension->PacketResult;
 		DeviceExtension->PacketComplete = FALSE;
-	}
 
-	KeReleaseInterruptSpinLock(DeviceExtension->HighestDIRQLInterrupt, Irql);
-
-	if (!FinishIrp)
-		return;
-
-	if (DeviceExtension->CurrentIrp)
-	{
-		DeviceExtension->CurrentIrp->IoStatus.Status = Result;
-		IoCompleteRequest(DeviceExtension->CurrentIrp, IO_NO_INCREMENT);
-		IoStartNextPacket(DeviceExtension->CurrentIrpDevice, FALSE);
+		/* Starting the next packet sets these again */
+		Irp = DeviceExtension->CurrentIrp;
+		IrpDevice = DeviceExtension->CurrentIrpDevice;
 		DeviceExtension->CurrentIrp = NULL;
 		DeviceExtension->CurrentIrpDevice = NULL;
+		if (Irp)
+			Irp->IoStatus.Status = DeviceExtension->PacketResult;
 	}
+	i8042UnlockPort(DeviceExtension, Irql);
+
+	if (!Irp)
+		return;
+
+	IoCompleteRequest(Irp, IO_NO_INCREMENT);
+	IoStartNextPacket(IrpDevice, FALSE);
+}
+
+/** Gives the last power key to the waiting IRP. The key is kept while there is no IRP. */
+static
+VOID
+CompletePowerIrp(
+	_Inout_ PI8042_KEYBOARD_EXTENSION DeviceExtension)
+{
+	LONG PowerKey;
+	PIRP Irp;
+
+	do
+	{
+		PowerKey = InterlockedExchange((PLONG)&DeviceExtension->LastPowerKey, 0);
+		if (!PowerKey)
+			return;
+
+		Irp = InterlockedExchangePointer((PVOID*)&DeviceExtension->PowerIrp, NULL);
+		if (Irp)
+		{
+			*(PULONG)Irp->AssociatedIrp.SystemBuffer = PowerKey;
+			Irp->IoStatus.Status = STATUS_SUCCESS;
+			Irp->IoStatus.Information = sizeof(ULONG);
+			IoCompleteRequest(Irp, IO_NO_INCREMENT);
+			return;
+		}
+		InterlockedCompareExchange((PLONG)&DeviceExtension->LastPowerKey, PowerKey, 0);
+	} while (*(PIRP volatile*)&DeviceExtension->PowerIrp);
 }
 
 static VOID NTAPI
@@ -201,6 +222,9 @@ i8042PowerWorkItem(
 
 	__analysis_assume(Context != NULL);
 	DeviceExtension = Context;
+
+	/* A key pressed from here on queues the work again */
+	InterlockedExchange(&DeviceExtension->PowerWorkQueued, FALSE);
 
 	/* See https://learn.microsoft.com/en-us/archive/blogs/doronh/how-ps2-and-hid-keyboads-report-power-button-events */
 
@@ -261,30 +285,20 @@ i8042PowerWorkItem(
 		}
 	}
 
-	/* Directly complete the IOCTL_GET_SYS_BUTTON_EVENT Irp (if any) */
-	WaitingIrp = InterlockedExchangePointer((PVOID)&DeviceExtension->PowerIrp, NULL);
-	if (WaitingIrp)
-	{
-		PULONG pEvent = (PULONG)WaitingIrp->AssociatedIrp.SystemBuffer;
-
-		WaitingIrp->IoStatus.Status = STATUS_SUCCESS;
-		WaitingIrp->IoStatus.Information = sizeof(ULONG);
-		*pEvent = InterlockedExchange((PLONG)&DeviceExtension->LastPowerKey, 0);
-		IoCompleteRequest(WaitingIrp, IO_NO_INCREMENT);
-	}
+	CompletePowerIrp(DeviceExtension);
 }
 
-/* Return TRUE if it was a power key */
-static BOOLEAN
-HandlePowerKeys(
-	IN PI8042_KEYBOARD_EXTENSION DeviceExtension)
+/** Reports the press of a power key. Its work needs passive level, so it is queued. */
+static
+VOID
+HandlePowerKey(
+	_Inout_ PI8042_KEYBOARD_EXTENSION DeviceExtension,
+	_In_ const KEYBOARD_INPUT_DATA* InputData)
 {
-	PKEYBOARD_INPUT_DATA InputData;
 	ULONG KeyPress;
 
-	InputData = DeviceExtension->KeyboardBuffer + DeviceExtension->KeysInBuffer - 1;
-	if (!(InputData->Flags & KEY_E0))
-		return FALSE;
+	if (!(InputData->Flags & KEY_E0) || (InputData->Flags & KEY_BREAK))
+		return;
 
 	switch (InputData->MakeCode)
 	{
@@ -298,35 +312,37 @@ HandlePowerKeys(
 			KeyPress = SYS_BUTTON_WAKE;
 			break;
 		default:
-			return FALSE;
+			return;
 	}
 
-    if (InputData->Flags & KEY_BREAK)
-		/* We already took care of the key press */
-		return TRUE;
-
-	/* Our work can only be done at passive level, so use a workitem */
 	DeviceExtension->NewCaps |= KeyPress;
 	InterlockedExchange((PLONG)&DeviceExtension->LastPowerKey, KeyPress);
-	IoQueueWorkItem(
-		DeviceExtension->PowerWorkItem,
-		&i8042PowerWorkItem,
-		DelayedWorkQueue,
-		DeviceExtension);
-	return TRUE;
+	if (!InterlockedExchange(&DeviceExtension->PowerWorkQueued, TRUE))
+	{
+		IoQueueWorkItem(DeviceExtension->PowerWorkItem,
+		                i8042PowerWorkItem,
+		                DelayedWorkQueue,
+		                DeviceExtension);
+	}
 }
 
-static VOID NTAPI
+/**
+ * Sends the queued keys to the class driver. The DPC can run on several processors at once,
+ * so the first one sends everything and the others leave.
+ */
+static
+VOID
+NTAPI
 i8042KbdDpcRoutine(
-	IN PKDPC Dpc,
-	IN PVOID DeferredContext,
-	IN PVOID SystemArgument1,
-	IN PVOID SystemArgument2)
+	_In_ PKDPC Dpc,
+	_In_opt_ PVOID DeferredContext,
+	_In_opt_ PVOID SystemArgument1,
+	_In_opt_ PVOID SystemArgument2)
 {
 	PI8042_KEYBOARD_EXTENSION DeviceExtension;
 	PPORT_DEVICE_EXTENSION PortDeviceExtension;
-	ULONG KeysTransferred = 0;
-	ULONG KeysInBufferCopy;
+	PKEYBOARD_INPUT_DATA Keys;
+	ULONG Count, Transferred, i;
 	KIRQL Irql;
 
 	UNREFERENCED_PARAMETER(Dpc);
@@ -337,44 +353,45 @@ i8042KbdDpcRoutine(
 	DeviceExtension = DeferredContext;
 	PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
 
-	if (HandlePowerKeys(DeviceExtension))
-	{
-		DeviceExtension->KeyComplete = FALSE;
-		return;
-	}
-
 	i8042PacketDpc(PortDeviceExtension);
-	if (!DeviceExtension->KeyComplete)
-		return;
-	/* We got the interrupt as it was being enabled, too bad */
-	if (!PortDeviceExtension->HighestDIRQLInterrupt)
-		return;
-
-	Irql = KeAcquireInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt);
-
-	DeviceExtension->KeyComplete = FALSE;
-	KeysInBufferCopy = DeviceExtension->KeysInBuffer;
-
-	KeReleaseInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt, Irql);
-
-	TRACE_(I8042PRT, "Send a key\n");
-
 	if (!DeviceExtension->KeyboardData.ClassService)
 		return;
 
-	INFO_(I8042PRT, "Sending %lu key(s)\n", KeysInBufferCopy);
-	(*(PSERVICE_CALLBACK_ROUTINE)DeviceExtension->KeyboardData.ClassService)(
-		DeviceExtension->KeyboardData.ClassDeviceObject,
-		DeviceExtension->KeyboardBuffer,
-		DeviceExtension->KeyboardBuffer + KeysInBufferCopy,
-		&KeysTransferred);
+	Irql = i8042LockPort(PortDeviceExtension);
+	if (DeviceExtension->IsSendingKeys)
+	{
+		i8042UnlockPort(PortDeviceExtension, Irql);
+		return;
+	}
 
-	/* Validate that the callback didn't change the Irql. */
-	ASSERT(KeGetCurrentIrql() == Irql);
+	DeviceExtension->IsSendingKeys = TRUE;
+	Keys = DeviceExtension->KeyboardBuffer;
+	while (DeviceExtension->KeyComplete)
+	{
+		DeviceExtension->KeyComplete = FALSE;
+		Count = DeviceExtension->KeysInBuffer;
+		i8042UnlockPort(PortDeviceExtension, Irql);
 
-	Irql = KeAcquireInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt);
-	DeviceExtension->KeysInBuffer -= KeysTransferred;
-	KeReleaseInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt, Irql);
+		INFO_(I8042PRT, "Sending %lu key(s)\n", Count);
+		Transferred = 0;
+		(*(PSERVICE_CALLBACK_ROUTINE)DeviceExtension->KeyboardData.ClassService)(
+			DeviceExtension->KeyboardData.ClassDeviceObject,
+			Keys,
+			Keys + Count,
+			&Transferred);
+		ASSERT(Transferred <= Count);
+
+		for (i = 0; i < Transferred; i++)
+			HandlePowerKey(DeviceExtension, &Keys[i]);
+
+		Irql = i8042LockPort(PortDeviceExtension);
+		DeviceExtension->KeysInBuffer -= Transferred;
+		RtlMoveMemory(Keys,
+		              Keys + Transferred,
+		              DeviceExtension->KeysInBuffer * sizeof(*Keys));
+	}
+	DeviceExtension->IsSendingKeys = FALSE;
+	i8042UnlockPort(PortDeviceExtension, Irql);
 }
 
 /*
@@ -416,46 +433,23 @@ i8042KbdDeviceControl(
 		case IOCTL_GET_SYS_BUTTON_EVENT:
 		{
 			/* Part of GUID_DEVICE_SYS_BUTTON interface */
-			PIRP WaitingIrp;
 			TRACE_(I8042PRT, "IOCTL_GET_SYS_BUTTON_EVENT\n");
 
 			if (Stack->Parameters.DeviceIoControl.OutputBufferLength != sizeof(ULONG))
 				Status = STATUS_INVALID_PARAMETER;
 			else
 			{
-				WaitingIrp = InterlockedCompareExchangePointer(
-					(PVOID)&DeviceExtension->PowerIrp,
-					Irp,
-					NULL);
-				/* Check if an Irp is already pending */
-				if (WaitingIrp)
+				Status = STATUS_PENDING;
+				IoMarkIrpPending(Irp);
+				if (InterlockedCompareExchangePointer((PVOID*)&DeviceExtension->PowerIrp, Irp, NULL))
 				{
-					/* Unable to have a 2nd pending IRP for this IOCTL */
 					WARN_(I8042PRT, "Unable to pend a second IRP for IOCTL_GET_SYS_BUTTON_EVENT\n");
-					Status = STATUS_INVALID_PARAMETER;
-					Irp->IoStatus.Status = Status;
+					Irp->IoStatus.Status = STATUS_INVALID_PARAMETER;
 					IoCompleteRequest(Irp, IO_NO_INCREMENT);
 				}
 				else
 				{
-					ULONG PowerKey;
-					PowerKey = InterlockedExchange((PLONG)&DeviceExtension->LastPowerKey, 0);
-					if (PowerKey != 0)
-					{
-						(VOID)InterlockedCompareExchangePointer((PVOID)&DeviceExtension->PowerIrp, NULL, Irp);
-						*(PULONG)Irp->AssociatedIrp.SystemBuffer = PowerKey;
-						Status = STATUS_SUCCESS;
-						Irp->IoStatus.Status = Status;
-						Irp->IoStatus.Information = sizeof(ULONG);
-						IoCompleteRequest(Irp, IO_NO_INCREMENT);
-					}
-					else
-					{
-						TRACE_(I8042PRT, "Pending IOCTL_GET_SYS_BUTTON_EVENT\n");
-						Status = STATUS_PENDING;
-						Irp->IoStatus.Status = Status;
-						IoMarkIrpPending(Irp);
-					}
+					CompletePowerIrp(DeviceExtension);
 				}
 				return Status;
 			}
@@ -719,7 +713,7 @@ cleanup:
 			{
 				Status = STATUS_BUFFER_TOO_SMALL;
 			}
-			else if (!DeviceExtension->Common.PortDeviceExtension->HighestDIRQLInterrupt)
+			else if (!(DeviceExtension->Common.PortDeviceExtension->Flags & KEYBOARD_INITIALIZED))
 			{
 				/* The keyboard was not started */
 				Status = STATUS_DEVICE_NOT_READY;
@@ -819,7 +813,12 @@ i8042KbdInterruptService(
 			WARN_(I8042PRT, "i8042ReadStatus() failed with status 0x%08lx\n", Status);
 			return FALSE;
 		}
-		Status = i8042ReadKeyboardData(PortDeviceExtension, &Output);
+
+		/* Leave mouse data to the mouse interrupt */
+		if ((PortStatus & MOU_OBF) && (PortDeviceExtension->Flags & MOUSE_INITIALIZED))
+			Status = STATUS_UNSUCCESSFUL;
+		else
+			Status = i8042ReadKeyboardData(PortDeviceExtension, &Output);
 		if (NT_SUCCESS(Status))
 			break;
 		KeStallExecutionProcessor(1);
@@ -889,7 +888,7 @@ i8042KbdInterruptService(
 	if (i8042KbdCallIsrHook(DeviceExtension, PortStatus, Output, &ToReturn))
 		return ToReturn;
 
-	if (i8042PacketIsr(PortDeviceExtension, Output))
+	if (i8042PacketIsr(PortDeviceExtension, 0, Output))
 	{
 		if (PortDeviceExtension->PacketComplete)
 		{

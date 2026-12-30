@@ -85,8 +85,7 @@ typedef struct _PORT_DEVICE_EXTENSION
 	INTERRUPT_DATA KeyboardInterrupt;
 	PI8042_MOUSE_EXTENSION MouseExtension;
 	INTERRUPT_DATA MouseInterrupt;
-	PKINTERRUPT HighestDIRQLInterrupt;
-	KSPIN_LOCK SpinLock;
+	KSPIN_LOCK SpinLock; /* Shared by both interrupts, see i8042LockPort */
 	KIRQL HighestDirql;
 
 	OUTPUT_PACKET Packet;
@@ -149,6 +148,7 @@ typedef struct _I8042_KEYBOARD_EXTENSION
 	BOOLEAN KeyComplete;
 	PKEYBOARD_INPUT_DATA KeyboardBuffer;
 	ULONG KeysInBuffer;
+	BOOLEAN IsSendingKeys;
 
 	/* Power keys items */
 	ULONG ReportedCaps;
@@ -156,6 +156,7 @@ typedef struct _I8042_KEYBOARD_EXTENSION
 	ULONG LastPowerKey;
 	UNICODE_STRING PowerInterfaceName;
 	PIO_WORKITEM PowerWorkItem;
+	LONG PowerWorkQueued;
 	PIRP PowerIrp;
 
 	/* Debug items */
@@ -186,6 +187,7 @@ typedef struct _I8042_MOUSE_EXTENSION
 	MOUSE_RESET_SUBSTATE MouseResetState;
 	PMOUSE_INPUT_DATA MouseBuffer;
 	ULONG MouseInBuffer;
+	BOOLEAN IsSendingPackets;
 	USHORT MouseButtonState;
 	ULARGE_INTEGER MousePacketStartTime;
 
@@ -193,6 +195,7 @@ typedef struct _I8042_MOUSE_EXTENSION
 	KDPC DpcMouseTimeout;
 	MOUSE_TIMEOUT_STATE MouseTimeoutState;
 	BOOLEAN MouseTimeoutActive;
+	KSPIN_LOCK MouseTimeoutLock;
 
 	UCHAR MouseLogiBuffer[3];
 	I8042_MOUSE_TYPE MouseType;
@@ -220,6 +223,7 @@ typedef struct _I8042_HOOK_WORKITEM
 
 #define KBD_READ_MODE      0x20
 #define KBD_WRITE_MODE     0x60
+#define MOUSE_DISAB        0xA7
 #define MOUSE_ENAB         0xA8
 #define MOUSE_LINE_TEST    0xA9
 #define CTRL_SELF_TEST     0xAA
@@ -323,10 +327,24 @@ KSERVICE_ROUTINE i8042KbdInterruptService;
 
 DRIVER_ADD_DEVICE i8042AddDevice;
 
+KIRQL
+i8042LockPort(
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension);
+
+VOID
+i8042UnlockPort(
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension,
+	_In_ KIRQL OldIrql);
+
 BOOLEAN
 i8042PacketIsr(
-	IN PPORT_DEVICE_EXTENSION DeviceExtension,
-	IN UCHAR Output);
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension,
+	_In_ UCHAR Port,
+	_In_ UCHAR Output);
+
+VOID
+i8042PacketDpc(
+	_Inout_ PPORT_DEVICE_EXTENSION DeviceExtension);
 
 NTSTATUS
 i8042StartPacket(

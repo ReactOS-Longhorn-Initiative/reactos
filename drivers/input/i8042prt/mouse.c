@@ -227,20 +227,25 @@ NTSTATUS
 i8042MouInitialize(
 	IN PI8042_MOUSE_EXTENSION DeviceExtension)
 {
+	PPORT_DEVICE_EXTENSION PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
+	BOOLEAN IsSent;
 	NTSTATUS Status;
 	UCHAR Value;
+	KIRQL Irql;
 
-	/* Enable the PS/2 mouse port */
-	i8042Write(DeviceExtension->Common.PortDeviceExtension, DeviceExtension->Common.PortDeviceExtension->ControlPort, MOUSE_ENAB);
+	/* Enable the PS/2 mouse port and the mouse. The keyboard can be in use already. */
+	Irql = i8042LockPort(PortDeviceExtension);
+	i8042Write(PortDeviceExtension, PortDeviceExtension->ControlPort, MOUSE_ENAB);
+	IsSent = i8042IsrWritePort(PortDeviceExtension, MOU_ENAB, CTRL_WRITE_MOUSE);
+	i8042UnlockPort(PortDeviceExtension, Irql);
 
-	/* Enable the mouse */
-	if(!i8042IsrWritePort(DeviceExtension->Common.PortDeviceExtension, MOU_ENAB, CTRL_WRITE_MOUSE))
+	if (!IsSent)
 	{
 		WARN_(I8042PRT, "Failed to enable mouse!\n");
 		return STATUS_IO_DEVICE_ERROR;
 	}
 
-	Status = i8042ReadDataWait(DeviceExtension->Common.PortDeviceExtension, &Value);
+	Status = i8042ReadDataWait(PortDeviceExtension, &Value);
 	if (!NT_SUCCESS(Status))
 	{
 		WARN_(I8042PRT, "Failed to read the response of MOU_ENAB, status 0x%08lx\n", Status);
@@ -257,19 +262,65 @@ i8042MouInitialize(
 	return STATUS_IO_DEVICE_ERROR;
 }
 
-static VOID NTAPI
+/** Starts or stops the timer that watches the mouse reset. */
+static
+VOID
+i8042MouUpdateTimeout(
+	_Inout_ PI8042_MOUSE_EXTENSION DeviceExtension)
+{
+	PPORT_DEVICE_EXTENSION PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
+	MOUSE_TIMEOUT_STATE State;
+	LARGE_INTEGER Timeout;
+	KIRQL Irql;
+
+	KeAcquireSpinLockAtDpcLevel(&DeviceExtension->MouseTimeoutLock);
+
+	Irql = i8042LockPort(PortDeviceExtension);
+	State = DeviceExtension->MouseTimeoutState;
+	DeviceExtension->MouseTimeoutState = NoChange;
+	i8042UnlockPort(PortDeviceExtension, Irql);
+
+	if (State == TimeoutCancel)
+	{
+		KeCancelTimer(&DeviceExtension->TimerMouseTimeout);
+		DeviceExtension->MouseTimeoutActive = FALSE;
+	}
+	else if (State == TimeoutStart)
+	{
+		if (DeviceExtension->MouseTimeoutActive &&
+		    !KeCancelTimer(&DeviceExtension->TimerMouseTimeout))
+		{
+			/* The timer fired already, give up */
+			DeviceExtension->MouseTimeoutActive = FALSE;
+		}
+		else
+		{
+			Timeout.QuadPart = -15000000; /* 1.5 seconds, should be enough */
+			KeSetTimer(&DeviceExtension->TimerMouseTimeout,
+			           Timeout,
+			           &DeviceExtension->DpcMouseTimeout);
+			DeviceExtension->MouseTimeoutActive = TRUE;
+		}
+	}
+
+	KeReleaseSpinLockFromDpcLevel(&DeviceExtension->MouseTimeoutLock);
+}
+
+/** Sends the queued mouse packets to the class driver, see i8042KbdDpcRoutine. */
+static
+VOID
+NTAPI
 i8042MouDpcRoutine(
-	IN PKDPC Dpc,
-	IN PVOID DeferredContext,
-	IN PVOID SystemArgument1,
-	IN PVOID SystemArgument2)
+	_In_ PKDPC Dpc,
+	_In_opt_ PVOID DeferredContext,
+	_In_opt_ PVOID SystemArgument1,
+	_In_opt_ PVOID SystemArgument2)
 {
 	PI8042_MOUSE_EXTENSION DeviceExtension;
 	PPORT_DEVICE_EXTENSION PortDeviceExtension;
-	ULONG MouseTransferred = 0;
-	ULONG MouseInBufferCopy;
+	PMOUSE_INPUT_DATA Packets;
+	ULONG Count, Transferred;
 	KIRQL Irql;
-	LARGE_INTEGER Timeout;
 
 	UNREFERENCED_PARAMETER(Dpc);
 	UNREFERENCED_PARAMETER(SystemArgument1);
@@ -279,71 +330,44 @@ i8042MouDpcRoutine(
 	DeviceExtension = DeferredContext;
 	PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
 
-	switch (DeviceExtension->MouseTimeoutState)
-	{
-		case TimeoutStart:
-		{
-			DeviceExtension->MouseTimeoutState = NoChange;
-			if (DeviceExtension->MouseTimeoutActive &&
-			    !KeCancelTimer(&DeviceExtension->TimerMouseTimeout))
-			{
-				/* The timer fired already, give up */
-				DeviceExtension->MouseTimeoutActive = FALSE;
-				return;
-			}
-
-			Timeout.QuadPart = -15000000; /* 1.5 seconds, should be enough */
-
-			KeSetTimer(
-				&DeviceExtension->TimerMouseTimeout,
-				Timeout,
-				&DeviceExtension->DpcMouseTimeout);
-			DeviceExtension->MouseTimeoutActive = TRUE;
-			return;
-		}
-
-		case TimeoutCancel:
-		{
-			DeviceExtension->MouseTimeoutState = NoChange;
-			KeCancelTimer(&DeviceExtension->TimerMouseTimeout);
-			DeviceExtension->MouseTimeoutActive = FALSE;
-		}
-
-		default:
-			;/* nothing, don't want a warning */
-	}
-
-	/* Should be unlikely */
-	if (!DeviceExtension->MouseComplete)
-		return;
-
-	Irql = KeAcquireInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt);
-
-	DeviceExtension->MouseComplete = FALSE;
-	MouseInBufferCopy = DeviceExtension->MouseInBuffer;
-
-	KeReleaseInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt, Irql);
-
-	TRACE_(I8042PRT, "Send a mouse packet\n");
-
+	i8042MouUpdateTimeout(DeviceExtension);
+	i8042PacketDpc(PortDeviceExtension);
 	if (!DeviceExtension->MouseData.ClassService)
 		return;
 
-	INFO_(I8042PRT, "Sending %lu mouse move(s)\n", MouseInBufferCopy);
-	(*(PSERVICE_CALLBACK_ROUTINE)DeviceExtension->MouseData.ClassService)(
-		DeviceExtension->MouseData.ClassDeviceObject,
-		DeviceExtension->MouseBuffer,
-		DeviceExtension->MouseBuffer + MouseInBufferCopy,
-		&MouseTransferred);
+	Irql = i8042LockPort(PortDeviceExtension);
+	if (DeviceExtension->IsSendingPackets)
+	{
+		i8042UnlockPort(PortDeviceExtension, Irql);
+		return;
+	}
 
-	Irql = KeAcquireInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt);
-	DeviceExtension->MouseInBuffer -= MouseTransferred;
-	if (DeviceExtension->MouseInBuffer)
-		RtlMoveMemory(
-			DeviceExtension->MouseBuffer,
-			DeviceExtension->MouseBuffer + MouseTransferred,
-			DeviceExtension->MouseInBuffer * sizeof(MOUSE_INPUT_DATA));
-	KeReleaseInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt, Irql);
+	DeviceExtension->IsSendingPackets = TRUE;
+	Packets = DeviceExtension->MouseBuffer;
+	while (DeviceExtension->MouseComplete)
+	{
+		DeviceExtension->MouseComplete = FALSE;
+		Count = DeviceExtension->MouseInBuffer;
+		i8042UnlockPort(PortDeviceExtension, Irql);
+
+		INFO_(I8042PRT, "Sending %lu mouse move(s)\n", Count);
+		Transferred = 0;
+		(*(PSERVICE_CALLBACK_ROUTINE)DeviceExtension->MouseData.ClassService)(
+			DeviceExtension->MouseData.ClassDeviceObject,
+			Packets,
+			Packets + Count,
+			&Transferred);
+		ASSERT(Transferred <= Count);
+
+		/* The packet after the queued ones can be half received, so it moves too */
+		Irql = i8042LockPort(PortDeviceExtension);
+		DeviceExtension->MouseInBuffer -= Transferred;
+		RtlMoveMemory(Packets,
+		              Packets + Transferred,
+		              (DeviceExtension->MouseInBuffer + 1) * sizeof(*Packets));
+	}
+	DeviceExtension->IsSendingPackets = FALSE;
+	i8042UnlockPort(PortDeviceExtension, Irql);
 }
 
 /* This timer DPC will be called when the mouse reset times out.
@@ -369,14 +393,14 @@ i8042DpcRoutineMouseTimeout(
 	DeviceExtension = DeferredContext;
 	PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
 
-	Irql = KeAcquireInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt);
+	Irql = i8042LockPort(PortDeviceExtension);
 
 	WARN_(I8042PRT, "Mouse initialization timeout! (substate %x)\n",
 		DeviceExtension->MouseResetState);
 
 	PortDeviceExtension->Flags &= ~MOUSE_PRESENT;
 
-	KeReleaseInterruptSpinLock(PortDeviceExtension->HighestDIRQLInterrupt, Irql);
+	i8042UnlockPort(PortDeviceExtension, Irql);
 }
 
 /*
@@ -459,6 +483,7 @@ i8042MouInternalDeviceControl(
 				i8042DpcRoutineMouseTimeout,
 				DeviceExtension);
 			KeInitializeTimer(&DeviceExtension->TimerMouseTimeout);
+			KeInitializeSpinLock(&DeviceExtension->MouseTimeoutLock);
 			DeviceExtension->Common.PortDeviceExtension->MouseExtension = DeviceExtension;
 			DeviceExtension->Common.PortDeviceExtension->Flags |= MOUSE_CONNECTED;
 
@@ -943,7 +968,7 @@ i8042MouInterruptService(
 
 	INFO_(I8042PRT, "Got: 0x%02x\n", Output);
 
-	if (i8042PacketIsr(PortDeviceExtension, Output))
+	if (i8042PacketIsr(PortDeviceExtension, CTRL_WRITE_MOUSE, Output))
 	{
 		if (PortDeviceExtension->PacketComplete)
 		{

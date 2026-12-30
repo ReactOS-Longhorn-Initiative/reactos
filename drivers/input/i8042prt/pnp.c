@@ -263,116 +263,181 @@ failure:
     INFO_(I8042PRT, "Mouse not detected\n");
 }
 
-static NTSTATUS
-i8042ConnectKeyboardInterrupt(
-    IN PI8042_KEYBOARD_EXTENSION DeviceExtension)
+/** Connects the interrupt of a device. Both devices share the lock, so both use its IRQL. */
+static
+NTSTATUS
+i8042ConnectInterrupt(
+    _Inout_ PPORT_DEVICE_EXTENSION DeviceExtension,
+    _In_ BOOLEAN IsMouse)
 {
-    PPORT_DEVICE_EXTENSION PortDeviceExtension;
-    KIRQL DirqlMax;
+    PINTERRUPT_DATA Interrupt;
+    PKSERVICE_ROUTINE ServiceRoutine;
+    PVOID ServiceContext;
     NTSTATUS Status;
+    KIRQL Irql;
 
-    TRACE_(I8042PRT, "i8042ConnectKeyboardInterrupt()\n");
+    if (IsMouse)
+    {
+        Interrupt = &DeviceExtension->MouseInterrupt;
+        ServiceRoutine = i8042MouInterruptService;
+        ServiceContext = DeviceExtension->MouseExtension;
+    }
+    else
+    {
+        Interrupt = &DeviceExtension->KeyboardInterrupt;
+        ServiceRoutine = i8042KbdInterruptService;
+        ServiceContext = DeviceExtension->KeyboardExtension;
+    }
 
-    PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
+    INFO_(I8042PRT, "%s vector %lu, DIRQL %u of %u, %s, %s, affinity 0x%Ix\n",
+          IsMouse ? "Mouse" : "Keyboard",
+          Interrupt->Vector,
+          Interrupt->Dirql,
+          DeviceExtension->HighestDirql,
+          Interrupt->InterruptMode == LevelSensitive ? "level" : "latched",
+          Interrupt->ShareInterrupt ? "shared" : "exclusive",
+          Interrupt->Affinity);
 
-    // Enable keyboard clock line
-    i8042Write(PortDeviceExtension, PortDeviceExtension->ControlPort, KBD_CLK_ENABLE);
-
-    DirqlMax = MAX(
-        PortDeviceExtension->KeyboardInterrupt.Dirql,
-        PortDeviceExtension->MouseInterrupt.Dirql);
-
-    INFO_(I8042PRT, "KeyboardInterrupt.Vector         %lu\n",
-        PortDeviceExtension->KeyboardInterrupt.Vector);
-    INFO_(I8042PRT, "KeyboardInterrupt.Dirql          %lu\n",
-        PortDeviceExtension->KeyboardInterrupt.Dirql);
-    INFO_(I8042PRT, "KeyboardInterrupt.DirqlMax       %lu\n",
-        DirqlMax);
-    INFO_(I8042PRT, "KeyboardInterrupt.InterruptMode  %s\n",
-        PortDeviceExtension->KeyboardInterrupt.InterruptMode == LevelSensitive ? "LevelSensitive" : "Latched");
-    INFO_(I8042PRT, "KeyboardInterrupt.ShareInterrupt %s\n",
-        PortDeviceExtension->KeyboardInterrupt.ShareInterrupt ? "yes" : "no");
-    INFO_(I8042PRT, "KeyboardInterrupt.Affinity       0x%lx\n",
-        PortDeviceExtension->KeyboardInterrupt.Affinity);
-    Status = IoConnectInterrupt(
-        &PortDeviceExtension->KeyboardInterrupt.Object,
-        i8042KbdInterruptService,
-        DeviceExtension, &PortDeviceExtension->SpinLock,
-        PortDeviceExtension->KeyboardInterrupt.Vector, PortDeviceExtension->KeyboardInterrupt.Dirql, DirqlMax,
-        PortDeviceExtension->KeyboardInterrupt.InterruptMode, PortDeviceExtension->KeyboardInterrupt.ShareInterrupt,
-        PortDeviceExtension->KeyboardInterrupt.Affinity, FALSE);
+    Status = IoConnectInterrupt(&Interrupt->Object,
+                                ServiceRoutine,
+                                ServiceContext,
+                                &DeviceExtension->SpinLock,
+                                Interrupt->Vector,
+                                Interrupt->Dirql,
+                                DeviceExtension->HighestDirql,
+                                Interrupt->InterruptMode,
+                                Interrupt->ShareInterrupt,
+                                Interrupt->Affinity,
+                                FALSE);
     if (!NT_SUCCESS(Status))
     {
-        WARN_(I8042PRT, "IoConnectInterrupt() failed with status 0x%08x\n", Status);
+        WARN_(I8042PRT, "IoConnectInterrupt() failed with status 0x%08lx\n", Status);
+        Interrupt->Object = NULL;
         return Status;
     }
 
-    if (DirqlMax == PortDeviceExtension->KeyboardInterrupt.Dirql)
-        PortDeviceExtension->HighestDIRQLInterrupt = PortDeviceExtension->KeyboardInterrupt.Object;
-    PortDeviceExtension->Flags |= KEYBOARD_INITIALIZED;
+    /* The mouse interrupt changes the flags too */
+    Irql = i8042LockPort(DeviceExtension);
+    DeviceExtension->Flags |= IsMouse ? MOUSE_INITIALIZED : KEYBOARD_INITIALIZED;
+    i8042UnlockPort(DeviceExtension, Irql);
     return STATUS_SUCCESS;
 }
 
-static NTSTATUS
-i8042ConnectMouseInterrupt(
-    IN PI8042_MOUSE_EXTENSION DeviceExtension)
+/**
+ * Drops output that came before the interrupt was connected. Its edge is lost, and the
+ * controller sends nothing else until it is read.
+ */
+static
+VOID
+i8042DrainOutput(
+    _Inout_ PPORT_DEVICE_EXTENSION DeviceExtension,
+    _In_ BOOLEAN IsMouse)
 {
-    PPORT_DEVICE_EXTENSION PortDeviceExtension;
-    KIRQL DirqlMax;
+    ULONG OtherDevice = IsMouse ? KEYBOARD_INITIALIZED : MOUSE_INITIALIZED;
+    ULONG Counter = DeviceExtension->Settings.PollingIterations;
+    BOOLEAN IsMouseData;
+    UCHAR PortStatus;
+    KIRQL Irql;
+
+    Irql = i8042LockPort(DeviceExtension);
+    while (Counter--)
+    {
+        i8042ReadStatus(DeviceExtension, &PortStatus);
+        if (!(PortStatus & KBD_OBF))
+            break;
+
+        /* The other device reads its data itself */
+        IsMouseData = (PortStatus & MOU_OBF) != 0;
+        if (IsMouseData != IsMouse && (DeviceExtension->Flags & OtherDevice))
+            break;
+
+        READ_PORT_UCHAR(DeviceExtension->DataPort);
+        KeStallExecutionProcessor(50);
+    }
+    i8042UnlockPort(DeviceExtension, Irql);
+}
+
+/**
+ * Raises the IRQL of the shared lock to the highest DIRQL. A device that was connected with a
+ * lower one is connected again, else the other interrupt could preempt it inside the lock.
+ */
+static
+VOID
+i8042UpdateHighestDirql(
+    _Inout_ PPORT_DEVICE_EXTENSION DeviceExtension)
+{
+    KIRQL Dirql = MAX(DeviceExtension->KeyboardInterrupt.Dirql,
+                      DeviceExtension->MouseInterrupt.Dirql);
+    PINTERRUPT_DATA Interrupt;
+    BOOLEAN IsMouse;
+
+    if (Dirql <= DeviceExtension->HighestDirql)
+        return;
+
+    DeviceExtension->HighestDirql = Dirql;
+    if (!(DeviceExtension->Flags & (KEYBOARD_INITIALIZED | MOUSE_INITIALIZED)))
+        return;
+
+    IsMouse = !(DeviceExtension->Flags & KEYBOARD_INITIALIZED);
+    Interrupt = IsMouse ? &DeviceExtension->MouseInterrupt : &DeviceExtension->KeyboardInterrupt;
+
+    IoDisconnectInterrupt(Interrupt->Object);
+    Interrupt->Object = NULL;
+    DeviceExtension->Flags &= ~(IsMouse ? MOUSE_INITIALIZED : KEYBOARD_INITIALIZED);
+
+    if (NT_SUCCESS(i8042ConnectInterrupt(DeviceExtension, IsMouse)))
+        i8042DrainOutput(DeviceExtension, IsMouse);
+}
+
+static
+NTSTATUS
+i8042ConnectKeyboardInterrupt(
+    _Inout_ PPORT_DEVICE_EXTENSION DeviceExtension)
+{
     NTSTATUS Status;
+    KIRQL Irql;
+
+    TRACE_(I8042PRT, "i8042ConnectKeyboardInterrupt()\n");
+
+    i8042UpdateHighestDirql(DeviceExtension);
+
+    /* Enable keyboard clock line */
+    Irql = i8042LockPort(DeviceExtension);
+    i8042Write(DeviceExtension, DeviceExtension->ControlPort, KBD_CLK_ENABLE);
+    i8042UnlockPort(DeviceExtension, Irql);
+
+    Status = i8042ConnectInterrupt(DeviceExtension, FALSE);
+    if (NT_SUCCESS(Status))
+        i8042DrainOutput(DeviceExtension, FALSE);
+    return Status;
+}
+
+static
+NTSTATUS
+i8042ConnectMouseInterrupt(
+    _Inout_ PPORT_DEVICE_EXTENSION DeviceExtension)
+{
+    NTSTATUS Status;
+    KIRQL Irql;
 
     TRACE_(I8042PRT, "i8042ConnectMouseInterrupt()\n");
 
-    Status = i8042MouInitialize(DeviceExtension);
-    if (!NT_SUCCESS(Status))
+    i8042UpdateHighestDirql(DeviceExtension);
+
+    Status = i8042MouInitialize(DeviceExtension->MouseExtension);
+    if (NT_SUCCESS(Status))
+        Status = i8042ConnectInterrupt(DeviceExtension, TRUE);
+    if (NT_SUCCESS(Status))
+    {
+        i8042DrainOutput(DeviceExtension, TRUE);
         return Status;
-
-    PortDeviceExtension = DeviceExtension->Common.PortDeviceExtension;
-    DirqlMax = MAX(
-        PortDeviceExtension->KeyboardInterrupt.Dirql,
-        PortDeviceExtension->MouseInterrupt.Dirql);
-
-    INFO_(I8042PRT, "MouseInterrupt.Vector         %lu\n",
-        PortDeviceExtension->MouseInterrupt.Vector);
-    INFO_(I8042PRT, "MouseInterrupt.Dirql          %lu\n",
-        PortDeviceExtension->MouseInterrupt.Dirql);
-    INFO_(I8042PRT, "MouseInterrupt.DirqlMax       %lu\n",
-        DirqlMax);
-    INFO_(I8042PRT, "MouseInterrupt.InterruptMode  %s\n",
-        PortDeviceExtension->MouseInterrupt.InterruptMode == LevelSensitive ? "LevelSensitive" : "Latched");
-    INFO_(I8042PRT, "MouseInterrupt.ShareInterrupt %s\n",
-        PortDeviceExtension->MouseInterrupt.ShareInterrupt ? "yes" : "no");
-    INFO_(I8042PRT, "MouseInterrupt.Affinity       0x%lx\n",
-        PortDeviceExtension->MouseInterrupt.Affinity);
-    Status = IoConnectInterrupt(
-        &PortDeviceExtension->MouseInterrupt.Object,
-        i8042MouInterruptService,
-        DeviceExtension, &PortDeviceExtension->SpinLock,
-        PortDeviceExtension->MouseInterrupt.Vector, PortDeviceExtension->MouseInterrupt.Dirql, DirqlMax,
-        PortDeviceExtension->MouseInterrupt.InterruptMode, PortDeviceExtension->MouseInterrupt.ShareInterrupt,
-        PortDeviceExtension->MouseInterrupt.Affinity, FALSE);
-    if (!NT_SUCCESS(Status))
-    {
-        WARN_(I8042PRT, "IoConnectInterrupt() failed with status 0x%08x\n", Status);
-        goto cleanup;
     }
 
-    if (DirqlMax == PortDeviceExtension->MouseInterrupt.Dirql)
-        PortDeviceExtension->HighestDIRQLInterrupt = PortDeviceExtension->MouseInterrupt.Object;
-
-    PortDeviceExtension->Flags |= MOUSE_INITIALIZED;
-    Status = STATUS_SUCCESS;
-
-cleanup:
-    if (!NT_SUCCESS(Status))
-    {
-        PortDeviceExtension->Flags &= ~MOUSE_INITIALIZED;
-        if (PortDeviceExtension->MouseInterrupt.Object)
-        {
-            IoDisconnectInterrupt(PortDeviceExtension->MouseInterrupt.Object);
-            PortDeviceExtension->HighestDIRQLInterrupt = PortDeviceExtension->KeyboardInterrupt.Object;
-        }
-    }
+    /* Nobody reads the data of this mouse, and that would block the keyboard */
+    Irql = i8042LockPort(DeviceExtension);
+    i8042Write(DeviceExtension, DeviceExtension->ControlPort, MOUSE_DISAB);
+    i8042UnlockPort(DeviceExtension, Irql);
+    i8042DrainOutput(DeviceExtension, TRUE);
     return Status;
 }
 
@@ -454,15 +519,9 @@ StartProcedure(
         !(DeviceExtension->Flags & KEYBOARD_INITIALIZED))
     {
         /* Keyboard is ready to be initialized */
-        Status = i8042ConnectKeyboardInterrupt(DeviceExtension->KeyboardExtension);
-        if (NT_SUCCESS(Status))
-        {
-            DeviceExtension->Flags |= KEYBOARD_INITIALIZED;
-        }
-        else
-        {
+        Status = i8042ConnectKeyboardInterrupt(DeviceExtension);
+        if (!NT_SUCCESS(Status))
             WARN_(I8042PRT, "i8042ConnectKeyboardInterrupt failed: %lx\n", Status);
-        }
     }
 
     if (DeviceExtension->Flags & MOUSE_PRESENT &&
@@ -471,18 +530,15 @@ StartProcedure(
         !(DeviceExtension->Flags & MOUSE_INITIALIZED))
     {
         /* Mouse is ready to be initialized */
-        Status = i8042ConnectMouseInterrupt(DeviceExtension->MouseExtension);
-        if (NT_SUCCESS(Status))
-        {
-            DeviceExtension->Flags |= MOUSE_INITIALIZED;
-        }
-        else
+        Status = i8042ConnectMouseInterrupt(DeviceExtension);
+        if (!NT_SUCCESS(Status))
         {
             WARN_(I8042PRT, "i8042ConnectMouseInterrupt failed: %lx\n", Status);
+            return Status;
         }
 
         /* Start the mouse */
-        Irql = KeAcquireInterruptSpinLock(DeviceExtension->HighestDIRQLInterrupt);
+        Irql = i8042LockPort(DeviceExtension);
         /* HACK: the mouse has already been reset in i8042DetectMouse. This second
            reset prevents some touchpads/mice from working (Dell D531, D600).
            See CORE-6901 */
@@ -490,7 +546,7 @@ StartProcedure(
         {
             i8042IsrWritePort(DeviceExtension, MOU_CMD_RESET, CTRL_WRITE_MOUSE);
         }
-        KeReleaseInterruptSpinLock(DeviceExtension->HighestDIRQLInterrupt, Irql);
+        i8042UnlockPort(DeviceExtension, Irql);
     }
 
     return Status;

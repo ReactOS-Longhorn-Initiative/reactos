@@ -206,19 +206,15 @@ i8042Write(
 	ASSERT(addr);
 	ASSERT(DeviceExtension->ControlPort != NULL);
 
-	Counter = DeviceExtension->Settings.PollingIterations;
-
-	while ((KBD_IBF & READ_PORT_UCHAR(DeviceExtension->ControlPort)) &&
-	       (Counter--))
+	for (Counter = DeviceExtension->Settings.PollingIterations; Counter; Counter--)
 	{
+		if (!(READ_PORT_UCHAR(DeviceExtension->ControlPort) & KBD_IBF))
+		{
+			WRITE_PORT_UCHAR(addr, data);
+			INFO_(I8042PRT, "Sent 0x%x to port %p\n", data, addr);
+			return TRUE;
+		}
 		KeStallExecutionProcessor(50);
-	}
-
-	if (Counter)
-	{
-		WRITE_PORT_UCHAR(addr, data);
-		INFO_(I8042PRT, "Sent 0x%x to port %p\n", data, addr);
-		return TRUE;
 	}
 	return FALSE;
 }
