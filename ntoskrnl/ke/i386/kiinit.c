@@ -502,6 +502,9 @@ KiInitializeKernel(IN PKPROCESS InitProcess,
     Prcb->ParentNode = KeNodeBlock[0];
     Prcb->ParentNode->ProcessorMask |= Prcb->SetMember;
 
+    /* Every processor is the master of its own thread set */
+    Prcb->MultiThreadSetMaster = Prcb;
+
     /* Check if this is the Boot CPU */
     if (!Number)
     {
@@ -513,9 +516,6 @@ KiInitializeKernel(IN PKPROCESS InitProcess,
         if (Prcb->CpuID) KeProcessorRevision = Prcb->CpuStep;
         KeI386FxsrPresent = (KeFeatureBits & KF_FXSR) ? TRUE : FALSE;
         KeI386XMMIPresent = (KeFeatureBits & KF_XMMI) ? TRUE : FALSE;
-
-        /* Set the current MP Master KPRCB to the Boot PRCB */
-        Prcb->MultiThreadSetMaster = Prcb;
 
         /* Lower to APC_LEVEL */
         KeLowerIrql(APC_LEVEL);
