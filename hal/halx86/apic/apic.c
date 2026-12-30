@@ -292,6 +292,21 @@ ApicRequestSelfInterrupt(
     }
 }
 
+/**
+ * @brief
+ * Tells whether the local APIC took a vector as level triggered.
+ *
+ * @param[in] Vector
+ * The vector to check. It has to be in service.
+ */
+FORCEINLINE
+BOOLEAN
+ApicIsLevelTriggered(
+    _In_ UCHAR Vector)
+{
+    return (ApicRead(APIC_TMR + 0x10 * (Vector / 32)) & (1UL << (Vector % 32))) != 0;
+}
+
 FORCEINLINE
 VOID
 ApicSendEOI(void)
@@ -1237,6 +1252,9 @@ HalBeginSystemInterrupt(
     _Out_ PKIRQL OldIrql)
 {
     KIRQL CurrentIrql;
+#ifdef APIC_LAZY_IRQL
+    BOOLEAN LevelTriggered;
+#endif
 
     /* Get the current IRQL */
     CurrentIrql = ApicGetCurrentIrql();
@@ -1252,6 +1270,7 @@ HalBeginSystemInterrupt(
         KeGetPcr()->IRR = CurrentIrql;
 
         /* End this interrupt */
+        LevelTriggered = ApicIsLevelTriggered((UCHAR)Vector);
         ApicSendEOI();
 
         /* This is an input of a controller, a reserved source or a message */
@@ -1259,9 +1278,10 @@ HalBeginSystemInterrupt(
                (HalpVectorToIndex[Vector] == APIC_RESERVED_VECTOR) ||
                (HalpVectorToIndex[Vector] == APIC_MSI_VECTOR));
 
-        /* The EOI above already released the input, so re-request the vector
-           here to be handled once the Irql allows it */
-        ApicRequestSelfInterrupt(Vector);
+        /* A level input that is still active comes back by itself. Requesting it here
+           would turn it into an edge, and its EOI would never reach the I/O APIC. */
+        if (!LevelTriggered)
+            ApicRequestSelfInterrupt(Vector);
 
         /* Pretend it was a spurious interrupt */
         return FALSE;
