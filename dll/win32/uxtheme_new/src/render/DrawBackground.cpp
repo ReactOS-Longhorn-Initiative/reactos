@@ -316,7 +316,6 @@ DrawBackground_BorderFill(
     _In_ const UXDRAWINFO* pInfo,
     _In_ const RECT* prc)
 {
-    UxTrace("DrawBackground_BorderFill(...) called!\n");
     HBRUSH hbr;
     RECT rc = *prc;
 
@@ -393,7 +392,6 @@ DrawBackground_ImageFile(
     _In_ const CUxImage* image,
     _In_ const RECT* dst)
 {
-    UxTrace("DrawBackground_ImageFile(...) called!\n");
     CImageDC dc;
     HRESULT hr = dc.Create(hdc, image);
     if (FAILED(hr))
@@ -426,7 +424,6 @@ DrawBackgroundInternal(
     _In_ const CUxImage* image,
     _In_ const RECT* dst)
 {
-    UxTrace("DrawBackgroundInternal(...) called!\n");
     switch (info->eBgType)
     {
         case BT_BORDERFILL:
@@ -436,10 +433,8 @@ DrawBackgroundInternal(
             return DrawBackground_ImageFile(hdc, info, image, dst);
 
         case BT_NONE:
-            UxTrace("DrawBackgroundInternal: BT_NONE\n");
             return S_OK;
         default:
-            UxTrace("DrawBackgroundInternal: default\n");
             return S_OK;
     }
 }
@@ -512,7 +507,6 @@ DrawThemeBackgroundEx(
     _In_ const RECT* pRect,
     _In_opt_ const DTBGOPTS* pOptions)
 {
-    UxTrace("\n\n======== DrawThemeBackground[Ex](...) called!\n");
     THEMEHANDLE* theme = ValidateThemeHandle(hTheme);
     UXDRAWINFO info;
     CUxImage* background;
@@ -573,7 +567,6 @@ DrawThemeBackgroundEx(
         RestoreDC(hdc, saved);
 
     end:
-    UxTrace("========\n\n");
     return hr;
 }
 
