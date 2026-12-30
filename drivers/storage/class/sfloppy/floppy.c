@@ -46,12 +46,6 @@ Revision History:
 #include <ntstrsafe.h>
 #include <intsafe.h>
 
-#ifdef __REACTOS__
-// Downgrade unsupported NT6.2+ features.
-#define NonPagedPoolNx NonPagedPool
-#define NonPagedPoolNxCacheAligned NonPagedPoolCacheAligned
-#endif
-
 #define MODE_DATA_SIZE      192
 #define SCSI_FLOPPY_TIMEOUT  20
 #define SFLOPPY_SRB_LIST_SIZE 4

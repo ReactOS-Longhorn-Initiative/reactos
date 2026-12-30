@@ -59,8 +59,6 @@ Abstract:
 // Downgrade unsupported NT6.2+ features.
 #undef MdlMappingNoExecute
 #define MdlMappingNoExecute 0
-#define NonPagedPoolNx NonPagedPool
-#define NonPagedPoolNxCacheAligned NonPagedPoolCacheAligned
 #endif
 
 //**** x86 compiler bug ****

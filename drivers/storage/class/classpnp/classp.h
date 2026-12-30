@@ -65,10 +65,6 @@ Revision History:
 #ifdef __REACTOS__
 #undef MdlMappingNoExecute
 #define MdlMappingNoExecute 0
-#define NonPagedPoolNx NonPagedPool
-#define NonPagedPoolNxCacheAligned NonPagedPoolCacheAligned
-#undef POOL_NX_ALLOCATION
-#define POOL_NX_ALLOCATION 0
 #endif
 
 //
