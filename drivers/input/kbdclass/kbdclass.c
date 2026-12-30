@@ -26,11 +26,17 @@ static DRIVER_DISPATCH ClassPower;
 static DRIVER_ADD_DEVICE ClassAddDevice;
 static DRIVER_STARTIO ClassStartIo;
 static DRIVER_CANCEL ClassCancelRoutine;
-static NTSTATUS
+
+static
+VOID
+CompletePendingReads(
+    _Inout_ PREAD_DATA ReadData);
+
+static
+NTSTATUS
 HandleReadIrp(
-    IN PDEVICE_OBJECT DeviceObject,
-    IN PREAD_DATA ReadData,
-    IN PIRP Irp OPTIONAL);
+    _Inout_ PREAD_DATA ReadData,
+    _Inout_ PIRP Irp);
 
 static VOID NTAPI
 DriverUnload(IN PDRIVER_OBJECT DriverObject)
@@ -119,7 +125,7 @@ ClassRead(
         ReadData = Class->ReadData;
     }
 
-    return HandleReadIrp(DeviceObject, ReadData, Irp);
+    return HandleReadIrp(ReadData, Irp);
 }
 
 static NTSTATUS NTAPI
@@ -443,6 +449,7 @@ cleanup:
         return STATUS_NO_MEMORY;
     }
     KeInitializeSpinLock(&DeviceExtension->ReadData->SpinLock);
+    InitializeListHead(&DeviceExtension->ReadData->PendingIrps);
     DeviceExtension->ReadData->PortData = ExAllocatePoolWithTag(NonPagedPool, DeviceExtension->DriverExtension->DataQueueSize * sizeof(KEYBOARD_INPUT_DATA), CLASS_TAG);
     if (!DeviceExtension->ReadData->PortData)
     {
@@ -554,8 +561,8 @@ ClassCallback(
 
         KeReleaseSpinLock(&ClassDeviceExtension->ReadData->SpinLock, OldIrql);
 
-        /* Complete pending IRP (if any) */
-        HandleReadIrp(ClassDeviceObject, ClassDeviceExtension->ReadData, NULL);
+        /* Complete pending IRPs (if any) */
+        CompletePendingReads(ClassDeviceExtension->ReadData);
     }
 
     TRACE_(CLASS_NAME, "Leaving ClassCallback()\n");
@@ -769,15 +776,16 @@ cleanup:
     return Status;
 }
 
-static VOID NTAPI
+static
+VOID
+NTAPI
 ClassCancelRoutine(
-    IN PDEVICE_OBJECT DeviceObject,
-    IN PIRP Irp)
+    _Inout_ PDEVICE_OBJECT DeviceObject,
+    _Inout_ _IRQL_uses_cancel_ PIRP Irp)
 {
     PCOMMON_DEVICE_EXTENSION DeviceExtension = DeviceObject->DeviceExtension;
     PREAD_DATA ReadData;
     KIRQL OldIrql;
-    BOOLEAN wasQueued = FALSE;
 
     TRACE_(CLASS_NAME, "ClassCancelRoutine(DeviceObject %p, Irp %p)\n", DeviceObject, Irp);
 
@@ -794,16 +802,125 @@ ClassCancelRoutine(
 
     IoReleaseCancelSpinLock(Irp->CancelIrql);
 
+    /* The IRP is ours, as nobody completes a read after losing its cancel routine */
     KeAcquireSpinLock(&ReadData->SpinLock, &OldIrql);
-
-    if (ReadData->PendingIrp == Irp)
-    {
-        ReadData->PendingIrp = NULL;
-        wasQueued = TRUE;
-    }
+    RemoveEntryList(&Irp->Tail.Overlay.ListEntry);
     KeReleaseSpinLock(&ReadData->SpinLock, OldIrql);
 
-    if (wasQueued)
+    Irp->IoStatus.Status = STATUS_CANCELLED;
+    Irp->IoStatus.Information = 0;
+    IoCompleteRequest(Irp, IO_NO_INCREMENT);
+}
+
+/** Takes the oldest read that is not being cancelled. The caller holds the read lock. */
+static
+PIRP
+RemovePendingRead(
+    _Inout_ PREAD_DATA ReadData)
+{
+    PLIST_ENTRY Entry;
+    PIRP Irp;
+
+    while (!IsListEmpty(&ReadData->PendingIrps))
+    {
+        Entry = RemoveHeadList(&ReadData->PendingIrps);
+        Irp = CONTAINING_RECORD(Entry, IRP, Tail.Overlay.ListEntry);
+        if (IoSetCancelRoutine(Irp, NULL))
+            return Irp;
+
+        /* The cancel routine still removes the entry, so let it do that safely */
+        InitializeListHead(Entry);
+    }
+    return NULL;
+}
+
+/** Moves queued input to a read. The caller holds the read lock. */
+static
+VOID
+FillReadIrp(
+    _Inout_ PREAD_DATA ReadData,
+    _Inout_ PIRP Irp)
+{
+    PIO_STACK_LOCATION Stack = IoGetCurrentIrpStackLocation(Irp);
+    PDEVICE_OBJECT DeviceObject = Stack->DeviceObject;
+    PKEYBOARD_INPUT_DATA Destination;
+    SIZE_T NumberOfEntries;
+    NTSTATUS Status;
+
+    if (DeviceObject->Flags & DO_BUFFERED_IO)
+        Destination = Irp->AssociatedIrp.SystemBuffer;
+    else if (DeviceObject->Flags & DO_DIRECT_IO)
+        Destination = MmGetSystemAddressForMdlSafe(Irp->MdlAddress, NormalPagePriority);
+    else
+        Destination = Irp->UserBuffer;
+
+    NumberOfEntries = MIN(ReadData->InputCount,
+                          Stack->Parameters.Read.Length / sizeof(*Destination));
+
+    Status = FillEntries(DeviceObject, ReadData->PortData, Destination, NumberOfEntries);
+    if (NT_SUCCESS(Status))
+    {
+        ReadData->InputCount -= NumberOfEntries;
+        RtlMoveMemory(&ReadData->PortData[0],
+                      &ReadData->PortData[NumberOfEntries],
+                      ReadData->InputCount * sizeof(*ReadData->PortData));
+        Irp->IoStatus.Information = NumberOfEntries * sizeof(*Destination);
+    }
+    else
+    {
+        Irp->IoStatus.Information = 0;
+    }
+    Irp->IoStatus.Status = Status;
+}
+
+/** Completes pending reads for as long as there is input for them. */
+static
+VOID
+CompletePendingReads(
+    _Inout_ PREAD_DATA ReadData)
+{
+    KIRQL OldIrql;
+    PIRP Irp;
+
+    for (;;)
+    {
+        Irp = NULL;
+
+        KeAcquireSpinLock(&ReadData->SpinLock, &OldIrql);
+        if (ReadData->InputCount > 0)
+            Irp = RemovePendingRead(ReadData);
+        if (Irp)
+            FillReadIrp(ReadData, Irp);
+        KeReleaseSpinLock(&ReadData->SpinLock, OldIrql);
+
+        if (!Irp)
+            break;
+        IoCompleteRequest(Irp, IO_KEYBOARD_INCREMENT);
+    }
+}
+
+static
+NTSTATUS
+HandleReadIrp(
+    _Inout_ PREAD_DATA ReadData,
+    _Inout_ PIRP Irp)
+{
+    BOOLEAN IsCancelled = FALSE;
+    KIRQL OldIrql;
+
+    TRACE_(CLASS_NAME, "HandleReadIrp(ReadData %p, Irp %p)\n", ReadData, Irp);
+
+    IoMarkIrpPending(Irp);
+
+    KeAcquireSpinLock(&ReadData->SpinLock, &OldIrql);
+    IoSetCancelRoutine(Irp, ClassCancelRoutine);
+    if (Irp->Cancel && IoSetCancelRoutine(Irp, NULL))
+        IsCancelled = TRUE;
+    else
+        InsertTailList(&ReadData->PendingIrps, &Irp->Tail.Overlay.ListEntry);
+    KeReleaseSpinLock(&ReadData->SpinLock, OldIrql);
+
+    if (IsCancelled)
     {
         Irp->IoStatus.Status = STATUS_CANCELLED;
         Irp->IoStatus.Information = 0;
@@ -811,90 +928,9 @@ ClassCancelRoutine(
     }
     else
     {
-        DPRINT1("Cancelled IRP is not pending. Race condition?\n");
+        CompletePendingReads(ReadData);
     }
-}
-
-static NTSTATUS
-HandleReadIrp(
-    IN PDEVICE_OBJECT DeviceObject,
-    IN PREAD_DATA ReadData,
-    IN PIRP Irp OPTIONAL)
-{
-    NTSTATUS Status;
-    KIRQL OldIrql;
-
-    TRACE_(CLASS_NAME, "HandleReadIrp(DeviceObject %p, ReadData %p, Irp %p)\n", DeviceObject, ReadData, Irp);
-
-    if (!Irp)
-        Irp = ReadData->PendingIrp;
-    if (!Irp)
-        return STATUS_SUCCESS;
-
-    if (ReadData->InputCount > 0)
-    {
-        SIZE_T NumberOfEntries;
-        PKEYBOARD_INPUT_DATA Destination;
-
-        if (DeviceObject->Flags & DO_BUFFERED_IO)
-            Destination = Irp->AssociatedIrp.SystemBuffer;
-        else if (DeviceObject->Flags & DO_DIRECT_IO)
-            Destination = MmGetSystemAddressForMdlSafe(Irp->MdlAddress, NormalPagePriority);
-        else
-            Destination = Irp->UserBuffer;
-
-        KeAcquireSpinLock(&ReadData->SpinLock, &OldIrql);
-        NumberOfEntries = MIN(
-            ReadData->InputCount,
-            IoGetCurrentIrpStackLocation(Irp)->Parameters.Read.Length / sizeof(KEYBOARD_INPUT_DATA));
-
-        Status = FillEntries(
-            DeviceObject,
-            ReadData->PortData,
-            Destination,
-            NumberOfEntries);
-
-        if (NT_SUCCESS(Status))
-        {
-            if (ReadData->InputCount > NumberOfEntries)
-            {
-                RtlMoveMemory(
-                    &ReadData->PortData[0],
-                    &ReadData->PortData[NumberOfEntries],
-                    (ReadData->InputCount - NumberOfEntries) * sizeof(KEYBOARD_INPUT_DATA));
-            }
-
-            ReadData->InputCount -= NumberOfEntries;
-
-            Irp->IoStatus.Information = NumberOfEntries * sizeof(KEYBOARD_INPUT_DATA);
-        }
-
-        /* Go to next packet and complete this request */
-        Irp->IoStatus.Status = Status;
-
-        (VOID)IoSetCancelRoutine(Irp, NULL);
-        IoCompleteRequest(Irp, IO_KEYBOARD_INCREMENT);
-        ReadData->PendingIrp = NULL;
-        KeReleaseSpinLock(&ReadData->SpinLock, OldIrql);
-
-        return Status;
-    }
-
-    IoAcquireCancelSpinLock(&OldIrql);
-    if (Irp->Cancel)
-    {
-        ReadData->PendingIrp = NULL;
-        Status = STATUS_CANCELLED;
-    }
-    else
-    {
-        IoMarkIrpPending(Irp);
-        ReadData->PendingIrp = Irp;
-        (VOID)IoSetCancelRoutine(Irp, ClassCancelRoutine);
-        Status = STATUS_PENDING;
-    }
-    IoReleaseCancelSpinLock(OldIrql);
-    return Status;
+    return STATUS_PENDING;
 }
 
 static NTSTATUS NTAPI
@@ -996,7 +1032,7 @@ ClassStartIo(
 
     ASSERT(DeviceExtension->Common.IsClassDO);
 
-    HandleReadIrp(DeviceObject, DeviceExtension->ReadData, Irp);
+    HandleReadIrp(DeviceExtension->ReadData, Irp);
 }
 
 static VOID NTAPI
