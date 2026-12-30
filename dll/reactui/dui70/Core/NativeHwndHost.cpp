@@ -28,7 +28,7 @@ EXTERN_C IMAGE_DOS_HEADER __ImageBase;
 typedef BOOLEAN (WINAPI* ROSUI_SHOW_WINDOW)(HWND Window, int ShowCommand);
 typedef BOOLEAN (WINAPI* ROSUI_DESTROY_WINDOW)(HWND Window);
 
-/* user32 handle, loaded by NativeHWNDHost::Create */
+/* user32 handle, loaded by NativeHWNDHost::Initialize */
 HMODULE hHandleUser;
 
 /* Registered "DUIAsyncDestroy" message, see NativeHWNDHost::AsyncDestroyMsg */
@@ -227,8 +227,6 @@ NativeHWNDHost::Create(
     _In_ UINT Options,
     _Outptr_result_maybenull_ NativeHWNDHost** Result)
 {
-    hHandleUser = LoadLibraryW(L"user32.dll");
-
     NativeHWNDHost* NewHost = new NativeHWNDHost;
     *Result = NULL;
 
@@ -323,6 +321,10 @@ NativeHWNDHost::Initialize(
     _In_ UINT Options)
 {
     HINSTANCE ClassInstance = Instance;
+
+    /* Subclasses get here without Create */
+    if (!hHandleUser)
+        hHandleUser = LoadLibraryW(L"user32.dll");
 
     if (!ClassName)
         ClassName = L"NativeHWNDHost";
