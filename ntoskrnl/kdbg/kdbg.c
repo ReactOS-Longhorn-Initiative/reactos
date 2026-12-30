@@ -175,6 +175,10 @@ KdReceivePacket(
     {
         PDBGKD_MANIPULATE_STATE64 ManipulateState = (PDBGKD_MANIPULATE_STATE64)MessageHeader->Buffer;
         RtlZeroMemory(MessageHeader->Buffer, MessageHeader->MaximumLength);
+
+        /* Work on the context of the processor that entered the debugger */
+        ManipulateState->Processor = (USHORT)KeGetCurrentPrcb()->Number;
+
         if (KdbgNextApiNumber == DbgKdGetContextApi)
         {
             ManipulateState->ApiNumber = DbgKdGetContextApi;
