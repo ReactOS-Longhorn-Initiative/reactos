@@ -1,0 +1,196 @@
+<duixml>
+  <stylesheets>
+    <style resid="TaskStyles">
+      <if class="Tab">
+        <button padding="rect(12rp,0rp,12rp,0rp)" margin="rect(0rp,0rp,0rp,0rp)" contentalign="middlecenter" foreground="rgb(60,60,60)" background="rgb(240,240,240)"/>
+        <if mousefocused="true">
+          <button background="rgb(229,243,255)"/>
+        </if>
+        <if selected="true">
+          <button foreground="rgb(0,0,0)" background="rgb(255,255,255)" bordercolor="rgb(217,217,217)" borderthickness="rect(1rp,1rp,1rp,0rp)"/>
+        </if>
+      </if>
+      <if class="Action">
+        <button contentalign="middlecenter" foreground="rgb(0,0,0)" background="rgb(225,225,225)" bordercolor="rgb(173,173,173)" borderthickness="rect(1rp,1rp,1rp,1rp)"/>
+        <if mousefocused="true">
+          <button background="rgb(229,241,251)" bordercolor="rgb(0,120,215)"/>
+        </if>
+        <if keyfocused="true">
+          <button bordercolor="rgb(0,120,215)"/>
+        </if>
+        <if pressed="true">
+          <button background="rgb(204,228,247)" bordercolor="rgb(0,84,153)"/>
+        </if>
+        <if enabled="false">
+          <button foreground="rgb(131,131,131)" background="rgb(204,204,204)" bordercolor="rgb(191,191,191)"/>
+        </if>
+      </if>
+      <if class="Toggle">
+        <button contentalign="middlecenter" foreground="rgb(60,60,60)" background="rgb(255,255,255)" bordercolor="rgb(200,200,200)" borderthickness="rect(1rp,1rp,1rp,1rp)"/>
+        <if mousefocused="true">
+          <button background="rgb(229,243,255)"/>
+        </if>
+        <if selected="true">
+          <button foreground="rgb(0,0,0)" background="rgb(204,232,255)" bordercolor="rgb(38,160,218)"/>
+        </if>
+      </if>
+      <if class="Link">
+        <button contentalign="middleleft" foreground="rgb(0,102,204)" background="rgb(240,240,240)" cursor="hand"/>
+        <if mousefocused="true">
+          <button foreground="rgb(51,153,255)"/>
+        </if>
+      </if>
+      <if class="Dim">
+        <element foreground="rgb(110,110,110)" contentalign="middleleft | endellipsis"/>
+      </if>
+      <if class="Big">
+        <element foreground="rgb(0,0,0)" fontsize="14pt" contentalign="topleft | endellipsis"/>
+      </if>
+    </style>
+  </stylesheets>
+
+  <HWNDElement resid="TaskMain" layout="FillLayout()" sheet="TaskStyles" background="rgb(255,255,255)" foreground="rgb(0,0,0)" fontsize="9pt">
+    <element id="Atom(MainLayer)" layout="BorderLayout()">
+      <element id="Atom(TabStrip)" layoutpos="top" height="26rp" layout="BorderLayout()" background="rgb(240,240,240)" padding="rect(4rp,2rp,4rp,0rp)">
+        <button class="Tab" layoutpos="left" width="82rp" id="Atom(Tab0)" accessible="true" content="resstr(101)"/>
+        <button class="Tab" layoutpos="left" width="96rp" id="Atom(Tab1)" accessible="true" content="resstr(102)"/>
+        <button class="Tab" layoutpos="left" width="90rp" id="Atom(Tab2)" accessible="true" content="resstr(103)"/>
+        <button class="Tab" layoutpos="left" width="102rp" id="Atom(Tab3)" accessible="true" content="resstr(104)"/>
+        <button class="Tab" layoutpos="left" width="70rp" id="Atom(Tab4)" accessible="true" content="resstr(105)"/>
+        <button class="Tab" layoutpos="left" width="74rp" id="Atom(Tab5)" accessible="true" content="resstr(106)"/>
+      </element>
+      <element layoutpos="bottom" height="44rp" layout="BorderLayout()" background="rgb(240,240,240)" padding="rect(14rp,9rp,14rp,9rp)">
+        <button class="Link" layoutpos="left" width="140rp" id="Atom(ToggleDetails)" accessible="true"/>
+        <button class="Action" layoutpos="right" width="96rp" id="Atom(EndTask)" accessible="true" content="resstr(112)"/>
+      </element>
+      <element layoutpos="client" layout="FillLayout()">
+        <TaskList id="Atom(CompactList)"/>
+        <element id="Atom(Page0)" layout="FillLayout()">
+          <TaskList id="Atom(ProcessList)"/>
+        </element>
+        <element id="Atom(Page1)" layout="BorderLayout()">
+          <element layoutpos="left" width="206rp" layout="BorderLayout()" padding="rect(4rp,6rp,4rp,0rp)">
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile0)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile2)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile1)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile3)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile4)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile5)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile6)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile7)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile8)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile9)" accessible="true"/>
+            <TaskTile layoutpos="top" height="62rp" id="Atom(Tile10)" accessible="true"/>
+          </element>
+          <element layoutpos="left" width="1rp" background="rgb(229,229,229)"/>
+          <element layoutpos="client" layout="BorderLayout()" padding="rect(18rp,8rp,18rp,8rp)">
+            <element layoutpos="top" height="38rp" layout="BorderLayout()">
+              <element layoutpos="left" width="170rp" id="Atom(PerfTitle)" fontsize="19pt" contentalign="middleleft"/>
+              <element layoutpos="client" id="Atom(PerfDevice)" contentalign="middleright | endellipsis"/>
+            </element>
+            <element layoutpos="top" height="20rp" layout="BorderLayout()">
+              <element class="Dim" layoutpos="right" width="120rp" id="Atom(PerfMaximum)" contentalign="middleright"/>
+              <element class="Dim" layoutpos="client" id="Atom(PerfCaption)"/>
+            </element>
+            <element layoutpos="bottom" height="132rp" layout="BorderLayout()" padding="rect(0rp,6rp,0rp,0rp)">
+              <element layoutpos="left" width="330rp" layout="BorderLayout()">
+                <element layoutpos="top" height="60rp" layout="BorderLayout()">
+                  <element layoutpos="left" width="110rp" layout="BorderLayout()">
+                    <element class="Dim" layoutpos="top" height="18rp" id="Atom(StatLabel0)"/>
+                    <element class="Big" layoutpos="top" height="36rp" id="Atom(StatValue0)"/>
+                  </element>
+                  <element layoutpos="left" width="110rp" layout="BorderLayout()">
+                    <element class="Dim" layoutpos="top" height="18rp" id="Atom(StatLabel1)"/>
+                    <element class="Big" layoutpos="top" height="36rp" id="Atom(StatValue1)"/>
+                  </element>
+                  <element layoutpos="left" width="110rp" layout="BorderLayout()">
+                    <element class="Dim" layoutpos="top" height="18rp" id="Atom(StatLabel2)"/>
+                    <element class="Big" layoutpos="top" height="36rp" id="Atom(StatValue2)"/>
+                  </element>
+                </element>
+                <element layoutpos="top" height="60rp" layout="BorderLayout()">
+                  <element layoutpos="left" width="110rp" layout="BorderLayout()">
+                    <element class="Dim" layoutpos="top" height="18rp" id="Atom(StatLabel3)"/>
+                    <element class="Big" layoutpos="top" height="36rp" id="Atom(StatValue3)"/>
+                  </element>
+                  <element layoutpos="left" width="110rp" layout="BorderLayout()">
+                    <element class="Dim" layoutpos="top" height="18rp" id="Atom(StatLabel4)"/>
+                    <element class="Big" layoutpos="top" height="36rp" id="Atom(StatValue4)"/>
+                  </element>
+                  <element layoutpos="left" width="110rp" layout="BorderLayout()">
+                    <element class="Dim" layoutpos="top" height="18rp" id="Atom(StatLabel5)"/>
+                    <element class="Big" layoutpos="top" height="36rp" id="Atom(StatValue5)"/>
+                  </element>
+                </element>
+              </element>
+              <element layoutpos="client" layout="BorderLayout()">
+                <element layoutpos="top" height="20rp" layout="BorderLayout()">
+                  <element class="Dim" layoutpos="left" width="124rp" id="Atom(InfoLabel0)"/>
+                  <element layoutpos="client" contentalign="middleleft | endellipsis" id="Atom(InfoValue0)"/>
+                </element>
+                <element layoutpos="top" height="20rp" layout="BorderLayout()">
+                  <element class="Dim" layoutpos="left" width="124rp" id="Atom(InfoLabel1)"/>
+                  <element layoutpos="client" contentalign="middleleft | endellipsis" id="Atom(InfoValue1)"/>
+                </element>
+                <element layoutpos="top" height="20rp" layout="BorderLayout()">
+                  <element class="Dim" layoutpos="left" width="124rp" id="Atom(InfoLabel2)"/>
+                  <element layoutpos="client" contentalign="middleleft | endellipsis" id="Atom(InfoValue2)"/>
+                </element>
+                <element layoutpos="top" height="20rp" layout="BorderLayout()">
+                  <element class="Dim" layoutpos="left" width="124rp" id="Atom(InfoLabel3)"/>
+                  <element layoutpos="client" contentalign="middleleft | endellipsis" id="Atom(InfoValue3)"/>
+                </element>
+                <element layoutpos="top" height="20rp" layout="BorderLayout()">
+                  <element class="Dim" layoutpos="left" width="124rp" id="Atom(InfoLabel4)"/>
+                  <element layoutpos="client" contentalign="middleleft | endellipsis" id="Atom(InfoValue4)"/>
+                </element>
+              </element>
+            </element>
+            <element layoutpos="bottom" height="20rp" id="Atom(PerfSpanBar)" layout="BorderLayout()">
+              <element class="Dim" layoutpos="right" width="60rp" content="0" contentalign="middleright"/>
+              <element class="Dim" layoutpos="client" id="Atom(PerfSpan)"/>
+            </element>
+            <element layoutpos="client" layout="FillLayout()">
+              <TaskGraph id="Atom(PerfGraph)"/>
+              <TaskList id="Atom(CpuList)"/>
+            </element>
+          </element>
+        </element>
+        <element id="Atom(Page2)" layout="FillLayout()">
+          <TaskList id="Atom(HistoryList)"/>
+        </element>
+        <element id="Atom(Page3)" layout="BorderLayout()">
+          <element layoutpos="top" height="38rp" layout="BorderLayout()" padding="rect(8rp,7rp,8rp,7rp)">
+            <button class="Toggle" layoutpos="left" width="84rp" id="Atom(Filter0)" accessible="true" content="resstr(116)"/>
+            <element layoutpos="left" width="4rp"/>
+            <button class="Toggle" layoutpos="left" width="84rp" id="Atom(Filter1)" accessible="true" content="resstr(117)"/>
+            <element layoutpos="left" width="4rp"/>
+            <button class="Toggle" layoutpos="left" width="84rp" id="Atom(Filter2)" accessible="true" content="resstr(118)"/>
+            <element layoutpos="left" width="4rp"/>
+            <button class="Action" layoutpos="right" width="70rp" id="Atom(ClearEvents)" accessible="true" content="resstr(120)"/>
+            <element layoutpos="right" width="4rp"/>
+            <button class="Toggle" layoutpos="right" width="70rp" id="Atom(PauseEvents)" accessible="true" content="resstr(119)"/>
+          </element>
+          <element class="Dim" layoutpos="bottom" height="24rp" id="Atom(TraceState)" padding="rect(8rp,0rp,8rp,0rp)"/>
+          <TaskList layoutpos="client" id="Atom(EventList)"/>
+        </element>
+        <element id="Atom(Page4)" layout="FillLayout()">
+          <TaskList id="Atom(DetailsList)"/>
+        </element>
+        <element id="Atom(Page5)" layout="FillLayout()">
+          <TaskList id="Atom(ServiceList)"/>
+        </element>
+      </element>
+    </element>
+    <element id="Atom(AffinityLayer)" layout="BorderLayout()" visible="false" background="rgb(255,255,255)" padding="rect(20rp,14rp,20rp,14rp)">
+      <element layoutpos="top" height="40rp" id="Atom(AffinityTitle)" fontsize="14pt" contentalign="middleleft | endellipsis"/>
+      <element layoutpos="bottom" height="28rp" layout="BorderLayout()">
+        <button class="Action" layoutpos="left" width="120rp" id="Atom(AffinityAll)" accessible="true" content="resstr(113)"/>
+        <button class="Action" layoutpos="right" width="90rp" id="Atom(AffinityCancel)" accessible="true" content="resstr(115)"/>
+        <element layoutpos="right" width="8rp"/>
+        <button class="Action" layoutpos="right" width="90rp" id="Atom(AffinityOk)" accessible="true" content="resstr(114)"/>
+      </element>
+      <ProcessorPicker layoutpos="client" id="Atom(AffinityPicker)"/>
+    </element>
+  </HWNDElement>
+</duixml>

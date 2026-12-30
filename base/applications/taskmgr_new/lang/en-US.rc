@@ -1,0 +1,218 @@
+/*
+ * PROJECT:     ReactOS Task Manager
+ * LICENSE:     GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later)
+ * PURPOSE:     English resources
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDR_MAIN MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Run new task", IDM_RUN
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit", IDM_EXIT
+    END
+    POPUP "&Options"
+    BEGIN
+        MENUITEM "&Always on top", IDM_ONTOP
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Refresh now\tF5", IDM_REFRESH
+        POPUP "&Update speed"
+        BEGIN
+            MENUITEM "&High", IDM_SPEED_HIGH
+            MENUITEM "&Normal", IDM_SPEED_NORMAL
+            MENUITEM "&Low", IDM_SPEED_LOW
+            MENUITEM "&Paused", IDM_SPEED_PAUSED
+        END
+        POPUP "&CPU graph"
+        BEGIN
+            MENUITEM "&Overall utilization", IDM_GRAPH_OVERALL
+            MENUITEM "&Logical processors", IDM_GRAPH_LOGICAL
+            MENUITEM "&NUMA nodes", IDM_GRAPH_NODES
+            MENUITEM SEPARATOR
+            MENUITEM "Show &kernel times", IDM_GRAPH_KERNEL
+        END
+    END
+END
+
+IDR_POPUPS MENU
+BEGIN
+    POPUP "Process"
+    BEGIN
+        MENUITEM "&End task", IDM_END
+        MENUITEM "End &process", IDM_KILL
+        MENUITEM SEPARATOR
+        POPUP "&Set priority"
+        BEGIN
+            MENUITEM "&Realtime", IDM_REALTIME
+            MENUITEM "&High", IDM_HIGH
+            MENUITEM "&Above normal", IDM_ABOVE
+            MENUITEM "&Normal", IDM_NORMAL
+            MENUITEM "&Below normal", IDM_BELOW
+            MENUITEM "&Low", IDM_LOW
+        END
+        MENUITEM "Set a&ffinity", IDM_AFFINITY
+        MENUITEM SEPARATOR
+        MENUITEM "&Open file location", IDM_LOCATION
+        MENUITEM "&Go to details", IDM_GO_DETAILS
+    END
+    POPUP "Graph"
+    BEGIN
+        MENUITEM "&Overall utilization", IDM_GRAPH_OVERALL
+        MENUITEM "&Logical processors", IDM_GRAPH_LOGICAL
+        MENUITEM "&NUMA nodes", IDM_GRAPH_NODES
+        MENUITEM SEPARATOR
+        MENUITEM "Show &kernel times", IDM_GRAPH_KERNEL
+    END
+    POPUP "Service"
+    BEGIN
+        MENUITEM "&Start", IDM_SERVICE_START
+        MENUITEM "S&top", IDM_SERVICE_STOP
+    END
+END
+
+STRINGTABLE
+BEGIN
+    IDS_TITLE "Task Manager"
+    IDS_TAB_PROCESSES "Processes"
+    IDS_TAB_PERFORMANCE "Performance"
+    IDS_TAB_HISTORY "App history"
+    IDS_TAB_EVENTS "Kernel events"
+    IDS_TAB_DETAILS "Details"
+    IDS_TAB_SERVICES "Services"
+    IDS_FEWER "Fewer details"
+    IDS_MORE "More details"
+    IDS_END_TASK "End task"
+    IDS_ALL "All processors"
+    IDS_OK "OK"
+    IDS_CANCEL "Cancel"
+    IDS_PROCESS_EVENTS "Processes"
+    IDS_THREAD_EVENTS "Threads"
+    IDS_IMAGE_EVENTS "Images"
+    IDS_PAUSE "Pause"
+    IDS_CLEAR "Clear"
+    IDS_GROUP_APPS "Apps (%u)"
+    IDS_GROUP_BACKGROUND "Background processes (%u)"
+    IDS_GROUP_SYSTEM "System processes (%u)"
+    IDS_NAME "Name"
+    IDS_STATUS "Status"
+    IDS_CPU "CPU"
+    IDS_MEMORY "Memory"
+    IDS_IO "I/O"
+    IDS_PID "PID"
+    IDS_USER "User name"
+    IDS_THREADS "Threads"
+    IDS_HANDLES "Handles"
+    IDS_PRIORITY "Priority"
+    IDS_AFFINITY "Affinity"
+    IDS_SESSION "Session"
+    IDS_RUNNING_COUNT "Running"
+    IDS_LAUNCHES "Launches"
+    IDS_EXITS "Exits"
+    IDS_CPU_TIME "CPU time"
+    IDS_THREADS_STARTED "Threads started"
+    IDS_IMAGES_LOADED "Images loaded"
+    IDS_THREAD_CPUS "Thread CPUs"
+    IDS_LAST_EXIT "Last exit code"
+    IDS_TIME "Time"
+    IDS_EVENT "Event"
+    IDS_PROCESS "Process"
+    IDS_DETAILS "Details"
+    IDS_DESCRIPTION "Description"
+    IDS_CORE "Core"
+    IDS_NODE "Node"
+    IDS_KERNEL "Kernel"
+    IDS_DPC "DPC"
+    IDS_IRQ "IRQ"
+    IDS_SWITCHES "Switches/s"
+    IDS_INTERRUPTS "Interrupts/s"
+    IDS_DPCS "DPCs/s"
+    IDS_IDLE_CYCLES "Idle Mcycles/s"
+    IDS_IRQS "IRQs/s"
+    IDS_LOAD "Load"
+    IDS_RUNNING "Running"
+    IDS_NOT_RESPONDING "Not responding"
+    IDS_STOPPED "Stopped"
+    IDS_STARTING "Starting"
+    IDS_STOPPING "Stopping"
+    IDS_PAUSED "Paused"
+    IDS_PRIORITY_REALTIME "Realtime"
+    IDS_PRIORITY_HIGH "High"
+    IDS_PRIORITY_ABOVE "Above normal"
+    IDS_PRIORITY_NORMAL "Normal"
+    IDS_PRIORITY_BELOW "Below normal"
+    IDS_PRIORITY_LOW "Low"
+    IDS_EVENT_PROCESS_START "Process start"
+    IDS_EVENT_PROCESS_END "Process end"
+    IDS_EVENT_PROCESS_RUNNING "Process running"
+    IDS_EVENT_THREAD_START "Thread start"
+    IDS_EVENT_THREAD_END "Thread end"
+    IDS_EVENT_IMAGE_LOAD "Image load"
+    IDS_EVENT_IMAGE_UNLOAD "Image unload"
+    IDS_EVENT_EXIT_CODE "Exit code 0x%08lx"
+    IDS_EVENT_THREAD "Thread %lu, start address 0x%I64x"
+    IDS_EVENT_IMAGE "%s at 0x%I64x"
+    IDS_EVENT_PARENT "Started by %s (%lu)"
+    IDS_TRACE_ACTIVE "Listening to the kernel logger. Events shown: %u, dropped: %lu"
+    IDS_TRACE_FAILED "The kernel logger is not available (error %lu). Processes are found by polling."
+    IDS_TRACE_WAITING "Connecting to the kernel logger..."
+    IDS_TILE_CPU "CPU"
+    IDS_TILE_MEMORY "Memory"
+    IDS_TILE_DISK "Disk %lu"
+    IDS_TILE_PROCESSORS "Processors"
+    IDS_UTILIZATION "% Utilization"
+    IDS_CPU_UTILIZATION "% Utilization of each logical processor"
+    IDS_NODE_UTILIZATION "% Utilization of each NUMA node"
+    IDS_MEMORY_USAGE "Memory usage"
+    IDS_DISK_ACTIVITY "Disk activity"
+    IDS_PER_PROCESSOR "Kernel activity of each logical processor"
+    IDS_SECONDS "%u seconds"
+    IDS_CPU_PLACE "Core %lu, node %lu, %d%%"
+    IDS_NODE_CAPTION "Node %u"
+    IDS_SPEED "Speed"
+    IDS_PROCESSES "Processes"
+    IDS_UPTIME "Up time"
+    IDS_CORES "Cores:"
+    IDS_LOGICAL "Logical processors:"
+    IDS_NODES "NUMA nodes:"
+    IDS_KERNEL_TIME "Kernel time:"
+    IDS_BUSIEST "Busiest processor:"
+    IDS_IN_USE "In use"
+    IDS_AVAILABLE "Available"
+    IDS_COMMITTED "Committed"
+    IDS_CACHED "Cached"
+    IDS_PAGED_POOL "Paged pool"
+    IDS_NONPAGED_POOL "Non-paged pool"
+    IDS_FAULTS "Page faults/s:"
+    IDS_COMMIT_LIMIT "Commit limit:"
+    IDS_READ "Read speed"
+    IDS_WRITE "Write speed"
+    IDS_ACTIVE_TIME "Active time"
+    IDS_READS "Reads/s"
+    IDS_WRITES "Writes/s"
+    IDS_RESPONSE_TIME "Response time"
+    IDS_SPREAD "Load spread"
+    IDS_KERNEL_SHARE "Kernel time"
+    IDS_BUSY_CPU "Busiest"
+    IDS_USED "Utilization"
+    IDS_AFFINITY_TITLE "Processors that can run %s"
+    IDS_AFFINITY_NONE "Choose at least one processor."
+    IDS_FAILED "The operation could not be completed.\n\n%s"
+    IDS_END_CRITICAL "%s is a critical system process. ReactOS stops when it ends. Do you want to end it?"
+    IDS_END_CONFIRM "Do you want to end %s? Unsaved data will be lost."
+    IDS_REALTIME_CONFIRM "A realtime process can keep the system from responding. Do you want to continue?"
+    IDS_RUN_TITLE "Create new task"
+    IDS_RUN_TEXT "Type the name of a program, folder, document or Internet resource to open it."
+    IDS_TRANSFER_RATE "Transfer rate"
+    IDS_CAPACITY "Capacity:"
+    IDS_DRIVES "Drives:"
+    IDS_SYSTEM_DISK "System disk:"
+    IDS_QUEUE "Queue length:"
+    IDS_YES "Yes"
+    IDS_NO "No"
+END
