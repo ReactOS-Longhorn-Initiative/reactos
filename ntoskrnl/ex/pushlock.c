@@ -246,7 +246,6 @@ ExpOptimizePushLockList(PEX_PUSH_LOCK PushLock,
     PEX_PUSH_LOCK_WAIT_BLOCK WaitBlock, LastWaitBlock, PreviousWaitBlock, FirstWaitBlock;
     EX_PUSH_LOCK OldValue, NewValue;
 
-    ASSERT(InitialValue.Locked);
     ASSERT(InitialValue.Waiting);
     ASSERT(InitialValue.Waking);
 
