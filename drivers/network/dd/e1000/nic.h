@@ -74,6 +74,9 @@ typedef struct _E1000_ADAPTER
     PE1000_TRANSMIT_DESCRIPTOR TransmitDescriptors;
     NDIS_PHYSICAL_ADDRESS TransmitDescriptorsPa;
 
+    /* Guards the transmit ring, sends and completions can run on different processors */
+    NDIS_SPIN_LOCK TransmitLock;
+
     PNDIS_PACKET TransmitPackets[NUM_TRANSMIT_DESCRIPTORS];
 
     ULONG CurrentTxDesc;
