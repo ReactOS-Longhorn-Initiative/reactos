@@ -33,6 +33,9 @@ VOID NTAPI HandleDeferredProcessing(
 
   ASSERT(KeGetCurrentIrql() == DISPATCH_LEVEL);
 
+  /* The interrupt can reach another processor and queue the DPC there while this one runs */
+  KeAcquireSpinLockAtDpcLevel(&Adapter->InterruptDpcLock);
+
   /* Call the deferred interrupt service handler for this adapter */
   (*Adapter->NdisMiniportBlock.DriverHandle->MiniportCharacteristics.HandleInterruptHandler)(
       Adapter->NdisMiniportBlock.MiniportAdapterContext);
@@ -42,6 +45,8 @@ VOID NTAPI HandleDeferredProcessing(
   if(Adapter->NdisMiniportBlock.DriverHandle->MiniportCharacteristics.EnableInterruptHandler)
     (*Adapter->NdisMiniportBlock.DriverHandle->MiniportCharacteristics.EnableInterruptHandler)(
         Adapter->NdisMiniportBlock.MiniportAdapterContext);
+
+  KeReleaseSpinLockFromDpcLevel(&Adapter->InterruptDpcLock);
 
   NDIS_DbgPrint(MAX_TRACE, ("Leaving.\n"));
 }
@@ -973,6 +978,7 @@ NdisMRegisterInterrupt(
   RtlZeroMemory(Interrupt, sizeof(NDIS_MINIPORT_INTERRUPT));
 
   KeInitializeSpinLock(&Interrupt->DpcCountLock);
+  KeInitializeSpinLock(&Adapter->InterruptDpcLock);
 
   KeInitializeDpc(&Interrupt->InterruptDpc, HandleDeferredProcessing, Adapter);
 
