@@ -21,6 +21,7 @@ KSPIN_LOCK ExpPagedLookasideListLock;
 LIST_ENTRY ExSystemLookasideListHead;
 LIST_ENTRY ExPoolLookasideListHead;
 GENERAL_LOOKASIDE ExpSmallNPagedPoolLookasideLists[NUMBER_POOL_LOOKASIDE_LISTS];
+GENERAL_LOOKASIDE ExpSmallNxPagedPoolLookasideLists[NUMBER_POOL_LOOKASIDE_LISTS];
 GENERAL_LOOKASIDE ExpSmallPagedPoolLookasideLists[NUMBER_POOL_LOOKASIDE_LISTS];
 
 /* PRIVATE FUNCTIONS *********************************************************/
@@ -104,6 +105,14 @@ ExpInitLookasideLists(VOID)
         /* Initialize the non-paged list */
         ExInitializeSystemLookasideList(&ExpSmallNPagedPoolLookasideLists[i],
                                         NonPagedPool,
+                                        (i + 1) * 8,
+                                        'looP',
+                                        256,
+                                        &ExPoolLookasideListHead);
+
+        /* Initialize the no-execute non-paged list */
+        ExInitializeSystemLookasideList(&ExpSmallNxPagedPoolLookasideLists[i],
+                                        NonPagedPoolNx,
                                         (i + 1) * 8,
                                         'looP',
                                         256,

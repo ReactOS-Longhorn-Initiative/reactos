@@ -103,6 +103,7 @@ extern USHORT KeProcessorArchitecture;
 extern USHORT KeProcessorLevel;
 extern USHORT KeProcessorRevision;
 extern ULONG64 KeFeatureBits;
+extern ULONG KeLargestCacheLine;
 extern KAFFINITY KeActiveProcessors;
 extern PKPRCB KiProcessorBlock[];
 #ifdef CONFIG_SMP

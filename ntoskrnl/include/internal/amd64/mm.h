@@ -108,6 +108,9 @@
 #endif
 #define MI_IS_PAGE_COPY_ON_WRITE(x)((x)->u.Hard.CopyOnWrite == 1)
 #define MI_IS_PAGE_EXECUTABLE(x)   ((x)->u.Hard.NoExecute == 0)
+#define MI_MAKE_EXECUTABLE_PAGE(x) ((x)->u.Hard.NoExecute = 0)
+#define MI_MAKE_NO_EXECUTE_PAGE(x) ((x)->u.Hard.NoExecute = 1)
+#define MI_NO_EXECUTE_SUPPORTED    TRUE
 #define MI_IS_PAGE_DIRTY(x)        ((x)->u.Hard.Dirty == 1)
 #define MI_MAKE_OWNER_PAGE(x)      ((x)->u.Hard.Owner = 1)
 #if !defined(CONFIG_SMP)

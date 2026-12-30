@@ -109,6 +109,7 @@
 #define MI_MAKE_READ_ONLY_PAGE(x)  ((x)->u.Hard.Writable = 0, (x)->u.Hard.NotDirty = 1)
 #define MI_MAKE_EXECUTABLE_PAGE(x) ((x)->u.Hard.PrivilegedNoExecute = 0, (x)->u.Hard.UserNoExecute = 0)
 #define MI_MAKE_NO_EXECUTE_PAGE(x) ((x)->u.Hard.PrivilegedNoExecute = 1, (x)->u.Hard.UserNoExecute = 1)
+#define MI_NO_EXECUTE_SUPPORTED    TRUE
 #define MI_IS_PAGE_GLOBAL(x)       ((x)->u.Hard.NonGlobal == 0)
 
 /* User pages are tagged with the ASID and never run at EL1 */

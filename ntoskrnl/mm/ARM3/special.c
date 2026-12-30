@@ -258,6 +258,11 @@ MmAllocateSpecialPool(SIZE_T NumberOfBytes, ULONG Tag, POOL_TYPE PoolType, ULONG
     /* Check if the pool is initialized and quit if it's not */
     if (!MiSpecialPoolFirstPte) return NULL;
 
+    if (!(PoolType & PAGED_POOL_MASK) && (PoolType & POOL_NX_ALLOCATION))
+    {
+        MI_MAKE_NO_EXECUTE_PAGE(&TempPte);
+    }
+
     /* Get the pool type */
     PoolType &= BASE_POOL_TYPE_MASK;
 

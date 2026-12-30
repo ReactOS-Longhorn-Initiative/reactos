@@ -2987,7 +2987,7 @@ NtSetInformationThread(
             if (CapturedThreadName.Length > 0)
             {
                 ULONG Length = sizeof(UNICODE_STRING) + CapturedThreadName.Length;
-                NewThreadName = ExAllocatePoolWithTag(NonPagedPool, // FIXME: NonPagedPoolNx
+                NewThreadName = ExAllocatePoolWithTag(NonPagedPoolNx,
                                                       Length, TAG_THREAD_NAME);
                 if (!NewThreadName)
                 {

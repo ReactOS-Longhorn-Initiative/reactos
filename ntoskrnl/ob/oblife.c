@@ -1170,7 +1170,8 @@ ObCreateObjectType(IN PUNICODE_STRING TypeName,
          (!(ObjectTypeInitializer->OpenProcedure) &&
           !ObjectTypeInitializer->CloseProcedure)) ||
         ((!ObjectTypeInitializer->UseDefaultObject) &&
-         (ObjectTypeInitializer->PoolType != NonPagedPool)))
+         (ObjectTypeInitializer->PoolType != NonPagedPool) &&
+         (ObjectTypeInitializer->PoolType != NonPagedPoolNx)))
     {
         /* Fail */
         return STATUS_INVALID_PARAMETER;
@@ -1297,7 +1298,8 @@ ObCreateObjectType(IN PUNICODE_STRING TypeName,
                   sizeof(OBJECT_HEADER_HANDLE_INFO) : 0);
 
     /* Check the pool type */
-    if (ObjectTypeInitializer->PoolType == NonPagedPool)
+    if ((ObjectTypeInitializer->PoolType == NonPagedPool) ||
+        (ObjectTypeInitializer->PoolType == NonPagedPoolNx))
     {
         /* Update the NonPaged Pool charge */
         LocalObjectType->TypeInfo.DefaultNonPagedPoolCharge += HeaderSize;

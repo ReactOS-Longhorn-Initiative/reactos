@@ -952,6 +952,7 @@ typedef enum _POOL_TYPE {
   NonPagedPoolCacheAlignedMustS,
   MaxPoolType,
 
+  NonPagedPoolExecute = NonPagedPool,
   NonPagedPoolBase = 0,
   NonPagedPoolBaseMustSucceed = NonPagedPoolBase + 2,
   NonPagedPoolBaseCacheAligned = NonPagedPoolBase + 4,
@@ -963,7 +964,11 @@ typedef enum _POOL_TYPE {
   DontUseThisTypeSession,
   NonPagedPoolCacheAlignedSession,
   PagedPoolCacheAlignedSession,
-  NonPagedPoolCacheAlignedMustSSession
+  NonPagedPoolCacheAlignedMustSSession,
+
+  NonPagedPoolNx = 512,
+  NonPagedPoolNxCacheAligned = NonPagedPoolNx + 4,
+  NonPagedPoolSessionNx = NonPagedPoolNx + 32
 } POOL_TYPE;
 
 typedef enum _ALTERNATIVE_ARCHITECTURE_TYPE {

@@ -664,6 +664,11 @@ MmDeterminePoolType(
     IN PVOID VirtualAddress
 );
 
+BOOLEAN
+NTAPI
+MiIsNonPagedPoolNx(
+    _In_ PVOID VirtualAddress);
+
 ULONG
 NTAPI
 MiFreePoolPages(

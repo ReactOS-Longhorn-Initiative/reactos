@@ -30,6 +30,7 @@ ULONG MmSpecialPoolTag;
 ULONG MmConsumedPoolPercentage;
 BOOLEAN MmProtectFreedNonPagedPool;
 SLIST_HEADER MiNonPagedPoolSListHead;
+SLIST_HEADER MiNonPagedPoolNxSListHead;
 ULONG MiNonPagedPoolSListMaximum = 4;
 SLIST_HEADER MiPagedPoolSListHead;
 ULONG MiPagedPoolSListMaximum = 8;
@@ -290,6 +291,7 @@ MiInitializeNonPagedPool(VOID)
     //
     InitializeSListHead(&MiPagedPoolSListHead);
     InitializeSListHead(&MiNonPagedPoolSListHead);
+    InitializeSListHead(&MiNonPagedPoolNxSListHead);
     if (MmNumberOfPhysicalPages >= ((2 * _1GB) /PAGE_SIZE))
     {
         MiNonPagedPoolSListMaximum *= 8;
@@ -417,6 +419,59 @@ MmDeterminePoolType(IN PVOID PoolAddress)
     KeBugCheckEx(BAD_POOL_CALLER, 0x42, (ULONG_PTR)PoolAddress, 0, 0);
 }
 
+/* Always TRUE when the hardware can't tell the two kinds of pages apart */
+BOOLEAN
+NTAPI
+MiIsNonPagedPoolNx(
+    _In_ PVOID VirtualAddress)
+{
+    if (!MI_NO_EXECUTE_SUPPORTED)
+        return TRUE;
+
+    return !MI_IS_PAGE_EXECUTABLE(MiAddressToPte(VirtualAddress));
+}
+
+/**
+ * @brief
+ * Makes the pages of a new nonpaged pool allocation executable or not. Freed
+ * pages stay mapped, so they can have either protection when they are reused.
+ */
+static
+VOID
+MiSetNonPagedPoolExecution(
+    _Inout_updates_(PageCount) PMMPTE PointerPte,
+    _In_ PFN_COUNT PageCount,
+    _In_ BOOLEAN NoExecute)
+{
+    MMPTE TempPte;
+    BOOLEAN Changed = FALSE;
+
+    if (!MI_NO_EXECUTE_SUPPORTED)
+        return;
+
+    for (; PageCount > 0; PageCount--, PointerPte++)
+    {
+        TempPte = *PointerPte;
+        if (MI_IS_PAGE_EXECUTABLE(&TempPte) != NoExecute)
+            continue;
+
+        if (NoExecute)
+        {
+            MI_MAKE_NO_EXECUTE_PAGE(&TempPte);
+        }
+        else
+        {
+            MI_MAKE_EXECUTABLE_PAGE(&TempPte);
+        }
+
+        MI_UPDATE_VALID_PTE(PointerPte, TempPte);
+        Changed = TRUE;
+    }
+
+    if (Changed)
+        KeFlushEntireTb(TRUE, TRUE);
+}
+
 PVOID
 NTAPI
 MiAllocatePoolPages(IN POOL_TYPE PoolType,
@@ -435,6 +490,8 @@ MiAllocatePoolPages(IN POOL_TYPE PoolType,
     PMMPFN Pfn1;
     PVOID BaseVa, BaseVaStart;
     PMMFREE_POOL_ENTRY FreeEntry;
+    PSLIST_HEADER SListHead;
+    BOOLEAN NoExecute;
 
     //
     // Figure out how big the allocation is in pages
@@ -673,9 +730,11 @@ MiAllocatePoolPages(IN POOL_TYPE PoolType,
     //
     // If only one page is being requested, try to grab it from the S-LIST
     //
-    if ((SizeInPages == 1) && (ExQueryDepthSList(&MiNonPagedPoolSListHead)))
+    NoExecute = !MI_NO_EXECUTE_SUPPORTED || (PoolType & POOL_NX_ALLOCATION);
+    SListHead = NoExecute ? &MiNonPagedPoolNxSListHead : &MiNonPagedPoolSListHead;
+    if ((SizeInPages == 1) && (ExQueryDepthSList(SListHead)))
     {
-        BaseVa = InterlockedPopEntrySList(&MiNonPagedPoolSListHead);
+        BaseVa = InterlockedPopEntrySList(SListHead);
         if (BaseVa) return BaseVa;
     }
 
@@ -760,6 +819,7 @@ MiAllocatePoolPages(IN POOL_TYPE PoolType,
                 //
                 PointerPte = MiAddressToPte(BaseVa);
                 ASSERT(PointerPte->u.Hard.Valid == 1);
+                MiSetNonPagedPoolExecution(PointerPte, SizeInPages, NoExecute);
 
                 //
                 // Grab the PFN NextEntry and index
@@ -866,6 +926,10 @@ MiAllocatePoolPages(IN POOL_TYPE PoolType,
     // Loop the pages
     //
     TempPte = ValidKernelPte;
+    if (NoExecute)
+    {
+        MI_MAKE_NO_EXECUTE_PAGE(&TempPte);
+    }
     do
     {
         /* Allocate a page */
@@ -922,6 +986,7 @@ MiFreePoolPages(IN PVOID StartingVa)
     PFN_COUNT FreePages, NumberOfPages;
     KIRQL OldIrql;
     PMMFREE_POOL_ENTRY FreeEntry, NextEntry, LastEntry;
+    PSLIST_HEADER SListHead;
     ULONG i, End;
     ULONG_PTR Offset;
 
@@ -995,10 +1060,12 @@ MiFreePoolPages(IN PVOID StartingVa)
     //
     StartPte = PointerPte = MiAddressToPte(StartingVa);
     StartPfn = Pfn1 = MiGetPfnEntry(PointerPte->u.Hard.PageFrameNumber);
+    SListHead = MiIsNonPagedPoolNx(StartingVa) ? &MiNonPagedPoolNxSListHead :
+                                                 &MiNonPagedPoolSListHead;
     if ((Pfn1->u3.e1.EndOfAllocation == 1) &&
-        (ExQueryDepthSList(&MiNonPagedPoolSListHead) < MiNonPagedPoolSListMaximum))
+        (ExQueryDepthSList(SListHead) < MiNonPagedPoolSListMaximum))
     {
-        InterlockedPushEntrySList(&MiNonPagedPoolSListHead, StartingVa);
+        InterlockedPushEntrySList(SListHead, StartingVa);
         return 1;
     }
 

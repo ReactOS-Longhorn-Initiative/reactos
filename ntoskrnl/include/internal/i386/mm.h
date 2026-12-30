@@ -99,6 +99,9 @@
 #else
 #define MI_IS_PAGE_EXECUTABLE(x)   TRUE
 #endif
+#define MI_MAKE_EXECUTABLE_PAGE(x)
+#define MI_MAKE_NO_EXECUTE_PAGE(x)
+#define MI_NO_EXECUTE_SUPPORTED    FALSE
 #define MI_IS_PAGE_DIRTY(x)        ((x)->u.Hard.Dirty == 1)
 #define MI_MAKE_OWNER_PAGE(x)      ((x)->u.Hard.Owner = 1)
 #if !defined(CONFIG_SMP)

@@ -388,7 +388,9 @@ typedef struct _POOL_TRACKER_BIG_PAGES
 } POOL_TRACKER_BIG_PAGES, *PPOOL_TRACKER_BIG_PAGES;
 
 extern ULONG ExpNumberOfPagedPools;
-extern POOL_DESCRIPTOR NonPagedPoolDescriptor;
+/* The first descriptor is the no-execute pool, the second one the executable pool */
+extern POOL_DESCRIPTOR NonPagedPoolDescriptor[2];
+extern GENERAL_LOOKASIDE ExpSmallNxPagedPoolLookasideLists[NUMBER_POOL_LOOKASIDE_LISTS];
 extern PPOOL_DESCRIPTOR ExpPagedPoolDescriptor[16 + 1];
 extern PPOOL_TRACKER_TABLE PoolTrackTable;
 

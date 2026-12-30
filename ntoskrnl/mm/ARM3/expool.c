@@ -39,7 +39,7 @@ typedef struct _POOL_DPC_CONTEXT
 } POOL_DPC_CONTEXT, *PPOOL_DPC_CONTEXT;
 
 ULONG ExpNumberOfPagedPools;
-POOL_DESCRIPTOR NonPagedPoolDescriptor;
+POOL_DESCRIPTOR NonPagedPoolDescriptor[2];
 PPOOL_DESCRIPTOR ExpPagedPoolDescriptor[16 + 1];
 PPOOL_DESCRIPTOR PoolVector[2];
 PKGUARDED_MUTEX ExpPagedPoolMutex;
@@ -55,6 +55,7 @@ KSPIN_LOCK ExpLargePoolTableLock;
 ULONG ExpPoolBigEntriesInUse;
 ULONG ExpPoolFlags;
 ULONG ExPoolFailures;
+ULONG ExpCacheLineSize = POOL_BLOCK_SIZE;
 ULONGLONG MiLastPoolDumpTime;
 
 /* Pool block/header/list access macros */
@@ -291,6 +292,114 @@ ExpCheckPoolHeader(IN PPOOL_HEADER Entry)
     }
 }
 
+/* Without hardware support every nonpaged allocation counts as no-execute */
+FORCEINLINE
+BOOLEAN
+ExpIsNoExecutePool(
+    _In_ POOL_TYPE PoolType)
+{
+    return !(PoolType & BASE_POOL_TYPE_MASK) &&
+           (!MI_NO_EXECUTE_SUPPORTED || (PoolType & POOL_NX_ALLOCATION));
+}
+
+FORCEINLINE
+PPOOL_DESCRIPTOR
+ExpGetPoolDescriptor(
+    _In_ POOL_TYPE BaseType,
+    _In_ BOOLEAN NoExecute)
+{
+    if ((BaseType == PagedPool) || NoExecute)
+        return PoolVector[BaseType];
+
+    return PoolVector[NonPagedPool] + 1;
+}
+
+FORCEINLINE
+PGENERAL_LOOKASIDE
+ExpGetPoolLookasideList(
+    _In_ POOL_TYPE BaseType,
+    _In_ BOOLEAN NoExecute,
+    _In_ USHORT BlockSize,
+    _In_ BOOLEAN PerProcessor)
+{
+    PKPRCB Prcb = KeGetCurrentPrcb();
+    ULONG Index = BlockSize - 1;
+
+    if (BaseType == PagedPool)
+    {
+        return PerProcessor ? Prcb->PPPagedLookasideList[Index].P :
+                              Prcb->PPPagedLookasideList[Index].L;
+    }
+
+    /* The PRCB has no room for the no-execute lists */
+    if (MI_NO_EXECUTE_SUPPORTED && NoExecute)
+        return &ExpSmallNxPagedPoolLookasideLists[Index];
+
+    return PerProcessor ? Prcb->PPNPagedLookasideList[Index].P :
+                          Prcb->PPNPagedLookasideList[Index].L;
+}
+
+/**
+ * @brief
+ * Moves the start of a block up to a cache line. A second header in front of
+ * the aligned data leads back to the real one, and is the only kind of header
+ * that has CACHE_ALIGNED_POOL_MASK set.
+ */
+static
+PPOOL_HEADER
+ExpAlignPoolBlock(
+    _In_ PPOOL_HEADER Entry)
+{
+    PPOOL_HEADER AlignedEntry;
+    ULONG_PTR Data = (ULONG_PTR)(Entry + 1);
+    USHORT Skipped;
+
+    Skipped = (USHORT)((ALIGN_UP_BY(Data, ExpCacheLineSize) - Data) / POOL_BLOCK_SIZE);
+    if (Skipped == 0)
+        return Entry;
+
+    ASSERT(Skipped < Entry->BlockSize);
+    AlignedEntry = POOL_BLOCK(Entry, Skipped);
+    AlignedEntry->PreviousSize = Skipped;
+    AlignedEntry->PoolIndex = Entry->PoolIndex;
+    AlignedEntry->BlockSize = Entry->BlockSize - Skipped;
+    AlignedEntry->PoolType = ((Entry->PoolType - 1) | CACHE_ALIGNED_POOL_MASK) + 1;
+    AlignedEntry->PoolTag = Entry->PoolTag;
+    return AlignedEntry;
+}
+
+/* Finds the real header of a block, see ExpAlignPoolBlock */
+static
+PPOOL_HEADER
+ExpGetPoolBlockHeader(
+    _In_ PVOID P)
+{
+    PPOOL_HEADER AlignedEntry = POOL_ENTRY(P);
+    PPOOL_HEADER Entry;
+
+    if ((AlignedEntry->PoolType == 0) ||
+        !((AlignedEntry->PoolType - 1) & CACHE_ALIGNED_POOL_MASK))
+    {
+        return AlignedEntry;
+    }
+
+    Entry = POOL_PREV_BLOCK(AlignedEntry);
+    if ((AlignedEntry->PreviousSize == 0) ||
+        (PAGE_ALIGN(Entry) != PAGE_ALIGN(AlignedEntry)) ||
+        (Entry->PoolType == 0) ||
+        (Entry->BlockSize != AlignedEntry->PreviousSize + AlignedEntry->BlockSize) ||
+        ((ULONG_PTR)P & (ExpCacheLineSize - 1)))
+    {
+        KeBugCheckEx(BAD_POOL_CALLER,
+                     0x10,
+                     (ULONG_PTR)Entry,
+                     Entry->Ulong1,
+                     (ULONG_PTR)AlignedEntry);
+    }
+
+    return Entry;
+}
+
 VOID
 NTAPI
 ExpCheckPoolAllocation(
@@ -351,6 +460,7 @@ ExpCheckPoolAllocation(
         }
 
         /* Check the rest of the header */
+        Entry = ExpGetPoolBlockHeader(P);
         ExpCheckPoolHeader(Entry);
 
         /* Get Pool type from entry */
@@ -360,6 +470,9 @@ ExpCheckPoolAllocation(
     /* Should we check the pool type? */
     if (PoolType != -1)
     {
+        /* These two aren't kept in the header */
+        PoolType &= ~(POOL_NX_ALLOCATION | CACHE_ALIGNED_POOL_MASK);
+
         /* Verify the pool type */
         if (RealPoolType != PoolType)
         {
@@ -1030,6 +1143,12 @@ InitializePool(IN POOL_TYPE PoolType,
     if (PoolType == NonPagedPool)
     {
         //
+        // Cache aligned allocations need a power of two
+        //
+        BitScanReverse(&i, KeLargestCacheLine);
+        ExpCacheLineSize = min(max(1UL << i, POOL_BLOCK_SIZE), PAGE_SIZE);
+
+        //
         // Compute the track table size and convert it from a power of two to an
         // actual byte size
         //
@@ -1082,7 +1201,7 @@ InitializePool(IN POOL_TYPE PoolType,
             //
             // Allocate the tracker table and exit the loop if this worked
             //
-            PoolTrackTable = MiAllocatePoolPages(NonPagedPool,
+            PoolTrackTable = MiAllocatePoolPages(NonPagedPoolNx,
                                                  (PoolTrackTableSize + 1) *
                                                  sizeof(POOL_TRACKER_TABLE));
             if (PoolTrackTable) break;
@@ -1155,7 +1274,7 @@ InitializePool(IN POOL_TYPE PoolType,
                 continue;
             }
 
-            PoolBigPageTable = MiAllocatePoolPages(NonPagedPool,
+            PoolBigPageTable = MiAllocatePoolPages(NonPagedPoolNx,
                                                    PoolBigPageTableSize *
                                                    sizeof(POOL_TRACKER_BIG_PAGES));
             if (PoolBigPageTable) break;
@@ -1213,8 +1332,13 @@ InitializePool(IN POOL_TYPE PoolType,
         //
         // Initialize the nonpaged pool descriptor
         //
-        PoolVector[NonPagedPool] = &NonPagedPoolDescriptor;
-        ExInitializePoolDescriptor(PoolVector[NonPagedPool],
+        PoolVector[NonPagedPool] = NonPagedPoolDescriptor;
+        ExInitializePoolDescriptor(&NonPagedPoolDescriptor[0],
+                                   NonPagedPoolNx,
+                                   0,
+                                   Threshold,
+                                   NULL);
+        ExInitializePoolDescriptor(&NonPagedPoolDescriptor[1],
                                    NonPagedPool,
                                    0,
                                    Threshold,
@@ -1515,7 +1639,7 @@ ExpReallocateBigPageTable(
         return FALSE;
     }
 
-    NewTable = MiAllocatePoolPages(NonPagedPool, NewSizeInBytes);
+    NewTable = MiAllocatePoolPages(NonPagedPoolNx, NewSizeInBytes);
     if (NewTable == NULL)
     {
         DPRINT("Could not allocate %lu bytes for new big page table\n", NewSizeInBytes);
@@ -1796,12 +1920,18 @@ ExQueryPoolUsage(OUT PULONG PagedPoolPages,
     }
 
     //
-    // The first non-paged pool has a hardcoded well-known descriptor name
+    // The non-paged pools have a hardcoded well-known descriptor name
     //
-    PoolDesc = &NonPagedPoolDescriptor;
-    *NonPagedPoolPages = PoolDesc->TotalPages + PoolDesc->TotalBigPages;
-    *NonPagedPoolAllocs = PoolDesc->RunningAllocs;
-    *NonPagedPoolFrees = PoolDesc->RunningDeAllocs;
+    *NonPagedPoolPages = 0;
+    *NonPagedPoolAllocs = 0;
+    *NonPagedPoolFrees = 0;
+    for (i = 0; i < RTL_NUMBER_OF(NonPagedPoolDescriptor); i++)
+    {
+        PoolDesc = &NonPagedPoolDescriptor[i];
+        *NonPagedPoolPages += PoolDesc->TotalPages + PoolDesc->TotalBigPages;
+        *NonPagedPoolAllocs += PoolDesc->RunningAllocs;
+        *NonPagedPoolFrees += PoolDesc->RunningDeAllocs;
+    }
 
     //
     // If the system has more than one non-paged pool, copy the other descriptor
@@ -1835,7 +1965,7 @@ ExQueryPoolUsage(OUT PULONG PagedPoolPages,
 
             Lookaside = CONTAINING_RECORD(ListEntry, GENERAL_LOOKASIDE, ListEntry);
 
-            if (Lookaside->Type == NonPagedPool)
+            if ((Lookaside->Type & BASE_POOL_TYPE_MASK) == NonPagedPool)
             {
                 *NonPagedPoolLookasideHits += Lookaside->AllocateHits;
             }
@@ -1862,8 +1992,7 @@ ExReturnPoolQuota(IN PVOID P)
         return;
     }
 
-    Entry = P;
-    Entry--;
+    Entry = ExpGetPoolBlockHeader(P);
     ASSERT((ULONG_PTR)Entry % POOL_BLOCK_SIZE == 0);
 
     PoolType = Entry->PoolType - 1;
@@ -1911,7 +2040,9 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
     KIRQL OldIrql;
     USHORT BlockSize, i;
     ULONG OriginalType;
-    PKPRCB Prcb = KeGetCurrentPrcb();
+    SIZE_T AlignedSize;
+    BOOLEAN CacheAligned = FALSE;
+    BOOLEAN NoExecute;
     PGENERAL_LOOKASIDE LookasideList;
 
     //
@@ -1963,9 +2094,10 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
     //
     // Get the pool type and its corresponding vector for this request
     //
+    NoExecute = ExpIsNoExecutePool(PoolType);
     OriginalType = PoolType;
     PoolType = PoolType & BASE_POOL_TYPE_MASK;
-    PoolDesc = PoolVector[PoolType];
+    PoolDesc = ExpGetPoolDescriptor(PoolType, NoExecute);
     ASSERT(PoolDesc != NULL);
 
     //
@@ -2003,8 +2135,8 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
             {
                 KeBugCheckEx(MUST_SUCCEED_POOL_EMPTY,
                              NumberOfBytes,
-                             NonPagedPoolDescriptor.TotalPages,
-                             NonPagedPoolDescriptor.TotalBigPages,
+                             PoolDesc->TotalPages,
+                             PoolDesc->TotalBigPages,
                              0);
             }
 
@@ -2081,6 +2213,24 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
     ASSERT(i < POOL_LISTS_PER_PAGE);
 
     //
+    // Leave room to move the data up to a cache line. When that doesn't fit in
+    // a page, the caller gets a normal allocation. The flag isn't stored in the
+    // header, since there it marks the header of a moved block.
+    //
+    if (OriginalType & CACHE_ALIGNED_POOL_MASK)
+    {
+        AlignedSize = ALIGN_UP_BY((SIZE_T)i * POOL_BLOCK_SIZE, ExpCacheLineSize) +
+                      ExpCacheLineSize;
+        if (AlignedSize <= POOL_MAX_ALLOC)
+        {
+            i = (USHORT)(AlignedSize / POOL_BLOCK_SIZE);
+            CacheAligned = TRUE;
+        }
+
+        OriginalType &= ~CACHE_ALIGNED_POOL_MASK;
+    }
+
+    //
     // Handle lookaside list optimization for both paged and nonpaged pool
     //
     if (i <= NUMBER_POOL_LOOKASIDE_LISTS)
@@ -2088,9 +2238,7 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
         //
         // Try popping it from the per-CPU lookaside list
         //
-        LookasideList = (PoolType == PagedPool) ?
-                         Prcb->PPPagedLookasideList[i - 1].P :
-                         Prcb->PPNPagedLookasideList[i - 1].P;
+        LookasideList = ExpGetPoolLookasideList(PoolType, NoExecute, i, TRUE);
         LookasideList->TotalAllocates++;
         Entry = (PPOOL_HEADER)InterlockedPopEntrySList(&LookasideList->ListHead);
         if (!Entry)
@@ -2098,9 +2246,7 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
             //
             // We failed, try popping it from the global list
             //
-            LookasideList = (PoolType == PagedPool) ?
-                             Prcb->PPPagedLookasideList[i - 1].L :
-                             Prcb->PPNPagedLookasideList[i - 1].L;
+            LookasideList = ExpGetPoolLookasideList(PoolType, NoExecute, i, FALSE);
             LookasideList->TotalAllocates++;
             Entry = (PPOOL_HEADER)InterlockedPopEntrySList(&LookasideList->ListHead);
         }
@@ -2125,6 +2271,8 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
             // Return the pool allocation
             //
             Entry->PoolTag = Tag;
+            if (CacheAligned)
+                Entry = ExpAlignPoolBlock(Entry);
             (POOL_FREE_BLOCK(Entry))->Flink = NULL;
             (POOL_FREE_BLOCK(Entry))->Blink = NULL;
             return POOL_FREE_BLOCK(Entry);
@@ -2309,6 +2457,8 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
             // Return the pool allocation
             //
             Entry->PoolTag = Tag;
+            if (CacheAligned)
+                Entry = ExpAlignPoolBlock(Entry);
             (POOL_FREE_BLOCK(Entry))->Flink = NULL;
             (POOL_FREE_BLOCK(Entry))->Blink = NULL;
             return POOL_FREE_BLOCK(Entry);
@@ -2345,8 +2495,8 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
         {
             KeBugCheckEx(MUST_SUCCEED_POOL_EMPTY,
                          PAGE_SIZE,
-                         NonPagedPoolDescriptor.TotalPages,
-                         NonPagedPoolDescriptor.TotalBigPages,
+                         PoolDesc->TotalPages,
+                         PoolDesc->TotalBigPages,
                          0);
         }
 
@@ -2453,6 +2603,8 @@ ExAllocatePoolWithTag(IN POOL_TYPE PoolType,
     // And return the pool allocation
     //
     Entry->PoolTag = Tag;
+    if (CacheAligned)
+        Entry = ExpAlignPoolBlock(Entry);
     return POOL_FREE_BLOCK(Entry);
 }
 
@@ -2500,8 +2652,8 @@ ExFreePoolWithTag(IN PVOID P,
     PPOOL_DESCRIPTOR PoolDesc;
     ULONG Tag;
     BOOLEAN Combined = FALSE;
+    BOOLEAN NoExecute;
     PFN_NUMBER PageCount, RealPageCount;
-    PKPRCB Prcb = KeGetCurrentPrcb();
     PGENERAL_LOOKASIDE LookasideList;
     PEPROCESS Process;
 
@@ -2641,7 +2793,8 @@ ExFreePoolWithTag(IN PVOID P,
         //
         // Update counters
         //
-        PoolDesc = PoolVector[PoolType];
+        NoExecute = (PoolType != PagedPool) && MiIsNonPagedPoolNx(P);
+        PoolDesc = ExpGetPoolDescriptor(PoolType, NoExecute);
         InterlockedIncrement((PLONG)&PoolDesc->RunningDeAllocs);
         InterlockedExchangeAddSizeT(&PoolDesc->TotalBytes,
                                     -(LONG_PTR)(PageCount << PAGE_SHIFT));
@@ -2660,8 +2813,7 @@ ExFreePoolWithTag(IN PVOID P,
     // Get the entry for this pool allocation
     // The pointer math here may look wrong or confusing, but it is quite right
     //
-    Entry = P;
-    Entry--;
+    Entry = ExpGetPoolBlockHeader(P);
     ASSERT((ULONG_PTR)Entry % POOL_BLOCK_SIZE == 0);
 
     //
@@ -2670,7 +2822,8 @@ ExFreePoolWithTag(IN PVOID P,
     //
     BlockSize = Entry->BlockSize;
     PoolType = (Entry->PoolType - 1) & BASE_POOL_TYPE_MASK;
-    PoolDesc = PoolVector[PoolType];
+    NoExecute = (PoolType != PagedPool) && MiIsNonPagedPoolNx(Entry);
+    PoolDesc = ExpGetPoolDescriptor(PoolType, NoExecute);
 
     //
     // Make sure that the IRQL makes sense
@@ -2732,28 +2885,26 @@ ExFreePoolWithTag(IN PVOID P,
         //
         // Try pushing it into the per-CPU lookaside list
         //
-        LookasideList = (PoolType == PagedPool) ?
-                         Prcb->PPPagedLookasideList[BlockSize - 1].P :
-                         Prcb->PPNPagedLookasideList[BlockSize - 1].P;
+        LookasideList = ExpGetPoolLookasideList(PoolType, NoExecute, BlockSize, TRUE);
         LookasideList->TotalFrees++;
         if (ExQueryDepthSList(&LookasideList->ListHead) < LookasideList->Depth)
         {
             LookasideList->FreeHits++;
-            InterlockedPushEntrySList(&LookasideList->ListHead, P);
+            InterlockedPushEntrySList(&LookasideList->ListHead,
+                                      (PSLIST_ENTRY)POOL_FREE_BLOCK(Entry));
             return;
         }
 
         //
         // We failed, try to push it into the global lookaside list
         //
-        LookasideList = (PoolType == PagedPool) ?
-                         Prcb->PPPagedLookasideList[BlockSize - 1].L :
-                         Prcb->PPNPagedLookasideList[BlockSize - 1].L;
+        LookasideList = ExpGetPoolLookasideList(PoolType, NoExecute, BlockSize, FALSE);
         LookasideList->TotalFrees++;
         if (ExQueryDepthSList(&LookasideList->ListHead) < LookasideList->Depth)
         {
             LookasideList->FreeHits++;
-            InterlockedPushEntrySList(&LookasideList->ListHead, P);
+            InterlockedPushEntrySList(&LookasideList->ListHead,
+                                      (PSLIST_ENTRY)POOL_FREE_BLOCK(Entry));
             return;
         }
     }
@@ -3062,7 +3213,7 @@ ExAllocatePoolWithQuotaTag(IN POOL_TYPE PoolType,
         //
         // Actually go and charge quota for the process now
         //
-        Entry = POOL_ENTRY(Buffer);
+        Entry = ExpGetPoolBlockHeader(Buffer);
         Status = PsChargeProcessPoolQuota(Process,
                                           PoolType & BASE_POOL_TYPE_MASK,
                                           Entry->BlockSize * POOL_BLOCK_SIZE);
