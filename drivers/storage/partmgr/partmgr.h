@@ -54,6 +54,23 @@ C_ASSERT(RTL_FIELD_SIZE(BASIC_VOLUME_UNIQUE_ID, Gpt) == 0x18);
 
 #define DMIO_ID_SIGNATURE   (*(ULONGLONG*)"DMIO:ID:")
 
+// Transfer counters of a disk, returned by IOCTL_DISK_PERFORMANCE.
+// All times are in units of 100 ns.
+typedef struct _DISK_COUNTERS
+{
+    KSPIN_LOCK Lock;
+    BOOLEAN Enabled;
+    ULONG QueueDepth;
+    ULONG ReadCount;
+    ULONG WriteCount;
+    ULONGLONG BytesRead;
+    ULONGLONG BytesWritten;
+    ULONGLONG ReadTime;
+    ULONGLONG WriteTime;
+    ULONGLONG IdleTime;
+    ULONGLONG IdleStart;
+} DISK_COUNTERS, *PDISK_COUNTERS;
+
 typedef struct _FDO_EXTENSION
 {
     BOOLEAN IsFDO;
@@ -84,6 +101,7 @@ typedef struct _FDO_EXTENSION
         };
     } DiskData;
     UNICODE_STRING DiskInterfaceName;
+    DISK_COUNTERS Counters;
 } FDO_EXTENSION, *PFDO_EXTENSION;
 
 typedef struct _PARTITION_EXTENSION

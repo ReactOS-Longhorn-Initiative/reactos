@@ -1216,6 +1216,7 @@ PartMgrAddDevice(
     }
     deviceExtension->PhysicalDiskDO = PhysicalDeviceObject;
     KeInitializeEvent(&deviceExtension->SyncEvent, SynchronizationEvent, TRUE);
+    KeInitializeSpinLock(&deviceExtension->Counters.Lock);
 
     // Update now the device type with the actual underlying device type
     deviceObject->DeviceType = deviceExtension->LowerDevice->DeviceType;
@@ -1224,6 +1225,79 @@ PartMgrAddDevice(
 
     // The device is initialized
     deviceObject->Flags &= ~DO_DEVICE_INITIALIZING;
+    return STATUS_SUCCESS;
+}
+
+/**
+ * @brief
+ * Returns the transfer counters of the disk. The first request turns them on,
+ * so a disk that nobody watches doesn't pay for them.
+ */
+static
+NTSTATUS
+FdoIoctlDiskPerformance(
+    _In_ PFDO_EXTENSION FdoExtension,
+    _In_ PIRP Irp)
+{
+    PDISK_PERFORMANCE performance = Irp->AssociatedIrp.SystemBuffer;
+    PDISK_COUNTERS counters = &FdoExtension->Counters;
+    ULONGLONG now;
+    KIRQL oldIrql;
+
+    if (!VerifyIrpOutBufferSize(Irp, sizeof(*performance)))
+    {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    RtlZeroMemory(performance, sizeof(*performance));
+
+    KeAcquireSpinLock(&counters->Lock, &oldIrql);
+
+    now = KeQueryInterruptTime();
+    if (!counters->Enabled)
+    {
+        counters->Enabled = TRUE;
+        counters->IdleStart = now;
+    }
+
+    performance->BytesRead.QuadPart = counters->BytesRead;
+    performance->BytesWritten.QuadPart = counters->BytesWritten;
+    performance->ReadTime.QuadPart = counters->ReadTime;
+    performance->WriteTime.QuadPart = counters->WriteTime;
+    performance->IdleTime.QuadPart = counters->IdleTime;
+    if (counters->QueueDepth == 0)
+        performance->IdleTime.QuadPart += now - counters->IdleStart;
+    performance->ReadCount = counters->ReadCount;
+    performance->WriteCount = counters->WriteCount;
+    performance->QueueDepth = counters->QueueDepth;
+
+    KeReleaseSpinLock(&counters->Lock, oldIrql);
+
+    KeQuerySystemTime(&performance->QueryTime);
+    performance->StorageDeviceNumber = FdoExtension->DiskData.DeviceNumber;
+    RtlCopyMemory(performance->StorageManagerName,
+                  L"PhysDisk",
+                  sizeof(performance->StorageManagerName));
+
+    Irp->IoStatus.Information = sizeof(*performance);
+    return STATUS_SUCCESS;
+}
+
+/* Transfers that are already counted still finish, only new ones are left out */
+static
+NTSTATUS
+FdoIoctlDiskPerformanceOff(
+    _In_ PFDO_EXTENSION FdoExtension,
+    _In_ PIRP Irp)
+{
+    PDISK_COUNTERS counters = &FdoExtension->Counters;
+    KIRQL oldIrql;
+
+    KeAcquireSpinLock(&counters->Lock, &oldIrql);
+    counters->Enabled = FALSE;
+    KeReleaseSpinLock(&counters->Lock, oldIrql);
+
+    Irp->IoStatus.Information = 0;
     return STATUS_SUCCESS;
 }
 
@@ -1289,6 +1363,14 @@ PartMgrDeviceControl(
 
         case IOCTL_DISK_DELETE_DRIVE_LAYOUT:
             status = FdoIoctlDiskDeleteDriveLayout(fdoExtension, Irp);
+            break;
+
+        case IOCTL_DISK_PERFORMANCE:
+            status = FdoIoctlDiskPerformance(fdoExtension, Irp);
+            break;
+
+        case IOCTL_DISK_PERFORMANCE_OFF:
+            status = FdoIoctlDiskPerformanceOff(fdoExtension, Irp);
             break;
         // case IOCTL_DISK_GROW_PARTITION: // todo
         default:
@@ -1372,6 +1454,87 @@ PartMgrPnp(
     }
 }
 
+/* Adds a finished transfer to the counters of its disk */
+static
+NTSTATUS
+NTAPI
+FdoReadWriteCompletion(
+    _In_ PDEVICE_OBJECT DeviceObject,
+    _In_ PIRP Irp,
+    _In_opt_ PVOID Context)
+{
+    PIO_STACK_LOCATION ioStack = IoGetCurrentIrpStackLocation(Irp);
+    PFDO_EXTENSION fdoExtension = Context;
+    PDISK_COUNTERS counters = &fdoExtension->Counters;
+    ULONGLONG now, duration;
+    KIRQL oldIrql;
+
+    UNREFERENCED_PARAMETER(DeviceObject);
+
+    KeAcquireSpinLock(&counters->Lock, &oldIrql);
+
+    // FdoCountReadWrite left the start time here
+    now = KeQueryInterruptTime();
+    duration = now - ioStack->Parameters.Read.ByteOffset.QuadPart;
+
+    if (ioStack->MajorFunction == IRP_MJ_READ)
+    {
+        counters->ReadCount++;
+        counters->ReadTime += duration;
+        counters->BytesRead += Irp->IoStatus.Information;
+    }
+    else
+    {
+        counters->WriteCount++;
+        counters->WriteTime += duration;
+        counters->BytesWritten += Irp->IoStatus.Information;
+    }
+
+    if (--counters->QueueDepth == 0)
+        counters->IdleStart = now;
+
+    KeReleaseSpinLock(&counters->Lock, oldIrql);
+
+    if (Irp->PendingReturned)
+        IoMarkIrpPending(Irp);
+
+    return STATUS_CONTINUE_COMPLETION;
+}
+
+/**
+ * @brief
+ * Starts counting a transfer and sets up its next stack location.
+ *
+ * @return
+ * FALSE when the counters are off and the IRP was not touched.
+ */
+static
+BOOLEAN
+FdoCountReadWrite(
+    _In_ PFDO_EXTENSION FdoExtension,
+    _In_ PIRP Irp)
+{
+    PIO_STACK_LOCATION ioStack = IoGetCurrentIrpStackLocation(Irp);
+    PDISK_COUNTERS counters = &FdoExtension->Counters;
+    ULONGLONG now;
+    KIRQL oldIrql;
+
+    if (!counters->Enabled)
+        return FALSE;
+
+    KeAcquireSpinLock(&counters->Lock, &oldIrql);
+    now = KeQueryInterruptTime();
+    if (counters->QueueDepth++ == 0)
+        counters->IdleTime += now - counters->IdleStart;
+    KeReleaseSpinLock(&counters->Lock, oldIrql);
+
+    // The lower driver has its own copy, so our offset can hold the start time
+    IoCopyCurrentIrpStackLocationToNext(Irp);
+    ioStack->Parameters.Read.ByteOffset.QuadPart = now;
+    IoSetCompletionRoutine(Irp, FdoReadWriteCompletion, FdoExtension, TRUE, TRUE, TRUE);
+    return TRUE;
+}
+
 static
 NTSTATUS
 NTAPI
@@ -1394,6 +1557,10 @@ PartMgrReadWrite(
         {
             ioStack->Parameters.Read.ByteOffset.QuadPart += partExt->StartingOffset;
         }
+    }
+    else if (FdoCountReadWrite((PFDO_EXTENSION)partExt, Irp))
+    {
+        return IoCallDriver(partExt->LowerDevice, Irp);
     }
 
     IoSkipCurrentIrpStackLocation(Irp);
