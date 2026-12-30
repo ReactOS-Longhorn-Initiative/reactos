@@ -391,7 +391,11 @@ ExitThread(IN DWORD uExitCode)
     /* Tell the Kernel to free the Stack */
     NtCurrentTeb()->FreeStackOnTermination = TRUE;
 #endif
-    NtTerminateThread(NULL, uExitCode);
+    Status = NtTerminateThread(NULL, uExitCode);
+
+    /* The other threads may have exited since we checked, leaving us as the last one */
+    if (Status == STATUS_CANT_TERMINATE_SELF)
+        ExitProcess(uExitCode);
 
     /* We should never reach this place */
     ERROR_FATAL("It should not happen\n");
