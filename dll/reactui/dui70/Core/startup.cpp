@@ -330,7 +330,15 @@ int
 WINAPI
 GetScreenDPI()
 {
-    return 0;
+    HDC ScreenDc = GetDC(NULL);
+    int Dpi;
+
+    if (!ScreenDc)
+        return 0;
+
+    Dpi = GetDeviceCaps(ScreenDc, LOGPIXELSY);
+    ReleaseDC(NULL, ScreenDc);
+    return Dpi;
 }
 
 HRESULT
