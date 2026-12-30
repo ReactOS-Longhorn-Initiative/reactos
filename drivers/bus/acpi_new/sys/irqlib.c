@@ -246,15 +246,27 @@ UacpiNtVectorToIrql(
     return (KIRQL)(Vector >> 4);
 }
 
-/* Physical destination mode takes a single processor, CPU 0 if none is set */
+/* A message has a single target in physical mode, so the runs take turns over the processors */
 static
 KAFFINITY
 NTAPI
-UacpiNtLowestProcessor(
-    _In_ KAFFINITY Affinity)
+UacpiNtMessageRunTarget(
+    _In_ ULONG RunIndex)
 {
-    Affinity &= ~Affinity + 1;
-    return Affinity ? Affinity : 1;
+    KAFFINITY Active = KeQueryActiveProcessors();
+    KAFFINITY Remaining;
+    ULONG Count = 0;
+
+    for (Remaining = Active; Remaining != 0; Remaining &= Remaining - 1)
+        Count++;
+
+    if (Count == 0)
+        return 1;
+
+    for (Count = RunIndex % Count; Count != 0; Count--)
+        Active &= Active - 1;
+
+    return Active & (~Active + 1);
 }
 
 static
@@ -900,6 +912,7 @@ UacpiNtIrqLibResolveMessageVector(
                 FreeRun->Base = Base;
                 FreeRun->Count = Count;
                 FreeRun->Claimed = FALSE;
+                Index = (ULONG)(FreeRun - UacpiNtMessageRuns);
             }
         }
     }
@@ -919,7 +932,7 @@ UacpiNtIrqLibResolveMessageVector(
     *Irql = UacpiNtVectorToIrql(Base);
 
     /* Must match the target in the connection data */
-    *Affinity = UacpiNtLowestProcessor(KeQueryActiveProcessors());
+    *Affinity = UacpiNtMessageRunTarget(Index);
     return STATUS_SUCCESS;
 }
 
@@ -1117,7 +1130,7 @@ UacpiNtIrqLibResolveVector(
 
     *Vector = Assigned;
     *Irql = VectorIrql;
-    *Affinity = UacpiNtLowestProcessor(TargetAffinity);
+    *Affinity = TargetAffinity;
     *Polarity = UacpiNtGsivPolarity(Gsiv);
     *Mode = UacpiNtGsivMode(Gsiv);
 
@@ -1192,7 +1205,6 @@ UacpiNtWriteMessageConnectionData(
     PUACPINT_MESSAGE_RUN Run;
     BOOLEAN Emitted[UACPINT_MAX_MESSAGE_RUNS];
     KAFFINITY Processors = 0;
-    KAFFINITY Target;
     KIRQL BaseIrql = 0;
     DEVPROPTYPE ReadbackType = 0;
     ULONG ReadbackSize = 0;
@@ -1212,8 +1224,6 @@ UacpiNtWriteMessageConnectionData(
                                                &Processors);
     if (!NT_SUCCESS(Status))
         return Status;
-
-    Target = UacpiNtLowestProcessor(Processors);
 
     ExAcquireFastMutex(&UacpiNtIrqLibLock);
     for (Index = 0; Index < UACPINT_MAX_MESSAGE_RUNS; Index++)
@@ -1263,7 +1273,8 @@ UacpiNtWriteMessageConnectionData(
             Element->Polarity = InterruptActiveHigh;
             Element->Mode = Latched;
             Element->MessageRequest.DestinationMode = ApicDestinationModePhysical;
-            UacpiNtSetVectorTarget(Element, Target);
+            UacpiNtSetVectorTarget(Element,
+                                   UacpiNtMessageRunTarget((ULONG)(Next - UacpiNtMessageRuns)));
         }
     }
     ExReleaseFastMutex(&UacpiNtIrqLibLock);
@@ -1279,7 +1290,7 @@ UacpiNtWriteMessageConnectionData(
            Data->Vectors[0].Vector,
            Data->Vectors[Data->Count - 1].Vector,
            BaseIrql,
-           (PVOID)Target,
+           (PVOID)Processors,
            Status);
     ExFreePoolWithTag(Data, UACPINT_POOL_TAG);
 
