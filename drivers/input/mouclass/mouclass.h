@@ -23,7 +23,7 @@ typedef enum
 typedef struct _READ_DATA
 {
     KSPIN_LOCK SpinLock;
-    PIRP PendingIrp;
+    LIST_ENTRY PendingIrps;
     SIZE_T InputCount;
     PMOUSE_INPUT_DATA PortData;
 } READ_DATA, *PREAD_DATA;
