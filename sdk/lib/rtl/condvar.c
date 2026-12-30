@@ -185,6 +185,30 @@ InternalLockCondVar(IN OUT PRTL_CONDITION_VARIABLE ConditionVariable,
     }
 }
 
+/* Drops the lock and makes NewHeadEntry the list head, NULL empties the list */
+static
+VOID
+InternalUnlockCondVarSetHead(
+    _Inout_ PRTL_CONDITION_VARIABLE ConditionVariable,
+    _In_opt_ PLIST_ENTRY NewHeadEntry)
+{
+    ULONG_PTR OldVal = (ULONG_PTR)ConditionVariable->Ptr;
+    ULONG_PTR NewVal, LockRes;
+
+    ASSERT(OldVal & COND_VAR_LOCKED_FLAG);
+
+    for (;;)
+    {
+        NewVal = (OldVal & (COND_VAR_FLAGS_MASK ^ COND_VAR_LOCKED_FLAG)) |
+                 (ULONG_PTR)NewHeadEntry;
+        LockRes = InternalCmpXChgCondVarRel(ConditionVariable, NewVal, OldVal);
+        if (LockRes == OldVal)
+            break;
+
+        OldVal = LockRes;
+    }
+}
+
 static
 VOID
 InternalUnlockCondVar(IN OUT PRTL_CONDITION_VARIABLE ConditionVariable,
@@ -228,30 +252,12 @@ InternalUnlockCondVar(IN OUT PRTL_CONDITION_VARIABLE ConditionVariable,
             RemoveEntryList(&RemoveEntry->ListEntry);
         }
 
-        /* Indicate to the owner of RemoveEntry that the entry
-           was removed from the list. RemoveEntry may not be touched
-           from here on. We don't use volatile semantics here since
-           the cache will anyway be flushed soon when we update
-           ConditionVariable. */
+        /* Tell the owner of RemoveEntry that it is off the list. Unlocking
+           publishes the flag. */
         RemoveEntry->ListRemovalHandled = TRUE;
     }
 
-    /* Now unlock thread-safe, while preserving any flags within the
-       COND_VAR_FLAGS_MASK range except for COND_VAR_LOCKED_FLAG. */
-    for (;;)
-    {
-        ULONG_PTR NewVal = ((OldVal & (COND_VAR_FLAGS_MASK ^ COND_VAR_LOCKED_FLAG)) |
-                            (ULONG_PTR)NewHeadEntry);
-        ULONG_PTR LockRes = InternalCmpXChgCondVarRel(ConditionVariable, NewVal, OldVal);
-        if (LockRes == OldVal)
-        {
-            /* We unlocked. */
-            break;
-        }
-
-        /* Try again. */
-        OldVal = LockRes;
-    }
+    InternalUnlockCondVarSetHead(ConditionVariable, NewHeadEntry);
 }
 
 static
@@ -262,14 +268,16 @@ InternalWake(IN OUT PRTL_CONDITION_VARIABLE ConditionVariable,
     /* If ReleaseAll is zero on entry, one thread at most will be woken.
        Otherwise all waiting threads are woken. Wakeups happen in FIFO
        order. */
-    PCOND_VAR_WAIT_ENTRY CONST HeadEntry = InternalLockCondVar(ConditionVariable, NULL, NULL);
-    PCOND_VAR_WAIT_ENTRY Entry;
-    PCOND_VAR_WAIT_ENTRY NextEntry;
-    LARGE_INTEGER Timeout;
-    PCOND_VAR_WAIT_ENTRY RemoveOnUnlockEntry;
+    PCOND_VAR_WAIT_ENTRY HeadEntry, Entry, NextEntry;
+    NTSTATUS Status;
 
     ASSERT(CondVarKeyedEventHandle != NULL);
 
+    /* The other threads are gone, nobody would answer the release */
+    if (RtlDllShutdownInProgress())
+        return;
+
+    HeadEntry = InternalLockCondVar(ConditionVariable, NULL, NULL);
     if (HeadEntry == NULL)
     {
         /* There is noone there to wake up. In this case do nothing
@@ -277,76 +285,45 @@ InternalWake(IN OUT PRTL_CONDITION_VARIABLE ConditionVariable,
         return;
     }
 
-    Timeout.QuadPart = 0;
-    RemoveOnUnlockEntry = NULL;
+    /* The oldest waiter is at the end of the list */
+    Entry = CONTAINING_COND_VAR_WAIT_ENTRY(HeadEntry->ListEntry.Blink, ListEntry);
 
-    /* Release sleeping threads. We will iterate from the last entry on
-       the list to the first. Note that the loop condition is always
-       true for the initial test. */
-    for (Entry = CONTAINING_COND_VAR_WAIT_ENTRY(HeadEntry->ListEntry.Blink, ListEntry);
-         Entry != NULL;
-         Entry = NextEntry)
+    if (ReleaseAll)
     {
-        NTSTATUS Status;
-
-        if (HeadEntry == Entry)
+        /* Take over the whole list */
+        NextEntry = Entry;
+        do
         {
-            /* After the current entry we've iterated through the
-               entire list in backward direction. Then exit.*/
-            NextEntry = NULL;
-        }
-        else
-        {
-            /* Store away the next reference right now, since we may
-               not touch Entry anymore at the end of the block. */
-            NextEntry = CONTAINING_COND_VAR_WAIT_ENTRY(Entry->ListEntry.Blink, ListEntry);
-        }
+            NextEntry->ListRemovalHandled = TRUE;
+            NextEntry = CONTAINING_COND_VAR_WAIT_ENTRY(NextEntry->ListEntry.Blink, ListEntry);
+        } while (NextEntry != Entry);
 
-        /* Wake the thread associated with this event. We will
-           immediately return if we failed (zero timeout). */
+        InternalUnlockCondVarSetHead(ConditionVariable, NULL);
+    }
+    else
+    {
+        HeadEntry = Entry;
+        InternalUnlockCondVar(ConditionVariable, Entry);
+    }
+
+    for (;;)
+    {
+        /* The entry is on the stack of its owner and is gone once released */
+        NextEntry = CONTAINING_COND_VAR_WAIT_ENTRY(Entry->ListEntry.Blink, ListEntry);
+
+        /* The owner may not be waiting yet, so this has to block until it is */
         Status = NtReleaseKeyedEvent(CondVarKeyedEventHandle,
                                      &Entry->WaitKey,
                                      FALSE,
-                                     &Timeout);
+                                     NULL);
+        ASSERT(Status == STATUS_SUCCESS);
+        DBG_UNREFERENCED_LOCAL_VARIABLE(Status);
 
-        if (!NT_SUCCESS(Status))
-        {
-            /* We failed to wake a thread. We'll keep trying. */
-            ASSERT(STATUS_INVALID_HANDLE != Status);
-            continue;
-        }
-
-        /* We've woken a thread and will make sure this thread
-           is removed from the list. */
-        if (HeadEntry == Entry)
-        {
-            /* This is the list head. We can't remove it as easily as
-               other entries and will pass it to the unlock routine
-               later (we will exit the loop after this round anyway). */
-            RemoveOnUnlockEntry = HeadEntry;
-        }
-        else
-        {
-            /* We can remove the entry right away. */
-            RemoveEntryList(&Entry->ListEntry);
-
-            /* Now tell the woken thread that removal from the list was
-               already taken care of here so that this thread can resume
-               its normal operation more quickly. We may not touch
-               Entry after signaling this, since it may lie in invalid
-               memory from there on. */
-            *InternalGetListRemovalHandledFlag(Entry) = TRUE;
-        }
-
-        if (!ReleaseAll)
-        {
-            /* We've successfully woken one thread as the caller
-               demanded. */
+        if (Entry == HeadEntry)
             break;
-        }
-    }
 
-    InternalUnlockCondVar(ConditionVariable, RemoveOnUnlockEntry);
+        Entry = NextEntry;
+    }
 }
 
 VOID
@@ -412,20 +389,26 @@ InternalSleep(IN OUT PRTL_CONDITION_VARIABLE ConditionVariable,
 
     ASSERT(STATUS_INVALID_HANDLE != Status);
 
-    if (!*InternalGetListRemovalHandledFlag(&OwnEntry))
+    if (Status != STATUS_SUCCESS)
     {
-        /* Remove OwnEntry from the list again, since it still seems to
-           be on the list. We will know for sure once we've acquired
-           the lock. */
+        BOOLEAN OnList = FALSE;
+
+        /* Leave the list, unless a waker has already taken us off it */
         if (InternalLockCondVar(ConditionVariable,
                                 NULL,
                                 InternalGetListRemovalHandledFlag(&OwnEntry)))
         {
-            /* Unlock and potentially remove OwnEntry. Self-removal is
-               usually only necessary when a timeout occurred. */
-            InternalUnlockCondVar(ConditionVariable,
-                                  !OwnEntry.ListRemovalHandled ?
-                                  &OwnEntry : NULL);
+            OnList = !OwnEntry.ListRemovalHandled;
+            InternalUnlockCondVar(ConditionVariable, OnList ? &OwnEntry : NULL);
+        }
+
+        if (!OnList)
+        {
+            /* That waker is going to release us, so take the wakeup */
+            Status = NtWaitForKeyedEvent(CondVarKeyedEventHandle,
+                                         &OwnEntry.WaitKey,
+                                         FALSE,
+                                         NULL);
         }
     }
 
