@@ -41,6 +41,7 @@ TODO:
 
 #include <atlwin.h>
 #include <ui/rosctrls.h>
+#include <uxtheme.h>
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
 
@@ -578,6 +579,7 @@ public:
     LRESULT OnUpdateStatusbar(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnMenuMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
+    LRESULT OnThemeChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnInitMenuPopup(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnChangeCBChain(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnDrawClipboard(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
@@ -637,6 +639,7 @@ public:
     MESSAGE_HANDLER(WM_SYSCOLORCHANGE, OnSysColorChange)
     MESSAGE_HANDLER(CWM_GETISHELLBROWSER, OnGetShellBrowser)
     MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
+    MESSAGE_HANDLER(WM_THEMECHANGED, OnThemeChanged)
     MESSAGE_HANDLER(WM_INITMENUPOPUP, OnInitMenuPopup)
     MESSAGE_HANDLER(WM_CHANGECBCHAIN, OnChangeCBChain)
     MESSAGE_HANDLER(WM_DRAWCLIPBOARD, OnDrawClipboard)
@@ -940,7 +943,10 @@ BOOL CDefView::CreateList()
 
     dwStyle = WS_TABSTOP | WS_VISIBLE | WS_CHILDWINDOW | WS_CLIPSIBLINGS | WS_CLIPCHILDREN |
               LVS_SHAREIMAGELISTS | LVS_EDITLABELS | LVS_AUTOARRANGE; // FIXME: Remove LVS_AUTOARRANGE when the view is able to save ItemPos
-    dwExStyle = (m_FolderSettings.fFlags & FWF_NOCLIENTEDGE) ? 0 : WS_EX_CLIENTEDGE;
+    dwExStyle = (IsAppThemed() || (m_FolderSettings.fFlags & FWF_NOCLIENTEDGE))
+        ? 0
+        : WS_EX_CLIENTEDGE
+    ;
     ListExStyle = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
 
     if (m_FolderSettings.fFlags & FWF_DESKTOP)
@@ -1003,7 +1009,7 @@ BOOL CDefView::CreateList()
         ListExStyle |= LVS_EX_HEADERINALLVIEWS;
 #endif
 
-    if (m_FolderSettings.fFlags & FWF_NOCLIENTEDGE)
+    if (IsAppThemed() || (m_FolderSettings.fFlags & FWF_NOCLIENTEDGE))
         dwExStyle &= ~WS_EX_CLIENTEDGE;
 
     RECT rcListView = {0,0,0,0};
@@ -3222,6 +3228,19 @@ LRESULT CDefView::OnSettingChange(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL 
     return S_OK;
 }
 
+LRESULT CDefView::OnThemeChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
+{
+    //LONG dwStyle = ::GetWindowLongPtr(m_hWnd, GWL_STYLE);
+
+    if (IsAppThemed() || (m_FolderSettings.fFlags & FWF_NOCLIENTEDGE))
+        m_ListView.ModifyStyleEx(WS_EX_CLIENTEDGE, 0, SWP_FRAMECHANGED);
+    else
+        m_ListView.ModifyStyleEx(0, WS_EX_CLIENTEDGE, SWP_FRAMECHANGED);
+
+    //::SetWindowLongPtr(m_hWnd, GWL_STYLE, dwStyle);
+    return 0;
+}
+
 LRESULT CDefView::OnInitMenuPopup(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
 {
     HMENU hmenu = (HMENU) wParam;
@@ -4309,7 +4328,10 @@ CDefView::SetCurrentFolderFlags(
     }
     if (Remove)
         m_ListView.ModifyStyle(Remove, Add, SWP_FRAMECHANGED);
-    if (Mask & FWF_NOCLIENTEDGE)
+
+    if (IsAppThemed())
+        m_ListView.ModifyStyleEx(WS_EX_CLIENTEDGE, 0, SWP_FRAMECHANGED);
+    else if (Mask & FWF_NOCLIENTEDGE)
         m_ListView.ModifyStyleEx(WS_EX_CLIENTEDGE, Current & FWF_NOCLIENTEDGE ? 0 : WS_EX_CLIENTEDGE, SWP_FRAMECHANGED);
     if (Mask & FWF_FULLROWSELECT)
         m_ListView.SetExtendedListViewStyle(Current & FWF_FULLROWSELECT ? LVS_EX_FULLROWSELECT : 0, LVS_EX_FULLROWSELECT);

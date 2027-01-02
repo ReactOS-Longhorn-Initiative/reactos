@@ -24,6 +24,7 @@ provides resizing abilities.
 */
 
 #include "precomp.h"
+#include <uxtheme.h>
 
 /*
 TODO:
@@ -129,6 +130,7 @@ private:
     // message handlers
     LRESULT OnNotify(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnCommand(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
+    LRESULT OnThemeChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled);
     LRESULT OnCustomDraw(LPNMCUSTOMDRAW pnmcd);
 
     // Helper functions
@@ -142,6 +144,7 @@ private:
 BEGIN_MSG_MAP(CBaseBarSite)
     MESSAGE_HANDLER(WM_NOTIFY, OnNotify)
     MESSAGE_HANDLER(WM_COMMAND, OnCommand)
+    MESSAGE_HANDLER(WM_THEMECHANGED, OnThemeChanged)
 END_MSG_MAP()
 
 BEGIN_COM_MAP(CBaseBarSite)
@@ -405,9 +408,11 @@ HRESULT STDMETHODCALLTYPE CBaseBarSite::SetDeskBarSite(IUnknown *punkSite)
         if (FAILED_UNEXPECTEDLY(hResult))
             return hResult;
 
-        DWORD dwStyle =  WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_BORDER |
+        DWORD dwStyle =  WS_VISIBLE | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | 
              RBS_VARHEIGHT | RBS_REGISTERDROP | RBS_AUTOSIZE | RBS_VERTICALGRIPPER | RBS_DBLCLKTOGGLE |
              CCS_NODIVIDER | CCS_NOPARENTALIGN | CCS_NORESIZE;
+        if (!IsAppThemed())
+            dwStyle |= WS_BORDER;
         if (fVertical)
             dwStyle |= CCS_VERT;
 
@@ -689,6 +694,19 @@ LRESULT CBaseBarSite::OnCommand(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &b
         IUnknown_Exec(fDeskBarSite, IID_IDeskBarClient, 0, 0, NULL, NULL);
         bHandled = TRUE;
     }
+    return 0;
+}
+
+LRESULT CBaseBarSite::OnThemeChanged(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL &bHandled)
+{
+    LONG dwStyle = ::GetWindowLongPtr(m_hWnd, GWL_STYLE);
+
+    if (IsAppThemed())
+        dwStyle &= ~WS_BORDER;
+    else
+        dwStyle |= WS_BORDER;
+
+    ::SetWindowLongPtr(m_hWnd, GWL_STYLE, dwStyle);
     return 0;
 }
 
